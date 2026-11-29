@@ -1855,7 +1855,7 @@ class Kit(unittest.TestCase):
     # reads them again, so a rule added is paid for until it is cut. Over budget → cut or merge
     # something first; raise a number only with the reason in the commit message.
     PROCESS_BUDGETS = {"slicing.md": 400, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
-                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 160, "qa.md": 70,
+                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 190, "qa.md": 70,
                        "setup.md": 115, "updating.md": 80, "compacting.md": 75, "audits.md": 60, "contributing.md": 55,
                        "recording.md": 45, "changing.md": 25, "from-writ.md": 450}
 
@@ -2649,6 +2649,34 @@ class Falsify(unittest.TestCase):
         p = spry.Project(self.root)
         spry.loosened_warnings(p, "main")
         self.assertEqual(sum(1 for x in p.problems if "may loosen a test since main" in x.message), 2)
+
+    def test_a_merge_of_tests_proves_they_notice_what_they_did(self):
+        """CH-99: a branch that only changed tests drafts the guards of the code they import (`--whole`);
+        a survivor caught where the branch began was lost by it, and blocks."""
+        self.git("checkout", "-q", "-b", "merge-tests")
+        self.write({"tests/test_limit.py": TEST_LIMIT.replace('assert lend(3, False) == "limit"\n', "")})
+        self.commit("drops the limit's assertion")
+        p = spry.Project(self.root)
+        lines = spry.merge_check(p, "SL-1", "sl-1")
+        self.assertTrue(any(s == "block" and "--whole" in x for s, x in lines), lines)
+        notes = []
+        plan = spry.falsify_suggest(p, "SL-1", "sl-1", notes=notes, whole=True)
+        self.assertEqual([(e["find"].strip(), e["expect"], e["files"]) for e in plan],
+                         [("if count >= 3:", ["tests/test_limit.py"], ["tests/test_limit.py"]),
+                          ("if overdue:", ["tests/test_limit.py"], ["tests/test_limit.py"])])
+        self.assertIn("whole: 1 source files imported by 1 changed test files", notes[0])
+        results = self.run_plan(plan)
+        self.assertEqual([r for _, r, _ in results], ["survived", "survived"])
+        results = spry.falsify_before(spry.Project(self.root), results, "sl-1", say=lambda *_: None)
+        self.assertEqual([(r, n) for _, r, n in results],
+                         [("survived", "caught at sl-1: this branch lost the test that noticed"),
+                          ("survived", "survived at sl-1 too")])
+        rows = spry.falsify_rows(results)
+        self.merge_lines("\n".join(rows) + "\n")
+        lines = spry.merge_check(spry.Project(self.root), "SL-1", "sl-1")
+        self.assertTrue(any(s == "block" and "`if count >= 3:` survived — caught at sl-1" in x for s, x in lines), lines)
+        self.assertTrue(any(s == "warn" and "`if overdue:` survived, because \"survived at sl-1 too\"" in x
+                            for s, x in lines), lines)
 
     def gate_config(self, fast, affected="python3 run.py tests/test_limit.py"):
         log = os.path.join(tempfile.mkdtemp(), "ran")

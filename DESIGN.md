@@ -603,7 +603,14 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   negating a guard also breaks the normal path, so any test "catches" it — a false catch.
   Plan entries use writ's exact `find` / `with` form. With no such line in the diff, up to five
   lines that compute or store something are offered for deletion instead; `merge-check` never
-  requires those. A branch that adds no source line at all (tests, documents) has nothing to falsify.
+  requires those. A branch that adds no source line at all (tests, documents) has nothing to falsify
+  — unless it may loosen a test (§6, CH-98): then `merge-check` asks for a run over what those tests
+  test (CH-99). `suggest --whole` drafts every guard in the source files its changed test files
+  import, by name, expecting those test files; `run --before <ref>` runs each bare survivor again in
+  a worktree where the branch left `<ref>`, with the tests as they were there. Caught there →
+  `survived — caught at <ref>: this branch lost the test that noticed`, which blocks; survived →
+  `survived at <ref> too`, a person's to accept. A test file new since `<ref>` cannot be compared, so
+  a survivor whose tests are all new stays a bare `survived`: a merge goes into a file that existed.
 - **`expect` names acceptance criteria** (`S-1/AC-2`), or the bug or task for a bug's or a task's
   slice (`B-4`, `T-7`) — neither has criteria; tests are found by those IDs in their names. Or it
   names a test file by its path (one `tests.match` takes): a task's guard is often covered by a
@@ -1012,6 +1019,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `security-audit`, `prelaunch` | 8 | Standalone reviews |
 | `pace` | 7 | Where slices' time went (§17): a fresh agent reads the page and proposes a process change, config change, bug or nothing per finding, each with its evidence. Report only |
 | `test-all` | 8 | The whole suite on purpose, the local services managed; failures, slow and flaky tests named. Report only |
+| `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria — per package or feature; the chosen groups become a task whose close proves it with `falsify suggest --whole` and `run --before` (§16, CH-99). Report only |
 | `explore` | 8 | Seeded, replayable exploratory walk over an isolated instance; oracles are the area's ACs. Report only |
 | `compact` | 7 | A file back under budget by moving sections to their owners; a pointer left, no fact lost |
 | `retro` | 7 | `pace` and `memory-check` read together: a rule the agent keeps relearning, and slices that still lose time to it, is one finding. One proposal per finding with its evidence; a memory alone is never a finding. Report only |
@@ -1643,6 +1651,11 @@ in `spry/history/writ.md`, then retires `canon/`.
   or changed, every test switched off and every criterion left uncited, for a person to read. No
   approval clears it. Rejected: letting `criteria_approved_by:` clear it — the owner approves
   the words, not the test, and a mistake there reads as approved.
+- 2026-11-29 — fewer tests, nothing lost (CH-99, 0.88.0, §16): `/spry:test-review` finds tests to
+  merge, per package or feature, and the merge is a task whose close runs `falsify suggest --whole`
+  and `run --before`. Rejected: line coverage as the proof — it stays the same when an assertion is
+  dropped; an AC cited many times as a finding by itself — in one project the 114 tests citing one
+  criterion each checked different behaviour.
 
 ## 24. Worktrees and progress
 

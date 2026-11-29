@@ -1,12 +1,12 @@
 ---
 title: Testing beyond the slice
-summary: The whole suite on purpose, and a seeded exploratory walk over a real instance — both report only, never fix.
+summary: The whole suite on purpose, fewer tests with nothing lost, and a seeded exploratory walk over a real instance — all report only, never fix.
 audience: 8
 ---
 # Testing beyond the slice
 
-Run by `test-all` and `explore`. A slice runs only the tests its change affects; these two cover the
-rest. **Both report; neither fixes.** A finding becomes a bug or task the person approves.
+Run by `test-all`, `test-review` and `explore`. A slice runs only the tests its change affects; these
+cover the rest. **All report; none fixes.** A finding becomes a bug or task the person approves.
 
 ## Full suite
 
@@ -46,6 +46,35 @@ merge: CI runs the full suite on the main branch and nightly.
 
 Never: edit code or tests; skip, retry or quarantine to get green; stop a stack this run did not
 start; leave one it did start running.
+
+## Test review
+
+Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this edits nothing.
+
+1. **Scope:** a package, folder, feature or file — `$ARGUMENTS`, else ask, offering the slowest
+   (`spry.py tests --slowest` when `tests.junit` is set). Never the whole repository in one run.
+2. **Read** the scope's test files and the code they import. A candidate group is:
+   - **subsumed** — a test whose setup and assertions another one already has;
+   - **one table** — tests whose bodies differ only in values: one parametrized test, each case
+     keeping its criterion ID in its id;
+   - **one start** — tests in a file that each start the app, a database or a server where one
+     `beforeAll` or fixture would do, and none reads what another wrote;
+   - **one test, several criteria** — the same setup and action, citing different criteria.
+   Not a candidate: many tests citing one criterion but checking different behaviour — that is
+   coverage. Say how many such were seen.
+3. **What a merge keeps:** every criterion ID, in the name; every assertion, or one equal or
+   stronger; the same files — within one, or into one that already exists, so the code before can
+   be compared. A merge that needs a weaker assertion is not offered.
+4. **Report** (chat rules): per group — the file, tests → 1, its kind, lines saved, seconds saved
+   when JUnit says; then totals before and after. `ASK` which groups become a task: all · named · none.
+5. **On a yes:** `/spry:task` with the groups as its steps, built as any slice. At close, falsify
+   with `falsify suggest <SL> --whole` — the guards of the code the changed tests import — then
+   `falsify run <plan> --before origin/<main> --record <SL>`, which runs each survivor again on the
+   code and tests before the branch. `survived — caught at …`: a merge lost what noticed it, and
+   `merge-check` blocks. `survived at … too`: never noticed — a follow-up test, not this task's.
+
+Never: edit a test here; offer a merge that drops an ID or an assertion; call lines saved coverage
+kept — only falsify says that.
 
 ## Explore
 

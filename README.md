@@ -49,7 +49,7 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 | `/spry:bug`, `/spry:task` | Record a bug against what it breaks; plan technical work no story asks for |
 | `/spry:test-scenarios` | The steps QA follows by hand for each acceptance criterion |
 | `/spry:record` | A decision, a convention, or how an external service really behaves |
-| `/spry:test-all`, `/spry:explore` | The whole suite on purpose; a seeded exploratory walk over a real, isolated instance — both report only |
+| `/spry:test-all`, `/spry:test-review`, `/spry:explore` | The whole suite on purpose; tests merged into fewer with nothing they notice lost; a seeded exploratory walk over a real, isolated instance — all report only |
 | `/spry:compact` | A file back under its line budget, sections moved to where they belong, no fact lost |
 | `/spry:pace` | Where slices' time went, read by a fresh agent that proposes what to change — a rule, a config key, a bug — and starts none until you say |
 | `/spry:retro` | Look back: slice time and the agent's memory read together, with what to change proposed — and started only on your yes |
