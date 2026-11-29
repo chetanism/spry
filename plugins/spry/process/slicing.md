@@ -112,7 +112,8 @@ open:
      `Covers:`, a criterion a step names that the slice's `covers` does not, and one the slice
      covers that no step does.
    - `Must not`: the rules this could break, linked.
-   - `Tests`: one per criterion at least, each name containing `<story>/AC-<n>`.
+   - `Tests`: each criterion cited by a test whose name contains `<story>/AC-<n>` — an existing test
+     extended (the ID in its name, assertions added) before a new one. A test gains, never loses.
    - `Demo`: copy-pasteable; no value to fill in by hand.
 3. **Conflict check** — `conflicts.md`, from the brief's *Related*; once the steps name their
    files, `spry.py related <slice file>` again for open slices on the same ones.

@@ -172,6 +172,15 @@ spry/
   relied on and the branch left as they were. A branch that changes an AC **and** code is blocked by
   `merge-check` until the slice carries `criteria_approved_by:` the story's owner — the quiet way
   to "pass" is to weaken the criterion to fit the code.
+- **A test gains, never loses** (CH-98). A criterion is cited by a new test or an existing one
+  extended — its ID added to the name, assertions added — which the slice prefers when the setup is
+  the same: in two projects test lines were 0.7× and 1.2× the source, and only 5–10% of test lines
+  were ever deleted. Extending is safe only with nothing loosened, so `check --base` warns, and
+  `merge-check` gives a `!` per file, for an assertion line removed or changed in a test file, a
+  test switched off (`.skip`, `xit`, `@pytest.mark.skip`), and a criterion a removed line cited that
+  no test cites now. A line added back elsewhere in the diff, every space aside, only moved. No field
+  clears it, `criteria_approved_by:` included: a person reads the lines at the merge. In one
+  project it marked 29 of 72 merged slices, nearly all restyles changing an expected class name.
 
 ## 7. Audience and tone
 
@@ -1628,6 +1637,12 @@ in `spry/history/writ.md`, then retires `canon/`.
 - 2026-11-27 — a line whose spacing alone changed counts as moved (CH-97, 0.86.0, §16), from #65
   (4): the moved check squeezed runs of spaces but kept one, so a formatter's `x=1` → `x = 1` was
   drafted — about 230 rows in one project. It now compares lines with every space taken out.
+- 2026-11-29 — a test gains, never loses (CH-98, 0.87.0, §6): test lines were 0.7× and 1.2× the
+  source in two projects, and 5–10% of those added were ever deleted. A slice extends an existing
+  test before writing a new one, and `check --base` and `merge-check` name every assertion removed
+  or changed, every test switched off and every criterion left uncited, for a person to read. No
+  approval clears it. Rejected: letting `criteria_approved_by:` clear it — the owner approves
+  the words, not the test, and a mistake there reads as approved.
 
 ## 24. Worktrees and progress
 

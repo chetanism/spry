@@ -122,7 +122,19 @@ it("S-2/AC-2 refuses a member with an overdue book", () =&gt; { … });</code></
   it. Names are what test runners report, so names are what count.</li>
   <li><strong>A skipped or to-do test proves nothing</strong> — <code>it.skip</code>, <code>test.todo</code>,
   <code>xit</code>, <code>@pytest.mark.skip</code>.</li>
+  <li><strong>One test can cite several criteria.</strong> When a new criterion shares an existing
+  test's setup, the agent extends that test — the new ID in its name, new assertions in its body —
+  rather than writing another. The suite grows more slowly, and so does the time spent writing it.</li>
 </ul>
+
+<h3>A test gains, never loses</h3>
+
+<p>Extending tests is only safe if nobody weakens one along the way. So whenever a pull request
+removes or changes an assertion in a test, switches a test off, or leaves a criterion with no test
+citing it, <code>spry check</code> warns about it on the pull request. The merge also lists the exact lines
+for a person to read before saying yes. Nothing in the slice silences this — not even the story owner's
+<code>criteria_approved_by:</code>. An assertion the same change adds back elsewhere (a test moved, or
+only reformatted) is not flagged.</p>
 
 <h3>By a QA check</h3>
 

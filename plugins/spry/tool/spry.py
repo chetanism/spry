@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.86.0"
+VERSION = "0.87.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -4966,6 +4966,96 @@ def changed_criteria(project: Project, base: str):
                                 f"{todo}", "warning")
 
 
+# What a test asserts with — a line holding one, removed or changed, may have loosened the test.
+# A matcher on a line of its own (`.toBe(1)` under `expect(x)`) counts too.
+ASSERTION_LINE = re.compile(r"\bexpect\s*\(|\bassert\w*\b|\.should\b|^\s*\.(?:not\.|resolves\.|rejects\.)*to[A-Z]\w*\s*\("
+                            r"|\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail)\b|\brequire\.\w+\(")
+# A test switched off: a line added with one of these runs nothing.
+SKIP_LINE = re.compile(r"\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\bx(?:it|describe|test)\s*\(|@pytest\.mark\.(?:skip|xfail)"
+                       r"|@unittest\.skip|\bt\.Skip\w*\(|\bpytest\.skip\(")
+
+
+def loosened_tests(project: Project, base: str) -> list:
+    """[(test file, line where the branch left it, text, what)] — every assertion the branch removed or
+    changed in a test file, every test it switched off, and every criterion a test cited that no test
+    cites now. A test may gain, never lose: no field clears these, a person reads each at the merge.
+    A line the same diff adds back elsewhere, every space aside, only moved."""
+    diff = git(project.root, "diff", "--relative", "-U0", f"{base}...HEAD", "--", ".", ":(exclude)spry")
+    if diff.returncode != 0:
+        return []
+    tests = project._test_globs()
+    ref = re.compile(r"(?<![A-Za-z0-9])" + re.escape(project.ids["story"]) + r"-\d+/AC-\d+(?!\d)")
+    removed, added, current, old_at, body = [], collections.Counter(), None, 0, False
+    gone = []
+    for line in diff.stdout.split("\n"):
+        if line.startswith("diff --git "):
+            body, current = False, None
+        elif not body and line.startswith("--- "):
+            current = line[6:] if line.startswith("--- a/") else None
+        elif not body and line.startswith("+++ ") and current is None and line.startswith("+++ b/"):
+            current = line[6:]
+        elif line.startswith("@@"):
+            body = True
+            found = re.match(r"@@ -(\d+)", line)
+            old_at = int(found.group(1)) if found else 0
+        elif not body or current is None or not any(g.match(current) for g in tests):
+            continue
+        elif line.startswith("-"):
+            text = line[1:]
+            if not COMMENT_ONLY.match(text):
+                if ASSERTION_LINE.search(text):
+                    removed.append((current, old_at, text, "assertion removed or changed"))
+                gone += [(current, old_at, r) for r in ref.findall(text)]
+            old_at += 1
+        elif line.startswith("+"):
+            text = line[1:]
+            added[unspaced(text)] += 1
+            if SKIP_LINE.search(text) and not COMMENT_ONLY.match(text):
+                removed.append((current, old_at, text, "test switched off"))
+    out = []
+    for path, at, text, what in removed:
+        key = unspaced(text)
+        if what == "assertion removed or changed" and added[key] > 0:
+            added[key] -= 1  # moved: the same assertion is back elsewhere in the diff
+            continue
+        out.append((path, at, " ".join(text.split()), what))
+    seen = set()
+    for path, at, cited in gone:
+        if cited not in seen and not project.tests.get(cited):
+            seen.add(cited)
+            out.append((path, at, cited, "no test cites this criterion now"))
+    return out
+
+
+def loosened_lines(project: Project, base: str) -> list:
+    """merge-check: one `warn` for each test file the branch may have loosened. No field in the slice
+    clears it — not `criteria_approved_by:` either: a person reads the lines at the merge."""
+    by_file: dict = {}
+    for path, at, text, what in loosened_tests(project, base):
+        by_file.setdefault(path, []).append((at, text, what))
+    out = []
+    for path, found in sorted(by_file.items()):
+        said = "; ".join(f"{at}: {what} — `{text[:60]}`" for at, text, what in found[:3])
+        more = f" (and {len(found) - 3} more: `git diff {base}... -- {path}`)" if len(found) > 3 else ""
+        out.append(("warn", f"{path} — {len(found)} change{'s' if len(found) != 1 else ''} that may loosen a test: "
+                            f"{said}{more}. A person reads each at the merge"))
+    return out
+
+
+def loosened_warnings(project: Project, base: str):
+    """`check --base`: one warning for each test file whose assertions the branch removed or changed."""
+    by_file: dict = {}
+    for path, at, text, what in loosened_tests(project, base):
+        by_file.setdefault(path, []).append((at, text, what))
+    for path, found in sorted(by_file.items()):
+        first = "; ".join(f"line {at}: {what} — `{text[:60]}`" for at, text, what in found[:3])
+        more = f" (and {len(found) - 3} more)" if len(found) > 3 else ""
+        project.problem(os.path.join(project.root, path), found[0][0],
+                        f"{len(found)} change{'s' if len(found) != 1 else ''} that may loosen a test since {base} — "
+                        f"{first}{more}. A test may gain assertions, never lose one; a person reads each at the merge",
+                        "warning")
+
+
 # ---------------------------------------------------------------- generated blocks on a branch
 
 BLOCK = re.compile(r"<!-- spry:(\w+) -->\n(.*?)<!-- /spry:\1 -->", re.S)
@@ -5965,6 +6055,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     if base:
         out += required_controls(project, item, rows, base)
         out += criteria_and_code(project, item, base)
+        out += loosened_lines(project, base)
         if slice_steps(item.text):
             out += step_merge_lines(project, item, base)
     else:
@@ -11638,6 +11729,7 @@ def main(argv=None) -> int:
             changed_blocks(project, args.base)
             id_collisions(project, args.base)
             step_warnings(project, args.base)
+            loosened_warnings(project, args.base)
         problems = check(project)
         for p in problems:
             print(p)
