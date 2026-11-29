@@ -1,0 +1,14 @@
+---
+name: test-review
+description: Find tests that can be merged into fewer with nothing they notice lost; each merge becomes a task proven by falsify. Report only. Use when the suite feels too big or slow.
+argument-hint: "[package, folder, feature or test file]"
+---
+
+# spry — test-review
+
+- **Procedure:** `spry/process/testing.md` → *Test review* — print only it: `python3 spry/tool/spry.py proc testing "Test review"`.
+  Read `chat.md` beside it.
+- **Scope:** `$ARGUMENTS`, else ask. Never the whole repository in one run.
+- **Never** edit a test or commit; never offer a merge that drops a criterion ID or an assertion.
+- **Coverage kept is falsify's word, not a count of lines:** the task's close runs
+  `falsify suggest --whole` and `falsify run --before`.

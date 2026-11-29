@@ -24,6 +24,7 @@ an exploratory walk over the real product, a security audit and a pre-launch rev
 
 <div class="cards">
   <a class="card" href="#the-whole-suite-sprytest-all"><p class="card-title">/spry:test-all</p><p>Every test, on purpose, timed part by part.</p></a>
+  <a class="card" href="#fewer-tests-sprytest-review"><p class="card-title">/spry:test-review</p><p>Fewer tests, with nothing they notice lost.</p></a>
   <a class="card" href="#exploratory-testing-spryexplore"><p class="card-title">/spry:explore</p><p>A seeded, replayable walk over a real, isolated instance.</p></a>
   <a class="card" href="#security-audit-sprysecurity-audit"><p class="card-title">/spry:security-audit</p><p>Access, input, data, secrets — against your rules.</p></a>
   <a class="card" href="#pre-launch-review-spryprelaunch"><p class="card-title">/spry:prelaunch</p><p>A go / no-go before a release.</p></a>
@@ -64,6 +65,30 @@ slowest
   <span class="callout-title">Never to get green</span>
   <p>It never edits code or tests, and never skips, retries or quarantines a test to make the run pass.</p>
 </div>
+
+<h2 id="fewer-tests-sprytest-review">Fewer tests — /spry:test-review</h2>
+
+<p>Every slice adds tests, and a suite that only grows costs time to run and time to write. A slice
+already extends an existing test before writing a new one. This skill looks back over tests already
+written, one package or feature at a time, for ones that can become fewer:</p>
+
+<ul>
+  <li><strong>Subsumed</strong> — a test whose setup and assertions another test already has.</li>
+  <li><strong>One table</strong> — tests that differ only in values, which become one parametrized test.</li>
+  <li><strong>One start</strong> — tests that each start the app, a database or a server, where one start would do.
+  In integration tests this saves the most time.</li>
+  <li><strong>One test, several criteria</strong> — the same setup and action, citing different criteria.</li>
+</ul>
+
+<p>Many tests citing one criterion is not, by itself, repetition — they usually check different
+behaviour. The report says how many such it saw and left alone.</p>
+
+<p><strong>Nothing is lost.</strong> A merged test keeps every criterion ID and every assertion, or one
+that is equal or stronger. The skill changes nothing itself: the groups you pick become a task, built as any
+slice. At its close, falsify removes each guard in the code those tests import, on the merged tests and,
+for any guard nobody caught, on the tests as they were before. A guard the old tests caught and the
+new ones miss blocks the merge, and the line that noticed it goes back. A count of lines or of covered
+lines can't tell you that — only falsify can.</p>
 
 <h2>Exploratory testing — /spry:explore</h2>
 

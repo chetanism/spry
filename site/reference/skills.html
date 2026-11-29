@@ -41,7 +41,7 @@ your project. This page lists all 30, grouped by when you reach for them.</p>
     <tr><td>Plan</td><td><a href="#sprymilestone"><code>milestone</code></a>, <a href="#spryepic"><code>epic</code></a>, <a href="#spryfeature"><code>feature</code></a>, <a href="#sprystory"><code>story</code></a>, <a href="#sprybug"><code>bug</code></a>, <a href="#sprytask"><code>task</code></a></td></tr>
     <tr><td>Build</td><td><a href="#spryslice"><code>slice</code></a>, <a href="#spryslice-open"><code>slice-open</code></a>, <a href="#spryslice-plan"><code>slice-plan</code></a>, <a href="#spryslice-build"><code>slice-build</code></a>, <a href="#spryslice-close"><code>slice-close</code></a>, <a href="#spryworktree"><code>worktree</code></a></td></tr>
     <tr><td>Review and merge</td><td><a href="#spryreview"><code>review</code></a>, <a href="#sprymerge"><code>merge</code></a></td></tr>
-    <tr><td>QA and testing</td><td><a href="#sprytest-scenarios"><code>test-scenarios</code></a>, <a href="#sprytest-all"><code>test-all</code></a>, <a href="#spryexplore"><code>explore</code></a>, <a href="#sprysecurity-audit"><code>security-audit</code></a>, <a href="#spryprelaunch"><code>prelaunch</code></a></td></tr>
+    <tr><td>QA and testing</td><td><a href="#sprytest-scenarios"><code>test-scenarios</code></a>, <a href="#sprytest-all"><code>test-all</code></a>, <a href="#sprytest-review"><code>test-review</code></a>, <a href="#spryexplore"><code>explore</code></a>, <a href="#sprysecurity-audit"><code>security-audit</code></a>, <a href="#spryprelaunch"><code>prelaunch</code></a></td></tr>
     <tr><td>Knowledge</td><td><a href="#spryrecord"><code>record</code></a>, <a href="#sprycompact"><code>compact</code></a>, <a href="#sprymemory-check"><code>memory-check</code></a>, <a href="#sprypace"><code>pace</code></a>, <a href="#spryretro"><code>retro</code></a></td></tr>
     <tr><td>Keeping spry current</td><td><a href="#spryprocess-change"><code>process-change</code></a>, <a href="#spryupdate"><code>update</code></a>, <a href="#sprycontribute"><code>contribute</code></a></td></tr>
     <tr><td>Status and tone</td><td><a href="#sprystatus"><code>status</code></a>, <a href="#sprywork-report"><code>work-report</code></a>, <a href="#sprytone"><code>tone</code></a></td></tr>
@@ -288,6 +288,19 @@ them. Names failures, slow tests and flaky ones.</p>
   <li><strong>Arguments:</strong> a part name, optional.</li>
   <li><strong>Audience:</strong> 8.</li>
   <li><strong>Writes:</strong> nothing. Report only — it never fixes, skips, retries or quarantines a test.</li>
+  <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
+</ul>
+
+<h3 id="sprytest-review">/spry:test-review</h3>
+<p>Finds tests that can be merged into fewer with nothing they notice lost: a test another already
+covers, tests that differ only in values, tests that each start the app where one start would do,
+and tests with the same setup citing different criteria. It reports each group with the lines and
+seconds it would save, and asks which become a task.</p>
+<ul>
+  <li><strong>When:</strong> the suite feels too big or too slow, one package or feature at a time.</li>
+  <li><strong>Arguments:</strong> a package, folder, feature or test file. It asks when you leave it out.</li>
+  <li><strong>Audience:</strong> 8.</li>
+  <li><strong>Writes:</strong> nothing. Report only — the merges are built as a task, and its close proves with falsify that the merged tests still notice everything the old ones did.</li>
   <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
 </ul>
 

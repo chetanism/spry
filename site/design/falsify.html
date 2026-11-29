@@ -214,6 +214,15 @@ So:</p>
 added for a survivor changes code a gate already passed. In this order each runs once. Falsify runs its
 own baseline, so it doesn't need a gate first. <a href="../guides/closing.html">Close and merge →</a></p>
 
+<h3>When the change is to the tests</h3>
+<p>A branch that only merges or rewrites tests adds no guard, so there is nothing new to remove.
+But if it removes or changes an assertion, it could have lost one that noticed something. Then
+<code>falsify suggest --whole</code> drafts every guard in the code those tests import, and
+<code>falsify run --before origin/main</code> runs each guard the new tests miss again, against the tests
+as they were. Caught before and missed now means the branch lost it, and the merge waits until the
+assertion is back. Missed both times means no test ever caught it — worth a test, but not this
+branch's doing. <a href="../guides/testing.html#fewer-tests-sprytest-review">Fewer tests →</a></p>
+
 <h2>Is it worth it?</h2>
 <p>The cost is a few minutes per slice, mostly unattended. The trade-off is honest: falsify proves the
 tests notice the safeguards <em>this slice added</em>. It does not prove your whole suite is good, and

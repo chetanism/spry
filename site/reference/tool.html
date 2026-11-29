@@ -485,8 +485,11 @@ citing <code>expect</code> that name the control's source file. A line that only
 branch only moved, is left out. A deletion that would not parse is drafted <code>mutation: write one</code>,
 for a person to fill before the run. With no guard added, it offers up to five lines that
 compute or store something. With no source line added, there is nothing to falsify.</p>
-<pre><code>spry falsify suggest [--base BASE] [--out OUT] slice</code></pre>
+<pre><code>spry falsify suggest [--base BASE] [--out OUT] [--whole] slice</code></pre>
 <ul>
+  <li><code>--whole</code> — for a branch that changed only tests (a merge of tests from
+  <a href="skills.html#sprytest-review"><code>/spry:test-review</code></a>): every guard in the code the
+  changed test files import, not only the lines the branch added, each expected of those test files.</li>
   <li><code>--base BASE</code> — the branch to diff against (default: <code>main_branch</code>).</li>
   <li><code>--out OUT</code> — where to write the plan (default: <code>.spry/falsify/&lt;slice&gt;.json</code>).</li>
 </ul>
@@ -494,8 +497,11 @@ compute or store something. With no source line added, there is nothing to falsi
 <h3 id="falsify-run">falsify run</h3>
 <p>Removes each control in turn, runs only the tests that should notice, and restores every file —
 including on an error, Ctrl-C or SIGTERM.</p>
-<pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] plan</code></pre>
+<pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] [--before REF] plan</code></pre>
 <ul>
+  <li><code>--before REF</code> — run each survivor again on the code and tests where the branch left
+  <code>REF</code>. Caught there, the branch lost the test that noticed: <code>survived — caught at REF</code>, which
+  <code>merge-check</code> blocks. Survived there too: <code>survived at REF too</code>, for a person to accept.</li>
   <li><code>--dry-run</code> — validate the plan and list what would run.</li>
   <li><code>--record SLICE</code> — write the results into the slice's Falsify table; rows for controls not run stay.</li>
   <li><code>--replace</code> — with <code>--record</code>: drop the rows this run did not write.</li>

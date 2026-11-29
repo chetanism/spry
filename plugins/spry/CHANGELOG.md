@@ -2103,3 +2103,24 @@ Entry format:
     changed an expected class name.
 - **Adapt:** nothing
 - **Migrate:** `spry/process/slicing.md`, `reviewing.md` and `merging.md` → take the new lines.
+
+## CH-99 · Fewer tests, nothing lost
+
+- **Date:** 2026-11-29 · **Version:** 0.88.0
+- **Touches:** `skills/test-review` (new), `process/testing.md` (*Test review*), `tool/spry.py`
+  (`falsify suggest --whole`, `falsify run --before`, `merge-check`)
+- **Why:** nothing ever made the suite smaller. Tests that differ only in values, tests that each
+  start the app where one start would do, and tests whose assertions another already has stay
+  forever, and each costs time to run and context to read. Merging them is safe only if nothing
+  they noticed is lost, and line coverage cannot tell: it stays the same when an assertion goes.
+  - `/spry:test-review` reports the groups to merge in one package or feature, with lines and
+    seconds saved. It edits nothing; the groups chosen become a task.
+  - `falsify suggest <SL> --whole` drafts every guard in the code the branch's changed test files
+    import, expecting those files. `falsify run <plan> --before <ref>` runs each survivor again on
+    the code and tests where the branch left `<ref>`: `survived — caught at <ref>` (the branch lost
+    what noticed it) blocks the merge; `survived at <ref> too` is a person's to accept.
+  - `merge-check` asks for that run when a branch adds no source line but may loosen a test
+    (CH-98's check); before, such a branch had nothing to falsify.
+- **Adapt:** nothing
+- **Migrate:** `spry/process/testing.md` → take the *Test review* section; `spry/skills/` → add
+  `test-review`.

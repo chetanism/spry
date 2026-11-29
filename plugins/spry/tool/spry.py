@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.87.0"
+VERSION = "0.88.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -3910,6 +3910,43 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
     return [unnamed[id(e)] if e["_unnamed"] else next(ran) for e in whole]
 
 
+def falsify_before(project: Project, results: list, ref: str, say=print, jobs=None) -> list:
+    """`run --before <ref>`: each bare survivor runs again on the code at `ref` — where the branch left the
+    main branch — with the tests as they were there. Caught there, the branch lost the test that noticed:
+    `survived — caught at <ref>`, which `merge-check` blocks. Survived there too, nothing was lost:
+    `survived — survived at <ref> too`, a person's to accept. Anything else stays a bare `survived`."""
+    commit = git(project.root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").stdout.strip()
+    if not commit:
+        raise PlanError(f"--before {ref} is not a commit here")
+    fork = git(project.root, "merge-base", commit, "HEAD").stdout.strip() or commit
+    prefix = git_prefix(project.root)
+    again = []
+    for n, (entry, result, _note) in enumerate(results):
+        if result != "survived" or entry.get("_unnamed"):
+            continue
+        there = [f for f in entry["_tests"] if git(project.root, "cat-file", "-e", f"{fork}:{prefix}{f}").returncode == 0]
+        shown = git(project.root, "show", f"{fork}:{prefix}{entry['file']}")
+        if there and shown.returncode == 0 and shown.stdout.count(entry["find"]) == 1:
+            again.append((n, dict(entry, _tests=there)))
+    if not again:
+        return results
+    say(f"before · {len(again)} survivor{'s' if len(again) != 1 else ''} again at {ref} ({fork[:9]})")
+    table = runners(project)
+    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    plan = [e for _n, e in again]
+    groups = group_files(project, [f for e in plan for f in e["_tests"]])
+    with heavy_lock(project, "falsify run", say):
+        ran = falsify_parallel(project, plan, table, timeout, groups, jobs_for(project, jobs, len(plan)), say, commit=fork)
+    out = list(results)
+    for (n, _e), (_entry, result, _note) in zip(again, ran):
+        entry = results[n][0]
+        if result == "caught":
+            out[n] = (entry, "survived", f"caught at {ref}: this branch lost the test that noticed")
+        elif result == "survived":
+            out[n] = (entry, "survived", f"survived at {ref} too")
+    return out
+
+
 def slot_env(slot: int, slots: int) -> dict:
     """What every command in a slot sees, so a project can give each slot its own database and port."""
     return {"SPRY_FALSIFY_SLOT": str(slot), "SPRY_FALSIFY_SLOTS": str(slots)}
@@ -4038,7 +4075,8 @@ def registered_worktrees(project: Project) -> set:
             if line.startswith("worktree ")}
 
 
-def falsify_parallel(project: Project, plan: list, table: list, timeout: int, groups: dict, jobs: int, say) -> list:
+def falsify_parallel(project: Project, plan: list, table: list, timeout: int, groups: dict, jobs: int, say,
+                     commit: str | None = None) -> list:
     """Controls spread over `jobs` git worktrees of HEAD. This tree is never written to.
 
     The baseline runs inside the worktrees, not here: something every worktree lacks that the tests
@@ -4050,7 +4088,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     from concurrent.futures import ThreadPoolExecutor
     import queue
 
-    commit = git(project.root, "rev-parse", "HEAD").stdout.strip()
+    commit = commit or git(project.root, "rev-parse", "HEAD").stdout.strip()
     home = falsify_home(project) if project.config.get("falsify", {}).get("keep_worktrees", True) is not False else None
     held = take_home(home) if home else None
     if home and not held:
@@ -4448,12 +4486,47 @@ def control_rule(project: Project) -> str:
 INVARIANT_MARK = re.compile(r"(?:#|//|/\*)\s*invariant\b", re.I)
 
 
-def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool = True, notes: list | None = None) -> list:
+# A test's line that brings code in: what `suggest --whole` reads to find the code it tests.
+IMPORT_LINE = re.compile(r"^\s*(?:import|from|use|using|require)\b|\brequire\s*\(|\bimport\s*\(|\bmod\s+\w+\s*;")
+
+
+def whole_sources(project: Project, base: str) -> tuple:
+    """(changed test files, [(source file, line)]) for `suggest --whole`: the test files this branch
+    changed that are still there, and every line of each source file they import, by its name."""
+    done = git(project.root, "diff", "--relative", "--name-only", f"{base}...HEAD", "--", ".", ":(exclude)spry")
+    if done.returncode != 0:
+        raise PlanError(f"git diff against {base} failed: {done.stderr.strip()}")
+    globs = project._test_globs()
+    tests = sorted(rel for rel in done.stdout.split("\n") if rel and any(g.match(rel) for g in globs)
+                   and EXPECT_FILE_NAME.match(rel.rsplit("/", 1)[-1]) and os.path.isfile(native(os.path.join(project.root, rel))))
+    words = set()
+    for rel in tests:
+        for line in read(os.path.join(project.root, rel)).split("\n"):
+            if IMPORT_LINE.search(line):
+                words |= set(re.findall(r"[\w-]+", line))
+    skip = globs + [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    exclude = [glob_regex(g) for g in falsify_exclude(project)]
+    listed = git(project.root, "ls-files", "--", ".", ":(exclude)spry").stdout.split("\n")
+    lines = []
+    for rel in sorted(r for r in listed if r and source_name(r) in words):
+        if any(g.match(rel) for g in skip + exclude):
+            continue
+        try:
+            lines += [(rel, line) for line in read(os.path.join(project.root, rel)).split("\n")]
+        except (OSError, UnicodeDecodeError):
+            continue
+    return tests, lines
+
+
+def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool = True, notes: list | None = None,
+                    whole: bool = False) -> list:
     """A draft plan from the source lines this branch added: the lines that refuse, stop or decide.
     A line the branch only moved — its text was removed elsewhere in the same diff — is left out: its
     tests were another slice's. With no guard among them, the lines that compute or store something
     are offered instead (`fallback`), so a slice that changes a value — a key, a digest — still has
-    candidates. `notes` collects what a person should know about the draft."""
+    candidates. `notes` collects what a person should know about the draft.
+    `whole`: for a branch that changed only tests — the guards of the code its changed tests import,
+    expected of those test files, so a merge of tests shows what they still notice (`run --before`)."""
     item = project.items.get(slice_id)
     if item is None or item.type != "slice":
         raise PlanError(f"no slice {slice_id}")
@@ -4463,7 +4536,14 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
         expect = [item.parent.id]  # no criteria: its tests cite the bug or the task
     rule = control_rule(project)
     dropped: collections.Counter = collections.Counter()
-    added, removed = diff_source(project, base, dropped)
+    if whole:
+        changed, added = whole_sources(project, base)
+        removed, expect, fallback = collections.Counter(), changed, False
+        if notes is not None:
+            notes.append(f"whole: {len({p for p, _ in added})} source files imported by {len(changed)} changed test "
+                         f"files — {', '.join(changed[:3])}{' …' if len(changed) > 3 else ''}")
+    else:
+        added, removed = diff_source(project, base, dropped)
     texts: dict = {}
 
     def text_of(path):
@@ -4477,7 +4557,8 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
     def once(path, source):
         return text_of(path).count(source) == 1
 
-    cited = sorted({path for ref in expect for path, _, _ in project.tests.get(ref, []) + project.item_tests.get(ref, [])})
+    cited = list(expect) if whole else \
+        sorted({path for ref in expect for path, _, _ in project.tests.get(ref, []) + project.item_tests.get(ref, [])})
 
     def entry(path, source, with_, label):
         out = {"control": " ".join(source.split())[:70], "file": path, "find": source,
@@ -6033,7 +6114,11 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)
-    if not rows and base and not added_or_none(project, base):
+    if not rows and base and not added_or_none(project, base) and loosened_tests(project, base):
+        out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove they notice what "
+                             f"they did: `falsify suggest {item.id} --whole`, then `falsify run … --before {base} "
+                             f"--record {item.id}`"))
+    elif not rows and base and not added_or_none(project, base):
         out.append(("ok", "falsify: the branch adds no source lines — nothing to falsify"))
     elif not rows:
         out.append(("block", "no falsify results — run `falsify run … --record` at close"))
@@ -6044,6 +6129,8 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         if result.lower().startswith("survived — no test names"):
             out.append(("block", f"falsify: `{control}` was not run — {reason}: write a test that does and re-run, "
                                  "or remove `files` from the control to run every test citing its `expect`"))
+        elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):
+            out.append(("block", f"falsify: `{control}` survived — {reason}; put back what noticed it"))
         elif result.lower() == "survived":
             out.append(("block", f"falsify: `{control}` survived — add a test and re-run, or write the reason after `survived`"))
         elif result.lower().startswith("survived"):
@@ -11624,12 +11711,16 @@ def main(argv=None) -> int:
     q.add_argument("slice")
     q.add_argument("--base", help="branch to diff against (default: main_branch in config)")
     q.add_argument("--out", help="where to write the plan (default: .spry/falsify/<slice>.json)")
+    q.add_argument("--whole", action="store_true", help="for a branch that changed only tests: the guards of the "
+                   "code its changed tests import, expected of those tests (/spry:test-review)")
     q = fsub.add_parser("run", help="remove each control, run the tests that should notice, restore")
     q.add_argument("plan")
     q.add_argument("--dry-run", action="store_true", help="validate and list what would run")
     q.add_argument("--record", metavar="SLICE", help="write the results into this slice's Falsify table; "
                    "rows of controls not run stay")
     q.add_argument("--replace", action="store_true", help="with --record: drop the rows this run did not write")
+    q.add_argument("--before", metavar="REF", help="run each survivor again where the branch left REF: caught there "
+                   "means the branch lost the test that noticed")
     q.add_argument("--jobs", type=int, help="worktrees to run in parallel (default: falsify.parallel; 1 = serial)")
     p = sub.add_parser("agent-hook", help="for Claude Code's hooks: one hook call, its payload on stdin (hooks/hooks.json)")
     p.add_argument("name", choices=AGENT_HOOKS)
@@ -11946,11 +12037,11 @@ def main(argv=None) -> int:
             if args.action == "suggest":
                 base = args.base or project.config.get("main_branch", "main")
                 notes: list = []
-                plan = falsify_suggest(project, args.slice, base, notes=notes)
+                plan = falsify_suggest(project, args.slice, base, notes=notes, whole=args.whole)
                 out = args.out or os.path.join(project.root, ".spry", "falsify", f"{args.slice}.json")
                 os.makedirs(native(os.path.dirname(out)), exist_ok=True)
                 write(out, json.dumps(plan, indent=2, ensure_ascii=False) + "\n")
-                if not plan and not added_or_none(project, base):
+                if not plan and not args.whole and not added_or_none(project, base):
                     print("the branch adds no source lines — nothing to falsify; merge-check accepts an empty table")
                     return 0
                 print(f"{len(plan)} candidate control{'s' if len(plan) != 1 else ''} → {project.rel(out)}")
@@ -11967,6 +12058,8 @@ def main(argv=None) -> int:
                 return 0
             started = time.time()
             results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs)
+            if args.before and not args.dry_run:
+                results = falsify_before(project, results, args.before, jobs=args.jobs)
             if not args.dry_run:
                 waited = round(LOCK_WAITED[0], 1)
                 counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
