@@ -2619,6 +2619,37 @@ class Falsify(unittest.TestCase):
         lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
         self.assertTrue(any(s == "ok" and "approved by Asha" in x for s, x in lines), lines)
 
+    def test_a_test_may_gain_never_lose(self):
+        """CH-98: an assertion removed or changed, a test switched off, a criterion no test cites now —
+        each a `!` a person reads at the merge; an added or moved assertion is none."""
+        self.write({"tests/test_limit.py": TEST_LIMIT + 'assert lend(4, False) == "limit"\n'})
+        self.commit("gains one")
+        self.assertEqual(spry.loosened_tests(spry.Project(self.root), "main"), [])
+        self.write({"tests/test_limit.py": TEST_LIMIT.replace('assert lend(2, False) == "ok"\n', "") +
+                    'assert  lend(4, False)=="limit"\nassert lend(2,False)=="ok"\n'})
+        self.commit("moves one, respaced")
+        self.assertEqual(spry.loosened_tests(spry.Project(self.root), "main"), [], "moved, spaces aside")
+        self.write({"tests/test_limit.py": TEST_LIMIT.replace('== "limit"', 'in ("limit", "ok")'),
+                    "tests/test_overdue.py": "import pytest\n@pytest.mark.skip\ndef test_x(): pass\n"})
+        self.commit("loosens")
+        found = {(path, what) for path, _at, _text, what in spry.loosened_tests(spry.Project(self.root), "main")}
+        self.assertEqual(found, {("tests/test_limit.py", "assertion removed or changed"),
+                                 ("tests/test_overdue.py", "assertion removed or changed"),
+                                 ("tests/test_overdue.py", "test switched off"),
+                                 ("tests/test_overdue.py", "no test cites this criterion now")})
+        with open(self.slice_doc) as handle:
+            text = handle.read()
+        with open(self.slice_doc, "w") as handle:
+            handle.write(text.replace("covers:", "criteria_approved_by: Asha\ncovers:"))
+        lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
+        warned = [x for s, x in lines if s == "warn" and "may loosen a test" in x]
+        self.assertEqual(len(warned), 2, "one per file, and an approval clears none")
+        self.assertIn('tests/test_limit.py — 1 change that may loosen a test: 4: assertion removed or changed — '
+                      '`assert lend(3, False) == "limit"`', warned[0])
+        p = spry.Project(self.root)
+        spry.loosened_warnings(p, "main")
+        self.assertEqual(sum(1 for x in p.problems if "may loosen a test since main" in x.message), 2)
+
     def gate_config(self, fast, affected="python3 run.py tests/test_limit.py"):
         log = os.path.join(tempfile.mkdtemp(), "ran")
         self.addCleanup(shutil.rmtree, os.path.dirname(log))

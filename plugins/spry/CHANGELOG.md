@@ -2084,3 +2084,22 @@ Entry format:
   space taken out.
 - **Adapt:** nothing
 - **Migrate:** nothing
+
+## CH-98 · A test gains, never loses
+
+- **Date:** 2026-11-29 · **Version:** 0.87.0
+- **Touches:** `tool/spry.py` (`check --base`, `merge-check`), `process/slicing.md` (*Plan*, `Tests`),
+  `process/reviewing.md` (slice review, *Tests*), `process/merging.md` (step 6)
+- **Why:** tests only grew. In two projects test lines were 0.7× and 1.2× the source, and 5–10% of
+  the test lines ever added were later deleted: each criterion got a new test even where an
+  existing one had the same setup, and writing them is a large share of a slice's lines. A slice now
+  extends an existing test first. To keep that from opening a way to weaken one:
+  - `check --base` warns, and `merge-check` gives a `!` per test file, for an assertion line
+    removed or changed, a test switched off (`.skip`, `xit`, `@pytest.mark.skip`, …), and a
+    criterion a removed line cited that no test cites now. A line the same diff adds back
+    elsewhere, every space aside, only moved.
+  - Nothing in the slice clears it, `criteria_approved_by:` included: the merge shows the lines and
+    a person reads them. In one project it marked 29 of 72 merged slices, nearly all restyles that
+    changed an expected class name.
+- **Adapt:** nothing
+- **Migrate:** `spry/process/slicing.md`, `reviewing.md` and `merging.md` → take the new lines.

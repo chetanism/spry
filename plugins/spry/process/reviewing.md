@@ -81,8 +81,9 @@ said not to do".
    explained in `What changed`.
 3. **Must not.** Each linked rule still holds in the diff.
 4. **Tests.**
-   - At least one per covered criterion.
-   - Each name cites `<story>/AC-<n>`.
+   - Each covered criterion cited by name (`<story>/AC-<n>`), in a new test or one extended.
+   - No assertion loosened: each one `merge-check` lists as removed or changed is a Blocker unless
+     an equal or stronger one replaces it, or the behaviour it asserted is gone with its criterion.
    - Each asserts what the criterion's *Then* says, not something nearby.
 5. **Falsify.** Every row reads `caught`. A `survived` or `skipped` row needs a reason you accept.
    A slice PR reviewed at close (`slicing.md` *Close* step 5) has no rows yet — falsify runs after the review, and
