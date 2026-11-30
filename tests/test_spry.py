@@ -320,7 +320,16 @@ class Check(Base):
 
     def test_budget_counts_an_indexs_hand_written_lines_and_says_what_it_left_out(self):
         problems = self.index_with_entries(entries=300, hand=40).problems()
-        self.assertProblem(problems, "lines counted (300 of the generated index not counted), budget 30")
+        self.assertProblem(problems, "lines counted (300 of generated blocks not counted), budget 30")
+
+    def test_budget_leaves_a_readmes_children_table_out(self):
+        text = ("---\ntitle: Decisions\nsummary: Every decision.\naudience: 7\n---\n# Decisions\n\n"
+                + "<!-- spry:children -->\n" + "".join(f"| T-{i} | done |\n" for i in range(300))
+                + "<!-- /spry:children -->\n")
+        config = dict(CONFIG, budgets={"spry/knowledge/decisions/INDEX.md": 30})
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config),
+                         "spry/knowledge/decisions/INDEX.md".replace("/", "__"): text})
+        self.assertEqual([p for p in t.problems() if "budget" in p], [])
 
     def test_citations_are_in_path_and_line_order_whatever_the_walk(self):
         t = self.tree(**{"src__a.test.ts": 'test("x", () => {})\ntest("S-1/AC-1 two", () => {})\ntest("S-1/AC-1 three", () => {})\n',
