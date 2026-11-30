@@ -2661,9 +2661,16 @@ class Falsify(unittest.TestCase):
 
     def test_a_merge_of_tests_proves_they_notice_what_they_did(self):
         """CH-99: a branch that only changed tests drafts the guards of the code they import (`--whole`);
-        a survivor caught where the branch began was lost by it, and blocks."""
+        a survivor caught where the branch began was lost by it, and blocks. CH-101: only by a module's
+        path — never a name brought in from it — and each control expects only the tests importing its
+        file; the cost is said before the lock."""
+        self.assertEqual(spry.imported_names("import { describe, expect } from 'vitest'\n"
+                                             "import { lend } from '../src/loans/index.ts'\n"
+                                             "import {\n  fees,\n} from \"@acme/billing\"\nconst x = describe('a')\n"),
+                         {"vitest", "loans", "billing"})
         self.git("checkout", "-q", "-b", "merge-tests")
-        self.write({"tests/test_limit.py": TEST_LIMIT.replace('assert lend(3, False) == "limit"\n', "")})
+        self.write({"tests/test_limit.py": TEST_LIMIT.replace('assert lend(3, False) == "limit"\n', ""),
+                    "tests/test_other.py": '"""S-1/AC-2 nothing of loans"""\nimport os\nassert os.sep\n'})
         self.commit("drops the limit's assertion")
         p = spry.Project(self.root)
         lines = spry.merge_check(p, "SL-1", "sl-1")
@@ -2673,7 +2680,10 @@ class Falsify(unittest.TestCase):
         self.assertEqual([(e["find"].strip(), e["expect"], e["files"]) for e in plan],
                          [("if count >= 3:", ["tests/test_limit.py"], ["tests/test_limit.py"]),
                           ("if overdue:", ["tests/test_limit.py"], ["tests/test_limit.py"])])
-        self.assertIn("whole: 1 source files imported by 1 changed test files", notes[0])
+        self.assertIn("whole: 1 source files imported by 2 changed test files", notes[0])
+        spry.pace_log(p, "falsify", 100, controls=4)
+        self.assertEqual(spry.falsify_estimate(p, plan),
+                         "2 controls · 2 test-file runs · about 50s at 25s a control, as the last runs took")
         results = self.run_plan(plan)
         self.assertEqual([r for _, r, _ in results], ["survived", "survived"])
         results = spry.falsify_before(spry.Project(self.root), results, "sl-1", say=lambda *_: None)

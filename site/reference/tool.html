@@ -489,14 +489,17 @@ compute or store something. With no source line added, there is nothing to falsi
 <ul>
   <li><code>--whole</code> — for a branch that changed only tests (a merge of tests from
   <a href="skills.html#sprytest-review"><code>/spry:test-review</code></a>): every guard in the code the
-  changed test files import, not only the lines the branch added, each expected of those test files.</li>
+  changed test files import (by the module path on an import line, never a name brought in), not only
+  the lines the branch added, each expected of the changed test files that import its file.</li>
   <li><code>--base BASE</code> — the branch to diff against (default: <code>main_branch</code>).</li>
   <li><code>--out OUT</code> — where to write the plan (default: <code>.spry/falsify/&lt;slice&gt;.json</code>).</li>
 </ul>
 
 <h3 id="falsify-run">falsify run</h3>
 <p>Removes each control in turn, runs only the tests that should notice, and restores every file —
-including on an error, Ctrl-C or SIGTERM.</p>
+including on an error, Ctrl-C or SIGTERM. Before it takes the heavy-check lock it prints
+<code>estimate · &lt;controls&gt; · &lt;test-file runs&gt; · about &lt;time&gt;</code>, the time from the
+median a control took over the last five recorded runs; <code>suggest</code> prints the same.</p>
 <pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] [--before REF] plan</code></pre>
 <ul>
   <li><code>--before REF</code> — run each survivor again on the code and tests where the branch left

@@ -2137,3 +2137,23 @@ Entry format:
   `<n> of generated blocks not counted`.
 - **Adapt:** a project that raised a README budget to work round this can put it back.
 - **Migrate:** `spry/process/compacting.md` and `writing.md` → take the new lines.
+
+## CH-101 · `--whole` drafts only what the changed tests import, and says the cost first
+
+- **Date:** 2026-11-30 · **Version:** 0.90.0
+- **Touches:** `tool/spry.py` (`falsify suggest --whole`, `falsify suggest`, `falsify run`)
+- **Why:** `suggest --whole` took a source file when its name was any word on a test's import
+  line — `describe`, `expect`, `vitest`, every name brought in — and pointed each control at every
+  changed test file. In one project's test merge that drafted 660 controls × 25 test files, days
+  under the heavy lock while every other session's `gate` waited; checking the real imports by hand
+  removed 249 of them.
+  - A quoted module path now counts by its last part only (`'../src/orders/index'` → `orders`);
+    a line with no quoted path (Python, Rust, Java) by its words before any `{`, keywords aside.
+  - Each control expects only the changed tests that import its file, and runs only those.
+  - `suggest` and `run` print `estimate · <controls> · <test-file runs> · about <time>` — the time
+    from the median seconds a control took over the last five recorded runs — before the lock is
+    taken, so a run of days is stopped before it blocks anyone.
+- **Adapt:** nothing. Narrowing further by line coverage stays a project's own script: it needs
+  the test runner's coverage provider, and a row it drops is `skipped — <reason>`, which
+  `merge-check` accepts.
+- **Migrate:** nothing.
