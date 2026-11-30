@@ -386,7 +386,10 @@ first so a slow one never runs only to be thrown away by a lint error.
   long; the wait is over before any command starts, so it never counts against a timeout, and the
   step log keeps it apart as `waited`. Commands the run starts see `SPRY_LOCK_HELD`, and a spry
   started with it set runs directly. `spry check` and a gate skipped on its stamp never wait. spry
-  orders the runs; worker counts stay the project's.
+  orders the runs; worker counts stay the project's. `{"slots": 2, "long": 5}` lets two runs go at
+  once, each slot its own file (`x.lock`, `x.lock.2`); a run whose usual time — the gate's step
+  medians, the falsify estimate — is `long` minutes or more, or unknown, takes only the first, so a
+  short run never waits behind a long one and two long ones never run together (CH-102).
 - **A branch that changed only test files** (and documents) runs those files through their falsify
   runners instead of the affected tests — a test file cannot break another package's tests — and
   stamps green, marked `tests-only`, so it stands in for CI at a merge like any pass. It takes the

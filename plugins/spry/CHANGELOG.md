@@ -2157,3 +2157,17 @@ Entry format:
   the test runner's coverage provider, and a row it drops is `skipped — <reason>`, which
   `merge-check` accepts.
 - **Migrate:** nothing.
+
+## CH-102 · A second lock slot, kept for short runs
+
+- **Date:** 2026-11-30 · **Version:** 0.91.0
+- **Touches:** `tool/spry.py` (`gate`, `falsify run`, `watch`)
+- **Why:** `checks.lock` let one heavy run through at a time, so a gate of two minutes waited
+  behind a falsify run of an hour. `checks.lock` now also takes `{"slots": 2, "long": 5}`: two runs
+  at once, and a run whose usual time is `long` minutes or more — or not yet known — takes only the
+  first slot. One long run and one short one go side by side; two long ones still never do. The
+  usual time is the gate's step medians (CH-69) or the falsify estimate (CH-101). Without `long`,
+  any run takes any slot. `true` is one slot, as before; a run that waits says when it is long.
+- **Adapt:** a project with `checks.lock: true` whose machine has room for one more run chooses
+  `{"slots": 2, "long": <minutes>}` — a little over its usual gate.
+- **Migrate:** nothing.

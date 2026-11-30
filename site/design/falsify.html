@@ -183,7 +183,8 @@ So:</p>
   <li><strong>One heavy run at a time, if you ask.</strong> With <code>checks.lock: true</code> a falsify run
   waits for any gate or falsify run in another worktree of the clone to finish, and holds the same
   <a href="gate.html">lock</a> while it runs. The wait ends before the first test starts, so it never
-  counts against <code>falsify.timeout</code>.</li>
+  counts against <code>falsify.timeout</code>. With two <a href="gate.html">slots</a>, a falsify run of
+  <code>long</code> minutes or more takes only the first, so short gates keep going beside it.</li>
 </ul>
 
 <h2>Safety</h2>
