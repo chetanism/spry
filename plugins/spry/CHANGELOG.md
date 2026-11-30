@@ -2171,3 +2171,19 @@ Entry format:
 - **Adapt:** a project with `checks.lock: true` whose machine has room for one more run chooses
   `{"slots": 2, "long": <minutes>}` — a little over its usual gate.
 - **Migrate:** nothing.
+
+## CH-103 · Pace shows which test files the affected tests pick
+
+- **Date:** 2026-11-30 · **Version:** 0.92.0
+- **Touches:** `tool/spry.py` (`gate`, `pace`), `skills/pace`
+- **Why:** the runner chooses the affected tests a file at a time, so one slow test file that a
+  change picks again and again costs every slice that touches any of its imports. Nothing showed
+  which files those were: the step log kept each step's seconds, never its files. The gate now
+  adds the files the affected tests and a step's related tests ran to its step-log line — how
+  many, and the 30 slowest with their seconds, read from vitest, jest and pytest output — and
+  prints nothing more. `spry pace` ranks them under *Test files picked*, by their time across the
+  slices' gates; `/spry:pace` reads that section, and a file picked often and slowly whose tests
+  import different code is a finding: split it so a change picks only its part (`/spry:task`).
+- **Adapt:** nothing. A runner that prints no time per file (pytest) is ranked by how often it was
+  picked.
+- **Migrate:** nothing.

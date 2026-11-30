@@ -16,7 +16,7 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
    `python3 spry/tool/spry.py pace --summary $ARGUMENTS` — the head, the limits loosened, the flags
    counted, the size table and before/after, a third of the page — and reads
    `spry/knowledge/process-changes.md` and `pace` in `spry/spry.config.json`. It opens
-   `.spry/view/pace.md` only for a section a finding needs (*Red checks*, *Subagents*, *Findings*),
+   `.spry/view/pace.md` only for a section a finding needs (*Red checks*, *Test files picked*, *Subagents*, *Findings*),
    and runs `spry pace <SL-n>` for a slice it will cite. It never reads the session logs, which hold
    everything the agent saw. It returns, for each finding: the evidence (slice and number), what it
    means, and one proposal.
@@ -41,6 +41,10 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
      the agent has not been taught (`/spry:record`), or a rule the linter can fix by itself
      (a `fix` on its `checks.fast` entry). A check red in most slices with no rule named is run too late: the fast gate
      while building;
+   - **test files picked:** a file at the top of *Test files picked*, picked in several slices,
+     whose tests import different modules (read its imports) — a change picks all of it for one
+     part. The proposal is a split along its imports, a `/spry:task`. One import side, or rarely
+     picked → no finding: two files would only pay the setup twice;
    - **subagents:** one kind in *Subagents* holding most of the subagents' time or spend with
      nothing to show for it in *Findings* — reviews that find nothing, fixes longer than the
      build;

@@ -680,7 +680,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
 
 ## 17. Pace — where a slice's time goes
 
-> **Status:** built in CH-44 (0.33.0); the `/spry:pace` skill in CH-47 (0.36.0); `/spry:retro`, which joins it with memory-check, in CH-48 (0.37.0); tokens, falsify outcomes and gate reruns in CH-57 (0.46.0); red checks by rule, subagents by kind, review findings and a comparison within one size in CH-61 (0.50.0); bugs filed later, by the slice that introduced them, in CH-62 (0.51.0); spend by phase in CH-76 (0.65.0), with subagents and one-call requests in CH-77 (0.66.0). Prototype: `docs/spikes/pace.py`.
+> **Status:** built in CH-44 (0.33.0); the `/spry:pace` skill in CH-47 (0.36.0); `/spry:retro`, which joins it with memory-check, in CH-48 (0.37.0); tokens, falsify outcomes and gate reruns in CH-57 (0.46.0); red checks by rule, subagents by kind, review findings and a comparison within one size in CH-61 (0.50.0); bugs filed later, by the slice that introduced them, in CH-62 (0.51.0); spend by phase in CH-76 (0.65.0), with subagents and one-call requests in CH-77 (0.66.0); the test files the affected tests picked in CH-103 (0.92.0). Prototype: `docs/spikes/pace.py`.
 
 Purpose: show where each slice's time and tokens went — the agent, the checks, waiting on a person —
 so that person can judge what to change: the process, the config, the tests, or spry. Report only;
@@ -695,7 +695,9 @@ it never changes anything.
     stamp, docs only, tests only, or a quiet retry with the seconds its first attempt took
     (`retry_lost`). For a fast check that failed it holds the rules the check's output named and
     how often (`red`), the twelve most frequent: `.spry/gate/last.log` has the whole output, but
-    only until the next red gate. A falsify line holds its controls and how many were caught,
+    only until the next red gate. For the affected tests and a step's related tests — the steps whose
+    files the runner chooses — it holds how many test files ran and the 30 slowest with their seconds
+    (`picked`), read from vitest, jest and pytest output; the gate prints none of them. A falsify line holds its controls and how many were caught,
     survived and unreliable. A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
     fails the command. The gate figures on the page come from this log, for every agent. A slice
     with no step lines (before CH-44) falls back to the gate output in the session log.
@@ -1659,6 +1661,13 @@ in `spry/history/writ.md`, then retires `canon/`.
   and `run --before`. Rejected: line coverage as the proof — it stays the same when an assertion is
   dropped; an AC cited many times as a finding by itself — in one project the 114 tests citing one
   criterion each checked different behaviour.
+- 2026-11-30 — pace shows which test files the affected tests pick (CH-103, 0.92.0, §17). Splitting
+  a test file pays only when the runner picks it often, it is slow, and its tests import different
+  code; nothing recorded the first two. The gate adds the files a runner-chosen test step ran to
+  its step-log line — the 30 slowest, so the line stays short — and `pace` ranks them by time.
+  Rejected: splitting as part of `/spry:test-review` — its proof is falsify, a split loses nothing
+  for falsify to find, and a new file breaks its before-and-after; spry judging the split itself —
+  only the runner knows the import graph, so the agent reads the file's imports.
 
 ## 24. Worktrees and progress
 
