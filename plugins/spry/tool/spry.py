@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.90.0"
+VERSION = "0.91.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -3476,22 +3476,43 @@ LOCK_BYTE = 1 << 30  # Windows locks a byte, and a locked byte cannot be read: f
 LOCK_WAITED = [0.0]  # seconds this process spent waiting, for the step log
 
 
-def lock_path(project: Project) -> str | None:
-    """The file `gate` and `falsify run` lock while they run, or None with `checks.lock` off. By
-    default one file per clone, named after its common git directory, so every worktree shares it."""
-    checks = project.config.get("checks") or {}
-    on = checks.get("lock", False)
-    if not isinstance(on, bool):
-        raise SystemExit(f"spry.config.json: checks.lock is `{on}` — use true or false")
-    if not on:
+def lock_config(project: Project) -> dict | None:
+    """`checks.lock` as {"slots": n, "long": minutes or None}, or None when off. `true` is one slot;
+    `{"slots": 2, "long": 5}` is two, and a run of five minutes or more — or of no known time — takes
+    only the first, so one long run never holds up a short one and two long ones never run together."""
+    on = (project.config.get("checks") or {}).get("lock", False)
+    if on is False:
         return None
-    given = str(checks.get("lock_path") or "")
+    if on is True:
+        return {"slots": 1, "long": None}
+    if isinstance(on, dict) and set(on) <= {"slots", "long"}:
+        slots, long = on.get("slots", 2), on.get("long")
+        if (isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1
+                and (long is None or isinstance(long, (int, float)) and not isinstance(long, bool) and long > 0)):
+            return {"slots": slots, "long": float(long) if long is not None else None}
+    raise SystemExit(f"spry.config.json: checks.lock is `{json.dumps(on)}` — use true, false, or "
+                     "{\"slots\": 2, \"long\": <minutes>}")
+
+
+def lock_path(project: Project) -> str | None:
+    """The file `gate` and `falsify run` lock while they run — the first slot's — or None with
+    `checks.lock` off. By default one file per clone, named after its common git directory, so every
+    worktree shares it."""
+    if lock_config(project) is None:
+        return None
+    given = str((project.config.get("checks") or {}).get("lock_path") or "")
     if given:
         return os.path.abspath(os.path.join(project.root, os.path.expanduser(given)))
     done = git(project.root, "rev-parse", "--path-format=absolute", "--git-common-dir")
     common = done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else project.root
     key = hashlib.sha1(os.path.realpath(common).encode("utf-8")).hexdigest()[:12]
     return os.path.join(tempfile.gettempdir(), f"spry-{key}.lock")
+
+
+def lock_paths(project: Project) -> list:
+    """Every slot's file, the first slot's first: `x.lock`, then `x.lock.2`, `x.lock.3` …"""
+    conf, first = lock_config(project), lock_path(project)
+    return [] if first is None else [first] + [f"{first}.{n}" for n in range(2, conf["slots"] + 1)]
 
 
 def lock_try(handle) -> bool:
@@ -3521,23 +3542,39 @@ def lock_holder(path: str) -> str:
 
 
 @contextlib.contextmanager
-def heavy_lock(project: Project, what: str, say=print):
-    """One heavy run at a time on this machine (`checks.lock`): wait for the lock, hold it for the
-    body, yield the seconds waited. `SPRY_LOCK_HELD` in the environment means a caller holds it —
-    a gate a test command starts, a wrapper script — so the body runs directly."""
-    path = None if os.environ.get(LOCK_ENV) else lock_path(project)
-    if path is None:
+def heavy_lock(project: Project, what: str, say=print, seconds: float | None = None):
+    """One heavy run at a time on this machine (`checks.lock`): wait for a slot, hold it for the
+    body, yield the seconds waited. `seconds` is the run's usual time, None when unknown; with
+    `long` set, a run that long or of unknown time takes only the first slot, a shorter one any.
+    `SPRY_LOCK_HELD` in the environment means a caller holds it — a gate a test command starts, a
+    wrapper script — so the body runs directly."""
+    paths = [] if os.environ.get(LOCK_ENV) else lock_paths(project)
+    if not paths:
         yield 0.0
         return
-    os.makedirs(native(os.path.dirname(path)), exist_ok=True)
-    handle = os.fdopen(os.open(native(path), os.O_RDWR | os.O_CREAT, 0o666), "r+", encoding="utf-8")
-    started, told = time.time(), False
+    limit = lock_config(project)["long"]
+    if limit is not None and len(paths) > 1 and (seconds is None or seconds >= limit * 60):
+        why = f"about {duration(seconds)}" if seconds is not None else "no usual time yet"
+        paths, kind = paths[:1], f"a long run ({why}) takes only the first slot — "
+    else:
+        kind = ""
+    os.makedirs(native(os.path.dirname(paths[0])), exist_ok=True)
+    handles = [os.fdopen(os.open(native(p), os.O_RDWR | os.O_CREAT, 0o666), "r+", encoding="utf-8") for p in paths]
+    started, told, handle, path = time.time(), False, None, None
     try:
-        while not lock_try(handle):
-            if not told:
-                say(f"– waiting for the lock: {lock_holder(path)}")
-                told = True
-            time.sleep(LOCK_POLL)
+        while handle is None:
+            for h, p in zip(handles, paths):
+                if lock_try(h):
+                    handle, path = h, p
+                    break
+            else:
+                if not told:
+                    say(f"– waiting for the lock: {kind}{'; '.join(lock_holder(p) for p in paths)}")
+                    told = True
+                time.sleep(LOCK_POLL)
+        for h in handles:
+            if h is not handle:
+                h.close()
         waited = time.time() - started
         LOCK_WAITED[0] += waited
         if told:
@@ -3558,7 +3595,9 @@ def heavy_lock(project: Project, what: str, say=print):
             except OSError:
                 pass
     finally:
-        handle.close()  # closing the file gives the lock back
+        for h in handles:
+            if not h.closed:
+                h.close()  # closing the file gives the lock back
 
 
 def run_command(command: str, cwd: str, timeout: int, env: dict | None = None):
@@ -3859,11 +3898,8 @@ def jobs_for(project: Project, wanted, controls: int) -> int:
 WIDE_CONTROL = 20
 
 
-def falsify_estimate(project: Project, plan: list) -> str:
-    """What a plan will cost, said before the heavy lock is taken: its controls, the test-file runs
-    they ask for, and — from the median seconds a control took over the last five recorded runs —
-    about how long. A plan of days is stopped before it holds every other session's `gate`."""
-    runs = sum(len(e["_tests"] if "_tests" in e else e.get("files") or []) for e in plan)
+def falsify_per_control(project: Project):
+    """The median seconds a control took over the last five recorded runs, or None."""
     per = []
     for row in reversed(pace_steps(project)):
         if row.get("command") == "falsify" and isinstance(row.get("seconds"), (int, float)) \
@@ -3871,11 +3907,25 @@ def falsify_estimate(project: Project, plan: list) -> str:
             per.append(row["seconds"] / row["controls"])
             if len(per) == 5:
                 break
+    return sorted(per)[len(per) // 2] if per else None
+
+
+def falsify_estimate(project: Project, plan: list) -> str:
+    """What a plan will cost, said before the heavy lock is taken: its controls, the test-file runs
+    they ask for, and — from the median seconds a control took over the last five recorded runs —
+    about how long. A plan of days is stopped before it holds every other session's `gate`."""
+    runs = sum(len(e["_tests"] if "_tests" in e else e.get("files") or []) for e in plan)
     out = f"{len(plan)} control{'s' if len(plan) != 1 else ''} · {runs} test-file run{'s' if runs != 1 else ''}"
-    if per and plan:
-        each = sorted(per)[len(per) // 2]
+    each = falsify_per_control(project)
+    if each is not None and plan:
         out += f" · about {duration(each * len(plan))} at {duration(each)} a control, as the last runs took"
     return out
+
+
+def falsify_seconds(project: Project, plan: list):
+    """About how long a plan takes, for the lock's slots; None when no run was recorded."""
+    each = falsify_per_control(project)
+    return None if each is None else each * len(plan)
 
 
 def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, jobs=None) -> list:
@@ -3917,7 +3967,7 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
     signal.signal(signal.SIGTERM, interrupt)
     try:
         # The wait is before the first command starts, so it never counts against `falsify.timeout`.
-        with heavy_lock(project, "falsify run", say):
+        with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
             if jobs > 1:
                 results = falsify_parallel(project, plan, table, timeout, groups, jobs, say)
             else:
@@ -3956,7 +4006,7 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
     timeout = int(project.config.get("falsify", {}).get("timeout", 600))
     plan = [e for _n, e in again]
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
-    with heavy_lock(project, "falsify run", say):
+    with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
         ran = falsify_parallel(project, plan, table, timeout, groups, jobs_for(project, jobs, len(plan)), say, commit=fork)
     out = list(results)
     for (n, _e), (_entry, result, _note) in zip(again, ran):
@@ -8036,7 +8086,9 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
     fast_count = len(project.config.get("checks", {}).get("fast") or [])
     failed, left_out = [], False
     usual = step_estimates(project, [name for name, *_ in steps])
-    with heavy_lock(project, "gate", say) as waited:
+    timed = [name for name, *_ in steps if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
+    known = sum(usual.values()) if all(name in usual for name in timed) else None
+    with heavy_lock(project, "gate", say, known) as waited:
         if waited >= 0.1:
             seen["waited"] = round(waited, 1)
         if usual:
@@ -11026,15 +11078,18 @@ def watch_render(project: Project, colour: bool = False, width: int | None = Non
     for event in events:
         by_root.setdefault(os.path.realpath(str(event.get("root") or "")), []).append(event)
     top = [f"{time.strftime('%H:%M:%S', time.localtime(now))} · spry watch"]
-    lock = None
+    locks = []
     try:
-        lock = lock_path(project)
+        locks = [p for p in lock_paths(project) if os.path.exists(native(p))]
     except SystemExit:
         pass
-    if lock and os.path.exists(native(lock)):
+    held = []
+    for lock in locks:
         with open(native(lock), "a+") as handle:
-            free = lock_try(handle)
-        top.append("heavy-check lock free" if free else lock_holder(lock))
+            if not lock_try(handle):
+                held.append(lock_holder(lock))
+    if locks:
+        top.append("; ".join(held) if held else "heavy-check lock free")
     panels = []
     for row in worktree_rows(project, conf):
         if row.get("gone"):

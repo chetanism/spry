@@ -2737,14 +2737,14 @@ class Falsify(unittest.TestCase):
         self.gate()
         self.assertEqual(self.ran(log), ["f", "t", "f", "t"], "a code change runs everything")
 
-    def lock_on(self):
+    def lock_on(self, value=True):
         """`checks.lock` on, with a lock file of the test's own. Returns its path."""
         lock = os.path.join(tempfile.mkdtemp(), "heavy.lock")
         self.addCleanup(shutil.rmtree, os.path.dirname(lock))
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path) as handle:
             config = json.load(handle)
-        config.setdefault("checks", {}).update({"lock": True, "lock_path": lock})
+        config.setdefault("checks", {}).update({"lock": value, "lock_path": lock})
         with open(path, "w") as handle:
             json.dump(config, handle)
         return lock
@@ -2831,6 +2831,61 @@ class Falsify(unittest.TestCase):
         with unittest.mock.patch.object(spry, "heavy_lock", wraps=spry.heavy_lock) as taken:
             self.run_plan([self.guard("    if count >= 3:", ["S-1/AC-1"])], dry=True)
         taken.assert_not_called()
+
+    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
+    def test_a_lock_of_two_slots_keeps_one_for_short_runs(self):
+        """CH-102: a long run takes only the first slot, so a short one never waits behind it."""
+        lock = self.lock_on({"slots": 2, "long": 5})
+        project = spry.Project(self.root)
+        self.assertEqual(spry.lock_paths(project), [lock, lock + ".2"])
+        self.hold(lock)
+        said = []
+        with spry.heavy_lock(project, "gate", said.append, 60) as waited:
+            self.assertEqual(os.environ["SPRY_LOCK_HELD"], lock + ".2", "a short run takes the free slot")
+            with open(lock + ".2") as handle:
+                self.assertEqual(json.loads(handle.read())["what"], "gate")
+        self.assertEqual((round(waited), said), (0, []))
+        for seconds, why in [(600, "about 10m00s"), (None, "no usual time yet")]:
+            said = []   # the second slot is free, but a long run does not take it: it waits, and the test stops it there
+            with self.assertRaises(TimeoutError):
+                with unittest.mock.patch.object(spry.time, "sleep", side_effect=TimeoutError):
+                    with spry.heavy_lock(project, "falsify run", said.append, seconds):
+                        pass
+            self.assertEqual(said, [f"– waiting for the lock: a long run ({why}) takes only the first slot — "
+                                        "falsify run in /work/other (pid 4242) has held it for 2m05"], said)
+
+    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
+    def test_a_gate_of_unknown_time_waits_for_the_first_slot_and_a_short_one_goes_on(self):
+        log = self.gate_config("echo f >> LOG")
+        lock = self.lock_on({"slots": 2, "long": 5})
+        self.hold(lock, 0.3)
+        with unittest.mock.patch.object(spry, "LOCK_POLL", 0.05):
+            code, said = self.gate()
+        self.assertEqual(code, 0, said)
+        self.assertTrue(any("a long run (no usual time yet) takes only the first slot" in x for x in said), said)
+        rows = [{"command": "gate", "steps": [["spry check", 0.1, True], ["lint", 1.0, True], ["affected tests", 20.0, True]]}]
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), "a") as handle:
+            handle.write("".join(json.dumps(r) + "\n" for r in rows))
+        self.hold(lock)
+        said = []
+        self.assertEqual(spry.gate(spry.Project(self.root), force=True, say=said.append), 0, said)
+        self.assertFalse([x for x in said if "waiting for the lock" in x], said)
+
+    def test_the_lock_s_slots_are_checked(self):
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        for bad in [{"slots": 0}, {"slots": 2, "long": "5m"}, {"slots": True}, {"slots": 2, "short": 1}, 2]:
+            with open(path, "w") as handle:
+                json.dump({**config, "checks": {"lock": bad}}, handle)
+            with self.assertRaises(SystemExit, msg=bad):
+                spry.lock_path(spry.Project(self.root))
+        with open(path, "w") as handle:
+            json.dump({**config, "checks": {"lock": {"slots": 3}}}, handle)
+        project = spry.Project(self.root)
+        self.assertEqual(spry.lock_config(project), {"slots": 3, "long": None})
+        first = spry.lock_path(project)
+        self.assertEqual(spry.lock_paths(project), [first, first + ".2", first + ".3"])
 
     def red_config(self, log, output="FAIL  tests/test_limit.py > nothing"):
         """The affected tests fail with this output, and count their runs as `r`."""

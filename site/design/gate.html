@@ -102,6 +102,11 @@ to clear. <code>spry check</code>, and a gate skipped because nothing changed, n
 counted as the gate's own time. A script that takes the lock itself sets <code>SPRY_LOCK_HELD</code>, and
 the spry it starts runs directly. spry only puts the runs in a queue; how many workers each one uses stays
 your project's setting.</p>
+<p>One lock means a two-minute gate waits behind an hour of falsify. With
+<code>"lock": {"slots": 2, "long": 5}</code> two runs go at once, but a long one — its usual time, from
+the last green gates or the falsify estimate, is 5 minutes or more, or not known yet — waits for the
+first slot only. A short gate always finds the second; two long runs still take turns:</p>
+<pre><code>– waiting for the lock: a long run (about 42m10s) takes only the first slot — falsify run in /work/app-sl-12 (pid 4242) has held it for 2m05</code></pre>
 
 <h3>When the gate is red</h3>
 <p>A red gate is cheap to read and cheap to iterate on. Measured on a real project, half the full gates
