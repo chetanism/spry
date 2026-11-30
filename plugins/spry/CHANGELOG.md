@@ -2124,3 +2124,16 @@ Entry format:
 - **Adapt:** nothing
 - **Migrate:** `spry/process/testing.md` → take the *Test review* section; `spry/skills/` → add
   `test-review`.
+
+## CH-100 · Every generated block is left out of a line budget
+
+- **Date:** 2026-11-30 · **Version:** 0.89.0
+- **Touches:** `tool/spry.py` (`check`), `process/compacting.md`, `process/writing.md`
+- **Why:** `check` left out of a budget only the lines between `<!-- spry:index -->` markers
+  (CH-66). A milestone README's `<!-- spry:children -->` table grows a row per epic, task and bug,
+  so in one project a README went over its budget of 200 — 118 generated lines, 83 hand-written —
+  on progress refreshes alone, turning `check` red on the main branch with nothing to compact.
+  `check` now leaves out every `<!-- spry:<name> -->` block the tool fills, and says
+  `<n> of generated blocks not counted`.
+- **Adapt:** a project that raised a README budget to work round this can put it back.
+- **Migrate:** `spry/process/compacting.md` and `writing.md` → take the new lines.
