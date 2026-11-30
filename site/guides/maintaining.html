@@ -249,6 +249,12 @@ tests to change.</p>
   <li><strong>Red checks:</strong> how often each fast check failed a gate, and the rules behind most of
   those failures — a lint rule, a type error's number. A rule that fails the gate in slice after slice is
   a convention the agent was never taught, or one the linter could fix by itself.</li>
+  <li><strong>Test files picked:</strong> the test files your affected tests ran most, by the time they
+  took across the slices. Your runner picks whole files, so one slow file that many changes reach runs
+  in full for each of them. When its tests import different code, splitting it along those imports lets
+  a change pick only its part; <code>/spry:pace</code> reads the file's imports before it proposes that.
+  Read from vitest, jest and pytest output; pytest prints no time per file, so its files rank by how often
+  they were picked.</li>
   <li><strong>By size</strong>, with the spread: the lower quarter, the median and the upper quarter
   (p25 / median / p75) of spend and active time per 100 lines, for slices of each size.</li>
 </ul>

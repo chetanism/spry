@@ -3333,6 +3333,42 @@ class Falsify(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertFalse(any("quiet retry" in x for x in said), "an assertion or syntax error is not retried")
 
+    def test_gate_logs_the_files_the_affected_tests_ran(self):
+        """CH-103: the step-log line names the files the runner picked, with their seconds; nothing is printed."""
+        self.gate_config("true", affected="printf ' ✓ src/a.test.ts (3 tests) 1200ms\\n PASS  src/b.test.js\\n'")
+        code, said = self.gate()
+        self.assertEqual(code, 0, said)
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl")) as handle:
+            line = [json.loads(x) for x in handle][-1]
+        self.assertEqual(line["picked"], {"affected tests": {"n": 2, "top": [["src/a.test.ts", 1.2], ["src/b.test.js", None]]}})
+        self.assertFalse(any("src/a.test.ts" in x for x in said), "the files go to the log, not to the agent")
+
+    def test_ran_files_reads_what_vitest_jest_and_pytest_print(self):
+        out = ("\x1b[32m ✓\x1b[39m src/a.test.ts (3 tests) 120ms\n ❯ |web| src/b.test.ts (4 tests | 1 failed) 2.5s\n"
+               "   ✓ src/a.test.ts > suite > one 5ms\n FAIL  src/b.test.ts > suite > two\n"
+               "@x/api:test: PASS  src/c.test.js (5.123 s)\n PASS  unit  src/d.spec.tsx\n"
+               "tests/test_x.py ..F.s   [ 50%]\ntests/test_y.py::test_a PASSED  [ 75%]\n[gw0] [ 90%] PASSED tests/test_z.py::test_b\n"
+               "FAILED tests/test_x.py::test_c - boom\nTests  3 failed\nFAIL\tgithub.com/x/pkg\t0.1s\n")
+        self.assertEqual(spry.ran_files(out), {"src/a.test.ts": 0.1, "src/b.test.ts": 2.5, "src/c.test.js": 5.1,
+                                               "src/d.spec.tsx": None, "tests/test_x.py": None, "tests/test_y.py": None,
+                                               "tests/test_z.py": None})
+        many = "".join(f" ✓ t{n}.test.ts (1 test) {n}00ms\n" for n in range(40))
+        kept = spry.picked(many)
+        self.assertEqual((kept["n"], len(kept["top"]), kept["top"][0][0]), (40, spry.PICKED_KEPT, "t39.test.ts"))
+
+    def test_pace_ranks_the_files_the_tests_picked_by_their_time(self):
+        def gate(*files):
+            return {"steps": [], "picked": {"affected tests": {"n": len(files), "top": [list(f) for f in files]}}}
+        slices = [{"id": "SL-1", "gates": [gate(("a.test.ts", 30.0), ("b.test.ts", 2.0)), gate(("a.test.ts", 40.0))]},
+                  {"id": "SL-2", "gates": [gate(("b.test.ts", 3.0), ("c.py", None)), {"steps": []}]}]
+        rows = spry.pace_picked(slices)
+        self.assertIn("## Test files picked", rows)
+        self.assertIn("across 3 test steps", rows[3])
+        table = [r for r in rows if r.startswith("| `")]
+        self.assertEqual(table, ["| `a.test.ts` | 2 | 1 | 1m10 | 35.0s |", "| `b.test.ts` | 2 | 2 | 0m05 | 2.5s |",
+                                 "| `c.py` | 1 | 1 | – | – |"])
+        self.assertEqual(spry.pace_picked([{"id": "SL-1", "gates": [{"steps": []}]}]), [], "no section before 0.92.0")
+
     def test_gate_refuses_a_placeholder(self):
         self.gate_config("<lint command>")
         with self.assertRaises(SystemExit):

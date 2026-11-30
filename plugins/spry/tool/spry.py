@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.91.0"
+VERSION = "0.92.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -7746,6 +7746,8 @@ def named_commands(entries, key: str, prefix: str = "") -> list:
 
 STEP_TESTS = "step tests"
 STEP_RELATED = "related tests"
+# The test steps whose files the runner chooses, not spry: their files go in the step log (CH-103).
+PICKED_STEPS = ("affected tests", STEP_RELATED)
 
 
 def step_estimates(project: Project, names: list) -> dict:
@@ -7811,6 +7813,46 @@ GATE_KEEP_GOING = ("fast", "all", "off")
 # A path that names no test file is dropped when `gate --failed` looks for it in the project.
 FAILING_FILE = (re.compile(r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)"),
                 re.compile(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)"))
+
+
+# A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed
+# them: vitest (`✓ path (3 tests) 120ms`, `❯ path (3 tests | 1 failed) 1.2s`), jest (`PASS path (5.1 s)`,
+# the time only when slow), pytest (`path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`).
+# A line that names a test, not a file (`FAIL path > test`), is not a file run.
+RAN_FILE = (re.compile(r"[✓✔❯×✗↓]\s+(?:\|[^|\s]+\|\s+)?([^\s:>|]+\.[A-Za-z]{1,5})\s+\(\d+ tests?[^)]*\)"
+                       r"(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b)?"),
+            re.compile(r"\b(?:PASS|FAIL)\s+(?:[\w@./-]+\s+)??([^\s:>|]+\.[A-Za-z]{1,5})"
+                       r"(?:\s+\((\d+(?:\.\d+)?)\s*(ms|s)\))?\s*$"),
+            re.compile(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)"),
+            re.compile(r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"))
+PICKED_KEPT = 30   # a step-log line stays short: the slowest files a test step ran
+
+
+def ran_files(output: str) -> dict:
+    """{test file: seconds, or None when the runner printed none} — every file a runner's output
+    says it ran. What `pace` counts as the files the affected tests picked (§17)."""
+    found = {}
+    for line in ANSI.sub("", output).split("\n"):
+        for pattern in RAN_FILE:
+            m = pattern.search(line)
+            if not m:
+                continue
+            name = m.group(1).replace("\\", "/")
+            seconds = None
+            if m.lastindex and m.lastindex >= 3 and m.group(2):
+                seconds = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1)
+            if found.get(name) is None or seconds is not None:
+                found[name] = seconds if seconds is None else round(max(seconds, found.get(name) or 0), 1)
+            break
+    return found
+
+
+def picked(output: str) -> dict:
+    """What a gate's step-log line keeps of the files a test step ran: how many, and the
+    `PICKED_KEPT` slowest as [path, seconds or None]."""
+    files = ran_files(output)
+    top = sorted(files.items(), key=lambda kv: (kv[1] is None, -(kv[1] or 0), kv[0]))[:PICKED_KEPT]
+    return {"n": len(files), "top": [[name, seconds] for name, seconds in top]}
 
 
 def failing_files(output: str) -> list:
@@ -8114,6 +8156,10 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
+            if name in PICKED_STEPS:   # the files the runner chose: what `pace` ranks by picks and time
+                files = picked(done.stdout + done.stderr)
+                if files["n"]:
+                    seen.setdefault("picked", {})[name] = files
             if done.returncode != 0:
                 output = done.stdout + done.stderr
                 say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
@@ -9824,12 +9870,43 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
         rows += ["", "## Gate steps", "", "| step | runs | total | median | longest |", "|---|---:|---:|---:|---:|"]
         for name, values in sorted(steps.items(), key=lambda kv: -sum(kv[1])):
             rows.append(f"| {name} | {len(values)} | {pace_time(sum(values))} | {pace_median(values):.1f}s | {max(values):.1f}s |")
-    calls = sorted(([v, k, h, s["id"]] for s in chosen for v, k, h in s.get("slowest", [])), reverse=True)[:15]
+    rows += pace_picked(chosen)
+    calls =sorted(([v, k, h, s["id"]] for s in chosen for v, k, h in s.get("slowest", [])), reverse=True)[:15]
     if calls:
         rows += ["", "## Slowest single calls", "", "| time | slice | kind | command |", "|---:|---|---|---|"]
         for v, k, h, slice_id in calls:
             rows.append(f"| {pace_time(v)} | {slice_id} | {PACE_LABEL.get(k, k)} | `{h[:80].replace('|', '¦').replace('`', '')}` |")
     return "\n".join(rows) + "\n"
+
+
+def pace_picked(chosen: list, top: int = 15) -> list:
+    """The section *Test files picked*: the files the affected and related tests ran most, by the time
+    they took across the slices' gates (CH-103). A file the runner picks often and slowly is where
+    splitting it — when its tests import different code — keeps a change from picking all of it."""
+    files, runs = {}, 0
+    for s in chosen:
+        for g in s["gates"]:
+            for record in (g.get("picked") or {}).values():
+                runs += 1
+                for name, seconds in record.get("top") or []:
+                    cell = files.setdefault(name, {"picked": 0, "times": [], "slices": set()})
+                    cell["picked"] += 1
+                    cell["slices"].add(s["id"])
+                    if seconds is not None:
+                        cell["times"].append(seconds)
+    if not files:
+        return []
+    ranked = sorted(files.items(), key=lambda kv: (-sum(kv[1]["times"]), -kv[1]["picked"], kv[0]))[:top]
+    rows = ["", "## Test files picked", "",
+            f"The files the affected and related tests ran, across {runs} test steps, by their time in all of them — "
+            f"each run keeps its {PICKED_KEPT} slowest. A file picked often and slowly, whose tests import different "
+            "code, may split into files a change picks apart; read its imports first. Recorded since spry 0.92.0.", "",
+            "| file | picked | slices | total | median |", "|---|---:|---:|---:|---:|"]
+    for name, c in ranked:
+        timed = c["times"]
+        rows.append(f"| `{name}` | {c['picked']} | {len(c['slices'])} | "
+                    + (f"{pace_time(sum(timed))} | {pace_median(timed):.1f}s |" if timed else "– | – |"))
+    return rows
 
 
 PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "By size", "By level", "Before and after each change")
