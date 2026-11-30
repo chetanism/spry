@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.89.0"
+VERSION = "0.90.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -3859,6 +3859,25 @@ def jobs_for(project: Project, wanted, controls: int) -> int:
 WIDE_CONTROL = 20
 
 
+def falsify_estimate(project: Project, plan: list) -> str:
+    """What a plan will cost, said before the heavy lock is taken: its controls, the test-file runs
+    they ask for, and — from the median seconds a control took over the last five recorded runs —
+    about how long. A plan of days is stopped before it holds every other session's `gate`."""
+    runs = sum(len(e["_tests"] if "_tests" in e else e.get("files") or []) for e in plan)
+    per = []
+    for row in reversed(pace_steps(project)):
+        if row.get("command") == "falsify" and isinstance(row.get("seconds"), (int, float)) \
+                and isinstance(row.get("controls"), int) and row["controls"] > 0:
+            per.append(row["seconds"] / row["controls"])
+            if len(per) == 5:
+                break
+    out = f"{len(plan)} control{'s' if len(plan) != 1 else ''} · {runs} test-file run{'s' if runs != 1 else ''}"
+    if per and plan:
+        each = sorted(per)[len(per) // 2]
+        out += f" · about {duration(each * len(plan))} at {duration(each)} a control, as the last runs took"
+    return out
+
+
 def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, jobs=None) -> list:
     """Run a plan. Returns [(entry, result, note)], result caught | survived | unreliable."""
     whole = load_plan(project, plan_path)
@@ -3880,6 +3899,7 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         if blocker:
             say(f"serial: {blocker}")
             jobs = 1
+    say("estimate · " + falsify_estimate(project, plan))
     if dry:
         say(f"{jobs} worktrees in parallel" if jobs > 1 else "serial, in this tree")
         for (index, cwd), files in groups.items():
@@ -4279,6 +4299,7 @@ CONTROL_LINE = re.compile(GUARD_LINE.pattern + "|(" + OPERATOR.pattern + ")")
 # generic (`Array<Item>`) is never taken for a comparison.
 COMPARISON_FLIPS = [(">=", ">"), ("<=", "<"), (" > ", " >= "), (" < ", " <= ")]
 WRITE_ONE = "write one"
+IMPORT_WORDS = {"import", "from", "use", "using", "require", "mod", "as", "type", "pub", "crate", "super", "self"}
 QUOTED = re.compile(r"""(["'`])(?:\\.|(?!\1).)*\1""")
 ENDS_OPEN = re.compile(r"(?:[,(\[+\-*/%&|=?<>\\.]|\b(?:and|or|not)\b)\s*$")
 STARTS_OPEN = re.compile(r"^\s*(?:[)\]}.?:&|,]|(?:and|or)\b)")
@@ -4488,23 +4509,44 @@ INVARIANT_MARK = re.compile(r"(?:#|//|/\*)\s*invariant\b", re.I)
 
 
 # A test's line that brings code in: what `suggest --whole` reads to find the code it tests.
-IMPORT_LINE = re.compile(r"^\s*(?:import|from|use|using|require)\b|\brequire\s*\(|\bimport\s*\(|\bmod\s+\w+\s*;")
+IMPORT_LINE = re.compile(r"^\s*(?:import|from|use|using|require)\b|\brequire\s*\(|\bimport\s*\(|\bmod\s+\w+\s*;"
+                         r"|\bfrom\s*['\"`]")
+QUOTED = re.compile(r"""['"`]([^'"`\s]+)['"`]""")
+
+
+def imported_names(text: str) -> set:
+    """What a test file imports, as `source_name` would call each: a quoted module path gives its last
+    part (`'../src/orders/index'` → `orders`, `'@acme/domain'` → `domain`), never the names brought in
+    from it or the folders on the way; a line with no quoted path (Python, Rust, Java) gives its words
+    up to any `{`, keywords aside."""
+    names = set()
+    for line in text.split("\n"):
+        if not IMPORT_LINE.search(line):
+            continue
+        quoted = QUOTED.findall(line)
+        if not quoted:  # the words before any `{`: a JavaScript import's names wait for its quoted path
+            names |= set(re.findall(r"[\w-]+", line.split("{")[0])) - IMPORT_WORDS
+        for spec in quoted:
+            parts = [s for s in re.split(r"[/\\]", spec) if s not in ("", ".", "..")]
+            if not parts:
+                continue
+            parts[-1] = os.path.splitext(parts[-1])[0] if "." in parts[-1][1:] else parts[-1]
+            names.add(parts[-2] if parts[-1] in GENERIC_STEMS and len(parts) > 1 else parts[-1])
+    return names
 
 
 def whole_sources(project: Project, base: str) -> tuple:
-    """(changed test files, [(source file, line)]) for `suggest --whole`: the test files this branch
-    changed that are still there, and every line of each source file they import, by its name."""
+    """(changed test files, [(source file, line)], {test file: names it imports}) for `suggest --whole`:
+    the test files this branch changed that are still there, and every line of each source file one of
+    them imports, by its name."""
     done = git(project.root, "diff", "--relative", "--name-only", f"{base}...HEAD", "--", ".", ":(exclude)spry")
     if done.returncode != 0:
         raise PlanError(f"git diff against {base} failed: {done.stderr.strip()}")
     globs = project._test_globs()
     tests = sorted(rel for rel in done.stdout.split("\n") if rel and any(g.match(rel) for g in globs)
                    and EXPECT_FILE_NAME.match(rel.rsplit("/", 1)[-1]) and os.path.isfile(native(os.path.join(project.root, rel))))
-    words = set()
-    for rel in tests:
-        for line in read(os.path.join(project.root, rel)).split("\n"):
-            if IMPORT_LINE.search(line):
-                words |= set(re.findall(r"[\w-]+", line))
+    imports = {rel: imported_names(read(os.path.join(project.root, rel))) for rel in tests}
+    words = set().union(*imports.values()) if imports else set()
     skip = globs + [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
     exclude = [glob_regex(g) for g in falsify_exclude(project)]
     listed = git(project.root, "ls-files", "--", ".", ":(exclude)spry").stdout.split("\n")
@@ -4516,7 +4558,7 @@ def whole_sources(project: Project, base: str) -> tuple:
             lines += [(rel, line) for line in read(os.path.join(project.root, rel)).split("\n")]
         except (OSError, UnicodeDecodeError):
             continue
-    return tests, lines
+    return tests, lines, imports
 
 
 def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool = True, notes: list | None = None,
@@ -4538,7 +4580,7 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
     rule = control_rule(project)
     dropped: collections.Counter = collections.Counter()
     if whole:
-        changed, added = whole_sources(project, base)
+        changed, added, imports = whole_sources(project, base)
         removed, expect, fallback = collections.Counter(), changed, False
         if notes is not None:
             notes.append(f"whole: {len({p for p, _ in added})} source files imported by {len(changed)} changed test "
@@ -4564,7 +4606,9 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
     def entry(path, source, with_, label):
         out = {"control": " ".join(source.split())[:70], "file": path, "find": source,
                "with": with_, "mutation": label, "expect": list(expect)}
-        if cited:  # only the tests that can notice: those naming the source file; none → nothing to run
+        if whole:  # only the changed tests that import this file can notice it, so only they are expected
+            out["expect"] = out["files"] = [t for t in changed if source_name(path) in imports[t]]
+        elif cited:  # only the tests that can notice: those naming the source file; none → nothing to run
             out["files"] = naming_tests(project, path, cited)
         return out
 
@@ -12046,6 +12090,8 @@ def main(argv=None) -> int:
                     print("the branch adds no source lines — nothing to falsify; merge-check accepts an empty table")
                     return 0
                 print(f"{len(plan)} candidate control{'s' if len(plan) != 1 else ''} → {project.rel(out)}")
+                if plan:
+                    print("estimate · " + falsify_estimate(project, plan))
                 if plan and not plan[0]["expect"]:
                     print("fill in `expect` — the slice covers no story criteria and is not under a bug or a task; "
                           "name a test file if one guards it")
