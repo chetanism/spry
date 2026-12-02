@@ -48,9 +48,8 @@ from the plan itself.</p>
 <thead><tr><th>Table</th><th>Holds</th></tr></thead>
 <tbody>
 <tr><td>In progress</td><td>Slices that are open, or claimed, or have a branch named <code>sl-&lt;n&gt;-…</code>. Leave these to their owner.</td></tr>
-<tr><td>Ready to build</td><td>Planned slices with nothing unfinished in their way. The first row is next — <code>/spry:slice-open</code> with no ID offers it.</td></tr>
-<tr><td>Needs slicing</td><td>Ready items with no slice, or with criteria no slice covers.</td></tr>
-<tr><td>Blocked</td><td>Items waiting on unfinished work, naming each blocker, where it stands on this page, and who owns it.</td></tr>
+<tr><td>Slices</td><td>Every planned slice: those ready to build first — the first row is next, and <code>/spry:slice-open</code> with no ID offers it — then those waiting. Its <em>Blocked by</em> column names each blocker, where it stands on this page, and who owns it.</td></tr>
+<tr><td>Needs slicing</td><td>Ready items with no slice, or with criteria no slice covers. Those waiting on unfinished work come last, with their own <em>Blocked by</em>.</td></tr>
 <tr><td>Needs planning</td><td>Drafts to finish, and items with no children yet.</td></tr>
 </tbody></table></div>
 <ul>
@@ -121,7 +120,11 @@ optionally:</p>
 <pre data-label="Terminal"><code><span class="p">$ </span>python3 spry/tool/spry.py serve   <span class="c"># opens http://127.0.0.1:8765/</span></code></pre>
 <ul>
   <li><strong>The plan tree beside every page</strong>, each item with a mark for where it stands and
-  its done/total; the branch you are on opens itself.</li>
+  its done/total; the branch you are on opens itself. Two boxes above it show or hide done items
+  (shown at first) and dropped ones (hidden at first); your browser remembers the choice.</li>
+  <li><strong>A milestone picker on the backlog</strong>: untick a milestone you are not working on
+  now and its rows leave the page. A row waiting on something inside it still names it. The view is
+  a link you can keep; nothing in the plan changes.</li>
   <li><strong>Every document rendered at its own path</strong>, so its links work as on GitHub. Its
   generated blocks are built for your working tree, so the backlog and coverage pages are your
   branch's, not the main branch's.</li>

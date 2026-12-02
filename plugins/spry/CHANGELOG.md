@@ -2187,3 +2187,20 @@ Entry format:
 - **Adapt:** nothing. A runner that prints no time per file (pytest) is ranked by how often it was
   picked.
 - **Migrate:** nothing.
+
+## CH-104 · Backlog: one slices table; serve hides milestones, done and dropped
+
+- **Date:** 2026-12-02 · **Version:** 0.93.0
+- **Touches:** `tool/spry.py` (`backlog`, `serve`), `skills/status`
+- **Why:** a blocked slice sat in *Blocked* beside blocked stories, tasks and bugs, far from the
+  slices ready beside it, so reading what a part of the plan still needs meant two tables. In
+  `serve`, a plan's dropped items filled the tree, and a milestone nobody is working on now filled
+  the backlog. The backlog now has one *Slices* table: the ready ones first, in plan order, then the
+  blocked ones, each with a *Blocked by* column. *Blocked* is gone: an item still to slice that
+  waits stays in *Needs slicing*, last, with its own *Blocked by*. `backlog --section ready` still
+  prints *Ready to build*, the ready slices alone, so `/spry:slice-open` never offers a blocked
+  one. In `serve`, two boxes over the tree show done items (on by default) and dropped ones (off),
+  kept by the browser, and the backlog has a box for each top-level item: untick one and its rows
+  go, while a blocker under it is still named. Nothing is written; `spry backlog` shows everything.
+- **Adapt:** nothing.
+- **Migrate:** nothing — `spry index` rewrites `spry/BACKLOG.md` on the main branch.

@@ -194,11 +194,12 @@ bugs — and what is built but not proven. Prints the coverage page on any branc
 
 <h3 id="backlog">backlog</h3>
 <p>What is being built, what to build next, and what stands in the way: <em>In progress</em>,
-<em>Ready to build</em>, <em>Needs slicing</em>, <em>Blocked</em> and <em>Needs planning</em>, in plan
-order.</p>
+<em>Slices</em> (ready to build first, then blocked, each with what it waits on), <em>Needs slicing</em>
+and <em>Needs planning</em>, in plan order.</p>
 <pre><code>spry backlog [--section NAME]… [--rows N] [--plain]</code></pre>
-<p><code>--section NAME</code> — only that section, named by its first words (<code>ready</code>,
-<code>blocked</code>); repeat it for more. <code>--rows N</code> — at most N rows of each table.
+<p><code>--section NAME</code> — only that section, named by its first words (<code>slices</code>,
+<code>needs slicing</code>); repeat it for more. <code>ready</code> prints <em>Ready to build</em>: the
+ready slices alone, never a blocked one. <code>--rows N</code> — at most N rows of each table.
 <code>--plain</code> — each link as its text alone. Most of a row is its links' paths: in a large plan the
 whole backlog runs to tens of thousands of tokens, and <code>/spry:slice-open</code> needs four rows.</p>
 

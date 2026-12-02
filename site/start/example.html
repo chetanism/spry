@@ -33,7 +33,7 @@ below is real, and passes spry's own checks.</p>
 
 <p>Shelf replaces the paper lending register at Riverside Reading Room, which lends about 400 books a
 week. The first milestone: <em>members can borrow books</em> — lend at the desk, record returns, see
-what is overdue.</p>
+what is overdue. The second, <em>members see their loans online</em>, has only its first task so far.</p>
 
 <h2>The plan is folders</h2>
 
@@ -55,6 +55,8 @@ M-1-members-borrow-books/
       S-2-loan-limit/
         README.md
         SL-2-refuse-over-limit.md       <span class="c"># an open slice</span>
+      S-3-lend-by-phone/
+        README.md                       <span class="c"># a dropped story: kept, says why</span>
       bugs/B-1-due-date-a-day-early/
         README.md                       <span class="c"># a bug</span>
         SL-4-due-date-in-library-time-zone.md
@@ -63,7 +65,12 @@ M-1-members-borrow-books/
       README.md                         <span class="c"># a draft feature</span>
   tasks/T-1-set-up-ci/
     README.md                           <span class="c"># technical work no story asks for</span>
-    SL-3-ci-pipeline.md</code></pre>
+    SL-3-ci-pipeline.md
+M-2-members-see-their-loans/
+  README.md
+  tasks/T-2-loans-api/
+    README.md                           <span class="c"># waits on SL-4: due dates right first</span>
+    SL-6-member-loans-endpoint.md</code></pre>
 
 <p>IDs like <code>M-1</code>, <code>S-2</code> and <code>SL-4</code> are simple counters per type, never
 nested numbers — so moving a story to another feature is just moving its folder.</p>
@@ -204,9 +211,8 @@ order — bugs first, then tasks, then stories:</p>
   <thead><tr><th>Section</th><th>Shelf right now</th></tr></thead>
   <tbody>
     <tr><td><strong>In progress</strong></td><td>SL-2 Refuse a loan over the limit — Ravi, PR #14</td></tr>
-    <tr><td><strong>Ready to build</strong></td><td>SL-4 Due date in the library's time zone (bug B-1) — unblocks SL-5</td></tr>
-    <tr><td><strong>Blocked</strong></td><td>SL-5 Correct due dates on loans already made — waiting on SL-4</td></tr>
-    <tr><td><strong>Needs planning</strong></td><td>F-2 Return a book — still a draft, Asha's next step</td></tr>
+    <tr><td><strong>Slices</strong></td><td>SL-4 Due date in the library's time zone (bug B-1), ready — unblocks SL-5; then SL-5 Correct due dates on loans already made and SL-6 Member loans endpoint (task T-2), both blocked by SL-4</td></tr>
+    <tr><td><strong>Needs planning</strong></td><td>F-2 Return a book — still a draft, Asha's next step; M-2 Members see their loans online — no epics yet</td></tr>
   </tbody>
 </table>
 </div>
@@ -228,12 +234,16 @@ M-1 Members can borrow books                                  0 of 1 epics done 
         slice SL-1 Record a loan                              done · PR #9
       S-2 Loan limit                                          in progress · 0 of 1 slices · 0 of 2 criteria proven
         slice SL-2 Refuse a loan over the limit               open · PR #14
+      S-3 Lend a book by phone                                dropped
       bug B-1 Due date a day early on evening receipts        0 of 2 slices done
         slice SL-4 Due date in the library's time zone        planned
         slice SL-5 Correct due dates on loans already made    planned
     F-2 Return a book                                         no stories yet
   task T-1 Set up CI                                          done
-    slice SL-3 CI pipeline                                    done · PR #7</code></pre>
+    slice SL-3 CI pipeline                                    done · PR #7
+M-2 Members see their loans online                            no epics yet · stories 0 of 0 · all work 0 of 1
+  task T-2 Loans API for members                              0 of 1 slices done
+    slice SL-6 Member loans endpoint                          planned</code></pre>
 
 <p>Bugs and tasks are shown with their parent but do not count toward its progress — a feature is
 done when its stories are, not when its bugs are.</p>

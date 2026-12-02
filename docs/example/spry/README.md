@@ -26,6 +26,7 @@ audience: 2
 | Milestone | Progress |
 |---|---|
 | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) | 0 of 1 epics done · stories 0 of 2 · all work 1 of 4 · 1 open bug |
+| [M-2 Members see their loans online](plan/M-2-members-see-their-loans/README.md) | no epics yet · stories 0 of 0 · all work 0 of 1 |
 <!-- /spry:children -->
 
 ## For developers

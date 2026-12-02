@@ -595,7 +595,7 @@ class Backlog(Base):
 
     def sections(self, t):
         items = spry.backlog(t.project())
-        return {k: [i.id for i, _ in v] for k, v in items.items()}, items
+        return {k: [row[0].id for row in v] for k, v in items.items()}, items
 
     def test_plan_order_bugs_then_tasks_then_stories(self):
         t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
@@ -628,7 +628,7 @@ class Backlog(Base):
                          self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
                          self.key(f"{self.S2}/README.md"): story("S-2")})
         _, items = self.sections(t)
-        self.assertEqual([(i.id, need) for i, need in items["slicing"]], [("S-1", "AC-2"), ("S-2", "slices")])
+        self.assertEqual([(i.id, need) for i, need, _ in items["slicing"]], [("S-1", "AC-2"), ("S-2", "slices")])
 
     def test_blocked_names_what_it_waits_on(self):
         blocked = slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [T-1]\n")
@@ -639,6 +639,43 @@ class Backlog(Base):
         self.assertEqual(ids["slicing"], ["T-1"])
         self.assertEqual(ids["ready"], [])
 
+    def test_one_slices_table_ready_first_and_a_blocked_item_to_slice_says_so(self):
+        """CH-104: ready and blocked slices share one table, ready rows first; an item to slice that waits
+        stays under *Needs slicing*, last, naming what it waits on; `ready_only` keeps the ready rows alone."""
+        waits = slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [T-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): waits, self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): slice_("SL-3", state="planned", covers="[]"),
+                         self.key(f"{self.S2}/README.md"): story("S-2").replace("owner: A\n", "owner: A\nblocked_by: [T-1]\n")})
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertNotIn("### Blocked", page)
+        self.assertNotIn("### Ready to build", page)
+        rows = [line for line in page.split("### Slices")[1].split("###")[0].splitlines() if line.startswith("| ")]
+        self.assertTrue(rows[1].startswith("| 1 | [SL-3") and rows[1].endswith("| — | — |"), rows[1])
+        self.assertTrue(rows[2].startswith("| 2 | [SL-1"), rows[2])
+        self.assertIn("| [T-1 Title of T-1](plan/M-1-m/E-1-e/F-1-f/tasks/T-1-t/README.md) · needs slicing (A) |", rows[2])
+        slicing = page.split("### Needs slicing")[1].split("###")[0]
+        self.assertRegex(slicing, r"\| 1 \| \[T-1 [^\n]*\| — \|\n\| 2 \| \[S-2 [^\n]*· needs slicing \(A\) \|")
+        ready = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"), ready_only=True)
+        self.assertIn("### Ready to build", ready)
+        self.assertIn("| 1 | [SL-3", ready)
+        self.assertNotIn("| [SL-1", ready.split("### Needs")[0])
+
+    def test_hide_leaves_out_a_milestone_s_rows_but_never_a_blocker(self):
+        """CH-104: `serve`'s milestone picker — rows under a hidden top-level item go; one that blocks a
+        row shown is still named."""
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         "spry__plan__M-2-n__README.md": item("M-2"),
+                         "spry__plan__M-2-n__tasks__T-2-u__README.md": item("T-2", extra="blocked_by: [SL-1]\n"),
+                         "spry__plan__M-2-n__tasks__T-2-u__SL-2-b.md": slice_("SL-2", state="planned", covers="[]")
+                         .replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n")})
+        doc = os.path.join(t.root, "spry/BACKLOG.md")
+        self.assertIn("| [SL-2", spry.backlog_block(t.project(), doc))
+        page = spry.backlog_block(t.project(), doc, hide={"M-1"})
+        self.assertNotIn("| 1 | [SL-1", page)
+        self.assertIn("| 1 | [SL-2", page)
+        self.assertIn("[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build (A)", page)
+
     def test_rows_say_what_they_unblock_and_where_a_blocker_stands(self):
         waits = slice_("SL-2", state="planned", covers="[]").replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n")
         t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
@@ -648,8 +685,8 @@ class Backlog(Base):
         ready = next(line for line in page.splitlines() if line.startswith("| 1 | [SL-1"))
         self.assertTrue(ready.endswith("| [SL-2 Slice SL-2](plan/M-1-m/E-1-e/F-1-f/tasks/T-1-t/SL-2-b.md), "
                                        "[T-1 Title of T-1](plan/M-1-m/E-1-e/F-1-f/tasks/T-1-t/README.md) |"), ready)
-        self.assertIn("| [S-1 Title of S-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md) · ready to build (A); "
-                      "[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build (A) | A |", page)
+        self.assertIn("| A | [S-1 Title of S-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md) · ready to build (A); "
+                      "[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build (A) |", page)
 
     def test_an_agent_reads_only_the_rows_it_needs(self):
         """CH-77: `backlog --section --rows --plain` — the sections named, a few rows, links as text."""
@@ -658,16 +695,18 @@ class Backlog(Base):
                          self.key(f"{S}/SL-3-c.md"): slice_("SL-3", state="planned"),
                          self.key(f"{self.T}/README.md"): item("T-1", extra="blocked_by: [S-1]\n"),
                          self.key(f"{self.T}/SL-2-b.md"): waits})
-        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"), ready_only=True)
         cut = spry.page_trim(page, ["ready"], 1, True)
         self.assertTrue(cut.startswith("### Ready to build"), cut)
-        self.assertNotIn("### Blocked", cut)
+        self.assertNotIn("### Needs", cut)
         self.assertIn("| 1 | SL-1 Slice SL-1 |", cut)
         self.assertNotIn("| 2 |", cut)
         self.assertIn("… and 1 more", cut)
         self.assertNotIn("](plan/", cut)
-        self.assertIn("](plan/", spry.page_trim(page, ["ready", "blocked"], None, False))
-        self.assertIn("### Blocked", spry.page_trim(page, ["ready", "blocked"], None, False))
+        self.assertNotIn("| 3 |", spry.page_trim(page, ["ready"], None, True), "a blocked slice is never offered")
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertIn("](plan/", spry.page_trim(page, ["slices", "needs slicing"], None, False))
+        self.assertIn("### Needs slicing", spry.page_trim(page, ["slices", "needs slicing"], None, False))
         self.assertEqual(spry.page_trim(page, ["nothing"]), "")
 
     def test_check_refuses_a_dropped_blocker(self):
@@ -743,14 +782,14 @@ class Backlog(Base):
                             ("F-3 Title of F-3", "feature")):
             self.assertRegex(page, r"\| \[" + ident + r"\]\([^)]*\) \| " + kind + r" \|")
         self.assertIn("| # | Slice | Type | Part of |", page)
-        self.assertIn("| # | Item | Type | Part of | Waiting on | Owner |\n|--:|", page)
-        self.assertRegex(page, r"\| 1 \| \[SL-1 Slice SL-1\]")
+        self.assertIn("| # | Item | Type | Part of | Missing | Owner | Blocked by |\n|--:|", page)
+        self.assertRegex(page, r"\| 2 \| \[SL-1 Slice SL-1\]")
 
     def test_index_fills_the_page(self):
         t = self.tree(**{"spry__BACKLOG.md": self.PAGE})
         self.assertIn("spry/BACKLOG.md", spry.index(t.project(), dry=False))
         with open(os.path.join(t.root, "spry/BACKLOG.md")) as handle:
-            self.assertIn("### Ready to build", handle.read())
+            self.assertIn("### Slices", handle.read())
 
 
 class Done(Base):
@@ -5866,6 +5905,30 @@ class Serve(Base):
         self.assertRegex(page, r'<a href="[^"]*S-2-x/README.md" class="dropped"[^>]*><i class="mark dropped">')
         self.assertIn(".mark.dropped{background:var(--accent)", page)
         self.assertIn("aside a.dropped span", page)
+
+    def test_the_tree_hides_dropped_and_can_hide_done(self):
+        """CH-104: two boxes over the tree — done shown, dropped hidden — kept in the browser."""
+        page = self.get(self.tree(), f"/{F}/README.md")[2].decode()
+        self.assertIn('<input type="checkbox" id="show-done" checked>', page)
+        self.assertIn('<input type="checkbox" id="show-dropped">', page)
+        self.assertIn("aside:has(#show-dropped:not(:checked)) li:is(", page)
+        self.assertIn("localStorage", page)
+
+    def test_the_backlog_picks_which_milestones_show(self):
+        """CH-104: a box per top-level item on the backlog; unticked, its rows go."""
+        t = self.tree(**{"spry__BACKLOG.md": Backlog.PAGE, self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         "spry__plan__M-2-n__README.md": item("M-2"),
+                         "spry__plan__M-2-n__tasks__T-2-u__README.md": item("T-2"),
+                         "spry__plan__M-2-n__tasks__T-2-u__SL-2-b.md": slice_("SL-2", state="planned", covers="[]")})
+        page = self.get(t, "/spry/BACKLOG.md")[2].decode()
+        self.assertIn('name="show" value="M-1" checked>', page)
+        self.assertIn(">SL-1 Slice SL-1</a>", page)
+        page = self.get(t, "/spry/BACKLOG.md?pick=1&show=M-2")[2].decode()
+        self.assertIn('name="show" value="M-1">', page)
+        self.assertIn('name="show" value="M-2" checked>', page)
+        self.assertNotIn(">SL-1 Slice SL-1</a>", page)
+        self.assertIn(">SL-2 Slice SL-2</a>", page)
+        self.assertNotIn('class="pick"', self.get(t, f"/{F}/README.md")[2].decode())
 
     def test_the_qa_page_says_what_to_test_next(self):
         checks = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n"
