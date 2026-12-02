@@ -264,13 +264,14 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   criteria still unproven; and unproven criteria cited only in a comment or code. `spry coverage`
   prints it on any branch.
 - `spry/BACKLOG.md` holds a `<!-- spry:backlog -->` block: slices in progress (open, or a branch
-  named `sl-<n>-…` exists), ready to build, items that need slicing (no slice, or criteria no slice
-  covers), blocked items with what they wait on, and what needs planning (drafts, items with no
-  children). **Plan order, never typed:** by top-level item; inside one, bugs, tasks, then stories,
+  named `sl-<n>-…` exists), one table of planned *Slices* — ready to build first, then blocked, each
+  with a *Blocked by* column — items that need slicing (no slice, or criteria no slice covers; those
+  that wait last, with *Blocked by*), and what needs planning (drafts, items with no children). **Plan order, never typed:** by top-level item; inside one, bugs, tasks, then stories,
   in tree order; slices by ID. Every row has a *Part of* column: everything above it, top level
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
-  the slice or on something it is part of; a blocked row names each blocker with where it stands on
-  this page (in progress, ready to build, …) and its owner. `slice-open` with no ID offers its first ready row — or, with `slices.pick: ask`, lists the first
+  the slice or on something it is part of; *Blocked by* names each blocker with where it stands on
+  this page (in progress, ready to build, blocked, …) and its owner. `backlog --section ready`
+  prints *Ready to build*, the ready slices alone. `slice-open` with no ID offers its first ready row — or, with `slices.pick: ask`, lists the first
   four and recommends none. Every table numbers its rows from 1, and every row has a *Type*: story, task or bug — for a slice, what it builds;
   above those, the level (`feature`, …).
 - `spry/DONE.md` holds a `<!-- spry:done -->` block: every finished story, task and bug, newest
@@ -293,6 +294,9 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   its own path, so relative links work as on GitHub; its generated blocks are built for the working
   tree as it is shown (the same makers `index` uses); a sidebar holds the plan tree with done/total, a dropped item green and struck through (settled,
   not left to do);
+  boxes over the tree show done items (on) and dropped ones (off), kept by the browser — never hiding the
+  path to the page open, nor a done item with unfinished work under it;
+  the backlog has a box per top-level item, a GET form: unticked, its rows go, a blocker under it still named;
   an item gets its breadcrumbs and front-matter as badges (PR, issue, `covers`, `blocked_by`,
   `related` as links); search is `find`. Dot-folders and `SKIP_DIRS` are never served.
   **The QA page** (`/-/qa`) answers what to test next, per ready story's criterion: *ready to
@@ -959,7 +963,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `status [--level]` | roll-up from §6 |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
 | `coverage` | the coverage page (§13): defined vs done, built but not proven |
-| `backlog [--section]… [--rows] [--plain]` | the backlog page (§13): in progress, ready to build, needs slicing, blocked, needs planning; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads |
+| `backlog [--section]… [--rows] [--plain]` | the backlog page (§13): in progress, slices (ready, then blocked), needs slicing, needs planning — `ready` names the ready slices alone; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads |
 | `done` | the done page (§13): finished stories, tasks and bugs, newest first |
 | `work <owner> --since [--until] [--json]` | what one person built: their slices closed in the range under each story, task or bug, newest first; their slices being built now; closed slices with no owner or no date, named |
 | `owners --from-prs <file>` | once, for slices from before CH-40: fill a missing slice `owner` from its pull request's author (`gh pr list --json number,author`), a member's name by login |
@@ -1668,6 +1672,13 @@ in `spry/history/writ.md`, then retires `canon/`.
   Rejected: splitting as part of `/spry:test-review` — its proof is falsify, a split loses nothing
   for falsify to find, and a new file breaks its before-and-after; spry judging the split itself —
   only the runner knows the import graph, so the agent reads the file's imports.
+- 2026-12-02 — the backlog's slices in one table; `serve` hides milestones, done and dropped
+  (CH-104, 0.93.0, §13). Ready rows stay first, and `--section ready` keeps the ready rows alone,
+  so "the first row is next" holds for `slice-open`. Rejected: ready and blocked mixed in plan
+  order — every skill reading the backlog would have to skip blocked rows; a `focus:` field on a
+  milestone — a typed priority, which the plan order replaced (2026-10-09); the milestone picker in
+  `spry backlog` — no agent asked for it; hiding a blocker with its milestone — the row would lose
+  why it waits.
 
 ## 24. Worktrees and progress
 

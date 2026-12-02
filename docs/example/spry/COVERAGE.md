@@ -16,15 +16,15 @@ In progress: not done, and some slice under it is open or closed. A criterion is
 
 | | Done | In progress | Defined | |
 |---|--:|--:|--:|--:|
-| Milestones | 0 | 1 | 1 | 0% |
+| Milestones | 0 | 1 | 2 | 0% |
 | Epics | 0 | 1 | 1 | 0% |
 | Features | 0 | 1 | 2 | 0% |
 | Stories | 0 | 2 | 2 | 0% |
 | Acceptance criteria proven | 2 | — | 5 | 40% |
-| Slices closed | 2 | 1 | 5 | 40% |
-| Tasks | 1 | 0 | 1 | 100% |
+| Slices closed | 2 | 1 | 6 | 33% |
+| Tasks | 1 | 0 | 2 | 50% |
 | Bugs fixed | 0 | 0 | 1 | 0% |
-| All work: stories, tasks and bugs | 1 | 2 | 4 | 25% |
+| All work: stories, tasks and bugs | 1 | 2 | 5 | 20% |
 
 ### By milestone
 
@@ -40,6 +40,19 @@ In progress: not done, and some slice under it is open or closed. A criterion is
 | Tasks | 1 | 0 | 1 | 100% |
 | Bugs fixed | 0 | 0 | 1 | 0% |
 | All work: stories, tasks and bugs | 1 | 2 | 4 | 25% |
+
+#### [M-2 Members see their loans online](plan/M-2-members-see-their-loans/README.md) — ready
+
+| | Done | In progress | Defined | |
+|---|--:|--:|--:|--:|
+| Epics | 0 | 0 | 0 | — |
+| Features | 0 | 0 | 0 | — |
+| Stories | 0 | 0 | 0 | — |
+| Acceptance criteria proven | 0 | — | 0 | — |
+| Slices closed | 0 | 0 | 1 | 0% |
+| Tasks | 0 | 0 | 1 | 0% |
+| Bugs fixed | 0 | 0 | 0 | — |
+| All work: stories, tasks and bugs | 0 | 0 | 1 | 0% |
 
 ### Built, not proven
 

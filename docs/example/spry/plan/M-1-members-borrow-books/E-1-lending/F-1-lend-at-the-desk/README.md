@@ -53,6 +53,7 @@ related: [F-2]
 |---|---|---|
 | [S-1 Lend a book](S-1-lend-a-book/README.md) | ready | not proven · 1 of 1 slices · 2 of 3 criteria proven |
 | [S-2 Loan limit](S-2-loan-limit/README.md) | ready | in progress · 0 of 1 slices · 0 of 2 criteria proven |
+| [S-3 Lend a book by phone](S-3-lend-by-phone/README.md) | dropped | dropped |
 
 | Bug | Severity | State | Progress |
 |---|---|---|---|

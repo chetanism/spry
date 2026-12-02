@@ -6,7 +6,7 @@
     python3 spry/tool/spry.py index [--check]    # regenerate marker blocks and INDEX.md files (CI on main)
     python3 spry/tool/spry.py index --restore origin/main   # on a branch: undo generated blocks it changed
     python3 spry/tool/spry.py coverage           # defined vs done, and what is built but not proven
-    python3 spry/tool/spry.py backlog            # in progress, ready to build, needs slicing, blocked, needs planning
+    python3 spry/tool/spry.py backlog            # in progress, slices (ready, then blocked), needs slicing, needs planning
     python3 spry/tool/spry.py done               # finished stories, tasks and bugs, newest first
     python3 spry/tool/spry.py work <owner> --since <day> [--until <day>] [--json]   # what one person built
     python3 spry/tool/spry.py owners --from-prs <file|-> [--replace] [--dry-run]   # once: slice owners from PR authors
@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.92.0"
+VERSION = "0.93.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -1390,10 +1390,11 @@ def closed_on(item: Item) -> str:
 
 def backlog(project: Project) -> dict:
     """What to pick up, in plan order: by top-level item; inside one, bugs, then tasks, then stories,
-    each in tree order; slices by ID. Nothing here is typed — no priority field, no hand-kept queue."""
+    each in tree order; slices by ID. Nothing here is typed — no priority field, no hand-kept queue.
+    `blocked` holds slices alone; an item to slice carries what it waits on: (item, need, waits)."""
     branches = slice_branches(project)
     rank = {"bug": 0, "task": 1, "story": 2}
-    out = {"progress": [], "ready": [], "slicing": [], "blocked": [], "planning": []}
+    out = {"progress": [], "ready": [], "blocked": [], "slicing": [], "planning": []}
 
     def live(item):
         return not gone(item)
@@ -1434,7 +1435,8 @@ def backlog(project: Project) -> dict:
             else:
                 need = None if slices else "slices"
             if need:
-                out["blocked" if waiting else "slicing"].append((unit, waiting if waiting else need))
+                out["slicing"].append((unit, need, waiting))
+    out["slicing"].sort(key=lambda row: bool(row[2]))  # stable: what can be sliced now, then what waits
     return out
 
 
@@ -1468,20 +1470,25 @@ def page_trim(text: str, sections: list | None = None, rows: int | None = None, 
     return out
 
 
-def backlog_block(project: Project, doc: str) -> str:
-    """The backlog page: what is being built, what to build next, and what stands in the way."""
+def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None) -> str:
+    """The backlog page: what is being built, what to build next, and what stands in the way. With
+    `ready_only` the slices table is *Ready to build*, its blocked rows left out — what an agent
+    choosing a slice reads. `hide` leaves out the rows under those top-level items (`serve`'s
+    milestone picker); a blocker under one is still named, so a row never loses why it waits."""
     items = backlog(project)
-    order = (("progress", "in progress"), ("ready", "ready to build"), ("slicing", "needs slicing"),
-             ("blocked", "blocked"), ("planning", "needs planning"))
     where = {}
-    for key, label in reversed(order):
-        where.update({i.id: label for i, _ in items[key]})
-    rank = [label for _, label in order]
+    for key, label in (("planning", "needs planning"), ("slicing", "needs slicing"), ("blocked", "blocked"),
+                       ("ready", "ready to build"), ("progress", "in progress")):
+        where.update({row[0].id: label for row in items[key]})
+    rank = ["in progress", "ready to build", "blocked", "needs slicing", "needs planning"]
     waiters = {}
     for i in project.items.values():
         if not gone(i) and not project.done(i):
             for ref in i.fm.get("blocked_by") if isinstance(i.fm.get("blocked_by"), list) else []:
                 waiters.setdefault(ref, []).append(i)
+
+    def shown(item):
+        return not hide or ([item] + item.ancestors())[-1].id not in hide
 
     def owner(item):
         return owner_of(item) or "—"
@@ -1503,6 +1510,9 @@ def backlog_block(project: Project, doc: str) -> str:
         who = owner_of(item)
         return f"{link(doc, item)} · {label}" + (f" ({who})" if who else "")
 
+    def blocked_by(waits):
+        return "; ".join(status(b) for b in waits) or "—"
+
     def unblocks(item):
         """What waits on this slice, or on something it is part of."""
         out = []
@@ -1514,35 +1524,43 @@ def backlog_block(project: Project, doc: str) -> str:
         return part_of(doc, item)
 
     def section(title, intro, head, rows):
-        """A table whose rows are numbered from 1, so "SL-4, row 2 of Blocked" is easy to say."""
+        """A table whose rows are numbered from 1, so "SL-4, row 2 of Slices" is easy to say."""
         out = ["", f"### {title}", "", intro, ""]
         if not rows:
             return out + ["_None._"]
         cols = head.count("|") - 1
         return out + ["| # " + head, "|--:|" + "---|" * cols] + [f"| {n} {row}" for n, row in enumerate(rows, 1)]
 
+    def slice_row(s, waits, blocked=True):
+        covers = ", ".join(s.fm.get("covers") or []) or "—"
+        return (f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {covers} | {owner(s)} | "
+                + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |")
+
     out = []
     out += section("In progress", "Being built now — open, or on a branch named for the slice. Leave these to their owner.",
                    "| Slice | Type | Part of | Owner | Where | Unblocks |",
                    [f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {owner(s)} | {branch} | {unblocks(s)} |"
-                    for s, branch in items["progress"]])
-    out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next; "
-                   "`/spry:slice-open` with no ID offers it. *Unblocks* is what waits on the slice, or on "
-                   "something it is part of — between two rows, the one that frees more.",
-                   "| Slice | Type | Part of | Covers | Owner | Unblocks |",
-                   [f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {', '.join(s.fm.get('covers') or []) or '—'} | {owner(s)} "
-                    f"| {unblocks(s)} |" for s, _ in items["ready"]])
-    out += section("Needs slicing", "Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it.",
-                   "| Item | Type | Part of | Missing | Owner |",
-                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} | {owner(i)} |"
-                    for i, need in items["slicing"]])
-    out += section("Blocked", "Waiting on unfinished work, named here with where it stands and who owns it.",
-                   "| Item | Type | Part of | Waiting on | Owner |",
-                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'; '.join(status(b) for b in waits)} | {owner(i)} |"
-                    for i, waits in items["blocked"]])
+                    for s, branch in items["progress"] if shown(s)])
+    if ready_only:
+        out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
+                       "| Slice | Type | Part of | Covers | Owner | Unblocks |",
+                       [slice_row(s, [], False) for s, _ in items["ready"] if shown(s)])
+    else:
+        out += section("Slices", "Planned slices: those ready to build first — the first row is next, and "
+                       "`/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named "
+                       "with where it stands and who owns it. *Unblocks* is what waits on the slice, or on "
+                       "something it is part of — between two ready rows, the one that frees more.",
+                       "| Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |",
+                       [slice_row(s, waits) for s, waits in items["ready"] + items["blocked"] if shown(s)])
+    out += section("Needs slicing", "Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. "
+                   "Those *Blocked by* unfinished work come last.",
+                   "| Item | Type | Part of | Missing | Owner | Blocked by |",
+                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} "
+                    f"| {owner(i)} | {blocked_by(waits)} |" for i, need, waits in items["slicing"] if shown(i)])
     out += section("Needs planning", "Product's next step: finish a draft, or add what an item is still missing.",
                    "| Item | Type | Part of | Needs | Owner |",
-                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {need} | {owner(i)} |" for i, need in items["planning"]])
+                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {need} | {owner(i)} |"
+                    for i, need in items["planning"] if shown(i)])
     return "\n".join(out[1:])
 
 
@@ -5777,6 +5795,14 @@ def serve_meta(project: Project, item: Item, repo: str | None) -> str:
             + serve_bar(project, item) + links)
 
 
+# The tree's show/hide boxes: done shown, dropped hidden, until changed; kept per browser. The path
+# to the page open is never hidden, and a done item with unfinished work under it (a bug) stays.
+SERVE_TREE_SHOW = ('<p class="show">Show <label><input type="checkbox" id="show-done" checked> done</label> '
+                   '<label><input type="checkbox" id="show-dropped"> dropped</label></p>')
+SERVE_TREE_JS = ("for(const b of document.querySelectorAll('aside .show input')){const k='spry-'+b.id,"
+                 "v=localStorage.getItem(k);if(v!==null)b.checked=v==='1';"
+                 "b.onchange=()=>localStorage.setItem(k,b.checked?'1':'0')}")
+
 SERVE_CSS = """
 :root{--bg:#fff;--soft:#f7f8f5;--muted:#eef1ea;--code:#f4f6f1;--text:#171a16;--dim:#5c6458;--line:#e2e6dd;
 --accent:#2f7d32;--accent-soft:#e9f4e6;--warn:#9a5b00;--warn-soft:#fdf3e2;--note:#2563a8;--note-soft:#eaf2fb;
@@ -5805,7 +5831,13 @@ aside details[open]>summary>a::before{content:"▾"}aside li>a{padding-left:20px
 .mark{flex:none;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--dim);align-self:center}
 .mark.done{background:var(--accent);border-color:var(--accent)}.mark.open,.mark.closed{background:var(--warn);border-color:var(--warn)}
 .mark.draft{border-style:dashed}.mark.dropped{background:var(--accent);border-color:var(--accent)}
-aside a.dropped b,aside a.dropped span,.badge.dropped{text-decoration:line-through}.badge.dropped{background:var(--accent-soft);color:var(--accent)}
+aside a.dropped b,aside a.dropped span,.badge.dropped{text-decoration:line-through}
+aside .show{margin:0 6px 8px;font-size:12px;color:var(--dim)}aside .show label{margin-left:8px}
+aside:has(#show-dropped:not(:checked)) li:is(:has(>a.dropped),:has(>details>summary>a.dropped)):not(:has([aria-current])),
+aside:has(#show-done:not(:checked)) li:is(:has(>a>.mark.done),:has(>details>summary>a>.mark.done)):not(:has([aria-current])):not(:has(.mark:not(.done):not(.dropped))){display:none}
+.pick{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:13px;margin:8px 0 4px;padding:8px 12px;
+border:1px solid var(--line);border-radius:8px;background:var(--soft)}.pick b{font-weight:600}
+.pick button{font:inherit;padding:2px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}.badge.dropped{background:var(--accent-soft);color:var(--accent)}
 main details{margin:8px 0}main summary{cursor:pointer}main summary small{color:var(--dim);margin-left:6px}
 main{padding:24px 40px 80px;max-width:1200px}.path{font-family:var(--mono);font-size:12px;color:var(--dim)}
 .crumbs{font-size:13px;color:var(--dim)}.crumbs a{color:var(--dim)}.badges{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
@@ -5984,6 +6016,16 @@ def qa_html(project: Project) -> str:
     return "".join(out)
 
 
+def serve_pick(project: Project, hide: set) -> str:
+    """The backlog's milestone picker: a box per top-level item, ticked when its rows show. A plain
+    GET form, so a view is a link to keep; nothing is written, and `spry backlog` is unchanged."""
+    import html
+    boxes = "".join(f'<label><input type="checkbox" name="show" value="{html.escape(m.id)}"'
+                    f'{"" if m.id in hide else " checked"}> {html.escape(m.label)}</label>' for m in project.top)
+    return (f'<form class="pick" method="get"><b>Show</b><input type="hidden" name="pick" value="1">{boxes}'
+            f'<button>Apply</button></form>')
+
+
 def serve_page(project: Project, title: str, main: str, current: Item | None = None) -> bytes:
     import html
     s = project.spry
@@ -6004,7 +6046,8 @@ def serve_page(project: Project, title: str, main: str, current: Item | None = N
             f"<title>{html.escape(title)} · {product}</title><style>{SERVE_CSS}</style></head><body>"
             f'<header><a class="brand" href="/">{product}</a><nav>{links}</nav>'
             f'<form action="/-/search"><input name="q" type="search" placeholder="Search the plan and knowledge"></form></header>'
-            f'<div class="wrap"><aside>{serve_tree(project, current)}</aside><main>{main}</main></div></body></html>')
+            f'<div class="wrap"><aside>{SERVE_TREE_SHOW}{serve_tree(project, current)}</aside><main>{main}</main></div>'
+            f'<script>{SERVE_TREE_JS}</script></body></html>')
     return page.encode("utf-8")
 
 
@@ -6102,12 +6145,18 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     if not target.endswith(".md"):
         return 200, "text/html; charset=utf-8", serve_page(project, os.path.basename(target),
                                                            f"{head}<pre><code>{html.escape(text)}</code></pre>"), {}
+    query = parse_qs(url.query)
+    hide = ({m.id for m in project.top} - set(query.get("show", []))) if "pick" in query else set()
     for name, make, _required in (block_makers(project) if makers is None else makers).get(doc, []):
+        if name == "backlog" and hide:
+            make = lambda: backlog_block(project, doc, hide=hide)  # noqa: E731
         text = replace_block(text, name, make()) or text
     item = next((i for i in project.items.values() if i.doc == doc), None)
     fm, start, _ = parse_front_matter(text)
     body = "\n".join(text.split("\n")[start:]) if fm is not None else text
     meta = serve_meta(project, item, repo) if item else ""
+    if doc == os.path.join(project.spry, "BACKLOG.md") and len(project.top) > 1:
+        meta += serve_pick(project, hide)
     if doc == os.path.join(project.spry, "README.md"):  # the home page: a bar for each top-level item
         meta += "".join(serve_bar(project, m, True)
                         for m in project.top)
@@ -11735,7 +11784,7 @@ def main(argv=None) -> int:
     p.add_argument("--all", action="store_true", help="every level, however long")
     p = sub.add_parser("coverage", help="defined vs done for the whole plan, and what is built but not proven")
     p = sub.add_parser("backlog", help="what is being built, what to build next, and what stands in the way")
-    p.add_argument("--section", action="append", metavar="NAME", help="only this section, by its first words (`ready`, `in progress`, `blocked`…); repeatable")
+    p.add_argument("--section", action="append", metavar="NAME", help="only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone); repeatable")
     p.add_argument("--rows", type=int, metavar="N", help="at most N rows of each table")
     p.add_argument("--plain", action="store_true", help="links as their text alone, without the paths — for an agent choosing a slice")
     p = sub.add_parser("done", help="finished stories, tasks and bugs, newest first, with the day each closed")
@@ -12019,11 +12068,13 @@ def main(argv=None) -> int:
         print(coverage_block(project, os.path.join(project.spry, "COVERAGE.md")))
         return 0
     if args.command == "backlog":
-        page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"))
+        ready = any("ready to build".startswith(w.lower()) for w in args.section or [])
+        page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready)
         if args.section or args.rows is not None or args.plain:
             page = page_trim(page, args.section, args.rows, args.plain)
             if not page.strip():
-                raise SystemExit("no such section — the backlog's: In progress, Ready to build, Needs slicing, Blocked, Needs planning")
+                raise SystemExit("no such section — the backlog's: In progress, Slices (or Ready to build: the ready ones "
+                                 "alone), Needs slicing, Needs planning")
         print(page)
         return 0
     if args.command == "done":
