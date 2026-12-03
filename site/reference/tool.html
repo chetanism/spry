@@ -365,8 +365,24 @@ spry new --batch FILE</code></pre>
 <code>mint: main</code> the claim is made on the main branch and refused when someone already holds it.</p>
 <pre><code>spry claim [--owner OWNER] [--no-switch] slice</code></pre>
 <ul>
-  <li><code>--owner OWNER</code> — who is building it: a <code>team.members</code> name or GitHub login. Left out, the person git says is at this clone. With <code>mint: main</code> it is written on the main branch with the claim, and the claim is refused — nothing written — when git's name and email match no one in <code>team.members</code>.</li>
+  <li><code>--owner OWNER</code> — who will build it, when that is already known: a <code>team.members</code> name or GitHub login. With <code>mint: main</code>, the claim on the main branch names you as <code>planned_by</code>. It is refused, with nothing written, when git's name and email match no one in <code>team.members</code>.</li>
   <li><code>--no-switch</code> — make the branch without switching to it, for a separate worktree.</li>
+</ul>
+
+<h3 id="take">take</h3>
+<p>Takes the next stage of a slice whose work order is published. <code>build</code> (the default) sets
+<code>owner</code>. <code>close</code> sets <code>closed_by</code> when you are not the one who built it.
+It first brings the branch up to date with the remote, then commits the slice file alone and pushes.
+The push is the claim, and every clone's backlog reads it. <code>/spry:slice-build</code> and
+<code>/spry:slice-close</code> run it as their first step, so nobody types it.</p>
+<pre><code>spry take [--for {build,close}] [--force] slice</code></pre>
+<ul>
+  <li>If the stage is already yours, it does nothing.</li>
+  <li>If someone else holds the stage, it is refused (exit 1) and names them. A build is held by its
+  <code>owner</code>. A close is held only by a <code>closed_by</code> already written, so closing a build someone
+  else finished goes ahead without asking. Taking over is a person's
+  decision: the skill asks, and passes <code>--force</code> only on a yes. The commit says who took it
+  over from whom.</li>
 </ul>
 
 <h3 id="release">release</h3>
@@ -432,9 +448,12 @@ comment.</p>
 <h3 id="publish">publish</h3>
 <p>The commits, pushes and pull-request steps around a slice, so the agent never runs them by hand.
 It commits only files under <code>spry/</code>, and refuses while code is uncommitted.</p>
-<pre><code>spry publish [--owner NAME] slice {open,review,ready}</code></pre>
+<pre><code>spry publish [--owner NAME] [--build] slice {open,review,ready}</code></pre>
 <ul>
-  <li><code>open</code> — the slice goes <code>open</code> with its branch and owner; refused, with nothing
+  <li><code>open</code> — the slice goes <code>open</code> with its branch, and <code>planned_by</code> is set to you.
+  <code>owner</code>, who builds it, is set only with <code>--build</code> (you build it next, as
+  <code>/spry:slice-open</code> does) or <code>--owner NAME</code>. Otherwise the backlog shows that the slice
+  <em>needs a builder</em> until someone runs <a href="#take"><code>take</code></a>. It is refused, with nothing
   changed, when <code>check</code> refuses it. The work order is committed as the branch's first commit,
   pushed, and a draft PR titled <code>SL-n title</code> is opened with the body from <code>pr-body</code>; its
   number is linked, committed and pushed.</li>

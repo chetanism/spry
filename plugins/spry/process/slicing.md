@@ -28,9 +28,9 @@ missing. So open, build, test and close run as one piece of work.
 - **One visible change:** its demo shows something that was not there before.
 - Covers one or more acceptance criteria of **one** story; a story's criteria are all covered by
   its slices between them. A task's or bug's slices cover its `Done when` / the behaviour it fixes.
-- **Its `owner` is who builds it** — set at open, from the person git says is at this clone (their
-  `team.members` name; solo, git's `user.name`), whoever planned it. `--owner <name>` names someone
-  else. `merge-check` blocks a slice without one; `/spry:work-report` counts work by it.
+- **Its `owner` is who builds it**, set by `take` as the build starts: the person at this clone
+  (their `team.members` name; solo, git's `user.name`). The planner is `planned_by`, who closes
+  another's build `closed_by`. `merge-check` needs an owner; `/spry:work-report` counts by it.
 - **Built in steps:** a slice holds one or more steps — each one visible change, its own commit
   and its own review. As much of a story as fits `slices.steps` goes in one slice, so the work
   order, falsify, the full gate, CI and the merge are paid once. The tool, not this file, keeps
@@ -74,9 +74,9 @@ starts in a fresh session. The person asked to open only → stop where *Plan* d
 The work order, reviewed and published, and nothing else — so the person can build it in a session
 of its own, with a smaller model if they like (`/spry:slice-build`), and close in another.
 
-No argument → read *Ready to build* with `spry.py backlog --section ready --rows 4 --plain` — the
-rows to choose from, without the rest of the backlog or its links' paths — and ask which slice to
-open:
+No argument → read `spry.py backlog --section "in progress" --section ready --rows 4 --plain` — the
+rows to choose from, without the rest of the backlog or its links' paths. An *In progress* row that
+*needs a builder* is planned already: offer `/spry:slice-build` for it first. Then ask which to open:
 
 - `slices.pick: offer` (default) — the first row, recommended, and the next two as alternatives.
 - `slices.pick: ask` — the first four rows, none recommended: the order is the plan's and the
@@ -84,7 +84,7 @@ open:
   the person's. The one exception to `chat.md`'s single `(recommended)`.
 
 0. **Claim it:** `spry.py claim SL-<n>` — before anything else, so nobody spends an hour on a work
-   order someone else is writing. With `mint: main` it sets the slice's `branch:` and `owner:` on
+   order someone else is writing. With `mint: main` it sets the slice's `branch:` and `planned_by:` on
    the main branch and pushes; refused when someone
    holds it, naming the branch — then offer the next ready row. Either way it makes the branch
    `sl-<n>-<slug>` and switches to it. Not opened after all → `spry.py release SL-<n>`.
@@ -145,26 +145,27 @@ open:
 5. **Show the summary and the plan.** Ask to approve only when the plan does something hard to undo
    (*When to stop and ask*), departs from the story, or the design review left a Blocker; otherwise
    go on.
-6. Then `spry.py publish SL-<n> open` (`--owner <name>` when building it for someone else). It
-   sets `state: open`, `branch:` and `owner:`; refuses, changing nothing, when `check` does; commits
-   `docs(slice): SL-<n> work order` — the branch's first commit, before any code; pushes; opens a
-   **draft** pull request titled `SL-<n> <title>` with the body from `pr-body`; and links, commits
-   and pushes its number. It commits only files under `spry/`, and refuses while code is uncommitted.
-7. **Stop.** Under `slice-plan`: `[Run] /clear`, then `/spry:slice-build SL-<n>` — `/model` first
-   to build on a smaller one; the work order is the hand-off. Under `slice-open`: *Build* from its
-   step 2, in this session.
+6. Then `spry.py publish SL-<n> open` — `--build` under `slice-open`; `--owner <name>` when the
+   builder is known; neither → the backlog shows it *needs a builder*. It sets `state: open`,
+   `branch:`, `planned_by:`; refuses, changing nothing, when `check` does; commits `docs(slice):
+   SL-<n> work order` — the branch's first commit, before any code; pushes; opens a **draft** pull
+   request `SL-<n> <title>` with the body from `pr-body`; links, commits and pushes its number. It
+   commits only files under `spry/`, and refuses while code is uncommitted.
+7. **Stop.** Under `slice-plan`: `[Run] /clear`, then `/spry:slice-build SL-<n>` — anyone's, on any
+   model; the work order is the hand-off. Under `slice-open`: *Build* from its step 2, in this session.
 
 ## Build — `/spry:slice-build [SL-n]`
 
 The code for a work order already published — by `/spry:slice-plan`, or by an open stopped early.
 Run on whichever model the person chose; the work order holds what this session needs.
 
-0. **Brief:** `spry.py brief SL-<n> --as slice-build` (no ID → the `open` slice whose `branch` is the
-   current branch). Past `slices.fresh_context` → stop: `[Run] /clear`, then
-   `/spry:slice-build SL-<n>`. A slice still `planned`, or with no `## Work order` → stop:
+0. **Brief:** `spry.py brief SL-<n> --as slice-build` (no ID → the `open` slice on this branch, else
+   offer the first *In progress* row that *needs a builder*). Past `slices.fresh_context` → stop:
+   `[Run] /clear`, then `/spry:slice-build SL-<n>`. Still `planned`, or no `## Work order` → stop:
    `/spry:slice-plan SL-<n>` comes first.
-1. **Branch:** on the slice's `branch:` — `git fetch`, then `git switch <branch>`. Checked out in
-   another worktree → build there (`/spry:worktree`). Never a new branch.
+1. **Branch:** `git fetch`, `git switch <branch:>` — in another worktree → build there
+   (`/spry:worktree`); never a new branch. Then `spry.py take SL-<n>`: the build is yours, pushed.
+   Refused, someone else builds it → stop and ask to take it over; `take --force` only on a yes.
 2. **Read** what the work order names: the files in the steps still to build, the rules linked
    under `Must not`, the `### Design review` answers — in one call. The brief's *Rules that failed
    the checks most* are the lint and type rules this project's code keeps breaking: write to them. Not the planning again: the parent, the
@@ -246,8 +247,9 @@ that merges.
    under *Before the close* whether the tree is committed and the main branch has moved. When it
    says the session's context is past `slices.fresh_context`, stop: `[Run] /clear`, then
    `/spry:slice-close SL-<n>`.
-1. **Rebase:** working tree committed; when the brief says `origin/<main>` has moved, rebase onto
-   it — a rebase after the gate means a second gate. `spry.py gate --fast` passes.
+1. **Rebase:** `spry.py take SL-<n> --for close` (refused → ask, as in *Build* step 1). Tree
+   committed; when the brief says `origin/<main>` has moved, rebase onto it — a rebase after the
+   gate means a second gate. `spry.py gate --fast` passes.
 2. **What changed:** compare the diff (`git diff <main>...HEAD`) with each step's plan under
    `### Steps`; write only the
    differences and why. Delete the section if none.

@@ -15,11 +15,11 @@ below with `spry index`; on any branch, `python3 spry/tool/spry.py backlog` prin
 <!-- spry:backlog -->
 ### In progress
 
-Being built now — open, or on a branch named for the slice. Leave these to their owner.
+Being worked on now — open, or on a branch named for the slice. *Stage* is read from the slice file at its branch's tip. Pick up those that *need a builder* (`/spry:slice-build SL-n`); leave the rest to whoever holds them.
 
-| # | Slice | Type | Part of | Owner | Where | Unblocks |
-|--:|---|---|---|---|---|---|
-| 1 | [SL-2 Refuse a loan over the limit](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/SL-2-refuse-over-limit.md) | story | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) › [E-1 Lending](plan/M-1-members-borrow-books/E-1-lending/README.md) › [F-1 Lend at the desk](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md) › [S-2 Loan limit](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/README.md) | Ravi | `sl-2-refuse-over-limit` · PR #14 | — |
+| # | Slice | Type | Part of | Stage | Who | Where | Unblocks |
+|--:|---|---|---|---|---|---|---|
+| 1 | [SL-2 Refuse a loan over the limit](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/SL-2-refuse-over-limit.md) | story | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) › [E-1 Lending](plan/M-1-members-borrow-books/E-1-lending/README.md) › [F-1 Lend at the desk](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md) › [S-2 Loan limit](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/README.md) | building | Ravi | `sl-2-refuse-over-limit` · PR #14 | — |
 
 ### Slices
 

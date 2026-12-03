@@ -2204,3 +2204,27 @@ Entry format:
   go, while a blocker under it is still named. Nothing is written; `spry backlog` shows everything.
 - **Adapt:** nothing.
 - **Migrate:** nothing — `spry index` rewrites `spry/BACKLOG.md` on the main branch.
+
+## CH-105 · Each in-progress slice shows its stage; planning, building and closing change hands
+
+- **Date:** 2026-12-03 · **Version:** 0.94.0
+- **Touches:** `tool/spry.py` (`backlog`, `publish`, `claim`, new `take`, `work`, `check`),
+  `process/slicing.md`, `skills/slice-plan`, `skills/slice-open`, `skills/slice-build`
+- **Why:** a lead may plan slices that developers build, and someone else may close them. But
+  planning made the planner the slice's `owner`, and *In progress* said "leave these to their
+  owner", so a slice planned for someone else to build looked taken, and nothing showed how far any
+  slice had got. Now each *In progress* row has a *Stage*: *needs a builder*, *planning*,
+  *building*, *closing* or *ready to merge*. It is read from the slice file at its branch's tip, so
+  CI's tip-only fetch gives every clone the same page. *Who* names whoever holds that stage.
+  `publish open` records `planned_by` and sets `owner` only with `--build` (which `slice-open`
+  passes) or `--owner`. With `mint: main`, `claim` records `planned_by`, not `owner`. The new
+  `take SL-n [--for build|close]` holds the next stage: it brings the branch up to the remote,
+  commits the slice file and pushes. `slice-build` and `slice-close` run it as their first step,
+  and it refuses a stage someone else holds unless the person says yes (`--force`). Rows that
+  *need a builder* come first, and `slice-build`, `slice-open` and `slice-plan` with no ID offer
+  them before a fresh slice. `work-report` adds slices planned for others and closes of another's
+  build. *Built* is still counted by `owner`.
+- **Adapt:** nothing. A slice planned with `/spry:slice-plan` now waits for whoever runs
+  `/spry:slice-build`, which takes it. Pass `--owner <name>` at open to name the builder up front.
+- **Migrate:** nothing. Open slices keep their `owner` and read *building*; `spry index` rewrites
+  `spry/BACKLOG.md` on the main branch.

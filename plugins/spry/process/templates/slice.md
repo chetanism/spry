@@ -3,6 +3,7 @@ id: SL-<n>
 title: <the change, in a few words>
 state: planned
 owner: <name>
+planned_by: <name>
 audience: 8
 covers: [<AC-1>]
 branch: <sl-n-slug>

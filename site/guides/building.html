@@ -30,8 +30,10 @@ undo. To plan and build in separate sessions — say, on different models — us
 <span class="c"># or, with no ID, pick from the backlog's "Ready to build"</span>
 <span class="p">&gt; </span>/spry:slice-open</code></pre>
 
-<p>With no ID, the agent reads the first rows of <em>Ready to build</em>
-(<code>spry.py backlog --section ready --rows 4 --plain</code>) and asks which to open. By default
+<p>With no ID, the agent first checks <em>In progress</em> for a slice someone has planned that still
+<em>needs a builder</em>, and offers <code>/spry:slice-build</code> for it. Then it reads the first rows of
+<em>Ready to build</em> (<code>spry.py backlog --section "in progress" --section ready --rows 4 --plain</code>)
+and asks which to open. By default
 it recommends the first row and offers the next two. A project can set <code>slices.pick: ask</code> in its config instead:
 then it lists the first four and recommends none, because what else bears on the choice — a design
 not settled, an outside team's date — is the person's call. See <a href="team.html">Work as a team</a>.</p>
@@ -64,7 +66,8 @@ not settled, an outside team's date — is the person's call. See <a href="team.
     <p>The agent asks for approval <em>only</em> when the plan does something hard to undo, departs from
     the story, or the design review found a Blocker. Otherwise it goes straight on.</p></li>
   <li><strong>Open the pull request.</strong>
-    <p>The slice goes <code>open</code>, with you as its <code>owner</code>; the work order is the branch's first commit, before any code. It's
+    <p>The slice goes <code>open</code>. You are its <code>planned_by</code>, and its <code>owner</code> because you build
+    it next (<code>--build</code>). The work order is the branch's first commit, before any code. It's
     pushed, and a <strong>draft</strong> pull request titled <code>SL-2 Refuse a loan over the limit</code> is
     opened, its body generated from the slice file. One command does all of it —
     <code>spry.py publish SL-2 open</code> — and it changes nothing if <code>check</code> refuses the work order.</p></li>
@@ -91,12 +94,15 @@ session, on the model you pick with <code>/model</code>:</p>
 </div>
 
 <ul>
-  <li><strong><code>/spry:slice-plan</code></strong> does steps 1–7 above and stops before any code. The
+  <li><strong><code>/spry:slice-plan</code></strong> does steps 1–7 above and stops before any code. It
+    records you as <code>planned_by</code> and sets no builder, so the backlog shows the slice as <em>needs a
+    builder</em> for anyone to pick up (see <a href="team.html#hand-over">Work as a team</a>). The
     design review always runs here, whatever the config says, because whoever builds the plan will not
     know why it says what it does. Each file's plan is written concretely enough for a smaller model
     to follow.</li>
-  <li><strong><code>/spry:slice-build</code></strong> switches to the slice's branch and builds what the
-    work order says. When the plan turns out wrong or short, it stops and asks instead of guessing. When
+  <li><strong><code>/spry:slice-build</code></strong> switches to the slice's branch and takes it: you become
+    its <code>owner</code>, pushed (<code>spry.py take</code>). If someone else is already building it, it asks
+    before taking over. Then it builds what the work order says. When the plan turns out wrong or short, it stops and asks instead of guessing. When
     everything is built and committed, nothing pushed, it stops for a fresh close.</li>
   <li>Run <code>/clear</code> between them. spry never picks the model for you.</li>
 </ul>

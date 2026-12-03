@@ -6,8 +6,9 @@ argument-hint: "[slice ID]"
 
 # spry — slice-open
 
-1. **Slice:** `$ARGUMENTS`. None → `python3 spry/tool/spry.py backlog --section ready --rows 4 --plain`,
-   and ask which row to open: the first recommended with the next two as alternatives, or, with
+1. **Slice:** `$ARGUMENTS`. None → `python3 spry/tool/spry.py backlog --section "in progress" --section ready --rows 4 --plain`.
+   An *In progress* row that *needs a builder* is planned already: offer `/spry:slice-build` for it
+   first. Then ask which ready row to open: the first recommended with the next two as alternatives, or, with
    `slices.pick: ask`, the first four with none recommended.
 2. **Claim, then read, in one call:**
    `python3 spry/tool/spry.py claim SL-<n> && python3 spry/tool/spry.py brief SL-<n> --as slice-open`.
