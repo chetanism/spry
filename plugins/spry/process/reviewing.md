@@ -88,18 +88,19 @@ said not to do".
 5. **Falsify.** Every row reads `caught`. A `survived` or `skipped` row needs a reason you accept.
    A slice PR reviewed at close (`slicing.md` *Close* step 5) has no rows yet — falsify runs after the review, and
    `merge-check` and the merge's ask cover its rows: skip this check, and say so.
-6. **Conventions.** The areas the diff touches (`spry/knowledge/conventions/INDEX.md`).
+6. **Conventions.** The areas the diff touches (`spry/knowledge/conventions/INDEX.md`). New code
+   that re-implements a helper the repository has is a **Should**, naming both paths. A tidy's
+   `### Tidy exceptions`: each file's change against its reason.
 7. **Demo.** Run it when it can run locally. If you did not run it, say so.
 
 **A slice of more than one step** — *For the reviewer* lists them. The scope stays one step per
 reviewer, and one more reads the seams between them:
 
-- **One agent per step.** `spry.py step SL-<n> --ranges` prints each step's `git diff <a> <b>` —
-  from the slice's branch on the remote when it is not checked out, so nothing is switched
-  (`--head <ref>` names another). A
-  step's agent gets only that diff, its step's heading, `Covers:` and plan, the slice's `Must not`,
-  and the criteria the step covers. It runs checks 2, 3, 4 and 6 above on its step alone: the plan
-  is the step's, the tests are for the step's criteria.
+- **One agent per step.** `spry.py step SL-<n> --ranges` prints each step's `git diff <a> <b>` — from
+  the slice's branch on the remote when it is not checked out, so nothing is switched (`--head <ref>`
+  names another). A step's agent gets only that diff, its step's heading, `Covers:` and plan, the
+  slice's `Must not`, and the criteria the step covers. It runs checks 2, 3, 4 and 6 above on its
+  step alone: the plan is the step's, the tests are for the step's criteria.
 - **One agent for the seams.** It gets the whole diff (the `seams` line) and the list of steps. It
   looks only at what one step relies on from another — an interface, the shape of data, an order,
   shared state, a name one step changes and another still uses — and at checks 5 and 7. It does
@@ -254,9 +255,8 @@ The session that ran the review does this, not the reviewing agent.
    fix that turns out to need more than the finding said — another file, a design choice — is not
    made: stop and ask about that one.
 3. **Re-run only what the fixes could change.**
-   - Reviewed at close: `spry.py gate --fast`, and the slice's *What changed*
-     when the diff moved from the plan. Falsify and the gate come next in the close, once, on the
-     fixed code.
+   - Reviewed at close: `spry.py gate --fast`, and the slice's *What changed* when the diff moved
+     from the plan. Falsify and the gate come next in the close, once, on the fixed code.
    - A PR already closed: falsify again when code changed (`merge-check` blocks a control with no
      row), then `spry.py gate`; the slice's *What changed* and the PR body when the diff did.
 4. **Commit** each fix as `git commit --fixup=<its step's commit>` (`step SL-<n> --ranges`),

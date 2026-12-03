@@ -1,6 +1,6 @@
 {
-  "spry": "0.98.0",
-  "spry_baseline": "CH-109",
+  "spry": "0.99.0",
+  "spry_baseline": "CH-110",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -19,6 +19,7 @@
     "spry/plan/**/SL-*.md": 200
   },
   "budget_warn": 0.9,
+  "tidy": {"falsify_cap": 30, "tests": []},
   "glossary": "spry/knowledge/glossary.md",
   "always_check": [
     "spry/knowledge/security.md",
@@ -42,6 +43,7 @@
     "always": [],
     "all": "<command that runs every test, in parallel>",
     "junit": "<path the runner writes JUnit XML to>",
+    "list": "",
     "parts": [
       {"name": "unit", "run": "<command>", "stack": false},
       {"name": "integration", "run": "<command>", "stack": true}
