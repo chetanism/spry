@@ -2228,3 +2228,26 @@ Entry format:
   `/spry:slice-build`, which takes it. Pass `--owner <name>` at open to name the builder up front.
 - **Migrate:** nothing. Open slices keep their `owner` and read *building*; `spry index` rewrites
   `spry/BACKLOG.md` on the main branch.
+
+## CH-106 · Falsify sized before the work; `--whole` narrowed to the tests that changed
+
+- **Date:** 2026-12-04 · **Version:** 0.95.0
+- **Touches:** `tool/spry.py` (`falsify suggest --whole`, new `falsify estimate`, a runner's
+  `named`, `falsify.coverage`), `process/testing.md` (*Test review*), `stacks/*.md`,
+  `process/templates/spry.config.json`
+- **Why:** one test merge that `/spry:test-review` proposed drafted about 21 hours of falsify: one
+  5,779-line test file, and every guard in the code it imports. Only a guard a changed test
+  reached can have lost the test that noticed it, and nothing said what the proof would cost
+  before the task was written. With `falsify.coverage` set, `suggest --whole` finds the tests the
+  branch changed — the declaration each changed line sits under; a line outside any test means
+  the whole file — runs them as they were where the branch began, once, with coverage, in a
+  worktree of their own, and drafts only the guards they reached. Each control carries those
+  tests' `names`, and a runner with `named` runs them first, the whole files only if they miss
+  it. `falsify estimate --tests <file>[::<test>]…` says what proving a change to those tests
+  would cost, before it is made: the controls, the test-file runs, and the time from each file's
+  usual seconds (the step log, else JUnit). `/spry:test-review` reports it per group.
+- **Adapt:** `falsify.coverage` — `command` (the runner with coverage, `{files}`), `named` (the
+  same with `{names}`, a regular expression of test names), `lcov` (the file they write); and
+  `named` on each runner that can run tests by name. All optional; `stacks/<stack>.md` has them.
+  Without them `--whole` drafts as before.
+- **Migrate:** nothing.

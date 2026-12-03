@@ -90,6 +90,11 @@ for any guard nobody caught, on the tests as they were before. A guard the old t
 new ones miss blocks the merge, and the line that noticed it goes back. A count of lines or of covered
 lines can't tell you that — only falsify can.</p>
 
+<p><strong>The proof's cost is in the report.</strong> Each group says what proving it would take
+(<code>falsify estimate</code>): the guards its tests reach, the test runs, and about how long. With
+<code>falsify.coverage</code> set, falsify tries only the guards the changed tests reached, not every guard in
+the code they import.</p>
+
 <h2>Exploratory testing — /spry:explore</h2>
 
 <p>A good tester does three things a test suite doesn't: combines steps nobody wrote down together, runs

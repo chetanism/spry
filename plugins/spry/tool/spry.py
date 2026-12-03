@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.94.0"
+VERSION = "0.95.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -3412,6 +3412,9 @@ def runners(project: Project) -> list:
         command = str(runner.get("command") or "")
         if "{files}" not in command:
             raise PlanError("a falsify runner's command needs `{files}`: " + json.dumps(runner))
+        named = runner.get("named")
+        if named and not ("{files}" in str(named) and "{names}" in str(named)):
+            raise PlanError("a falsify runner's `named` runs named tests: it needs `{files}` and `{names}`: " + json.dumps(runner))
         if re.search(r"<[a-z][a-z ,/-]*>", command):
             raise PlanError("a falsify runner is still the template's placeholder: " + command)
         try:
@@ -3484,6 +3487,8 @@ def load_plan(project: Project, path: str) -> list:
             cited |= {path for path, _, _ in expected_tests(project, ref, where)}
         if entry.get("files"):
             entry["files"] = [posixpath.normpath(f.replace("\\", "/")) for f in entry["files"]]
+        if "names" in entry and not (isinstance(entry["names"], list) and all(isinstance(n, str) and n for n in entry["names"])):
+            raise PlanError(f"{where}: `names` is a list of test names, run first by a runner's `named` command")
         cited = sorted(cited)
         if not cited:
             loose = sorted({f"{path}:{line}" for path, line, ref in project.item_unproving if ref in entry["expect"]})
@@ -3526,12 +3531,14 @@ def expected_tests(project: Project, ref: str, where: str) -> list:
     raise PlanError(f"{where}: `expect` names {ref}, which is not a criterion, a bug, a task or a test file")
 
 
-def runner_command(project: Project, runner: dict, cwd: str, files: list, root: str | None = None) -> str:
-    """The runner's command for these test files, each relative to `cwd`."""
+def runner_command(project: Project, runner: dict, cwd: str, files: list, root: str | None = None,
+                   names=None) -> str:
+    """The runner's command for these test files, each relative to `cwd`; with `names`, its `named`
+    command, which runs only the tests so named."""
     base = root or project.root
     # `/` on every platform: test runners take it on Windows, and a `\` would need quoting
     rels = [os.path.relpath(os.path.join(base, f), cwd).replace(os.sep, "/") for f in files]
-    return runner["command"].replace("{files}", " ".join(shell_quote(r) for r in rels))
+    return fill_command(runner["named"] if names else runner["command"], rels, names or None)
 
 
 # What a runner prints when a test failed — not when it broke before any test could (no database,
@@ -3714,10 +3721,10 @@ def run_command(command: str, cwd: str, timeout: int, env: dict | None = None):
 
 
 def run_tests(project: Project, runner: dict, cwd: str, files: list, timeout: int, root: str | None = None,
-              env: dict | None = None):
+              env: dict | None = None, names=None):
     """('pass' | 'fail' | 'broken' | 'timeout', last lines of output). `root` is the tree the files
     live in. `broken` is a non-zero exit with no failed test in the output."""
-    code, output = run_command(runner_command(project, runner, cwd, files, root), cwd, timeout, env)
+    code, output = run_command(runner_command(project, runner, cwd, files, root, names), cwd, timeout, env)
     if code is None:
         return "timeout", ""
     tail = "\n".join(ANSI.sub("", output).strip().split("\n")[-5:])
@@ -3819,6 +3826,13 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
     """Run the tests one mutated control should fail, in the tree at `root`. Returns (result, note).
     `caught` only when a test failed: a run that broke before any test did proves nothing."""
     outcomes, notes = [], []
+    if entry.get("names"):  # the tests a change touched, by name: a catch there spares the whole files
+        for key, files in group_files(project, entry.get("_tests") or []).items():
+            if key not in red and table[key[0]].get("named"):
+                outcome, _tail = run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root,
+                                           env, entry["names"])
+                if outcome == "fail":
+                    return "caught", ""
     for tier in likely_first(project, entry):
         for key, files in group_files(project, tier).items():
             if key in red:
@@ -4094,7 +4108,7 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
         there = [f for f in entry["_tests"] if git(project.root, "cat-file", "-e", f"{fork}:{prefix}{f}").returncode == 0]
         shown = git(project.root, "show", f"{fork}:{prefix}{entry['file']}")
         if there and shown.returncode == 0 and shown.stdout.count(entry["find"]) == 1:
-            again.append((n, dict(entry, _tests=there)))
+            again.append((n, dict(entry, _tests=there, names=None)))  # names are this branch's: the whole files there
     if not again:
         return results
     say(f"before · {len(again)} survivor{'s' if len(again) != 1 else ''} again at {ref} ({fork[:9]})")
@@ -4692,8 +4706,14 @@ def whole_sources(project: Project, base: str) -> tuple:
     tests = sorted(rel for rel in done.stdout.split("\n") if rel and any(g.match(rel) for g in globs)
                    and EXPECT_FILE_NAME.match(rel.rsplit("/", 1)[-1]) and os.path.isfile(native(os.path.join(project.root, rel))))
     imports = {rel: imported_names(read(os.path.join(project.root, rel))) for rel in tests}
+    return tests, imported_lines(project, imports), imports
+
+
+def imported_lines(project: Project, imports: dict) -> list:
+    """[(source file, line)] — every line of each source file a test imports ({test: names}), by its
+    name; tests, `checks.docs` and `falsify.exclude` aside."""
     words = set().union(*imports.values()) if imports else set()
-    skip = globs + [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    skip = project._test_globs() + [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
     exclude = [glob_regex(g) for g in falsify_exclude(project)]
     listed = git(project.root, "ls-files", "--", ".", ":(exclude)spry").stdout.split("\n")
     lines = []
@@ -4704,7 +4724,316 @@ def whole_sources(project: Project, base: str) -> tuple:
             lines += [(rel, line) for line in read(os.path.join(project.root, rel)).split("\n")]
         except (OSError, UnicodeDecodeError):
             continue
-    return tests, lines, imports
+    return lines
+
+
+# A test's declaration, and its name: `it(` / `test(` with a quoted name (JavaScript, Ruby), `def test…`
+# (Python), `func Test…` (Go), `fn test_…` (Rust). What `--whole` reads to name the tests a change touched.
+TEST_DECL = re.compile(r"""^\s*(?:(?:it|test)(?:\.\w+)*\s*\(?\s*(['"`])((?:\\.|(?!\1).)+)\1"""
+                       r"|(?:async\s+)?def\s+(test\w*)\s*\(|func\s+(Test\w*)\s*\(|(?:pub\s+)?(?:async\s+)?fn\s+(test_\w*)\s*\()")
+
+
+def test_decl(line: str):
+    found = TEST_DECL.match(line)
+    return next((g for g in found.groups()[1:] if g), None) if found else None
+
+
+def indent_of(line: str) -> int:
+    wide = line.expandtabs(4)
+    return len(wide) - len(wide.lstrip())
+
+
+def test_around(lines: list, n: int):
+    """The name of the test whose body holds line `n` (from 0): the declaration it sits under by
+    indentation. None for a line outside any test — an import, a helper, a shared set-up, which may
+    change every test in the file — or one the indentation cannot place."""
+    name = test_decl(lines[n])
+    if name:
+        return name
+    floor = indent_of(lines[n])
+    for line in reversed(lines[:n]):
+        if not line.strip() or indent_of(line) >= floor:
+            continue
+        name = test_decl(line)
+        if name:
+            return name
+        floor = indent_of(line)
+    return None
+
+
+def touched_tests(project: Project, fork: str) -> dict:
+    """{test file: (names at `fork`, names now)} — the tests a branch changed since `fork`, by the
+    declaration above each line it removed or added. Both None — the whole file — when a change sits
+    outside any test, or the file is new or gone. A test added since `fork` is not among the names
+    there; a test the branch removed is not among the names now."""
+    done = git(project.root, "diff", "--relative", "--no-renames", "-U0", f"{fork}..HEAD", "--", ".", ":(exclude)spry")
+    if done.returncode != 0:
+        raise PlanError(f"git diff against {fork} failed: {done.stderr.strip()}")
+    globs, prefix = project._test_globs(), git_prefix(project.root)
+    files: dict = {}
+    old = new = None
+    at = [0, 0]
+    for line in done.stdout.split("\n"):
+        if line.startswith("diff --git "):
+            old = new = None
+        elif line.startswith("--- ") and old is None and new is None:
+            old = line[6:] if line.startswith("--- a/") else ""
+        elif line.startswith("+++ ") and new is None:
+            new = line[6:] if line.startswith("+++ b/") else ""
+            rel = new or old
+            if rel and any(g.match(rel) for g in globs):
+                files[rel] = {"old": old, "new": new, "removed": [], "added": []}
+        elif line.startswith("@@"):
+            found = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", line)
+            at = [int(found.group(1)), int(found.group(2))] if found else [0, 0]
+        elif (new or old) in files and line[:1] in "-+" and line:
+            side = 0 if line[0] == "-" else 1
+            files[new or old]["removed" if side == 0 else "added"].append(at[side])
+            at[side] += 1
+    out = {}
+    for rel, f in files.items():
+        if not f["old"] or not f["new"]:
+            out[rel] = (None, None)
+            continue
+        before = git(project.root, "show", f"{fork}:{prefix}{f['old']}").stdout.split("\n")
+        after = git(project.root, "show", f"HEAD:{prefix}{f['new']}").stdout.split("\n")
+        gone = [test_around(before, n - 1) for n in f["removed"] if 0 < n <= len(before) and before[n - 1].strip()]
+        came = [test_around(after, n - 1) for n in f["added"] if 0 < n <= len(after) and after[n - 1].strip()]
+        if None in gone or None in came:
+            out[rel] = (None, None)
+            continue
+        there = {test_decl(x) for x in before} - {None}
+        here = {test_decl(x) for x in after} - {None}
+        out[rel] = (set(gone) | (set(came) & there), set(came) | (set(gone) & here))
+    return out
+
+
+def names_pattern(names) -> str:
+    """Test names as one regular expression, `a|b`, each name's characters taken literally."""
+    return "|".join(re.sub(r"([\\^$.|?*+()\[\]{}])", r"\\\1", n) for n in sorted(names))
+
+
+def fill_command(command: str, files: list, names=None) -> str:
+    """A command with `{files}` (and `{names}`) filled in, each quoted for the shell."""
+    out = command.replace("{files}", " ".join(shell_quote(f) for f in files))
+    return out if names is None else out.replace("{names}", shell_quote(names_pattern(names)))
+
+
+def coverage_config(project: Project) -> dict | None:
+    """`falsify.coverage`: a command that runs test files with coverage (`{files}`), the one that runs
+    named tests in them (`named`, with `{names}` too) and the `lcov` file either writes — or None."""
+    given = project.config.get("falsify", {}).get("coverage")
+    if not given or (isinstance(given, dict) and not given.get("command")):
+        return None
+    named = given.get("named") if isinstance(given, dict) else None
+    if not isinstance(given, dict) or "{files}" not in str(given.get("command") or "") or not given.get("lcov") \
+            or (named and not ("{files}" in str(named) and "{names}" in str(named))):
+        raise PlanError("falsify.coverage is {\"command\": \"… {files} …\", \"named\": \"… {files} … {names} …\", "
+                        "\"lcov\": \"coverage/lcov.info\"} — `named` optional; a command that runs the tests with "
+                        "coverage and the lcov file it writes")
+    return given
+
+
+def lcov_files(tree: str, pattern: str) -> list:
+    return sorted(glob.glob(os.path.join(tree, pattern), recursive=True))
+
+
+def read_lcov(tree: str, path: str) -> dict:
+    """{file relative to `tree`: {line numbers run}} from one lcov file. A file's path may be absolute,
+    or relative to the tree, the lcov file's folder or the folder above it."""
+    out: dict = {}
+    real = os.path.realpath(tree)
+    current = None
+    for line in read(path).split("\n"):
+        if line.startswith("SF:"):
+            name, current = line[3:].strip(), None
+            for at in ([""] if os.path.isabs(name) else [tree, os.path.dirname(path), os.path.dirname(os.path.dirname(path))]):
+                full = os.path.realpath(os.path.join(at, name))
+                if os.path.isfile(native(full)) and full.startswith(real + os.sep):
+                    current = out.setdefault(os.path.relpath(full, real).replace(os.sep, "/"), set())
+                    break
+        elif line.startswith("DA:") and current is not None:
+            parts = line[3:].split(",")
+            if len(parts) >= 2 and parts[0].isdigit() and parts[1].strip().lstrip("-").isdigit() and int(parts[1]) > 0:
+                current.add(int(parts[0]))
+        elif line.startswith("end_of_record"):
+            current = None
+    return out
+
+
+def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None) -> tuple:
+    """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
+    None for the whole file}) reached, run once with `falsify.coverage` in `tree`: the named tests by
+    `named`, the rest whole."""
+    cover = coverage_config(project)
+    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    named = {f: n for f, n in tests.items() if n and cover.get("named")}
+    whole = sorted(f for f, n in tests.items() if n is None or (n and not cover.get("named")))
+    runs = ([fill_command(cover["command"], whole)] if whole else []) + \
+        ([fill_command(cover["named"], sorted(named), set().union(*named.values()))] if named else [])
+    reached: dict = {}
+    notes = []
+    for command in runs:
+        for stale in lcov_files(tree, cover["lcov"]):
+            os.remove(native(stale))
+        code, output = run_command(command, tree, timeout, env)
+        found = lcov_files(tree, cover["lcov"])
+        last = (ANSI.sub("", output).strip().split("\n") or [""])[-1]
+        if not found:
+            why = "timed out" if code is None else f"exited {code}" + (f": {last}" if last else "")
+            raise PlanError(f"falsify.coverage wrote no {cover['lcov']} — `{command}` {why}")
+        if code != 0:
+            notes.append(f"the coverage run exited {code}" + (f" ({last})" if last else "") + " — its lcov is used as written")
+        for path in found:
+            for rel, numbers in read_lcov(tree, path).items():
+                reached.setdefault(rel, set()).update(numbers)
+    out = {}
+    for rel, numbers in reached.items():
+        try:
+            lines = read(os.path.join(tree, rel)).split("\n")
+        except (OSError, UnicodeDecodeError):
+            continue
+        out[rel] = {unspaced(lines[n - 1]) for n in numbers if 0 < n <= len(lines)}
+    return out, notes
+
+
+@contextlib.contextmanager
+def scratch_tree(project: Project, commit: str, say=print):
+    """A worktree of `commit` for one run — sharing this tree's installed dependencies, set up as a
+    falsify slot is — removed after. Yields (the project's folder in it, its environment)."""
+    parent = tempfile.mkdtemp(prefix=SLOT_PREFIX + "cover-")
+    held = take_home(parent)  # `worktree prune` leaves a tree alone while its run holds it
+    tree = os.path.join(parent, "w")
+    done = git(project.root, "worktree", "add", "--detach", "-q", tree, commit)
+    if done.returncode != 0:
+        held.close()
+        shutil.rmtree(parent, ignore_errors=True)
+        raise PlanError(f"git worktree add failed: {done.stderr.strip()}")
+    inner = os.path.join(tree, git_prefix(project.root))
+    share = shared_paths(project)
+    pnpm = os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm")))
+    env = {**slot_env(1, 1), **WORKTREE_ENV, **worktree_env(project)}
+    try:
+        for rel in share:
+            link = os.path.join(inner, rel)
+            if not os.path.exists(native(link)):
+                os.makedirs(native(os.path.dirname(link)), exist_ok=True)
+                borrow(os.path.join(project.root, rel), link, rel, pnpm)
+        prepare_slot(project, inner, env, int(project.config.get("falsify", {}).get("timeout", 600)), say)
+        yield inner, env
+    finally:
+        if all(unborrow(os.path.join(inner, rel)) for rel in share):
+            git(project.root, "worktree", "remove", "--force", tree)
+        held.close()
+        shutil.rmtree(parent, ignore_errors=True)
+        git(project.root, "worktree", "prune")
+
+
+def usual_file_seconds(project: Project) -> dict:
+    """{test file, as a runner or report named it: seconds} — the latest the step log has for each
+    (§17), else its total in the JUnit report (`tests.junit`)."""
+    out: dict = {}
+    try:
+        for seconds, where, _name in junit_cases(project):
+            out[where] = out.get(where, 0) + seconds
+    except SystemExit:
+        pass
+    for row in pace_steps(project):
+        for record in (row.get("picked") or {}).values():
+            for name, seconds in record.get("top") or []:
+                if isinstance(seconds, (int, float)):
+                    out[name] = seconds
+    return out
+
+
+def file_seconds(usual: dict, rel: str):
+    """A test file's usual seconds from `usual_file_seconds`, matched by its path's end: a runner in a
+    package prints the path from there."""
+    if rel in usual:
+        return usual[rel]
+    hits = [k for k in usual if rel.endswith("/" + k.lstrip("./")) or k.replace("\\", "/").endswith("/" + rel)]
+    return usual[max(hits, key=len)] if hits else None
+
+
+def falsify_estimate_tests(project: Project, wanted: list, say=print) -> list:
+    """`falsify estimate --tests <file>[::<name>]…` — what proving a change to these tests would cost,
+    before the change exists: the guards they reach (with `falsify.coverage`, run once here) or every
+    guard in the code they import, the test-file runs those ask for, and the time from each file's
+    usual seconds. Lines, the first `estimate · …`."""
+    tests: dict = {}
+    for spec in wanted:
+        rel, _, name = spec.partition("::")
+        rel = posixpath.normpath(rel.replace("\\", "/"))
+        if not os.path.isfile(native(os.path.join(project.root, rel))):
+            raise PlanError(f"no test file {rel}")
+        if not name:
+            tests[rel] = None
+        elif tests.get(rel, set()) is not None:
+            tests.setdefault(rel, set()).add(name)
+    imports = {rel: imported_names(read(os.path.join(project.root, rel))) for rel in tests}
+    usual = usual_file_seconds(project)
+    seconds = {rel: file_seconds(usual, rel) for rel in tests}
+    known = None if None in seconds.values() else sum(seconds.values())
+    reached, notes = None, []
+    if coverage_config(project):
+        with heavy_lock(project, "falsify estimate", say, known):
+            reached, notes = covered_lines(project, project.root, tests, worktree_env(project))
+    rule, rows, by_file = control_rule(project), [], {}
+    for path, source in imported_lines(project, imports):
+        by_file.setdefault(path, []).append(source)
+    for path, sources in by_file.items():
+        text, counts = "\n".join(sources), collections.Counter(sources)
+        for source in sources:
+            if counts[source] != 1 or INVARIANT_MARK.search(source):
+                continue
+            if reached is not None and unspaced(source) not in reached.get(path, ()):
+                continue
+            if is_control(source, text, rule):
+                rows.append([t for t in tests if source_name(path) in imports[t]])
+    runs = sum(len(r) for r in rows)
+    out = f"{len(rows)} control{'s' if len(rows) != 1 else ''} · {runs} test-file run{'s' if runs != 1 else ''}"
+    if known is not None:
+        total = sum(seconds[t] for r in rows for t in r) + (known if rows else 0)
+        out += f" · about {duration(total)}, from each file's usual time and a baseline run of each"
+    else:
+        each = falsify_per_control(project)
+        if each is not None and rows:
+            out += f" · about {duration(each * len(rows))} at {duration(each)} a control, as the last runs took"
+        elif rows:
+            out += " · no usual time yet"
+    said = ["estimate · " + out]
+    said.append(("reached by the tests named, run once with coverage" if reached is not None else
+                 "every guard in the code they import — set falsify.coverage to count only the ones they reach"))
+    missing = sorted(t for t, s in seconds.items() if s is None)
+    if missing:
+        said.append("no usual time for " + ", ".join(missing[:3]) + (" …" if len(missing) > 3 else "")
+                    + " — the gate or test-all records one")
+    return said + notes
+
+
+def whole_reached(project: Project, fork: str, touched: dict, notes: list | None = None) -> dict:
+    """{source file: {lines run, spaces taken out}} — what the tests a branch changed reached as they
+    were at `fork`, run once there with `falsify.coverage`. A guard none of them reached cannot have
+    lost the test that noticed it. A test added since `fork` lost nothing, so is not run."""
+    prefix = git_prefix(project.root)
+    there = {rel: before for rel, (before, _after) in touched.items()
+             if (before is None or before) and git(project.root, "cat-file", "-e", f"{fork}:{prefix}{rel}").returncode == 0}
+    if not there:
+        if notes is not None:
+            notes.append(f"coverage: no test that was there at {fork[:9]} changed — nothing it noticed can be lost")
+        return {}
+    say = (lambda line: notes.append(line)) if notes is not None else (lambda *_: None)
+    with heavy_lock(project, "falsify coverage", print):
+        with scratch_tree(project, fork, say) as (tree, env):
+            reached, said = covered_lines(project, tree, there, env)
+    if notes is not None:
+        named = sum(len(n) for n in there.values() if n)
+        whole = sorted(rel for rel, n in there.items() if n is None)
+        notes.append(f"coverage: ran {named} changed test{'s' if named != 1 else ''} by name"
+                     + (f" and {len(whole)} whole file{'s' if len(whole) != 1 else ''} (a change outside any test: "
+                        f"{', '.join(whole[:3])})" if whole else "") + f" at {fork[:9]}")
+        notes.extend(said)
+    return reached
 
 
 def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool = True, notes: list | None = None,
@@ -4725,12 +5054,18 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
         expect = [item.parent.id]  # no criteria: its tests cite the bug or the task
     rule = control_rule(project)
     dropped: collections.Counter = collections.Counter()
+    reached = None
     if whole:
         changed, added, imports = whole_sources(project, base)
         removed, expect, fallback = collections.Counter(), changed, False
         if notes is not None:
             notes.append(f"whole: {len({p for p, _ in added})} source files imported by {len(changed)} changed test "
                          f"files — {', '.join(changed[:3])}{' …' if len(changed) > 3 else ''}")
+        fork = fork_point(project, base)
+        touched = touched_tests(project, fork)
+        names_now = {rel: after for rel, (_before, after) in touched.items()}
+        if coverage_config(project) and changed:
+            reached = whole_reached(project, fork, touched, notes)
     else:
         added, removed = diff_source(project, base, dropped)
     texts: dict = {}
@@ -4754,13 +5089,19 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
                "with": with_, "mutation": label, "expect": list(expect)}
         if whole:  # only the changed tests that import this file can notice it, so only they are expected
             out["expect"] = out["files"] = [t for t in changed if source_name(path) in imports[t]]
+            names = set().union(*(names_now.get(t) or set() for t in out["files"])) if out["files"] else set()
+            if names:  # the changed tests by name first, where a runner has `named`; the whole files after
+                out["names"] = sorted(names)
         elif cited:  # only the tests that can notice: those naming the source file; none → nothing to run
             out["files"] = naming_tests(project, path, cited)
         return out
 
-    plan, moved, marked = [], 0, 0
+    plan, moved, marked, unreached = [], 0, 0, 0
     for path, source in added:
         if once(path, source) and is_control(source, text_of(path), rule):
+            if reached is not None and unspaced(source) not in reached.get(path, ()):
+                unreached += 1
+                continue
             squeezed = unspaced(source)
             if removed[squeezed] > 0:
                 removed[squeezed] -= 1
@@ -4772,6 +5113,10 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
             for with_, label in mutations_for(source, *neighbours(text_of(path), source))[:1]:
                 plan.append(entry(path, source, with_, label))
     if notes is not None:
+        if reached is not None:
+            notes.append(f"coverage: {len(plan)} of {len(plan) + unreached} guards reached by the changed tests at "
+                         f"{fork[:9]} are drafted; {unreached} no changed test reached {'are' if unreached != 1 else 'is'} "
+                         "left out — only a test that reached a guard can lose it")
         if moved:
             notes.append(f"{moved} guard{'s' if moved != 1 else ''} the branch only moved "
                          f"{'are' if moved != 1 else 'is'} left out: the text was removed elsewhere in the same diff, "
@@ -5104,7 +5449,8 @@ def new_seed() -> str:
 
 # ---------------------------------------------------------------- tests --slowest
 
-def slowest(project: Project, junit: str | None = None, limit: int = 10) -> str:
+def junit_cases(project: Project, junit: str | None = None) -> list:
+    """[(seconds, file or class, test name)] from the JUnit report (`tests.junit`, or `junit`)."""
     import glob as globber
     import xml.etree.ElementTree as ElementTree
     pattern = junit or project.config.get("tests", {}).get("junit", "")
@@ -5128,6 +5474,11 @@ def slowest(project: Project, junit: str | None = None, limit: int = 10) -> str:
                 seconds = 0.0
             where = case.get("file") or case.get("classname") or "?"
             cases.append((seconds, where, case.get("name") or "?"))
+    return cases
+
+
+def slowest(project: Project, junit: str | None = None, limit: int = 10) -> str:
+    cases = junit_cases(project, junit)
     if not cases:
         return "no test cases in the report"
     total = sum(c[0] for c in cases)
@@ -12082,6 +12433,10 @@ def main(argv=None) -> int:
     q.add_argument("--out", help="where to write the plan (default: .spry/falsify/<slice>.json)")
     q.add_argument("--whole", action="store_true", help="for a branch that changed only tests: the guards of the "
                    "code its changed tests import, expected of those tests (/spry:test-review)")
+    q = fsub.add_parser("estimate", help="what proving a change to these tests would cost, before it is made "
+                        "(/spry:test-review, /spry:tidy)")
+    q.add_argument("--tests", nargs="+", required=True, metavar="FILE[::NAME]",
+                   help="test files, or tests in them by name")
     q = fsub.add_parser("run", help="remove each control, run the tests that should notice, restore")
     q.add_argument("plan")
     q.add_argument("--dry-run", action="store_true", help="validate and list what would run")
@@ -12409,6 +12764,9 @@ def main(argv=None) -> int:
         return 0
     if args.command == "falsify":
         try:
+            if args.action == "estimate":
+                print("\n".join(falsify_estimate_tests(project, args.tests)))
+                return 0
             if args.action == "suggest":
                 base = args.base or project.config.get("main_branch", "main")
                 notes: list = []

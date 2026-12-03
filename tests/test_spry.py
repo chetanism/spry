@@ -2736,6 +2736,108 @@ class Falsify(unittest.TestCase):
         self.assertTrue(any(s == "warn" and "`if overdue:` survived, because \"survived at sl-1 too\"" in x
                             for s, x in lines), lines)
 
+    COVER_RUNNER = (
+        "import os, re, runpy, sys\n"
+        "args, names, lcov, seen, failed = sys.argv[1:], None, None, {}, False\n"
+        "if '-k' in args:\n    i = args.index('-k'); names = args[i + 1]; del args[i:i + 2]\n"
+        "if '--lcov' in args:\n    i = args.index('--lcov'); lcov = args[i + 1]; del args[i:i + 2]\n"
+        "open('ran.log', 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+        "def trace(frame, event, arg):\n"
+        "    if os.sep + 'src' + os.sep in frame.f_code.co_filename:\n"
+        "        if event == 'line':\n            seen.setdefault(frame.f_code.co_filename, set()).add(frame.f_lineno)\n"
+        "        return trace\n"
+        "sys.settrace(trace)\n"
+        "for f in args:\n"
+        "    for name, fn in runpy.run_path(f).items():\n"
+        "        if name.startswith('test') and callable(fn) and (names is None or re.search(names, name)):\n"
+        "            try:\n                fn()\n            except AssertionError:\n                failed = True\n"
+        "sys.settrace(None)\n"
+        "if lcov:\n    os.makedirs(os.path.dirname(lcov), exist_ok=True)\n"
+        "    with open(lcov, 'w') as out:\n"
+        "        for path, lines in seen.items():\n"
+        "            out.write('SF:' + path + '\\n' + ''.join(f'DA:{n},1\\n' for n in sorted(lines)) + 'end_of_record\\n')\n"
+        "if failed:\n    print('1 failed'); sys.exit(1)\n")
+    LEND_TESTS = ('"""S-1/AC-1"""\nimport sys; sys.path.insert(0, "src")\nfrom loans import lend, renew\n\n\n'
+                  'def test_limit():\n    assert lend(3, False) == "limit"\n\n\n'
+                  'def test_ok():\n    assert lend(2, False) == "ok"\n    assert lend(0, False) == "ok"\n\n\n'
+                  'def test_renew():\n    try:\n        renew(40)\n    except ValueError:\n        return\n    assert False\n')
+
+    def covered_repo(self, coverage=True):
+        """A test file of three tests; the branch changes one of them. CH-106."""
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["falsify"]["runners"][0].update(command="python3 cover.py {files}", named="python3 cover.py {files} -k {names}")
+        if coverage:
+            config["falsify"]["coverage"] = {"command": "python3 cover.py {files} --lcov cov/lcov.info",
+                                             "named": "python3 cover.py {files} -k {names} --lcov cov/lcov.info",
+                                             "lcov": "cov/lcov.info"}
+        self.write({"spry/spry.config.json": json.dumps(config), "cover.py": self.COVER_RUNNER,
+                    ".gitignore": "cov/\nran.log\n", "tests/test_lend.py": self.LEND_TESTS,
+                    "src/loans.py": LOANS_AFTER + '\n\ndef renew(days):\n    if days > 30:\n'
+                                                  '        raise ValueError("too long")\n    return days\n'})
+        self.commit("lend tests")
+        self.git("checkout", "-q", "-b", "merge-tests")
+        self.write({"tests/test_lend.py": self.LEND_TESTS.replace('    assert lend(0, False) == "ok"\n', "")})
+        self.commit("one assertion fewer in test_ok")
+        return spry.Project(self.root)
+
+    def test_a_test_is_found_by_the_declaration_its_line_sits_under(self):
+        """CH-106: a changed line names its test by indentation; a line outside any test names none."""
+        js = ["describe('orders', () => {", "  beforeEach(() => {", "    db = make()", "  })",
+              "  it('refuses a (fourth) book', async () => {", "    const x = await f({", "      y: 1,", "    })",
+              "    expect(x).toBe(1)", "  })", "})"]
+        self.assertEqual([spry.test_around(js, n) for n in (2, 4, 6, 8)],
+                         [None, "refuses a (fourth) book", "refuses a (fourth) book", "refuses a (fourth) book"])
+        go = ["func helper() int {", "\treturn 1", "}", "func TestLend(t *testing.T) {", "\tif lend(3) != 1 {"]
+        self.assertEqual([spry.test_around(go, 1), spry.test_around(go, 4)], [None, "TestLend"])
+        self.assertEqual(spry.names_pattern({"refuses a (fourth) book", "b"}), r"b|refuses a \(fourth\) book")
+        p = self.covered_repo(coverage=False)
+        self.assertEqual(spry.touched_tests(p, spry.fork_point(p, "sl-1")), {"tests/test_lend.py": ({"test_ok"}, {"test_ok"})})
+        self.write({"tests/test_lend.py": "import os\n" + self.LEND_TESTS.replace('    assert lend(0, False) == "ok"\n', "")})
+        self.commit("an import")
+        self.assertEqual(spry.touched_tests(p, spry.fork_point(p, "sl-1"))["tests/test_lend.py"], (None, None),
+                         "an import may change every test: the whole file")
+
+    def test_whole_drafts_only_the_guards_the_changed_tests_reached(self):
+        """CH-106: with falsify.coverage, `--whole` runs the changed tests as they were where the branch
+        began, and drafts only the guards they reached; each control runs those tests by name first."""
+        p = self.covered_repo()
+        notes = []
+        plan = spry.falsify_suggest(p, "SL-1", "sl-1", notes=notes, whole=True)
+        self.assertEqual([(e["find"].strip(), e["files"], e.get("names")) for e in plan],
+                         [("if count >= 3:", ["tests/test_lend.py"], ["test_ok"]),
+                          ("if overdue:", ["tests/test_lend.py"], ["test_ok"])],
+                         "renew's guards no changed test reached are left out")
+        self.assertTrue(any("2 of 4 guards reached" in n for n in notes), notes)
+        self.assertTrue(any("ran 1 changed test by name" in n for n in notes), notes)
+        self.assertEqual(self.git("worktree", "list").count("\n"), 1, "the coverage tree is gone")
+        results = self.run_plan(plan)
+        self.assertEqual([r for _, r, _ in results], ["caught", "survived"],
+                         "test_ok by name misses the limit; the whole file catches it")
+        with open(os.path.join(self.root, "ran.log")) as handle:
+            ran = handle.read().split("\n")
+        self.assertEqual(ran[:3], ["tests/test_lend.py", "tests/test_lend.py -k test_ok", "tests/test_lend.py"],
+                         "baseline, by name, then the whole file")
+
+    def test_estimate_counts_what_proving_a_change_would_cost(self):
+        """CH-106: `falsify estimate --tests` before the change exists — controls, runs and time, from
+        each file's usual seconds; with coverage only the guards the named tests reach."""
+        p = self.covered_repo()
+        said = spry.falsify_estimate_tests(p, ["tests/test_lend.py::test_ok"], say=lambda *_: None)
+        self.assertEqual(said[0], "estimate · 2 controls · 2 test-file runs · no usual time yet")
+        self.assertIn("no usual time for tests/test_lend.py", said[2])
+        spry.pace_log(p, "gate", 30, picked={"affected tests": {"n": 1, "top": [["tests/test_lend.py", 4.0]]}})
+        said = spry.falsify_estimate_tests(p, ["tests/test_lend.py::test_ok"], say=lambda *_: None)
+        self.assertEqual(said[0], "estimate · 2 controls · 2 test-file runs · about 12s, from each file's usual "
+                                  "time and a baseline run of each")
+        said = spry.falsify_estimate_tests(p, ["tests/test_lend.py"], say=lambda *_: None)
+        self.assertTrue(said[0].startswith("estimate · 4 controls · 4 test-file runs · about 20s"), said)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(spry.main(["--root", self.root, "falsify", "estimate", "--tests", "tests/test_lend.py::test_ok"]), 0)
+        self.assertIn("estimate · 2 controls", out.getvalue())
+
     def gate_config(self, fast, affected="python3 run.py tests/test_limit.py"):
         log = os.path.join(tempfile.mkdtemp(), "ran")
         self.addCleanup(shutil.rmtree, os.path.dirname(log))

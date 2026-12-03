@@ -510,10 +510,24 @@ compute or store something. With no source line added, there is nothing to falsi
   <li><code>--whole</code> — for a branch that changed only tests (a merge of tests from
   <a href="skills.html#sprytest-review"><code>/spry:test-review</code></a>): every guard in the code the
   changed test files import (by the module path on an import line, never a name brought in), not only
-  the lines the branch added, each expected of the changed test files that import its file.</li>
+  the lines the branch added, each expected of the changed test files that import its file. With
+  <a href="config.html"><code>falsify.coverage</code></a> set, only the guards the changed tests reached, run
+  once as they were where the branch began; each control names those tests, for a runner's <code>named</code>
+  to run first.</li>
   <li><code>--base BASE</code> — the branch to diff against (default: <code>main_branch</code>).</li>
   <li><code>--out OUT</code> — where to write the plan (default: <code>.spry/falsify/&lt;slice&gt;.json</code>).</li>
 </ul>
+
+<h3 id="falsify-estimate">falsify estimate</h3>
+<p>What proving a change to some tests would cost, before the change is made — what
+<a href="skills.html#sprytest-review"><code>/spry:test-review</code></a> reports for each group it offers. The
+guards the tests reach (run once with <code>falsify.coverage</code>), or every guard in the code they import;
+the test-file runs those ask for; and the time, from each file's usual seconds in the step log, else the
+JUnit report.</p>
+<pre><code>spry falsify estimate --tests FILE[::NAME] …</code></pre>
+<pre data-label="One test of a big file"><code><span class="p">$ </span>python3 spry/tool/spry.py falsify estimate --tests src/loans.test.ts::"S-2/AC-1 refuses a fourth book"
+estimate · 6 controls · 6 test-file runs · about 2m48s, from each file's usual time and a baseline run of each
+reached by the tests named, run once with coverage</code></pre>
 
 <h3 id="falsify-run">falsify run</h3>
 <p>Removes each control in turn, runs only the tests that should notice, and restores every file —

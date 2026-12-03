@@ -27,7 +27,10 @@ Ask the developer for, and record in config:
   until the first exploratory run, which stops and asks;
 - falsify runner — runs a list of test files (`{files}`), stopping at the first failure; when
   its output is not pytest's, vitest's, jest's, mocha's, go's, cargo's, unittest's, rspec's or
-  `node --test`'s, `failed` — a pattern for the line it prints when a test failed;
+  `node --test`'s, `failed` — a pattern for the line it prints when a test failed; `named`, the
+  same for tests named by a regular expression (`{names}`), or empty;
+- `falsify.coverage` — the runner with coverage (`command`, `named`) and the `lcov` file it
+  writes, so `suggest --whole` drafts only the guards the changed tests reached; or empty;
 - `falsify.setup` — with `falsify.parallel` and a database or fixed port in the tests: a command
   that readies one slot (`SPRY_FALSIFY_SLOT`) — its own database, migrated — or empty;
 - deploy exclusion — how `spry/` is kept out of the build.
