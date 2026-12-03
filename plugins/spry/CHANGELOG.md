@@ -2322,3 +2322,18 @@ Entry format:
 - **Adapt:** `tidy.falsify_cap`; `tidy.tests`, globs of shared test code outside `tests.match`;
   `tests.list`, from `stacks/<stack>.md` (empty: a split is proved by its moved lines alone).
 - **Migrate:** nothing. The first `/spry:tidy` creates `spry/knowledge/tidy.md`.
+
+## CH-111 · The upkeep line
+
+- **Date:** 2026-12-04 · **Version:** 0.100.0
+- **Touches:** `tool/spry.py` (`serve`, `status`, `tests --record`), `skills/status`,
+  `skills/test-all`
+- **Why:** a cleanup backlog is easy to forget — one project's went two months without a pass — and
+  nothing showed the whole suite getting slower. `serve` (on the home page and the backlog) and
+  `status` now start with one line: `Upkeep: 18 slices merged since the last tidy · 4 tidy tasks
+  open · whole suite 14m20s, 812 test files — +22% time, +5% files in 30 days`. `/spry:test-all`
+  records its times with `spry tests --record <part>=<seconds> …`, with the number of test files
+  beside them, so a slower suite and a bigger one read differently. The line is shown, never
+  written into `BACKLOG.md`: the step log is per checkout.
+- **Adapt:** nothing.
+- **Migrate:** nothing. The suite's trend starts with the next `/spry:test-all`.

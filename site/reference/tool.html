@@ -178,7 +178,9 @@ overlap, none is a no-op.</p>
 <h2>Progress</h2>
 
 <h3 id="status">status</h3>
-<p>Done versus total at every level, grouped by parent: milestones, epics, features, stories, slices.</p>
+<p>Done versus total at every level, grouped by parent: milestones, epics, features, stories, slices.
+Without an <code>id</code>, it starts with the upkeep line: slices merged since the last tidy, tidy tasks
+open, and the whole suite's time against 30 days before.</p>
 <pre><code>spry status [--level LEVEL] [--all] [id]</code></pre>
 <ul>
   <li>A plan over 100 lines prints only the levels that fit and says how to go deeper.</li>
@@ -645,10 +647,14 @@ handles, glossary terms, emails and URLs. Used by <code>/spry:contribute</code>.
 <h2>Testing helpers</h2>
 
 <h3 id="tests">tests</h3>
-<p>Test-suite reports from JUnit XML.</p>
-<pre><code>spry tests --slowest [--junit JUNIT] [--limit LIMIT]</code></pre>
+<p>Test-suite reports from JUnit XML, and the whole suite's time for the upkeep line.</p>
+<pre><code>spry tests --slowest [--junit JUNIT] [--limit LIMIT]
+spry tests --record PART=SECONDS …</code></pre>
 <ul>
   <li><code>--slowest</code> — the slowest tests and files.</li>
+  <li><code>--record PART=SECONDS …</code> — what <code>/spry:test-all</code> runs at its end: a row in the
+  step log with each part's seconds, their total (or <code>total=</code> when parts overlap) and the number
+  of test files, so a slower suite and a bigger one read differently.</li>
   <li><code>--junit JUNIT</code> — a report file, folder or glob (default: <code>tests.junit</code>).</li>
 </ul>
 

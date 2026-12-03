@@ -685,6 +685,35 @@ class Tidy(Base):
         said = spry.split_check(t.project(), "SL-9", say=lambda *_: None)
         self.assertEqual(said, ["split: the tests differ — 1 gone, 0 new", "- gone: T-1 refuses"])
 
+    def test_the_upkeep_line_counts_merges_since_the_last_tidy_open_tidy_tasks_and_the_suites_time(self):
+        """CH-111: one line in serve and status — never in a page the tool commits."""
+        t, run = self.repo("code")
+        p = t.project()
+        self.assertEqual(spry.upkeep_line(p), "Upkeep: 1 slice merged and no tidy yet · 1 tidy task open · "
+                                              "whole suite not timed yet — /spry:test-all")
+        os.makedirs(os.path.join(t.root, "spry", "knowledge"), exist_ok=True)
+        with open(os.path.join(t.root, "spry", "knowledge", "tidy.md"), "w") as handle:
+            handle.write("# Tidy\n\n## Runs\n\n| Date | Scope | Found | Tasks |\n|---|---|---|---|\n"
+                         "| 2026-10-01 | src | 1 | T-1 |\n")
+        now = time.time()
+        os.makedirs(spry.pace_home(p), exist_ok=True)
+        with open(os.path.join(spry.pace_home(p), "steps.jsonl"), "a") as handle:
+            handle.write(json.dumps({"at": now - 40 * 86400, "command": "test-all", "seconds": 600, "files": 100}) + "\n")
+        self.assertIn("recorded · whole suite 12m00s · 2 test files",
+                      spry.test_all_record(p, ["unit=120", "integration=600"]))
+        line = spry.upkeep_line(t.project())
+        self.assertEqual(line, "Upkeep: 0 slices merged since the last tidy (2026-10-01) · 1 tidy task open · "
+                               "whole suite 12m00s, 2 test files — +20% time, -98% files in 30 days")
+        with open(os.path.join(t.root, "spry", "BACKLOG.md"), "w") as handle:
+            handle.write(Backlog.PAGE)
+        self.assertIn('<p class="upkeep">Upkeep: 0 slices merged', spry.serve_response(t.project(), "/spry/BACKLOG.md")[2].decode())
+        with open(os.path.join(t.root, "spry", "BACKLOG.md")) as handle:
+            self.assertNotIn("Upkeep", handle.read(), "the times are this checkout's: never in the file")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            spry.main(["--root", t.root, "status"])
+        self.assertTrue(out.getvalue().startswith("Upkeep: "))
+
     def test_signals_name_copies_churn_size_and_the_files_slices_hold(self):
         t, run = self.repo("code", body="#### Step 1 · x\n\nCovers: T-1\n\n- `src/lend.ts` — rename\n")
         self.change(t, run, {"src/a.ts": "export function isRecord(x) {\n  return true\n}\n",
