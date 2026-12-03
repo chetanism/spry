@@ -97,6 +97,13 @@ lines can't tell you that — only falsify can.</p>
 <code>falsify.coverage</code> set, falsify tries only the guards the changed tests reached, not every guard in
 the code they import.</p>
 
+<p><strong>A big file is split first.</strong> Falsify reruns a test file once for every guard it
+tries, so in a file that takes two minutes to run, even a small merge costs two minutes a guard.
+Cutting the merges into smaller groups doesn't help — each group still reruns the whole file. When
+one file's runs are most of a proof over <code>tidy.falsify_cap</code>, the estimate says so, and the
+first task splits that file along its parts; the merges wait for it and are estimated again in the
+smaller file each lands in. A task over the cap is never written on an approval.</p>
+
 <h2>Exploratory testing — /spry:explore</h2>
 
 <p>A good tester does three things a test suite doesn't: combines steps nobody wrote down together, runs

@@ -3018,6 +3018,30 @@ class Falsify(unittest.TestCase):
             self.assertEqual(spry.main(["--root", self.root, "falsify", "estimate", "--tests", "tests/test_lend.py::test_ok"]), 0)
         self.assertIn("estimate · 2 controls", out.getvalue())
 
+    def test_over_the_cap_a_big_files_runs_ask_for_a_split_first(self):
+        """CH-114: when one file's runs are most of a proof over `tidy.falsify_cap`, smaller groups
+        rerun it whole just the same — the estimate says to split the file first."""
+        p = self.covered_repo()
+        spry.pace_log(p, "gate", 300, picked={"affected tests": {"n": 1, "top": [["tests/test_lend.py", 132.0]]}})
+        said = spry.falsify_estimate_tests(p, ["tests/test_lend.py::test_ok"], say=lambda *_: None)
+        self.assertEqual(said[0], "estimate · 2 controls · 2 test-file runs · about 6m36s, from each file's usual time "
+                                  "and a baseline run of each")
+        self.assertFalse(any("over tidy.falsify_cap" in x for x in said), "under the default 30 minutes: nothing to say")
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["tidy"] = {"falsify_cap": 5}
+        with open(path, "w") as handle:
+            json.dump(config, handle)
+        said = spry.falsify_estimate_tests(spry.Project(self.root), ["tests/test_lend.py::test_ok"], say=lambda *_: None)
+        self.assertEqual(said[1], "over tidy.falsify_cap (5m00s): 100% of it is tests/test_lend.py's runs, 2m12s each, "
+                                  "once per control — smaller groups rerun it whole just the same. Split tests/test_lend.py "
+                                  "first (`tidy: split`, its own task; the merges wait on it), then estimate the merges "
+                                  "again in the file each lands in")
+        self.assertEqual(spry.over_cap(400, 5, [["a.test.ts"], ["b.test.ts"]], {"a.test.ts": 100, "b.test.ts": 100}),
+                         "over tidy.falsify_cap (5m00s): smaller — one merge group, one helper, one package — until each "
+                         "part fits", "no one file is most of it")
+
     def test_a_run_in_pieces_stops_starting_controls_and_the_next_skips_those_with_rows(self):
         """CH-107: `run --for` starts no control once the time is up and records what ran; the next
         run skips every control with a row, unless `--again`."""

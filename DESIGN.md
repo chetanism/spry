@@ -1770,6 +1770,11 @@ in `spry/history/writ.md`, then retires `canon/`.
   not run its tests. Rejected: flags appended to each runner's command — a runner that cannot take
   them (a Python runner beside vitest ones) would break; guards under a runner without coverage
   drafted whole — a silent fallback to the 21-hour plan.
+- 2026-12-04 — a big file is split before its tests are merged (CH-114, 0.103.0, §28), from pulse's
+  T-314: 1h28m of falsify, nearly all reruns of one 2m12s file, approved over the cap.
+  `falsify estimate` names the file whose runs are most of a proof over `tidy.falsify_cap` and says
+  to split it first; `test-review` and `tidy` never write a task over the cap on an approval.
+  Rejected: `--for` pieces as the answer — they spread 1h28m out, a split makes it smaller.
 
 ## 24. Worktrees and progress
 
@@ -2161,6 +2166,14 @@ person reading every line, and cheap enough to run often.
   (§16) gives the time its falsify run will take. A task over `tidy.falsify_cap` (default 30
   minutes) is split — one merge group, one helper, one package — until each part fits. A part
   that cannot fit is reported, not written: "split `routes.test.tsx` first".
+- **When one file's runs are most of the cost, the file is split first** (CH-114). Each control
+  reruns every test file it expects, so in a big file smaller merge groups each pay the same
+  reruns: pulse's T-314 was 37 groups in a 7,064-line file run in 2m12s, 42 controls and about
+  1h28m, and one group alone was 33 minutes. `falsify estimate` says so when it is over the cap —
+  how much of the time is that file's runs, and "split it first". The split is its own `tidy:
+  split` task; the merges wait on it and are estimated again in the file each lands in. Over the
+  cap is never written on a person's approval: the agent that wrote T-314 read "smaller groups,
+  or a split" as two equal choices, ruled out the groups, and asked to go over instead.
 - **A mechanical change can be wide:** merging 53 copies of `isRecord` into one is one task done
   by a script, cheap to review and cheap to prove (its guards only moved, so falsify drafts
   nothing, CH-97).
