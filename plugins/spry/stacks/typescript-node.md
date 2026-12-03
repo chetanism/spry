@@ -37,3 +37,17 @@ audience: 8
 - **Deploy exclusion:** add `spry/` to `.dockerignore`; with a bundler, nothing reads `spry/` anyway.
 - **CI setup steps:** `actions/setup-node` with the `.nvmrc` version; `pnpm install --frozen-lockfile`
   (or the project's manager) with its cache.
+
+## Upkeep tools
+
+Checks that keep mess out cost no tokens until they fail (`tidying.md`). Each goes in
+`checks.fast`, and each holds the line where the code is today — a count or a share as a ceiling —
+so turning it on never turns the gate red; lower the ceiling as tidy tasks land.
+
+| Tool | Finds | Entry in `checks.fast` |
+|---|---|---|
+| knip | exports, files and dependencies nothing uses | `knip --max-issues <today's count>`. An **app**: its entry files in `knip.json`. A **library**: its exports are its interface — `knip --include files,dependencies` |
+| jscpd | blocks copied between files | `jscpd src --min-lines 8 --threshold <today's %>` (`.jscpd.json` for the paths) |
+| ESLint `no-restricted-syntax` | a helper written again: `FunctionDeclaration[id.name='isRecord']` | added by the tidy task that merges the copies, once none is left |
+
+Lint already keeps `console.*`, `process.env` and skipped tests out in most projects; keep them.

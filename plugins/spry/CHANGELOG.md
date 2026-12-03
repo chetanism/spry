@@ -2337,3 +2337,20 @@ Entry format:
   written into `BACKLOG.md`: the step log is per checkout.
 - **Adapt:** nothing.
 - **Migrate:** nothing. The suite's trend starts with the next `/spry:test-all`.
+
+## CH-112 · Upkeep tools per stack
+
+- **Date:** 2026-12-04 · **Version:** 0.101.0
+- **Touches:** `stacks/typescript-node.md`, `stacks/python.md`, `stacks/generic.md` (*Upkeep
+  tools*), `process/setup.md` (topic *i*), `process/tidying.md` (*Tasks*)
+- **Why:** copy #2 of a helper is cheaper to stop than copy #53 is to merge, and a check in the gate
+  costs no tokens until it fails. Each stack profile now lists upkeep tools — TypeScript: knip
+  (code, files and dependencies nothing uses), jscpd (copied blocks), an ESLint ban on a helper
+  once its copies are merged; Python: vulture, jscpd, deptry, ruff `TID251`. Each goes in
+  `checks.fast` holding today's count as its ceiling (knip `--max-issues`, jscpd `--threshold`), so
+  turning it on never turns the gate red. Setup asks which to add, and whether the project is an
+  app or a library — a library's exports are its interface. The first `/spry:tidy` in a project
+  with none adds them as its first task, and records where shared code lives.
+- **Adapt:** which tools, from `stacks/<stack>.md` → *Upkeep tools*, each with the project's count
+  today as its ceiling; app or library. Already here when `checks.fast` runs one.
+- **Migrate:** nothing.
