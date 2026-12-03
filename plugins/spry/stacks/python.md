@@ -27,3 +27,16 @@ audience: 8
   slot `$SPRY_FALSIFY_SLOT`'s database, and the tests read its name from it.
 - **Deploy exclusion:** `spry/` in `.dockerignore`; exclude it from the package in `pyproject.toml`.
 - **CI setup steps:** `actions/setup-python`; install with the project's tool and its cache.
+
+## Upkeep tools
+
+Checks that keep mess out cost no tokens until they fail (`tidying.md`). Each goes in
+`checks.fast`, and each holds the line where the code is today, so turning it on never turns the
+gate red; tighten it as tidy tasks land.
+
+| Tool | Finds | Entry in `checks.fast` |
+|---|---|---|
+| vulture | functions, classes and variables nothing uses | `vulture src whitelist.py --min-confidence 80`, today's findings in `whitelist.py` (`--make-whitelist`). A **library**: its public names go in the whitelist too |
+| jscpd | blocks copied between files | `jscpd src --min-lines 8 --threshold <today's %>` |
+| deptry | dependencies nothing imports, imports nothing declares | `deptry .` |
+| ruff `TID251` | a local copy imported where the shared one should be | `banned-api` in `pyproject.toml`, added by the tidy task that merges the copies |

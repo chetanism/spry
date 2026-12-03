@@ -1756,6 +1756,12 @@ in `spry/history/writ.md`, then retires `canon/`.
   tasks open, and the whole suite's time and test files against 30 days before, in `serve` and
   `status`; `test-all` records its times with `tests --record`. Rejected: the line in
   `BACKLOG.md` — the step log is this checkout's, so the committed page would differ per machine.
+- 2026-12-04 — upkeep tools per stack (CH-112, 0.101.0, §28): each stack profile's *Upkeep tools*
+  (knip, jscpd, a lint ban; vulture, jscpd, deptry, ruff `TID251`), each in `checks.fast` with
+  today's count as its ceiling — knip `--max-issues`, jscpd `--threshold` — so turning it on never
+  turns the gate red. Setup asks which, and whether the project is an app or a library; the first
+  tidy adds them where none runs. Rejected: changed files only — a copy is found only beside the
+  first, which a changed-files run never reads.
 
 ## 24. Worktrees and progress
 
@@ -2079,8 +2085,8 @@ planned slice that waits for a builder, is the one state nobody can see.
 
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
-> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, A in CH-108, B in CH-109, C in
-> CH-110, E in CH-111, F not built. Seven CH entries, in this order:
+> **Status:** designed 2026-12-04; built: G in CH-106, H in CH-107, A in CH-108, B in CH-109, C in
+> CH-110, E in CH-111, F in CH-112. Seven CH entries, in this order:
 > falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
 > testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
 > keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.
@@ -2213,7 +2219,7 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
   number of test files beside it, so a slower suite and a bigger suite read differently. The
   step log is per checkout, so the comparison is on one machine.
 
-### Keeping it out — tools in the gate, a few lines of rules
+### Keeping it out — tools in the gate, a few lines of rules (CH-112)
 
 The cheapest prevention costs no tokens until it fails: a check in `checks.fast`. Rules an agent
 must read come last, and are short.

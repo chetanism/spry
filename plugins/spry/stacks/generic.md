@@ -33,7 +33,11 @@ Ask the developer for, and record in config:
   writes, so `suggest --whole` drafts only the guards the changed tests reached; or empty;
 - `falsify.setup` — with `falsify.parallel` and a database or fixed port in the tests: a command
   that readies one slot (`SPRY_FALSIFY_SLOT`) — its own database, migrated — or empty;
-- deploy exclusion — how `spry/` is kept out of the build.
+- deploy exclusion — how `spry/` is kept out of the build;
+- upkeep tools — checks for code nothing uses and for blocks copied between files, each in
+  `checks.fast` with today's count as its ceiling, so the gate stays green (`jscpd` reads most
+  languages: `jscpd src --min-lines 8 --threshold <today's %>`); and whether the project is an app
+  or a library, whose exports are its interface.
 
 A criterion is cited by putting `S-1/AC-1` in the string that names the test — its title, or a
 docstring. A citation in a comment or in code proves nothing.

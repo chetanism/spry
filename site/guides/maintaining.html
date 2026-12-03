@@ -132,6 +132,13 @@ small piece at a time and turns it into tasks you choose.</p>
   to a test but a deletion, an import, or a name the code renamed — so the unchanged tests prove the
   behaviour held. A test tidy keeps the code still, and falsify proves the tests still notice what
   they did. A split only moves lines, and the runner lists the same tests before and after.</li>
+  <li><strong>Mess kept out, not only cleaned up.</strong> Each stack profile lists upkeep tools —
+  for TypeScript, knip (code nothing uses) and jscpd (copied blocks); for Python, vulture, jscpd and
+  deptry. Setup asks which to add, and whether the project is an app or a library (a library's
+  exports are its interface, not dead code); <code>/spry:update</code> offers them; a project with none
+  gets them as the first task of its first tidy. Each starts at today's count, so the gate stays
+  green, and tightens as tidy tasks land. The review at close names code that re-implements a helper
+  the repository already has.</li>
   <li><strong>A reminder, not a quota.</strong> <code>spry serve</code> and <code>/spry:status</code> start with an
   upkeep line — <em>18 slices merged since the last tidy · 4 tidy tasks open · whole suite 14m20s, +22%
   time in 30 days</em> — and you pick the time.</li>
