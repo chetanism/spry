@@ -31,9 +31,10 @@ are the measure of behaviour, so a code tidy keeps them still and a test tidy ke
 ## 3. Size — by what it costs to prove
 
 - `spry.py falsify estimate --tests <file>[::<test>]…` — for the tests a finding changes, or that
-  test the code it changes. Over `tidy.falsify_cap` (default 30 minutes) → smaller: one merge
-  group, one helper, one package. A part that cannot fit is reported, not written: "split
-  `<file>` first".
+  test the code it changes. Over `tidy.falsify_cap` (default 30 minutes), do as the estimate says.
+  One file's runs most of it → a `tidy: split` of that file first, its own task, the merges
+  waiting on it: smaller groups would rerun it whole just the same. Else smaller — one merge group,
+  one helper, one package. Never written over the cap on an approval.
 - A mechanical change can be wide: 53 copies of a helper merged into one by a script is one task,
   cheap to review; its guards only move, so falsify drafts none.
 - A task the agent cannot finish in one session is too big: the longer a cleanup branch lives, the

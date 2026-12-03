@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.102.0"
+VERSION = "0.103.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -5077,16 +5077,21 @@ def falsify_estimate_tests(project: Project, wanted: list, say=print) -> list:
                 rows.append([t for t in tests if source_name(path) in imports[t]])
     runs = sum(len(r) for r in rows)
     out = f"{len(rows)} control{'s' if len(rows) != 1 else ''} · {runs} test-file run{'s' if runs != 1 else ''}"
+    total = None
     if known is not None:
         total = sum(seconds[t] for r in rows for t in r) + (known if rows else 0)
         out += f" · about {duration(total)}, from each file's usual time and a baseline run of each"
     else:
         each = falsify_per_control(project)
         if each is not None and rows:
-            out += f" · about {duration(each * len(rows))} at {duration(each)} a control, as the last runs took"
+            total = each * len(rows)
+            out += f" · about {duration(total)} at {duration(each)} a control, as the last runs took"
         elif rows:
             out += " · no usual time yet"
     said = ["estimate · " + out]
+    cap = float(tidy_config(project)["falsify_cap"])
+    if total is not None and total > cap * 60:
+        said.append(over_cap(total, cap, rows, seconds if known is not None else {}))
     said.append(("reached by the tests named, run once with coverage" if reached is not None else
                  "every guard in the code they import — set falsify.coverage to count only the ones they reach"))
     missing = sorted(t for t, s in seconds.items() if s is None)
@@ -5094,6 +5099,21 @@ def falsify_estimate_tests(project: Project, wanted: list, say=print) -> list:
         said.append("no usual time for " + ", ".join(missing[:3]) + (" …" if len(missing) > 3 else "")
                     + " — the gate or test-all records one")
     return said + notes
+
+
+def over_cap(total: float, cap: float, rows: list, seconds: dict) -> str:
+    """What to do with a proof over `tidy.falsify_cap`. When one test file's runs are most of it —
+    each control reruns the whole file — smaller groups rerun it just the same: the file is split
+    first, its own task, and the merges are estimated again in the part they land in (§28)."""
+    share = {t: s * (1 + sum(1 for r in rows if t in r)) / total for t, s in seconds.items() if s}
+    big = max(share, key=share.get) if share else None
+    if big and share[big] > 0.5:
+        return (f"over tidy.falsify_cap ({duration(cap * 60)}): {round(100 * share[big])}% of it is {big}'s runs, "
+                f"{duration(seconds[big])} each, once per control — smaller groups rerun it whole just the same. "
+                f"Split {big} first (`tidy: split`, its own task; the merges wait on it), then estimate the merges "
+                "again in the file each lands in")
+    return (f"over tidy.falsify_cap ({duration(cap * 60)}): smaller — one merge group, one helper, one package — "
+            "until each part fits")
 
 
 def whole_reached(project: Project, fork: str, touched: dict, notes: list | None = None) -> dict:

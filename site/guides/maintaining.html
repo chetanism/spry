@@ -126,7 +126,8 @@ small piece at a time and turns it into tasks you choose.</p>
   picks most, and the files slices in progress hold, so the run leaves them alone. The agent reads the
   code and names each finding as a refactoring: Extract Function, Move Function, Remove Dead Code.</li>
   <li><strong>Sized by its proof.</strong> Each task's falsify run is estimated before it is written;
-  one over <code>tidy.falsify_cap</code> (30 minutes) is cut smaller, or its test file split first.</li>
+  one over <code>tidy.falsify_cap</code> (30 minutes) is cut smaller — or, when most of its cost is reruns of
+  one big test file, that file is split first, in a task of its own.</li>
   <li><strong>One side moves at a time.</strong> A task says <code>tidy: code</code>, <code>tidy: tests</code> or
   <code>tidy: split</code>. A code tidy keeps the tests still — <code>check --base</code> refuses any change
   to a test but a deletion, an import, or a name the code renamed — so the unchanged tests prove the

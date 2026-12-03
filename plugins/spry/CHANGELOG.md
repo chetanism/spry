@@ -2371,3 +2371,22 @@ Entry format:
 - **Adapt:** each runner's `coverage`, `coverage_named` and `lcov` — its command with coverage on,
   from `stacks/<stack>.md`. A single package can keep `falsify.coverage` as it is.
 - **Migrate:** nothing.
+
+## CH-114 · A big test file is split before its tests are merged
+
+- **Date:** 2026-12-04 · **Version:** 0.103.0
+- **Touches:** `tool/spry.py` (`falsify estimate`), `process/testing.md` (*Test review*, step 4),
+  `process/tidying.md` (§3)
+- **Why:** falsify reruns each test file a control expects, once per control, so in a big file a
+  merge's cost is mostly reruns of that file — and cutting the merges into smaller groups leaves
+  each group paying the same reruns. One `/spry:test-review` wrote 37 merges in a 7,064-line file
+  that runs in 2m12s as one task: 42 controls, about 1h28m, one group alone 33 minutes. It read
+  "smaller groups, or a split of the file first" as two equal choices, ruled out the groups, and
+  asked to go over the cap instead. `falsify estimate`, over `tidy.falsify_cap`, now says how much
+  of the time is one file's runs and, when it is most, to split that file first. `test-review` and
+  `tidy` write that split as its own `tidy: split` task, the merges waiting on it and estimated
+  again in the file each lands in; a task over the cap is never written on an approval.
+- **Adapt:** nothing.
+- **Migrate:** a test-review or tidy task written over the cap and not yet built: put a `tidy:
+  split` task of its file before it (`blocked_by`), and estimate its merges again once the split
+  has landed.
