@@ -51,6 +51,10 @@ day again. <code>/spry:record</code> writes any of these. <a href="../guides/kno
 lines out. Without a limit, the always-read file becomes the never-read file. When a file goes over,
 <code>/spry:compact</code> moves whole sections to the files that own them, leaving a one-line pointer and
 losing no fact. It moves text; it never decides a rule is wrong.</p>
+<p><strong>Room is made before it is needed.</strong> A file usually crosses its budget in the middle of
+a slice, when nobody can stop to compact it. So <code>check</code> warns at 90% of a budget
+(<code>budget_warn</code>), <code>/spry:compact</code> takes those files as well, and a slice's plan compacts
+any near-budget document it will add to, in a commit of its own, before any code.</p>
 
 <h2>AGENTS.md and its admission test</h2>
 <p><code>AGENTS.md</code> is read on every task, so every line costs on every task. The admission test is

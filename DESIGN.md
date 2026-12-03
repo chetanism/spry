@@ -239,7 +239,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 
 - **Budgets per file type in config, enforced by `spry check`.** Defaults: `AGENTS.md` 150 lines,
   any knowledge item 120, any `INDEX.md` entry one line.
-- **Room is made before it is needed** (§28, not built). A file reaches its budget mid-slice,
+- **Room is made before it is needed** (CH-108, §28). A file reaches its budget mid-slice,
   when nobody can stop to compact it. `check` warns `near_budget` at `budget_warn` of a file's
   budget (default 0.9), `/spry:compact` takes those files as well as files over budget, and
   `slice-open` compacts any file its work order will add to that is already near — as the
@@ -1734,6 +1734,11 @@ in `spry/history/writ.md`, then retires `canon/`.
   time is up and records what ran; the next piece skips the controls with rows. Rejected: stopping
   a control mid-run — its result would be lost and its file left to restore; skipping rows on every
   run — the survivors are run again after a new test, and would be skipped.
+- 2026-12-04 — room is made before it is needed (CH-108, 0.97.0, §11). Files cross their budget
+  mid-slice, and the slice stops for a compaction. `check` warns at `budget_warn` (0.9) of a
+  budget; `/spry:compact` takes those files; a plan compacts a near-budget document it will add to
+  before `publish`, in a commit of its own. Rejected: compacting inside `publish` — a compaction
+  shows its moves and waits for a yes.
 
 ## 24. Worktrees and progress
 
@@ -2057,7 +2062,7 @@ planned slice that waits for a builder, is the one state nobody can see.
 
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
-> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, the rest not built. Seven CH entries, in this order:
+> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, A in CH-108, the rest not built. Seven CH entries, in this order:
 > falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
 > testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
 > keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.

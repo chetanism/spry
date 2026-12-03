@@ -2266,3 +2266,17 @@ Entry format:
   without `--for` runs every control, as before.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+## CH-108 · Room is made before it is needed
+
+- **Date:** 2026-12-04 · **Version:** 0.97.0
+- **Touches:** `tool/spry.py` (`check`), `process/compacting.md`, `process/slicing.md` (*Plan*,
+  step 6), `skills/compact`, `process/templates/spry.config.json` (`budget_warn`)
+- **Why:** `check` named a file only once it was over its budget, and files cross their budget in
+  the middle of a slice, which then stopped for a compaction nobody had planned. `check` now warns
+  *near budget* at `budget_warn` (default 0.9) of a file's budget; over budget is still an error.
+  `/spry:compact` takes near-budget files as well, and a slice's plan compacts any near-budget
+  document its work order adds to — in a commit of its own — before `publish`.
+- **Adapt:** `budget_warn` — a share of the budget, or 0 to turn the warning off.
+- **Migrate:** nothing. The first `spry check` may name files near their budget: `/spry:compact`
+  them when convenient.

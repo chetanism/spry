@@ -278,6 +278,24 @@ class Check(Base):
         self.assertProblem(t.problems(), "budget 40")
         self.assertProblem(t.problems(), "/spry:compact")
 
+    def test_a_file_near_its_budget_is_a_warning(self):
+        """CH-108: at `budget_warn` (0.9) of its budget a file is named, so it is compacted before a
+        slice needs the room; over budget is still an error; 0 turns the warning off."""
+        def found(lines, **config):
+            text = GLOSSARY + "\n".join(f"- line {i}" for i in range(lines))
+            t = self.tree(**{"spry/knowledge/glossary.md".replace("/", "__"): text,
+                             "spry__spry.config.json": json.dumps(dict(CONFIG, **config))})
+            return [(p.level, str(p)) for p in spry.check(t.project()) if "budget" in str(p)]
+        size = len(GLOSSARY.split("\n")) - 1
+        self.assertEqual(found(34 - size), [], "under 90% of 40 lines")
+        near = found(36 - size)
+        self.assertEqual([level for level, _ in near], ["warning"])
+        self.assertIn("near budget: 36 lines of 40 (spry/knowledge/**) — /spry:compact it before a slice adds to it", near[0][1])
+        self.assertEqual([level for level, _ in found(41 - size)], ["error"], "over budget is an error, not both")
+        self.assertEqual(found(36 - size, budget_warn=0), [])
+        with self.assertRaises(SystemExit):
+            found(36 - size, budget_warn=2)
+
     def slice_with_falsify(self, prose, rows, after=0):
         table = "| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + "".join(
             f"| `src/a.ts:{i}` | delete the line | S-1/AC-1 | caught |\n" for i in range(rows))

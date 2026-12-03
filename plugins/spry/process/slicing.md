@@ -120,9 +120,8 @@ rows to choose from, without the rest of the backlog or its links' paths. An *In
 4. **Design review** — always under `slice-plan`; under `slice-open` only with
    `slices.design_review` on; **never for a light slice** — one whose brief has a *Rigor* section
    saying so (*Light* below). A plan another session builds from gets its second reading here or
-   nowhere. The review at close asks whether the
-   code is what the work order said; this one asks whether the work order is right, while changing
-   it costs nothing.
+   nowhere. The review at close asks whether the code is what the work order said; this one asks
+   whether the work order is right, while changing it costs nothing.
    - **One new agent** — the `spry:reviewer` agent in Claude Code — never a fork of this session, given only: the slice file, its parent and
      the parent's feature, `AGENTS.md`, the decisions and conventions indexes, and the four checks
      below. It may read the code; it edits nothing. Leave out why the plan is as it is.
@@ -145,12 +144,13 @@ rows to choose from, without the rest of the backlog or its links' paths. An *In
 5. **Show the summary and the plan.** Ask to approve only when the plan does something hard to undo
    (*When to stop and ask*), departs from the story, or the design review left a Blocker; otherwise
    go on.
-6. Then `spry.py publish SL-<n> open` — `--build` under `slice-open`; `--owner <name>` when the
-   builder is known; neither → the backlog shows it *needs a builder*. It sets `state: open`,
-   `branch:`, `planned_by:`; refuses, changing nothing, when `check` does; commits `docs(slice):
-   SL-<n> work order` — the branch's first commit, before any code; pushes; opens a **draft** pull
-   request `SL-<n> <title>` with the body from `pr-body`; links, commits and pushes its number. It
-   commits only files under `spry/`, and refuses while code is uncommitted.
+6. A document the work order adds to that `check` warns is *near budget*: `/spry:compact` it first,
+   its own commit. Then `spry.py publish SL-<n> open` — `--build` under `slice-open`; `--owner
+   <name>` when the builder is known; neither → the backlog shows it *needs a builder*. It sets
+   `state: open`, `branch:`, `planned_by:`; refuses, changing nothing, when `check` does; commits
+   `docs(slice): SL-<n> work order` — before any code; pushes; opens a
+   **draft** pull request `SL-<n> <title>` with the body from `pr-body`; links, commits and pushes
+   its number. It commits only files under `spry/`, and refuses while code is uncommitted.
 7. **Stop.** Under `slice-plan`: `[Run] /clear`, then `/spry:slice-build SL-<n>` — anyone's, on any
    model; the work order is the hand-off. Under `slice-open`: *Build* from its step 2, in this session.
 
