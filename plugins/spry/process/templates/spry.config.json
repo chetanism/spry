@@ -1,6 +1,6 @@
 {
-  "spry": "0.96.0",
-  "spry_baseline": "CH-107",
+  "spry": "0.97.0",
+  "spry_baseline": "CH-108",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -18,6 +18,7 @@
     "spry/plan/**/README.md": 150,
     "spry/plan/**/SL-*.md": 200
   },
+  "budget_warn": 0.9,
   "glossary": "spry/knowledge/glossary.md",
   "always_check": [
     "spry/knowledge/security.md",

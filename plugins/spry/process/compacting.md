@@ -11,11 +11,11 @@ is not part of a compaction — a line whose truth you doubt goes in the report,
 
 ## 1. Measure
 
-1. `python3 spry/tool/spry.py check` lists every file over its budget (`budgets` in config).
-   `AGENTS.md` first: it is read on every task, so every line costs on every task.
-2. A file named by the person but under budget: say so with its count and stop. A compaction with
-   nothing to compact is how a file loses something somebody needed.
-3. Record each file's starting count.
+1. `python3 spry/tool/spry.py check` lists every file over its budget (`budgets` in config), and
+   warns of each *near budget* (`budget_warn`, 0.9 of it): take both — a file that reaches its
+   budget mid-slice stops the slice. `AGENTS.md` first: every line costs on every task.
+2. A file named by the person but under `budget_warn`: say so with its count and stop — a
+   compaction with nothing to compact loses what somebody needed. Record each file's starting count.
 
 ## 2. What stays
 

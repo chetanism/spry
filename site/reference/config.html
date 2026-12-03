@@ -50,6 +50,7 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
     "spry/plan/**/README.md": 150,
     "spry/plan/**/SL-*.md": 200
   },
+  "budget_warn": 0.9,
   "glossary": "spry/knowledge/glossary.md",
   "always_check": [
     "spry/knowledge/security.md",
@@ -168,6 +169,7 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
   <thead><tr><th>Key</th><th>Means</th><th>Default</th></tr></thead>
   <tbody>
     <tr><td><code>budgets</code></td><td>The most lines a file matching each glob may have. <code>spry check</code> fails a file over budget; <code>/spry:compact</code> brings it back. The rows of a slice's <code>### Falsify</code> table are not counted: the tool writes them.</td><td><code>AGENTS.md</code> 150 · knowledge 120 · plan READMEs 150 · slice files 200</td></tr>
+    <tr><td><code>budget_warn</code></td><td>The share of a file's budget at which <code>spry check</code> warns it is <em>near budget</em>, so it is compacted before a slice needs the room — a file that reaches its budget mid-slice stops the slice. <code>/spry:compact</code> takes those files too, and a slice's plan compacts a near-budget document it will add to before publishing. <code>0</code> turns the warning off.</td><td><code>0.9</code></td></tr>
     <tr><td><code>glossary</code></td><td>Where the glossary is. <code>check</code> fails on its banned words anywhere in <code>spry/</code> outside code, the glossary and conflict-check sections.</td><td><code>spry/knowledge/glossary.md</code></td></tr>
     <tr><td><code>always_check</code></td><td>Knowledge files every conflict check reads, whatever the document.</td><td>security, performance, decisions index</td></tr>
   </tbody>

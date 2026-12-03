@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.96.0"
+VERSION = "0.97.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -926,6 +926,18 @@ def budget_patterns(project: Project) -> list:
     return [(glob_regex(g), n, g) for g, n in project.config.get("budgets", {}).items()]
 
 
+BUDGET_WARN = 0.9
+
+
+def budget_warn(project: Project) -> float:
+    """`budget_warn`: the share of a file's budget at which `check` warns it is near — so it is
+    compacted before a slice needs the room. 0 turns the warning off."""
+    value = project.config.get("budget_warn", BUDGET_WARN)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+        raise SystemExit(f"spry.config.json: budget_warn is a share of the budget, from 0 (off) to 1, not {value!r}")
+    return float(value)
+
+
 def check_text(project: Project, path: str, text: str, fm: dict, banned_res: list, budgets: list, gloss_path: str,
                exists=lambda path: os.path.exists(native(path))):
     """`check` of one document's text: budget, guides and placeholders, links, glossary words.
@@ -938,10 +950,15 @@ def check_text(project: Project, path: str, text: str, fm: dict, banned_res: lis
     generated = generated_block_lines(text)
     counted = len(lines) - record - generated
     left_out = ([f"{record} of the Falsify table"] if record else []) + ([f"{generated} of generated blocks"] if generated else [])
+    near = budget_warn(project)
     for regex, limit, pattern in budgets:
+        size = f"{counted} lines counted ({', '.join(left_out)} not counted)" if left_out else f"{len(lines)} lines"
         if regex.match(rel) and counted > limit:
-            size = f"{counted} lines counted ({', '.join(left_out)} not counted)" if left_out else f"{len(lines)} lines"
             project.problem(path, len(lines), f"{size}, budget {limit} ({pattern}) — /spry:compact moves sections to the files that own them")
+        elif regex.match(rel) and near and counted >= math.ceil(limit * near):
+            # a file reaches its budget mid-slice, when nobody can stop to compact it: room is made first
+            project.problem(path, len(lines), f"near budget: {size} of {limit} ({pattern}) — /spry:compact it before a "
+                            "slice adds to it", level="warning")
 
     unfinished_ok = fm.get("state") in ("draft", "planned")
     if not unfinished_ok:
