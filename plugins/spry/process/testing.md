@@ -59,7 +59,8 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
      keeping its criterion ID in its id;
    - **one start** — tests in a file that each start the app, a database or a server where one
      `beforeAll` or fixture would do, and none reads what another wrote;
-   - **one test, several criteria** — the same setup and action, citing different criteria.
+   - **one test, several criteria** — the same setup and action, citing different criteria;
+   - **proved below** — retests a criterion a lower layer proves, asserting nothing of its own layer.
    Not a candidate: many tests citing one criterion but checking different behaviour — that is
    coverage. Say how many such were seen.
 3. **What a merge keeps:** every criterion ID, in the name; every assertion, or one equal or

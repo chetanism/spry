@@ -125,6 +125,13 @@ it("S-2/AC-2 refuses a member with an overdue book", () =&gt; { … });</code></
   <li><strong>One test can cite several criteria.</strong> When a new criterion shares an existing
   test's setup, the agent extends that test — the new ID in its name, new assertions in its body —
   rather than writing another. The suite grows more slowly, and so does the time spent writing it.</li>
+  <li><strong>Each criterion is proved once, at the lowest layer that can fail for it.</strong> A rule
+  about loans is proved by a test of the loan code, not again through the API and again on the
+  screen. The route or the screen is tested for its own job — the mapping, the wiring, the rendering
+  — once each. A rule tested at three layers costs three tests to run and three to change.</li>
+  <li><strong>A test reads on its own.</strong> Setup is shared — a builder, a fixture, a login helper.
+  Assertions are not: a test says what it checks without opening another file (DAMP, from
+  <em>Software Engineering at Google</em>).</li>
 </ul>
 
 <h3>A test gains, never loses</h3>

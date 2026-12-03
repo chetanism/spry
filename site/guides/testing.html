@@ -78,6 +78,8 @@ written, one package or feature at a time, for ones that can become fewer:</p>
   <li><strong>One start</strong> — tests that each start the app, a database or a server, where one start would do.
   In integration tests this saves the most time.</li>
   <li><strong>One test, several criteria</strong> — the same setup and action, citing different criteria.</li>
+  <li><strong>Proved below</strong> — a test that checks a criterion a lower layer already proves, and
+  nothing of its own layer's job. It is removed, and falsify proves nothing was lost, as for a merge.</li>
 </ul>
 
 <p>Many tests citing one criterion is not, by itself, repetition — they usually check different

@@ -1,6 +1,6 @@
 ---
 name: test-review
-description: Find tests that can be merged into fewer with nothing they notice lost; each merge becomes a task proven by falsify. Report only. Use when the suite feels too big or slow.
+description: Find tests that can be merged into fewer, or that retest what a lower layer proves, with nothing they notice lost; each becomes a task proven by falsify. Report only. Use when the suite feels too big or slow.
 argument-hint: "[package, folder, feature or test file]"
 ---
 

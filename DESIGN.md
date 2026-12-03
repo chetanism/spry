@@ -1739,6 +1739,10 @@ in `spry/history/writ.md`, then retires `canon/`.
   budget; `/spry:compact` takes those files; a plan compacts a near-budget document it will add to
   before `publish`, in a commit of its own. Rejected: compacting inside `publish` — a compaction
   shows its moves and waits for a yes.
+- 2026-12-04 — each criterion proved once, at the lowest layer that can fail for it; tests read on
+  their own (CH-109, 0.98.0, §28). Pulse had 884 criteria tested in more than one layer. The rule
+  is in `slicing.md`'s *Plan*, where tests are chosen; `test-review` finds *proved below*.
+  Rejected: a lint rule — which layer can fail for a criterion needs the code read.
 
 ## 24. Worktrees and progress
 
@@ -2062,7 +2066,8 @@ planned slice that waits for a builder, is the one state nobody can see.
 
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
-> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, A in CH-108, the rest not built. Seven CH entries, in this order:
+> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, A in CH-108, B in CH-109, the rest
+> not built. Seven CH entries, in this order:
 > falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
 > testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
 > keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.
@@ -2171,10 +2176,11 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
 
 ### Tests — each rule proved once, at the lowest layer that can notice
 
-- **The rule, in `process/testing.md`:** a criterion is proved at the lowest layer where a test can
-  fail for it — a domain rule in a domain test. A higher layer tests its own job once per route
-  or screen: the mapping, the wiring, the rendering, not each rule again. Pulse's 884 criteria
-  tested in more than one layer built up because nothing said otherwise.
+- **The rule, in `process/slicing.md`** (*Plan*, `Tests`, where a slice's tests are chosen; CH-109):
+  a criterion is proved at the lowest layer where a test can fail for it — a domain rule in a
+  domain test. A higher layer tests its own job once per route or screen: the mapping, the wiring,
+  the rendering, not each rule again. Pulse's 884 criteria tested in more than one layer built up
+  because nothing said otherwise. Not in `testing.md`, which the slice skills do not read.
 - **Readable on its own (DAMP, from *Software Engineering at Google*).** Sharing setup is a good
   tidy (`buildServer`, `cookieFor`). Pulling assertions into helpers is not: a test should say what
   it checks without opening another file.
