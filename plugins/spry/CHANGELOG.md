@@ -2296,3 +2296,29 @@ Entry format:
   by falsify like a merge.
 - **Adapt:** nothing.
 - **Migrate:** nothing. Existing tests are found by `/spry:test-review` when it is next run.
+
+## CH-110 · `/spry:tidy` — code and tests kept clean, a small piece at a time
+
+- **Date:** 2026-12-04 · **Version:** 0.99.0
+- **Touches:** new `skills/tidy`, new `process/tidying.md`, new `process/templates/tidy.md`,
+  `tool/spry.py` (new `tidy-signals`, new `tidy-split`, `check` and `check --base`),
+  `process/reviewing.md` (*Checks*, slice, 6), `process/testing.md` (*Test review*),
+  `process/slicing.md` (*Close*, step 6), `stacks/*.md` (`tests.list`),
+  `process/templates/spry.config.json` (`tidy`, `tests.list`)
+- **Why:** agents leave the same mess people do, and nothing in the slice loop removes it. In two
+  projects the small markers were clean, but one helper was defined 53 times, one test setup was
+  pasted into 124 files, and test files picked by every change ran for hours. `/spry:tidy` takes the
+  files changed since the last run, or one area: `tidy-signals` lists names defined in more than
+  one file, churn, size, the test files the gate picks most and the files slices in progress hold;
+  the agent reads the code, names each finding, ranks them by payoff and asks which become tasks.
+  Each task has `tidy: code`, `tests` or `split`, sits under the item whose code it changes (or the
+  milestone in progress), and is sized by `falsify estimate` under `tidy.falsify_cap` (30 minutes).
+  `check --base` keeps one side still: a code tidy changes a test only by deleting lines, an import
+  or a name the source renames; a test tidy or a split changes tests only, and a split only moves
+  lines. `### Tidy exceptions` names a file the reviewer judges instead. `tidy-split` proves a
+  split by `tests.list`. `spry/knowledge/tidy.md` keeps what a person chose to keep and each run.
+  The review at close names code that re-implements a helper the repository has, as a Should.
+  `/spry:test-review` sizes its tasks the same way and writes them as `tidy: tests`.
+- **Adapt:** `tidy.falsify_cap`; `tidy.tests`, globs of shared test code outside `tests.match`;
+  `tests.list`, from `stacks/<stack>.md` (empty: a split is proved by its moved lines alone).
+- **Migrate:** nothing. The first `/spry:tidy` creates `spry/knowledge/tidy.md`.

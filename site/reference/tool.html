@@ -518,6 +518,25 @@ compute or store something. With no source line added, there is nothing to falsi
   <li><code>--out OUT</code> — where to write the plan (default: <code>.spry/falsify/&lt;slice&gt;.json</code>).</li>
 </ul>
 
+<h3 id="tidy-signals">tidy-signals</h3>
+<p>What <a href="skills.html#sprytidy"><code>/spry:tidy</code></a> reads to find mess: names defined in more
+than one file (a copy anywhere in the repository counts), the files changed most in the last 1,000
+commits, the largest files, the test files the gate picks most from the step log, and the files the work
+orders of slices in progress name — for the run to leave alone. Names a person kept on purpose in
+<code>spry/knowledge/tidy.md</code> are marked <em>settled</em>. A name is found by a pattern for each file
+extension; <code>tidy.definitions</code> adds one.</p>
+<pre><code>spry tidy-signals [--since DATE] [--top N] [scope …]</code></pre>
+<ul>
+  <li><code>scope</code> — folders or files. Without one, the files changed since the last run in <code>tidy.md</code>.</li>
+  <li><code>--since DATE</code> — the files changed since a date instead.</li>
+</ul>
+
+<h3 id="tidy-split">tidy-split</h3>
+<p>The proof of a <code>tidy: split</code> slice: <code>tests.list</code> lists the tests in the files the
+branch changed, as they were where it began and as they are now, and compares the names, file paths
+aside. The same names, or it prints the ones gone and new and exits 1.</p>
+<pre><code>spry tidy-split [--base BASE] slice</code></pre>
+
 <h3 id="falsify-estimate">falsify estimate</h3>
 <p>What proving a change to some tests would cost, before the change is made — what
 <a href="skills.html#sprytest-review"><code>/spry:test-review</code></a> reports for each group it offers. The

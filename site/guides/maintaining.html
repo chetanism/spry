@@ -20,7 +20,7 @@
 <h1>Keep spry yours</h1>
 <p class="lead">No process fits every team on day one. spry's process is copied into your project so you
 can change it — and every change is recorded, so a later update keeps it instead of overwriting it.
-These eight skills cover living with spry over time.</p>
+These nine skills cover living with spry over time.</p>
 
 <div class="table-wrap"><table>
   <thead><tr><th>Skill</th><th>Use it when</th></tr></thead>
@@ -28,7 +28,8 @@ These eight skills cover living with spry over time.</p>
     <tr><td><a href="#change-the-process-spryprocess-change"><code>/spry:process-change</code></a></td><td>Part of the process doesn't fit your team</td></tr>
     <tr><td><a href="#take-updates-spryupdate"><code>/spry:update</code></a></td><td>spry has gained something since you set it up</td></tr>
     <tr><td><a href="#give-back-sprycontribute"><code>/spry:contribute</code></a></td><td>Your project built something other projects would use</td></tr>
-    <tr><td><a href="#trim-what-grows-sprycompact"><code>/spry:compact</code></a></td><td><code>spry check</code> says a file is over its line budget</td></tr>
+    <tr><td><a href="#trim-what-grows-sprycompact"><code>/spry:compact</code></a></td><td><code>spry check</code> says a file is over its line budget, or near it</td></tr>
+    <tr><td><a href="#clean-up-code-and-tests-sprytidy"><code>/spry:tidy</code></a></td><td>Code has been written twice, or the tests have grown slower than what they prove</td></tr>
     <tr><td><a href="#ask-what-to-change-sprypace"><code>/spry:pace</code></a></td><td>Slices take longer than they should, or you changed the process and want to know if it helped</td></tr>
     <tr><td><a href="#look-back-spryretro"><code>/spry:retro</code></a></td><td>You want a regular look back: slow slices and a memory that repeats the rules, read together</td></tr>
     <tr><td><a href="#prune-the-agents-memory-sprymemory-check"><code>/spry:memory-check</code></a></td><td>The agent acts on something that stopped being true, or its memory index has grown long</td></tr>
@@ -107,6 +108,37 @@ domain words are not contributions.</p>
   whole thing and said yes. Nothing leaves your machine before that.</li>
   <li>A row of kind <code>offered</code>, with the issue link, goes into <code>process-changes.md</code>.</li>
 </ul>
+
+<h2>Clean up code and tests — /spry:tidy</h2>
+
+<p>Agents leave the same mess people do. A slice adds what its story needs, and no slice merges the
+second copy of a helper into the first. In two projects the small markers were clean — no TODOs, no
+skipped tests — but one helper was defined 53 times, a test setup was pasted into 124 files, and one
+project's affected tests took about 19 hours in all. <code>/spry:tidy</code> finds that kind of mess a
+small piece at a time and turns it into tasks you choose.</p>
+
+<ul>
+  <li><strong>Two scopes.</strong> With no argument, the files changed since the last tidy — new mess,
+  found while it is one copy. With an area — a package, folder or feature — the mess already there.
+  Never the whole repository in one run.</li>
+  <li><strong>The tool gives signals; the agent judges.</strong> <code>spry tidy-signals</code> lists names
+  defined in more than one file, the files that change most, the largest, the test files the gate
+  picks most, and the files slices in progress hold, so the run leaves them alone. The agent reads the
+  code and names each finding as a refactoring: Extract Function, Move Function, Remove Dead Code.</li>
+  <li><strong>Sized by its proof.</strong> Each task's falsify run is estimated before it is written;
+  one over <code>tidy.falsify_cap</code> (30 minutes) is cut smaller, or its test file split first.</li>
+  <li><strong>One side moves at a time.</strong> A task says <code>tidy: code</code>, <code>tidy: tests</code> or
+  <code>tidy: split</code>. A code tidy keeps the tests still — <code>check --base</code> refuses any change
+  to a test but a deletion, an import, or a name the code renamed — so the unchanged tests prove the
+  behaviour held. A test tidy keeps the code still, and falsify proves the tests still notice what
+  they did. A split only moves lines, and the runner lists the same tests before and after.</li>
+  <li><strong>What you keep on purpose stays kept.</strong> A copy you choose to keep goes in
+  <code>spry/knowledge/tidy.md</code> and is never offered again; the same file records each run.</li>
+</ul>
+
+<p>The rules come from public guides, named rather than copied: Kent Beck's <em>Tidy First?</em>,
+Martin Fowler's refactoring catalogue, and the testing chapters of <em>Software Engineering at
+Google</em>.</p>
 
 <h2>Trim what grows — /spry:compact</h2>
 

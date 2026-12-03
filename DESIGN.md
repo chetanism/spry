@@ -81,6 +81,7 @@ spry/
     decisions/INDEX.md + D-<n>-<slug>.md
     external/<dependency>/INDEX.md + <behaviour>.md
     security.md  performance.md  … # interview outputs, index→item when over budget
+    tidy.md                       # /spry:tidy: what was kept on purpose, and each run (§28)
   history/writ.md                 # adopted from writ only: old ID → new (process/from-writ.md)
   history/writ/slices/            # writ's slice summaries, as written; check skips, find lists last
   history/writ/requirements/      # writ's requirement details, as written; their content is in stories
@@ -1028,6 +1029,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `proc <file> [<section>…] [--list]` | a process file's opening and only the `##` sections named, matched by their first words — what a skill reads instead of the whole file; `--list` the headings and their sizes. `proc --for <skill>` (CH-82) prints all a skill reads before it starts — its sections, then `chat.md`, `writing.md` and `conflicts.md` where it reads them, and *Steps* in a steps project — from one table in the tool (`PROC_FOR`: `slice-open`, `slice-plan`, `slice-build`, `slice-close`, `merge`, and a reviewer's `review-slice`, `review-plan`, `review-other`) |
 | `find <query>` | full-text search, best sections first (§11) |
 | `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
+| `tidy-signals [scope…] [--since]` · `tidy-split <slice>` | §28 |
 | `tests --slowest` | §15 |
 | `install --agent` | §3 |
 | `codeowners` | §14 |
@@ -1092,7 +1094,7 @@ from (§14).
 
 | Kept | Changed | Dropped |
 |---|---|---|
-| Skills run the project; slice loop; work order before code; demo; falsify; decisions; chat rules; process-change; security-audit; prelaunch; test-scenarios; test-all; manual-test → `explore`; context-compact → `compact`; update; contribute; adopt | BRD → incremental milestones; registers → item folders; ledger → derived status; CLAUDE.md → AGENTS.md; maintenance/cleanup → `tidy`, one task per cleanup (§28, not built) | many-to-many claims, `requirement-verify`, `coverage-review`, `change-request`, velocity, code graph |
+| Skills run the project; slice loop; work order before code; demo; falsify; decisions; chat rules; process-change; security-audit; prelaunch; test-scenarios; test-all; manual-test → `explore`; context-compact → `compact`; update; contribute; adopt | BRD → incremental milestones; registers → item folders; ledger → derived status; CLAUDE.md → AGENTS.md; maintenance/cleanup → `tidy`, one task per cleanup (§28, CH-110) | many-to-many claims, `requirement-verify`, `coverage-review`, `change-request`, velocity, code graph |
 
 Later: `product-docs`, `product-guide`, `spry-web` plugin.
 
@@ -1743,6 +1745,13 @@ in `spry/history/writ.md`, then retires `canon/`.
   their own (CH-109, 0.98.0, §28). Pulse had 884 criteria tested in more than one layer. The rule
   is in `slicing.md`'s *Plan*, where tests are chosen; `test-review` finds *proved below*.
   Rejected: a lint rule — which layer can fail for a criterion needs the code read.
+- 2026-12-04 — `/spry:tidy`: code and tests kept clean, a small piece at a time (CH-110, 0.99.0,
+  §28). `tidy-signals` gives names defined twice, churn, size, the files the gate picks and the
+  files slices in progress hold; the agent judges and ranks; chosen findings become `tidy:` tasks,
+  sized by `falsify estimate` under `tidy.falsify_cap`. `check --base` keeps one side still;
+  `tidy-split` proves a split by `tests.list`. The review at close names a re-implemented helper as
+  a Should. Rejected: a definition pattern read from each stack profile — the tool would parse
+  prose; one pattern per extension, in the tool, with `tidy.definitions` beside it.
 
 ## 24. Worktrees and progress
 
@@ -2066,8 +2075,8 @@ planned slice that waits for a builder, is the one state nobody can see.
 
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
-> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, A in CH-108, B in CH-109, the rest
-> not built. Seven CH entries, in this order:
+> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, A in CH-108, B in CH-109, C in
+> CH-110, the rest not built. Seven CH entries, in this order:
 > falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
 > testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
 > keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.
@@ -2107,7 +2116,7 @@ person reading every line, and cheap enough to run often.
   knowing the language:
   - how often each file changed in the last 1,000 commits (`git log`);
   - names defined in more than one file — a function, constant or type of the same name, found by
-    each stack's definition pattern (`stacks/<stack>.md`);
+    a definition pattern for each file extension, in the tool (`tidy.definitions` adds one);
   - file sizes, and the test files the gate picks most often and their seconds (§17, CH-103);
   - files that in-progress slices touch, from their work orders, so the run leaves them alone.
   Real duplication, and whether a copy is deliberate, needs code read by the agent.

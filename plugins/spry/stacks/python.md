@@ -12,6 +12,7 @@ audience: 8
 | `tests.retry` | `pytest --lf -p no:xdist` — only the tests that failed, one at a time |
 | `tests.all` | `pytest -n auto` (pytest-xdist) |
 | `tests.junit` | `reports/junit.xml` — the runner writes it with `--junitxml=reports/junit.xml` |
+| `tests.list` | `pytest --collect-only -q {files}` |
 | falsify runner | `pytest -x -q {files}`; no `named`: `-k` takes no regular expression |
 | `falsify.coverage` | `command` `pytest -q {files} --cov=. --cov-report=lcov:coverage/lcov.info` (pytest-cov), `lcov` `coverage/lcov.info` |
 | `checks.fast` | format `ruff format --check .`, `fix` `ruff format .` · lint `ruff check .` · types `mypy .` (if typed) |

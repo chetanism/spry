@@ -293,7 +293,7 @@ that merges.
      write the reason after `survived` in that row (`survived — logged only; no rule depends on
      it`). A bare `survived` blocks the merge.
    - Falsify comes after the review and before the gate, and needs no gate first: it runs its own
-     baseline.
+     baseline. A `tidy:` task's slice proves as `tidying.md` §6 says.
 7. **Gate:** commit the Falsify table, then `spry.py step SL-<n> --squash` folds the fixups into
    their steps — every step one clean commit again, for a person who reads the PR commit by commit.
    (With `mint: main` the main branch may have been merged in at step 4: when `--squash` stops on

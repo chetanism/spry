@@ -42,7 +42,7 @@ your project. This page lists all 30, grouped by when you reach for them.</p>
     <tr><td>Build</td><td><a href="#spryslice"><code>slice</code></a>, <a href="#spryslice-open"><code>slice-open</code></a>, <a href="#spryslice-plan"><code>slice-plan</code></a>, <a href="#spryslice-build"><code>slice-build</code></a>, <a href="#spryslice-close"><code>slice-close</code></a>, <a href="#spryworktree"><code>worktree</code></a></td></tr>
     <tr><td>Review and merge</td><td><a href="#spryreview"><code>review</code></a>, <a href="#sprymerge"><code>merge</code></a></td></tr>
     <tr><td>QA and testing</td><td><a href="#sprytest-scenarios"><code>test-scenarios</code></a>, <a href="#sprytest-all"><code>test-all</code></a>, <a href="#sprytest-review"><code>test-review</code></a>, <a href="#spryexplore"><code>explore</code></a>, <a href="#sprysecurity-audit"><code>security-audit</code></a>, <a href="#spryprelaunch"><code>prelaunch</code></a></td></tr>
-    <tr><td>Knowledge</td><td><a href="#spryrecord"><code>record</code></a>, <a href="#sprycompact"><code>compact</code></a>, <a href="#sprymemory-check"><code>memory-check</code></a>, <a href="#sprypace"><code>pace</code></a>, <a href="#spryretro"><code>retro</code></a></td></tr>
+    <tr><td>Knowledge</td><td><a href="#spryrecord"><code>record</code></a>, <a href="#sprycompact"><code>compact</code></a>, <a href="#sprytidy"><code>tidy</code></a>, <a href="#sprymemory-check"><code>memory-check</code></a>, <a href="#sprypace"><code>pace</code></a>, <a href="#spryretro"><code>retro</code></a></td></tr>
     <tr><td>Keeping spry current</td><td><a href="#spryprocess-change"><code>process-change</code></a>, <a href="#spryupdate"><code>update</code></a>, <a href="#sprycontribute"><code>contribute</code></a></td></tr>
     <tr><td>Status and tone</td><td><a href="#sprystatus"><code>status</code></a>, <a href="#sprywork-report"><code>work-report</code></a>, <a href="#sprytone"><code>tone</code></a></td></tr>
   </tbody>
@@ -357,11 +357,25 @@ external service actually behaves, or a security, performance or constraint rule
 to the knowledge, plan or process files that own them, leaving a one-line pointer behind. It moves
 text; it does not edit it, and no fact is lost.</p>
 <ul>
-  <li><strong>When:</strong> <code>spry check</code> reports a file over budget, or <code>AGENTS.md</code> has grown long or repetitive.</li>
-  <li><strong>Arguments:</strong> a file, optional; by default every file <code>check</code> reports over budget.</li>
+  <li><strong>When:</strong> <code>spry check</code> reports a file over or near its budget, or <code>AGENTS.md</code> has grown long or repetitive.</li>
+  <li><strong>Arguments:</strong> a file, optional; by default every file <code>check</code> reports over or near budget.</li>
   <li><strong>Audience:</strong> 7.</li>
   <li><strong>Writes:</strong> the moves, on a branch, one commit per destination — shown to you first and applied only on a yes.</li>
   <li><strong>Guide:</strong> <a href="../guides/maintaining.html">Keep spry yours</a>.</li>
+</ul>
+
+<h3 id="sprytidy">/spry:tidy</h3>
+<p>Finds the mess agents leave — the same code written again, tests that retest what a lower layer
+proves or cost more than they prove — in the files changed since the last tidy, or in one area. The
+tool lists the signals (<code>tidy-signals</code>); the agent reads the code, names each finding, ranks
+them by payoff and asks which become tasks. Each task moves one side, code or tests, and is sized so
+its proof fits one session.</p>
+<ul>
+  <li><strong>When:</strong> now and then — the upkeep line in <code>serve</code> says how long since the last.</li>
+  <li><strong>Arguments:</strong> a package, folder or feature, optional; by default the files changed since the last run.</li>
+  <li><strong>Audience:</strong> 8.</li>
+  <li><strong>Writes:</strong> <code>spry/knowledge/tidy.md</code> (what was kept on purpose, and each run), and the tasks you choose, with <code>tidy:</code> in their front-matter.</li>
+  <li><strong>Guide:</strong> <a href="../guides/maintaining.html#clean-up-code-and-tests-sprytidy">Clean up code and tests</a>.</li>
 </ul>
 
 <h3 id="sprymemory-check">/spry:memory-check</h3>

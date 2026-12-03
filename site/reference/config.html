@@ -51,6 +51,7 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
     "spry/plan/**/SL-*.md": 200
   },
   "budget_warn": 0.9,
+  "tidy": {"falsify_cap": 30, "tests": []},
   "glossary": "spry/knowledge/glossary.md",
   "always_check": [
     "spry/knowledge/security.md",
@@ -73,6 +74,7 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
     "retry": "",
     "all": "&lt;command that runs every test, in parallel&gt;",
     "junit": "&lt;path the runner writes JUnit XML to&gt;",
+    "list": "",
     "parts": [
       {"name": "unit", "run": "&lt;command&gt;", "stack": false},
       {"name": "integration", "run": "&lt;command&gt;", "stack": true}
@@ -169,6 +171,8 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
   <thead><tr><th>Key</th><th>Means</th><th>Default</th></tr></thead>
   <tbody>
     <tr><td><code>budgets</code></td><td>The most lines a file matching each glob may have. <code>spry check</code> fails a file over budget; <code>/spry:compact</code> brings it back. The rows of a slice's <code>### Falsify</code> table are not counted: the tool writes them.</td><td><code>AGENTS.md</code> 150 · knowledge 120 · plan READMEs 150 · slice files 200</td></tr>
+    <tr><td><code>tidy.falsify_cap</code></td><td>Minutes of falsify a tidy or test-review task may need, by <code>falsify estimate</code>. A finding over it is cut smaller, or its test file split first.</td><td><code>30</code></td></tr>
+    <tr><td><code>tidy.tests</code></td><td>Globs of shared test code outside <code>tests.match</code> — fixtures, builders — that a <code>tidy:</code> branch counts as tests.</td><td><code>[]</code></td></tr>
     <tr><td><code>budget_warn</code></td><td>The share of a file's budget at which <code>spry check</code> warns it is <em>near budget</em>, so it is compacted before a slice needs the room — a file that reaches its budget mid-slice stops the slice. <code>/spry:compact</code> takes those files too, and a slice's plan compacts a near-budget document it will add to before publishing. <code>0</code> turns the warning off.</td><td><code>0.9</code></td></tr>
     <tr><td><code>glossary</code></td><td>Where the glossary is. <code>check</code> fails on its banned words anywhere in <code>spry/</code> outside code, the glossary and conflict-check sections.</td><td><code>spry/knowledge/glossary.md</code></td></tr>
     <tr><td><code>always_check</code></td><td>Knowledge files every conflict check reads, whatever the document.</td><td>security, performance, decisions index</td></tr>
@@ -197,6 +201,7 @@ the fast checks run before any test.</p>
     <tr><td><code>gate.keep_going</code></td><td>Optional. What the gate does after a failed check: <code>fast</code> (default) runs every fast check and then stops before the tests; <code>all</code> runs the tests too, so one run reports everything; <code>off</code> stops at the first failure.</td></tr>
     <tr><td><code>tests.all</code></td><td>Every test, in parallel where the runner allows. CI runs it on the main branch and nightly; the agent never runs it as a routine step.</td></tr>
     <tr><td><code>tests.junit</code></td><td>Where the runner writes JUnit XML, for <code>spry tests --slowest</code>.</td></tr>
+    <tr><td><code>tests.list</code></td><td>The runner's command that lists the tests in <code>{files}</code>, one per line (<code>vitest list {files}</code>, <code>pytest --collect-only -q {files}</code>) — the proof of a split, by <code>spry tidy-split</code>.</td></tr>
     <tr><td><code>tests.parts</code></td><td>Optional. Parts of the suite that run differently — <code>{"name", "run", "stack"}</code>; <code>stack: true</code> means it needs local services. <code>/spry:test-all</code> runs them in order. Leave it out when <code>tests.all</code> is all there is.</td></tr>
   </tbody>
 </table>
