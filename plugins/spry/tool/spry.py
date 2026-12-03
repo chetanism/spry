@@ -34,6 +34,7 @@
     python3 spry/tool/spry.py draw <seed> <n> --pick < choices   # the same choice for ever, per (seed, n)
     python3 spry/tool/spry.py merge-check <slice> [--base origin/main]   # ready to merge? exit 1 if not
     python3 spry/tool/spry.py publish <slice> open|review|ready   # a slice's PR: draft opened, body refreshed, marked ready — with the commits and pushes
+    python3 spry/tool/spry.py take <slice> [--for build|close] [--force]   # hold a slice's next stage: commits and pushes the claim
     python3 spry/tool/spry.py run <slice> [--answer TEXT] [--dry-run]   # plan, build and close, each in a fresh headless session; stops when one needs you, and before the merge
     python3 spry/tool/spry.py brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
     python3 spry/tool/spry.py backlog [--section NAME]… [--rows N] [--plain]   # the backlog, or only the rows asked for, links as text
@@ -94,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.93.0"
+VERSION = "0.94.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -132,7 +133,7 @@ PLACEHOLDER = re.compile(r"<([a-zA-Z][a-zA-Z0-9 ,/|.'_-]*)>")
 FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "audience", "branch", "pr", "issue", "closed", "rigor"}
+SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "planned_by", "closed_by", "audience", "branch", "pr", "issue", "closed", "rigor"}
 # A citation on one of these lines proves nothing: the test is skipped or not written yet.
 NOT_RUN = re.compile(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b|\bx(?:it|test|describe)\s*\(|"
                      r"@pytest\.mark\.(?:skip|xfail)\b|@unittest\.skip|\bt\.Skip\(")
@@ -1064,8 +1065,15 @@ def check(project: Project):
                     project.problem(item.doc, 1, f"`{key}` names {ref}, which does not exist")
         if item.type == "slice" and item.fm.get("closed") and not closed_on(item):
             project.problem(item.doc, 1, f"`closed: {item.fm['closed']}` is not a date — YYYY-MM-DD, the day the slice closed")
-        if item.type == "slice" and item.state == "open" and not owner_of(item):
+        if item.type == "slice" and item.state == "open" and not owner_of(item) \
+                and not unset_if_template(item.fm.get("planned_by")):
             project.problem(item.doc, 1, f"open without an `owner:` — who is building it: `link {item.id} --owner`", "warning")
+        for key in ("planned_by", "closed_by"):
+            who = unset_if_template(item.fm.get(key))
+            if key in item.fm and item.type != "slice":
+                project.problem(item.doc, 1, f"`{key}` is for slices only (§27)")
+            elif who and members(project) and member_named(project, who) is None:
+                project.problem(item.doc, 1, f"`{key}: {who}` is not in team.members", "warning")
         if "issues" in item.fm:
             for line, message in issues_problems(item):
                 project.problem(item.doc, line, message)
@@ -1424,7 +1432,8 @@ def backlog(project: Project) -> dict:
                 if claimed(s) or (s.state == "planned" and s.id in branches):
                     where = branch_of(s) or branches.get(s.id, "")
                     pr = s.fm.get("pr", "")
-                    out["progress"].append((s, f"`{where}`" + (f" · PR #{pr}" if str(pr).isdigit() else "")))
+                    stage, who = stage_of(project, s, branches.get(s.id) or where)
+                    out["progress"].append((s, f"`{where}`" + (f" · PR #{pr}" if str(pr).isdigit() else ""), stage, who))
                 elif s.state == "planned":
                     late = waiting + [b for b in blockers(project, s) if b not in waiting]
                     out["blocked" if late else "ready"].append((s, late))
@@ -1437,6 +1446,7 @@ def backlog(project: Project) -> dict:
             if need:
                 out["slicing"].append((unit, need, waiting))
     out["slicing"].sort(key=lambda row: bool(row[2]))  # stable: what can be sliced now, then what waits
+    out["progress"].sort(key=lambda row: STAGES.index(row[2]))  # stable: finish what is planned before starting more
     return out
 
 
@@ -1537,10 +1547,15 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
                 + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |")
 
     out = []
-    out += section("In progress", "Being built now — open, or on a branch named for the slice. Leave these to their owner.",
-                   "| Slice | Type | Part of | Owner | Where | Unblocks |",
-                   [f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {owner(s)} | {branch} | {unblocks(s)} |"
-                    for s, branch in items["progress"] if shown(s)])
+    def held(stage, who):
+        return f"{who} (planned)" if stage == "needs a builder" and who else who or "—"
+
+    out += section("In progress", "Being worked on now — open, or on a branch named for the slice. *Stage* is read from "
+                   "the slice file at its branch's tip. Pick up those that *need a builder* (`/spry:slice-build SL-n`); "
+                   "leave the rest to whoever holds them.",
+                   "| Slice | Type | Part of | Stage | Who | Where | Unblocks |",
+                   [f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage} | {held(stage, who)} | {branch} | {unblocks(s)} |"
+                    for s, branch, stage, who in items["progress"] if shown(s)])
     if ready_only:
         out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
                        "| Slice | Type | Part of | Covers | Owner | Unblocks |",
@@ -1694,6 +1709,11 @@ def work(project: Project, who: str, since: str, until: str) -> dict:
         "in_progress": [{"id": s.id, "title": s.title, "state": s.state if s.state == "open" else "claimed",
                          "parent": s.parent.label if s.parent else "", "doc": rel(s)}
                         for s in slices if theirs(s) and claimed(s)],
+        # §27: planning and closing someone else's build, apart — *built* is still counted by `owner:`
+        "planned": [{"id": s.id, "title": s.title, "closed": closed_on(s), "doc": rel(s)} for s in in_range
+                    if unset_if_template(s.fm.get("planned_by")).lower() in aliases and not theirs(s)],
+        "closed_for": [{"id": s.id, "title": s.title, "closed": closed_on(s), "doc": rel(s), "builder": owner_of(s)}
+                       for s in in_range if unset_if_template(s.fm.get("closed_by")).lower() in aliases],
         "unowned": [s.id for s in in_range if not owner_of(s)],
         "undated": [s.id for s in closed if theirs(s) and not closed_on(s)],
         "owners": sorted({owner_of(s) for s in slices if owner_of(s)}, key=str.lower),
@@ -1705,7 +1725,8 @@ def work_text(report: dict) -> str:
     who = report["owner"]
     count = sum(len(i["slices"]) for i in report["items"])
     out = [f"# Work by {who} · {report['since']} to {report['until']}", ""]
-    if not report["items"] and not report["in_progress"] and who.lower() not in (o.lower() for o in report["owners"]):
+    if not report["items"] and not report["in_progress"] and not report.get("planned") and not report.get("closed_for") \
+            and who.lower() not in (o.lower() for o in report["owners"]):
         out.append(f"No slice names {who} as its owner. Owners: {', '.join(report['owners']) or 'none yet'}.")
     else:
         out.append(f"{count} slice{'s' if count != 1 else ''} closed, under {len(report['items'])} "
@@ -1716,6 +1737,13 @@ def work_text(report: dict) -> str:
         if i["others"]:
             out.append("- also closed here: " + ", ".join(f"{n} by {o}" if o else f"{n} with no owner"
                                                           for o, n in i["others"].items()))
+    if report.get("planned"):
+        out += ["", "## Planned for others to build", ""]
+        out += [f"- {s['id']} {s['title']} — closed {s['closed']}" for s in report["planned"]]
+    if report.get("closed_for"):
+        out += ["", "## Closed for others", ""]
+        out += [f"- {s['id']} {s['title']} — built by {s['builder'] or 'no one named'}, closed {s['closed']}"
+                for s in report["closed_for"]]
     if report["in_progress"]:
         out += ["", "## In progress now", ""]
         out += [f"- {s['id']} {s['title']} — {s['state']} · {s['parent']}" for s in report["in_progress"]]
@@ -2579,7 +2607,8 @@ def branch_of(item: Item) -> str:
 def holder(item: Item) -> str | None:
     """Who holds a slice, in words — None when it is free to open."""
     branch = branch_of(item)
-    owner = f" by {owner_of(item)}" if owner_of(item) else ""
+    who = owner_of(item) or unset_if_template(item.fm.get("planned_by"))
+    owner = f" by {who}" if who else ""
     if item.state == "open":
         return f"open on `{branch}`{owner}" if branch else "open"
     if item.state in ("closed", "dropped"):
@@ -2597,6 +2626,54 @@ def slice_branch(item: Item) -> str:
     return os.path.basename(item.doc)[:-3].lower()
 
 
+STAGES = ("needs a builder", "planning", "building", "closing", "ready to merge")   # the backlog's order (§27)
+
+
+def close_written(text: str) -> bool:
+    """Whether the close summary says anything yet: past its guides, headings and the empty falsify table."""
+    at = text.find("\n## Close summary")
+    if at < 0:
+        return False
+    body = re.sub(r"<!--.*?-->", "", text[at + 1:], flags=re.S)
+    return any(line.strip() and not line.startswith("#") and not re.match(r"^\|\s*(Control\s*\||-)", line)
+               for line in body.split("\n"))
+
+
+def slice_stage(fm: dict, text: str) -> tuple:
+    """(stage, who holds it) for a slice being worked on, from its file alone — never from commits,
+    which a CI checkout of the branch's tip does not have (§27)."""
+    owner, planner = unset_if_template(fm.get("owner")), unset_if_template(fm.get("planned_by"))
+    closer = unset_if_template(fm.get("closed_by"))
+    if fm.get("state") == "closed":
+        return "ready to merge", closer or owner
+    if fm.get("state") != "open" or "## Work order" not in text:
+        return "planning", planner or owner
+    if not owner:
+        return "needs a builder", planner
+    if closer or close_written(text):
+        return "closing", closer or owner
+    return "building", owner
+
+
+def stage_text(project: Project, item: Item, ref: str) -> str:
+    """A slice file as its branch has it: this tree's when the tree is on that branch, else the tip of
+    `ref` — the remote's copy when there is one — else the file on this branch."""
+    name = ref.split("/", 1)[1] if ref.startswith(REMOTE + "/") else ref
+    if not ref or current_branch(project) == name:
+        return item.text
+    for candidate in (f"{REMOTE}/{name}", name):
+        done = git(project.root, "show", f"{candidate}:./{project.rel(item.doc)}")
+        if done.returncode == 0:
+            return done.stdout
+    return item.text
+
+
+def stage_of(project: Project, item: Item, ref: str = "") -> tuple:
+    text = stage_text(project, item, ref or branch_of(item))
+    fm, _, _ = parse_front_matter(text)
+    return slice_stage(fm or item.fm, text)
+
+
 def slice_named(names: Names, slice_id: str) -> Item | None:
     """The slice, read from its one file — None when the plan has no slice by that ID."""
     found = [doc for kind, doc, _ in names.located().get(slice_id, []) if kind == "slice"]
@@ -2610,7 +2687,7 @@ def slice_named(names: Names, slice_id: str) -> Item | None:
                 None, fm or {}, text, start)
 
 
-def claim(project: Project, slice_id: str, owner: str | None = None, switch: bool = True) -> str:
+def claim(project: Project, slice_id: str, owner: str | None = None, switch: bool = True, planner: str | None = None) -> str:
     """`slice-open`'s first step: with `mint: main`, set `branch:` on the slice on the remote main branch —
     refused when someone holds it — then cut the branch from that commit. Returns the branch."""
     main = main_branch(project)
@@ -2637,7 +2714,8 @@ def claim(project: Project, slice_id: str, owner: str | None = None, switch: boo
         def step(names: Names):
             s = slice_named(names, slice_id)
             branch = refuse(s, f" on {REMOTE}/{main} — merge the slices first")
-            text = set_fields(s.text, {"branch": branch, **({"owner": owner} if owner else {})})
+            text = set_fields(s.text, {"branch": branch, **({"planned_by": planner} if planner else {}),
+                                       **({"owner": owner} if owner else {})})
             return branch, f"docs(slice): claim {slice_id} for {branch}", {names.project.rel(s.doc): text}
 
         branch, start, _ = on_main(project, step)
@@ -2664,7 +2742,7 @@ def release(project: Project, slice_id: str) -> str:
         if not claimed(s):
             raise SystemExit(f"{slice_id} is not held — " + (holder(s) or "planned, with no branch"))
         was = branch_of(s) or "no branch"
-        text = set_fields(s.text, {"state": "planned", "branch": ""})
+        text = set_fields(s.text, {"state": "planned", "branch": "", **({"planned_by": ""} if "planned_by" in s.fm else {})})
         return was, f"docs(slice): release {slice_id} from {was}", {names.project.rel(s.doc): text}
 
     if mint_mode(project) == "main":
@@ -6905,7 +6983,7 @@ def push_branch(project: Project, branch: str, say) -> None:
     say(f"✓ pushed `{branch}`")
 
 
-def publish(project: Project, slice_id: str, stage: str, owner: str | None = None, say=print) -> int:
+def publish(project: Project, slice_id: str, stage: str, owner: str | None = None, say=print, build: bool = False) -> int:
     """The git and GitHub bookkeeping around a slice's pull request, so the agent writes and builds and
     the tool files: `open` (slicing.md → Open step 6), `review` (Close step 5), `ready` (Close step 8).
     Commits only the plan and knowledge under `spry/`; code is the agent's to commit, step by step."""
@@ -6936,7 +7014,9 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         if item.state not in ("planned", "open"):
             raise SystemExit(f"{slice_id} is {item.state} — only a planned slice opens")
         fields = {"state": "open", "branch": branch}
-        if owner is not None or not owner_of(item):
+        if not unset_if_template(item.fm.get("planned_by")):
+            fields["planned_by"] = resolve_owner(project, "")
+        if owner is not None or build:   # the builder: named, or you when you build next (`slice-open`); else `take` sets it (§27)
             fields["owner"] = resolve_owner(project, owner or "")
         before = item.text
         write(item.doc, set_fields(item.text, fields))
@@ -6966,7 +7046,9 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
             commit_docs(project, [rel], f"docs(slice): {slice_id} PR #{pr}", say)
             push_branch(project, branch, say)
         progress_event(project, "open", f"opened, PR #{pr}", slice_id)
-        say(f"next: build {slice_id}" + (f" — `step {slice_id}`" if slice_steps(item.text) else ""))
+        built_by = owner_of(Project(project.root).items[slice_id])
+        say(f"next: build {slice_id}" + (f" — `step {slice_id}`" if slice_steps(item.text) else "")
+            + ("" if built_by else f" — it needs a builder: `/spry:slice-build {slice_id}` takes it"))
         return 0
 
     pr = str(item.fm.get("pr", "")).lstrip("#")
@@ -6998,6 +7080,62 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         raise SystemExit(f"`gh pr ready {pr}` failed: {last_line(done)}")
     say(f"✓ PR #{pr} ready for review")
     progress_event(project, "close", f"closed, PR #{pr} ready", slice_id)
+    return 0
+
+
+def take(project: Project, slice_id: str, part: str = "build", force: bool = False, say=print) -> int:
+    """Hold a slice's next stage (§27): `build` sets `owner:`, `close` sets `closed_by:` when the closer is
+    not the builder. Brings the branch up to the remote's first, then commits the slice file alone and
+    pushes — the push is the claim, read by every backlog. A stage someone else holds is refused (exit 1)
+    unless `force`: taking over is the person's call, asked by the skill. 0 when nothing needed doing."""
+    if part not in ("build", "close"):
+        raise SystemExit("take --for build or close")
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    branch = current_branch(project)
+    if not branch or branch not in (branch_of(item), slice_branch(item)):
+        raise SystemExit(f"this tree is on `{branch or 'HEAD'}`, not {slice_id}'s branch — `git switch "
+                         f"{branch_of(item) or slice_branch(item)}` first")
+    if git(project.root, "fetch", "-q", REMOTE, branch).returncode == 0:
+        theirs = f"{REMOTE}/{branch}"
+        if git(project.root, "merge-base", "--is-ancestor", theirs, "HEAD").returncode != 0:
+            if git(project.root, "merge", "-q", "--ff-only", theirs).returncode != 0:
+                raise SystemExit(f"`{branch}` and `{theirs}` have both moved — bring them together first; nothing taken")
+            say(f"✓ brought `{branch}` up to `{theirs}`")
+            project = Project(project.root)
+            item = project.items[slice_id]
+    if item.state != "open" or "## Work order" not in item.text:
+        raise SystemExit(f"{slice_id} is {item.state} with no published work order — `/spry:slice-plan {slice_id}` first")
+    me = resolve_owner(project, "")
+    builder, closer = owner_of(item), unset_if_template(item.fm.get("closed_by"))
+    if part == "close" and not builder:
+        raise SystemExit(f"nobody has taken {slice_id} to build — `take {slice_id}` first; nothing taken")
+    # Closing another's build is the handover, not a takeover: only a closer already named holds the close.
+    held = builder if part == "build" else closer
+    if held.lower() == me.lower() or (part == "close" and not closer and builder.lower() == me.lower()):
+        say(f"✓ {slice_id} is yours to {part} — nothing to take")
+        return 0
+    if held and not force:
+        say(f"✗ {slice_id} is being {'built' if part == 'build' else 'closed'} by {held} — taking it over is the "
+            f"person's call: ask, then `take {slice_id} --for {part} --force`")
+        return 1
+    rel = project.rel(item.doc)
+    if rel in tree_changes(project):
+        raise SystemExit(f"{rel} has uncommitted changes — commit them first; nothing taken")
+    fields = ({"owner": me} if part == "build"
+              else {"closed_by": "" if me.lower() == builder.lower() else me})   # the builder closing needs no closed_by
+    write(item.doc, set_fields(item.text, fields))
+    took = ("closing " if part == "close" else "") + (f"taken over from {held} by {me}" if held else f"taken by {me}")
+    commit_docs(project, [rel], f"docs(slice): {slice_id} {took}", say)
+    done = git(project.root, "push", "-q", "-u", REMOTE, branch)
+    if done.returncode != 0:
+        git(project.root, "reset", "-q", "--soft", "HEAD^")
+        git(project.root, "restore", "-q", "--staged", "--worktree", "--", rel)
+        raise SystemExit(f"`git push` of `{branch}` was refused: {last_line(done)} — someone pushed first; "
+                         f"`take {slice_id}` again reads what they did. Nothing taken")
+    say(f"✓ pushed `{branch}` — {slice_id} is {me}'s to {part}")
+    progress_event(project, part, took, slice_id)
     return 0
 
 
@@ -11820,7 +11958,7 @@ def main(argv=None) -> int:
                                                         "bare, the person git says is at this clone")
     p = sub.add_parser("claim", help="take a slice before opening it: on the main branch with `mint: main`, then cut its branch")
     p.add_argument("slice")
-    p.add_argument("--owner", help="who is building it: a team.members name or login (default: the person at this clone)")
+    p.add_argument("--owner", help="who will build it, when known: a team.members name or login (the claim names you as its planner)")
     p.add_argument("--no-switch", action="store_true", help="make the branch without switching to it (for a worktree)")
     p = sub.add_parser("release", help="give back a claimed slice nobody is building: planned again, branch cleared")
     p.add_argument("slice")
@@ -11892,7 +12030,12 @@ def main(argv=None) -> int:
     p = sub.add_parser("publish", help="a slice's PR bookkeeping: open (commit, push, draft PR), review (push, body), ready (close, gate, ready)")
     p.add_argument("slice")
     p.add_argument("stage", choices=("open", "review", "ready"))
-    p.add_argument("--owner", help="open: who builds it, a team.members name or login (default: the slice's, else you)")
+    p.add_argument("--owner", help="open: who builds it, a team.members name or login (default: nobody yet — `take` sets it)")
+    p.add_argument("--build", action="store_true", help="open: you build it next, in this session (`slice-open`)")
+    p = sub.add_parser("take", help="hold a slice's next stage: build (owner) or close (closed_by) — commits and pushes the claim")
+    p.add_argument("slice")
+    p.add_argument("--for", dest="part", choices=("build", "close"), default="build")
+    p.add_argument("--force", action="store_true", help="take it over from whoever holds it — only on the person's yes")
     p = sub.add_parser("merge-ready", help="merging.md steps 1–5: checks, merge-check, PR body, approval, base — then the ask")
     p.add_argument("target", nargs="?", help="PR number or slice ID (default: the current branch's slice)")
     p.add_argument("--wait", nargs="?", type=float, const=30.0, metavar="MINUTES",
@@ -12185,11 +12328,13 @@ def main(argv=None) -> int:
         print("\n".join(project.rel(p) for p in paths))
         return 0
     if args.command == "claim":
-        # Only `mint: main` writes the claim; with `local`, slice-open's `link --owner` sets it. A claim
-        # always names its owner: resolve_owner refuses, before anything is written, when no one resolves.
-        owner = resolve_owner(project, args.owner or "") if mint_mode(project) == "main" else None
-        branch = claim(project, args.slice, owner, switch=not args.no_switch)
-        print(f"{args.slice} claimed" + (f" by {owner}" if owner else "")
+        # Only `mint: main` writes the claim. It names who plans (§27) — resolve_owner refuses, before
+        # anything is written, when no one resolves — and the builder only when `--owner` names one.
+        shared = mint_mode(project) == "main"
+        planner = resolve_owner(project, "") if shared else None
+        owner = resolve_owner(project, args.owner) if shared and args.owner else None
+        branch = claim(project, args.slice, owner, switch=not args.no_switch, planner=planner)
+        print(f"{args.slice} claimed" + (f" by {planner}" if planner else "") + (f" for {owner} to build" if owner else "")
               + (f" on {main_branch(project)}" if mint_mode(project) == "main" else "")
               + f"; branch `{branch}`" + ("" if args.no_switch else ", checked out"))
         return 0
@@ -12252,7 +12397,9 @@ def main(argv=None) -> int:
         print(f"code={'true' if code_changed_since(project, args.base) else 'false'}")
         return 0
     if args.command == "publish":
-        return publish(project, args.slice, args.stage, args.owner)
+        return publish(project, args.slice, args.stage, args.owner, build=args.build)
+    if args.command == "take":
+        return take(project, args.slice, args.part, args.force)
     if args.command == "merge-ready":
         return merge_ready(project, args.target, wait=args.wait)
     if args.command == "merge-finish":

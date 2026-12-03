@@ -760,7 +760,7 @@ class Backlog(Base):
         run = git_repo(t.root)
         run("branch", "sl-1-a")
         _, items = self.sections(t)
-        self.assertEqual([(s.id, where) for s, where in items["progress"]], [("SL-1", "`sl-1-a` · PR #1")])
+        self.assertEqual([(s.id, where, stage) for s, where, stage, _ in items["progress"]], [("SL-1", "`sl-1-a` · PR #1", "planning")])
         self.assertEqual(items["ready"], [])
 
     def test_needs_planning_drafts_and_empty_items(self):
@@ -1573,7 +1573,7 @@ class Shared(unittest.TestCase):
         self.assertEqual(self.git(self.b, "branch", "--show-current"), "main")
         self.git(self.b, "pull", "-q", "--ff-only")
         project = spry.Project(self.b)
-        self.assertEqual([s.id for s, _ in spry.backlog(project)["progress"]], ["SL-2"])
+        self.assertEqual([row[0].id for row in spry.backlog(project)["progress"]], ["SL-2"])
         self.assertEqual(spry.release(project, "SL-2"), "sl-2-b")
         self.assertEqual(spry.claim(spry.Project(self.b), "SL-2", switch=False), "sl-2-b")
         self.assertEqual(self.git(self.b, "branch", "--show-current"), "main")
@@ -1584,7 +1584,7 @@ class Shared(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             spry.main(["--root", self.a, "claim", "SL-2", "--no-switch"])
         self.assertEqual(out.getvalue().strip(), "SL-2 claimed by a on main; branch `sl-2-b`")
-        self.assertIn("owner: a\n", self.git(self.remote, "show", f"main:{S}/SL-2-b.md"))
+        self.assertIn("planned_by: a\n", self.git(self.remote, "show", f"main:{S}/SL-2-b.md"))  # CH-105
         self.git(self.b, "pull", "-q", "--ff-only")
         spry.release(spry.Project(self.b), "SL-2")
         self.git(self.b, "branch", "-D", "sl-2-b") if self.git(self.b, "branch", "--list", "sl-2-b") else None
@@ -6331,7 +6331,9 @@ class Publish(unittest.TestCase):
         code, out = self.run_tool("publish", "SL-2", "open")
         self.assertEqual(code, 0, out)
         fm = self.fm()
-        self.assertEqual((fm["state"], fm["branch"], fm["owner"], str(fm["pr"])), ("open", "sl-2-b", "Tess", "12"))
+        self.assertEqual((fm["state"], fm["branch"], fm["planned_by"], str(fm["pr"])), ("open", "sl-2-b", "Tess", "12"))
+        self.assertNotIn("owner", fm, "CH-105: planning does not make you its builder")
+        self.assertIn("it needs a builder: `/spry:slice-build SL-2` takes it", out)
         self.assertEqual(self.git("log", "--format=%s", "main..HEAD").splitlines(),
                          ["docs(slice): SL-2 PR #12", "docs(slice): SL-2 work order"])
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "origin/sl-2-b"), "pushed")
@@ -6379,6 +6381,89 @@ class Publish(unittest.TestCase):
         self.assertEqual(self.git("log", "-1", "--format=%B").strip(), "docs(slice): SL-2 close summary\n\nSlice: SL-2")
         self.assertEqual(self.calls[-1], ("pr", "ready", "12"))
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "origin/sl-2-b"))
+
+
+    def clone(self, name):
+        """Another person's clone of the same remote, on the slice's branch."""
+        root = os.path.join(self.tmp, name.lower())
+        subprocess.run(["git", "clone", "-q", self.remote, root], check=True)
+        for key, value in (("user.email", "x@x"), ("user.name", name)):
+            subprocess.run(["git", "-C", root, "config", key, value], check=True)
+        subprocess.run(["git", "-C", root, "switch", "-q", "sl-2-b"], check=True, capture_output=True)
+        return root
+
+    def at(self, root, *args):
+        out = io.StringIO()
+        with unittest.mock.patch.object(spry, "gh_run", self.gh), contextlib.redirect_stdout(out):
+            code = spry.main(["--root", root, *args])
+        return code, out.getvalue()
+
+    def test_open_with_build_makes_you_the_builder(self):
+        """CH-105: `slice-open` builds next, so it opens with `--build` and no take is needed."""
+        self.assertEqual(self.run_tool("publish", "SL-2", "open", "--build")[0], 0)
+        self.assertEqual((self.fm()["owner"], self.fm()["planned_by"]), ("Tess", "Tess"))
+        code, out = self.run_tool("take", "SL-2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("SL-2 is yours to build — nothing to take", out)
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "docs(slice): SL-2 PR #12")
+
+    def test_the_stage_moves_as_each_person_takes_the_slice(self):
+        """CH-105: a lead plans, another builds, a third closes — each push is the claim, and every
+        clone's backlog reads the stage from the branch's tip."""
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+        ravi, asha = self.clone("Ravi"), self.clone("Asha")
+        subprocess.run(["git", "-C", asha, "switch", "-q", "main"], check=True)
+
+        def row(root):
+            subprocess.run(["git", "-C", root, "fetch", "-q"], check=True)
+            [(s, _, stage, who)] = spry.backlog(spry.Project(root))["progress"]
+            return stage, who
+
+        self.assertEqual(row(asha), ("needs a builder", "Tess"))
+        self.assertIn("| needs a builder | Tess (planned) |", spry.backlog_block(spry.Project(asha), "x.md"))
+        code, out = self.at(ravi, "take", "SL-2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ pushed `sl-2-b` — SL-2 is Ravi's to build", out)
+        self.assertEqual(row(asha), ("building", "Ravi"))
+        code, out = self.at(self.root, "take", "SL-2")
+        self.assertEqual(code, 1, "Tess's clone is behind; take reads the remote first and refuses")
+        self.assertIn("SL-2 is being built by Ravi — taking it over is the person's call", out)
+        self.assertEqual(self.fm()["owner"], "Ravi", "brought up to the remote, nothing written")
+        subprocess.run(["git", "-C", asha, "switch", "-q", "sl-2-b"], check=True)
+        code, out = self.at(asha, "take", "SL-2", "--for", "close")
+        self.assertEqual(code, 0, "closing another's build is the handover, asked of nobody")
+        subprocess.run(["git", "-C", self.root, "switch", "-q", "main"], check=True)
+        self.assertEqual(row(self.root), ("closing", "Asha"))
+        code, out = self.at(ravi, "take", "SL-2", "--for", "close")
+        self.assertEqual(code, 1, "a closer already named holds the close")
+        self.assertIn("SL-2 is being closed by Asha", out)
+        code, out = self.at(ravi, "take", "SL-2", "--for", "close", "--force")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(spry.Project(ravi).items["SL-2"].fm["closed_by"], "", "the builder closing needs no closed_by")
+        self.assertEqual(subprocess.run(["git", "-C", ravi, "log", "-1", "--format=%s"], capture_output=True, text=True)
+                         .stdout.strip(), "docs(slice): SL-2 closing taken over from Asha by Ravi")
+        self.assertEqual(row(self.root), ("building", "Ravi"), "its own builder's close shows once the close notes are pushed")
+
+    def test_take_needs_a_published_work_order(self):
+        with self.assertRaises(SystemExit) as caught:
+            self.run_tool("take", "SL-2")
+        self.assertIn("no published work order — `/spry:slice-plan SL-2` first", str(caught.exception))
+
+
+class Stage(unittest.TestCase):
+    """CH-105: a slice's stage, from its file alone."""
+
+    def test_each_stage_and_who_holds_it(self):
+        work = "## Work order\n\n## Close summary\n\n### What changed\n\n<!-- guide: x -->\n\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n"
+        cases = [({"state": "planned", "planned_by": "L"}, "", ("planning", "L")),
+                 ({"state": "open", "planned_by": "L"}, work, ("needs a builder", "L")),
+                 ({"state": "open", "planned_by": "L", "owner": "<name>"}, work, ("needs a builder", "L")),
+                 ({"state": "open", "owner": "R"}, work, ("building", "R")),
+                 ({"state": "open", "owner": "R"}, work.replace("<!-- guide: x -->", "- Nothing."), ("closing", "R")),
+                 ({"state": "open", "owner": "R", "closed_by": "A"}, work, ("closing", "A")),
+                 ({"state": "closed", "owner": "R"}, work, ("ready to merge", "R"))]
+        for fm, text, want in cases:
+            self.assertEqual(spry.slice_stage(fm, text), want, fm)
 
 
 class Proc(Base):

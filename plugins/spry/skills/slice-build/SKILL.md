@@ -6,7 +6,9 @@ argument-hint: "[slice ID]"
 
 # spry — slice-build
 
-1. **Slice:** `$ARGUMENTS`; none → the `open` slice whose `branch` is the current branch.
+1. **Slice:** `$ARGUMENTS`; none → the `open` slice whose `branch` is the current branch; none →
+   `python3 spry/tool/spry.py backlog --section "in progress" --plain`, and offer the first row that
+   *needs a builder*.
 2. **Read, in one call:** `python3 spry/tool/spry.py brief SL-<n> --as slice-build` — the work
    order, the criteria in words and the procedure. A first line starting `!` → stop and do what
    it says. A slice still `planned` → stop: `/spry:slice-plan SL-<n>` comes first.

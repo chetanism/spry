@@ -3,6 +3,7 @@ id: SL-2
 title: Refuse a loan over the limit
 state: open
 owner: Ravi
+planned_by: Asha
 audience: 8
 covers: [AC-1, AC-2]
 branch: sl-2-refuse-over-limit

@@ -80,7 +80,7 @@ start on <code>SL-4</code>. The <code>mint</code> setting says where an ID is ta
   <tbody>
     <tr><td><strong>Counter</strong></td><td>The next number in your working tree</td><td>The main branch on the remote — the push is the lock</td></tr>
     <tr><td><strong>Two sessions, one number</strong></td><td>Possible. <code>check --base</code> names it before the merge, and the later branch renames</td><td>Can't happen. A refused push fetches and tries again, up to five times</td></tr>
-    <tr><td><strong>Claiming a slice</strong></td><td>Makes the branch locally</td><td>Writes <code>branch:</code> and <code>owner:</code> on the slice on the main branch, and refuses when someone holds it, naming their branch</td></tr>
+    <tr><td><strong>Claiming a slice</strong></td><td>Makes the branch locally</td><td>Writes <code>branch:</code> and <code>planned_by:</code> on the slice on the main branch, and refuses when someone holds it, naming their branch</td></tr>
     <tr><td><strong>Needs</strong></td><td>Nothing</td><td>A main branch that accepts a direct commit of documents</td></tr>
   </tbody>
 </table></div>
@@ -91,7 +91,7 @@ that commit into your branch — so the ID is final the moment you have it. Seve
 <code>new</code> share one commit and one push. Offline, or if the push is refused for any other reason, it stops
 and writes nothing; it never falls back to a local number.</p>
 
-<pre data-label="Terminal"><code><span class="p">$ </span>python3 spry/tool/spry.py claim SL-4 --owner Ravi   <span class="c"># take it before writing the work order</span>
+<pre data-label="Terminal"><code><span class="p">$ </span>python3 spry/tool/spry.py claim SL-4 --owner Ravi   <span class="c"># take it before writing the work order, for Ravi to build</span>
 <span class="p">$ </span>python3 spry/tool/spry.py release SL-4             <span class="c"># give it back: planned again, branch empty</span></code></pre>
 
 <p>With <code>mint: main</code>, the backlog lists a claimed slice under <em>In progress</em> for everyone, so
@@ -231,6 +231,30 @@ how it offers them:</p>
   </tbody>
 </table></div>
 
+<h2 id="hand-over">Planning, building and closing by different people</h2>
+
+<p>A lead can plan slices for developers to build, and someone else can close them. Each person runs
+the next skill, and that skill claims its stage:</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Who</th><th>Runs</th><th>The slice's <em>Stage</em> on the backlog</th></tr></thead>
+  <tbody>
+    <tr><td>Asha, the lead</td><td><code>/spry:slice-plan SL-4</code>, which records her as <code>planned_by</code></td><td><em>needs a builder</em> · Asha (planned)</td></tr>
+    <tr><td>Ravi</td><td><code>/spry:slice-build SL-4</code>, which takes it and records him as <code>owner</code></td><td><em>building</em> · Ravi</td></tr>
+    <tr><td>Meera</td><td><code>/spry:slice-close SL-4</code>, which records her as <code>closed_by</code></td><td><em>closing</em> · Meera</td></tr>
+  </tbody>
+</table></div>
+
+<p>Each claim is a small commit pushed to the slice's branch. The backlog reads the slice file at the tip of
+that branch, so everyone sees the stage as soon as CI next writes the page. Run <code>spry.py backlog</code>
+after a <code>git fetch</code> to see it at once. <code>/spry:slice-build</code> with no ID offers the first slice
+that needs a builder, and <code>/spry:slice-open</code> offers it before a fresh slice, so planned work gets
+finished before new work starts. When one person plans, builds and closes a slice, there's nothing to
+claim along the way.</p>
+
+<p>If someone else already holds the stage, the skill stops and asks: "SL-4 is being built by Ravi — take
+it over?" It takes over only on a yes, and the commit records who took over from whom.</p>
+
 <h2>Keeping everyone's view current</h2>
 
 <p>The backlog, coverage and done pages on the main branch are written by CI after each merge. On a branch
@@ -244,9 +268,11 @@ they show the main branch as of CI's last run. For pages that match your own wor
 
 <h2>Who built what</h2>
 
-<p>A slice's <code>owner</code> is the person who built it. <code>/spry:slice-open</code> sets it when the
-slice opens, from the person git says is at the clone — their name in <code>team.members</code> — and
-<code>/spry:merge</code> won't merge a slice without one. That makes a report of one person's work a
+<p>A slice's <code>owner</code> is the person who built it. It is set when building starts, by
+<code>/spry:slice-open</code> or by <code>/spry:slice-build</code>'s claim, from the person git says is at the
+clone (their name in <code>team.members</code>). <code>/spry:merge</code> won't merge a slice without one.
+Whoever planned it is recorded as <code>planned_by</code>, and whoever closed someone else's build as
+<code>closed_by</code>. The report lists those slices separately from what the person built. That makes a report of one person's work a
 plain read of the plan:</p>
 
 <pre data-label="Claude Code"><code>/spry:work-report Ravi last week</code></pre>

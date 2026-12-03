@@ -128,9 +128,10 @@ spry/
   Filled by the conflict check (`Dependency`) and by `slice` (a slice that needs an earlier one).
 - `state` for plan items: `draft` | `ready` | `dropped`. For slices: `planned` | `open` |
   `closed` | `dropped`. **`done` is never written** — it is derived (§6).
-- A slice's `owner` is **who builds it**, not who planned it: set at open from the person git says
+- A slice's `owner` is **who builds it**, not who planned it: set when the build starts (`take`, or
+  `publish open --build` under `slice-open`, §27) from the person git says
   is at the clone (their `team.members` name; solo, git's `user.name`), and required by
-  `merge-check`. Work is counted by it (`work`, §19); slices older than CH-40 get theirs once from
+  `merge-check`. The planner is `planned_by`; who closes another's build, `closed_by` (§27). Work is counted by it (`work`, §19); slices older than CH-40 get theirs once from
   their pull request's author (`owners --from-prs`).
 - Slices add `covers: [AC-1, AC-2]`, `branch`, `pr`. A slice gets no GitHub issue (CH-52); an
   `issue:` on an older one is history.
@@ -264,7 +265,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   criteria still unproven; and unproven criteria cited only in a comment or code. `spry coverage`
   prints it on any branch.
 - `spry/BACKLOG.md` holds a `<!-- spry:backlog -->` block: slices in progress (open, or a branch
-  named `sl-<n>-…` exists), one table of planned *Slices* — ready to build first, then blocked, each
+  named `sl-<n>-…` exists), each with its *Stage* and who holds it (§27), those that *need a builder* first; one table of planned *Slices* — ready to build first, then blocked, each
   with a *Blocked by* column — items that need slicing (no slice, or criteria no slice covers; those
   that wait last, with *Blocked by*), and what needs planning (drafts, items with no children). **Plan order, never typed:** by top-level item; inside one, bugs, tasks, then stories,
   in tree order; slices by ID. Every row has a *Part of* column: everything above it, top level
@@ -973,7 +974,8 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `related <file>` | conflict-check candidates (§10) |
 | `next <type>` | next free ID |
 | `new <type> --parent --title…` · `new --batch <file>` | create items from their templates, next IDs, right folders — several in one call, all or none; with `mint: main` the IDs are taken on the main branch in one push (§22) |
-| `claim <slice>` · `release <slice>` | take a slice before opening it — on the main branch with `mint: main`, refused when someone holds it, with its `owner` — and cut its branch; give it back |
+| `claim <slice>` · `release <slice>` | take a slice before opening it — on the main branch with `mint: main`, refused when someone holds it, with its `planned_by` (and `owner` only with `--owner`) — and cut its branch; give it back |
+| `take <slice> [--for build\|close] [--force]` | hold a slice's next stage (§27): `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the per-slice issues from before CH-52 still open, `--close` closes them with a comment |
 | `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer (CH-85) — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints (CH-93). Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step (CH-83); `merge-ready` says the same before its ask. `--as <skill>` (CH-82) ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most (CH-84) A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
@@ -985,7 +987,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `changed --base <ref>` | for CI: `code=true` when anything outside `checks.docs` changed |
 | `review-check <payload> --diff [--own]` | would GitHub take this review? every anchor on lines the diff shows, suggestions closed, not overlapping and not a no-op, and only `COMMENT` on your own PR |
 | `merge-message <slice>` | the squash commit: subject, summary, `Slice:` / `Parent:` / `Covers:` trailers |
-| `publish <slice> open\|review\|ready [--owner]` | a slice's pull request, filed: `open` — `state: open`, branch, owner, refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
+| `publish <slice> open\|review\|ready [--owner] [--build]` | a slice's pull request, filed: `open` — `state: open`, branch, `planned_by`, and `owner` only with `--build` or `--owner` (§27), refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
 | `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (a run that started no step never ran, and the gate on the PR's head stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
 | `merge-finish [<pr>\|<slice>] [--ci-local]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables when CI left them stale, `issues --sync`, what is unblocked |
 | `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs |
@@ -1679,6 +1681,9 @@ in `spry/history/writ.md`, then retires `canon/`.
   milestone — a typed priority, which the plan order replaced (2026-10-09); the milestone picker in
   `spry backlog` — no agent asked for it; hiding a blocker with its milestone — the row would lose
   why it waits.
+- 2026-12-03 — each in-progress slice shows its stage; planning, building and closing change hands
+  (CH-105, 0.94.0, §27). Rejected: a typed `stage:`; counting step commits on CI, which fetches each
+  branch's tip only; one `owner` that moves at each stage.
 
 ## 24. Worktrees and progress
 
@@ -1927,3 +1932,75 @@ session of its own, started with nothing but the skill's name.
 - **Parsing the reply for the next step.** The slice file and the commits already say it.
 - **Other agent tools.** Each has its own headless form and result; one is built, with the
   command and arguments in the config for the next.
+
+
+## 27. Stages — where an in-progress slice is, and who holds it
+
+> **Status:** built in CH-105 (0.94.0). Changes §5 (`owner`), §13 (the backlog's *In progress*),
+> §19 (`publish`, `claim`, `take`) and the `slice-plan`, `slice-open`, `slice-build` procedures.
+
+Purpose: a lead plans slices, developers build them, and someone else may close them. Today the
+backlog cannot show that. `publish SL-n open` sets `owner` to whoever planned, so a lead who plans
+ten slices owns ten slices, and *In progress* says "leave these to their owner". The handover, a
+planned slice that waits for a builder, is the one state nobody can see.
+
+- **Each *In progress* row has a *Stage*,** worked out and never typed in. It comes from the slice
+  file **as it stands at the tip of its branch** (`git show <branch>:<path>`). On the main branch, a
+  claimed slice still reads `planned`, and CI fetches each branch at `--depth=1`, so the tip is all
+  there is. No commit history is read, so every clone gives the same page:
+  | Stage | The file at the branch tip |
+  |---|---|
+  | *planning* | no `## Work order`, or still `planned` |
+  | *needs a builder* | a work order, `open`, no `owner` |
+  | *building* | `owner` set, no `## Close summary` |
+  | *closing* | a `## Close summary`, still `open` |
+  | *ready to merge* | `closed` |
+- **The *Owner* column names whoever holds the current stage.** That is `planned_by` while
+  planning, `owner` while building, and `closed_by` (or else `owner`) while closing. A slice that
+  *needs a builder* shows its planner, marked as the planner.
+- **`owner` is still the builder, as in CH-40, and is now set by building it, not by planning it.**
+  `publish SL-n open` sets `planned_by` (the person git says is at the clone) and sets `owner`
+  only with `--owner`, which `slice-open` always passes because it builds in the same session. A
+  lead who names the builder at plan time passes `--owner Ravi`, and from then the row reads
+  *building · Ravi*. An assignment means hands off.
+- **`spry.py take SL-n [--for build|close]`** sets `owner` (build) or `closed_by` (close, and only
+  when that is not the owner), commits `docs(slice): SL-n taken by <name>` and **pushes**. The push
+  is the claim: the page reads the branch on the remote, and two developers must not both pick up
+  one slice. `slice-build` runs it once on the branch, and `slice-close` before its rebase; each
+  does nothing when the stage is already yours. With `mint: main`, `claim` writes `planned_by`,
+  not `owner`, on the main branch. **Nobody runs it by hand:** the handover is the next person
+  running the next skill. It costs one pushed commit per handover and nothing when the same person
+  does every stage.
+- **Taking over a stage someone else holds is the person's call.** `take` refuses when the stage
+  already has a holder who is not you: the build's is its `owner`, and the close's is a `closed_by`
+  already written. Closing a build someone else finished is the handover, not a takeover. The skill then stops and asks ("SL-4 is being built by Ravi —
+  take it over?"), and runs `take --force` only on a yes. The commit says
+  `docs(slice): SL-n taken over from <holder> by <name>`. Under `run` (§26), that question ends the
+  session like any other ask.
+- **Picking up a slice that's already planned comes before starting a new one.** *In progress* lists
+  *needs a builder* rows first, and its text says so: "pick up those that need a builder; leave the
+  rest to whoever holds them." `slice-build` with no ID and no slice on the current branch offers
+  the first *needs a builder* row. `slice-open` with no ID names that row before the first ready
+  one, because a slice already planned costs nothing to plan again.
+- **`work-report`** counts slices planned (`planned_by`) and closed by someone other than the
+  builder (`closed_by`) on their own lines. *Built* is still counted by `owner`, so earlier reports
+  read the same.
+- **Step progress (*building · 2 of 4*) stays off the page.** It needs the branch's commits, so it is
+  shown where they exist: `watch`, `brief`, `step` and `run`'s `run_phase`. `run_phase` keeps reading
+  commits, and its *build* phase covers *needs a builder* and *building*.
+- **The page is as fresh as the main branch's last push,** because `index` runs only on one. On
+  any branch, `backlog`, `view` and `serve` show it live after a `git fetch`.
+- **Older slices:** an `open` slice with an `owner` and no `planned_by` reads *building*, as it
+  does today. `check` accepts `planned_by` and `closed_by` only on slices, and only as `team.members`
+  names when the project has a team.
+
+### Rejected
+
+- **A typed `stage:` field.** The rule is that status is worked out and never typed (§1). Every stage
+  is already in the slice file.
+- **Counting step commits on CI.** That needs `fetch-depth: 0` on every branch in every index run,
+  and the page would differ between clones.
+- **Keeping `owner` as whoever opened the slice.** That is the problem: the planner is not the
+  builder, and CH-40 already says `owner` means the builder.
+- **One `owner` that moves at each stage.** `work-report` would credit the slice to whoever touched
+  it last, and nobody would know who planned or built it.
