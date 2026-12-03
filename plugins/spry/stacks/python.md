@@ -14,7 +14,7 @@ audience: 8
 | `tests.junit` | `reports/junit.xml` — the runner writes it with `--junitxml=reports/junit.xml` |
 | `tests.list` | `pytest --collect-only -q {files}` |
 | falsify runner | `pytest -x -q {files}`; no `named`: `-k` takes no regular expression |
-| `falsify.coverage` | `command` `pytest -q {files} --cov=. --cov-report=lcov:coverage/lcov.info` (pytest-cov), `lcov` `coverage/lcov.info` |
+| each runner's coverage | `coverage` `pytest -q {files} --cov=. --cov-report=lcov:coverage/lcov.info` (pytest-cov), `lcov` `coverage/lcov.info` from the runner's folder |
 | `checks.fast` | format `ruff format --check .`, `fix` `ruff format .` · lint `ruff check .` · types `mypy .` (if typed) |
 
 - Tests cite criteria in a string: the docstring or a `@pytest.mark.parametrize` id containing

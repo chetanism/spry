@@ -2964,6 +2964,42 @@ class Falsify(unittest.TestCase):
         self.assertEqual(ran[:3], ["tests/test_lend.py", "tests/test_lend.py -k test_ok", "tests/test_lend.py"],
                          "baseline, by name, then the whole file")
 
+    def test_coverage_runs_in_each_runners_folder_with_its_own_command(self):
+        """CH-113: a monorepo runs each package's tests from that package, with its own config: the
+        coverage run does the same, once per runner and folder, and reads that folder's lcov. A changed
+        test under a runner with no coverage command is refused, never silently narrowed."""
+        top = 'python3 "$(git rev-parse --show-toplevel)/cover.py"'
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["tests"]["match"] = ["tests/test_*.py", "pkg/tests/test_*.py"]
+        config["falsify"]["runners"] = [
+            {"match": ["pkg/**"], "cwd": "package", "command": f"{top} {{files}}", "named": f"{top} {{files}} -k {{names}}",
+             "coverage": f"{top} {{files}} --lcov cov/lcov.info", "coverage_named": f"{top} {{files}} -k {{names}} --lcov cov/lcov.info",
+             "lcov": "cov/lcov.info"},
+            {"match": ["tests/**"], "cwd": "root", "command": "python3 run.py {files}"}]
+        fees = 'def charge(days):\n    if days > 14:\n        return 2\n    return 0\n\n\ndef waive(member):\n    if member == "staff":\n        return True\n    return False\n'
+        tests = ('import sys; sys.path.insert(0, "src")\nfrom fees import charge, waive\n\n\n'
+                 'def test_late():\n    assert charge(20) == 2\n    assert charge(1) == 0\n\n\n'
+                 'def test_staff():\n    assert waive("staff")\n')
+        self.write({"spry/spry.config.json": json.dumps(config), "cover.py": self.COVER_RUNNER, ".gitignore": "cov/\nran.log\n",
+                    "pkg/pyproject.toml": "[project]\nname = 'pkg'\n", "pkg/src/fees.py": fees, "pkg/tests/test_fees.py": tests})
+        self.commit("a package")
+        self.git("checkout", "-q", "-b", "fees-tests")
+        self.write({"pkg/tests/test_fees.py": tests.replace("    assert charge(1) == 0\n", "")})
+        self.commit("one assertion fewer")
+        notes = []
+        plan = spry.falsify_suggest(spry.Project(self.root), "SL-1", "sl-1", notes=notes, whole=True)
+        self.assertEqual([(e["file"], e["find"].strip(), e.get("names")) for e in plan],
+                         [("pkg/src/fees.py", "if days > 14:", ["test_late"])],
+                         "run from pkg/, by name: waive's guard no changed test reached")
+        self.assertTrue(any("1 of 3 guards reached" in n for n in notes), notes)
+        self.write({"tests/test_limit.py": TEST_LIMIT + "assert lend(1, False) == 'ok'\n"})
+        self.commit("a root test too")
+        with self.assertRaises(spry.PlanError) as refused:
+            spry.falsify_suggest(spry.Project(self.root), "SL-1", "sl-1", whole=True)
+        self.assertIn("has no `coverage` command, and tests/test_limit.py runs under it", str(refused.exception))
+
     def test_estimate_counts_what_proving_a_change_would_cost(self):
         """CH-106: `falsify estimate --tests` before the change exists — controls, runs and time, from
         each file's usual seconds; with coverage only the guards the named tests reach."""

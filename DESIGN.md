@@ -635,7 +635,10 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   indentation; a line outside any test → the whole file), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.
   Each control carries the changed tests' `names`; a runner with `named` runs them first, and
-  the whole files only if they miss it. Coverage chooses what
+  the whole files only if they miss it. A runner may carry its own `coverage`, `coverage_named`
+  and `lcov` (CH-113): the coverage run goes once per runner and folder, in that folder, as the
+  runner's tests do — a monorepo's packages each with their own config — and a changed test under
+  a runner with no coverage command is refused, never narrowed blind. Coverage chooses what
   falsify tries; falsify still proves each one (CH-99's rejection stands). Without the setting,
   `--whole` drafts as now. From connect's SL-748: one 5,779-line file, about 21 hours drafted,
   most of it guards no merged test reached. Pulse wrote the same narrowing per test file as a
@@ -1762,6 +1765,11 @@ in `spry/history/writ.md`, then retires `canon/`.
   turns the gate red. Setup asks which, and whether the project is an app or a library; the first
   tidy adds them where none runs. Rejected: changed files only — a copy is found only beside the
   first, which a changed-files run never reads.
+- 2026-12-04 — coverage per runner (CH-113, 0.102.0, §16), from connect: its runners run in each
+  package, two of them with different vitest configs, so one coverage command from the root could
+  not run its tests. Rejected: flags appended to each runner's command — a runner that cannot take
+  them (a Python runner beside vitest ones) would break; guards under a runner without coverage
+  drafted whole — a silent fallback to the 21-hour plan.
 
 ## 24. Worktrees and progress
 

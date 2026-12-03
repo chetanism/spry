@@ -2354,3 +2354,20 @@ Entry format:
 - **Adapt:** which tools, from `stacks/<stack>.md` → *Upkeep tools*, each with the project's count
   today as its ceiling; app or library. Already here when `checks.fast` runs one.
 - **Migrate:** nothing.
+
+## CH-113 · Coverage per runner
+
+- **Date:** 2026-12-04 · **Version:** 0.102.0
+- **Touches:** `tool/spry.py` (`falsify suggest --whole`, `falsify estimate`), `stacks/*.md`,
+  `process/templates/spry.config.json`
+- **Why:** CH-106 ran `falsify.coverage` once, from the root. A monorepo runs each package's tests
+  from that package (`cwd: package`), often with a config of its own — an integration runner with
+  `--config vitest.integration.config.ts` beside a unit one — so one command from the root could not
+  run them. A runner may now carry its own `coverage` (`{files}`), `coverage_named` (`{files}`,
+  `{names}`) and `lcov`. The coverage run goes once per runner and folder, in that folder, with
+  files relative to it, and reads the lcov it writes there. `falsify.coverage` serves a runner that
+  has none. A changed test under a runner with no coverage command is refused, with the runner
+  named, rather than narrowed blind.
+- **Adapt:** each runner's `coverage`, `coverage_named` and `lcov` — its command with coverage on,
+  from `stacks/<stack>.md`. A single package can keep `falsify.coverage` as it is.
+- **Migrate:** nothing.
