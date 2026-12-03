@@ -14,7 +14,7 @@ audience: 8
 | `tests.junit` | `reports/junit.xml` — the runner writes it with `--reporter=junit --outputFile=reports/junit.xml` | the file `jest-junit` writes (`JEST_JUNIT_OUTPUT_FILE`) |
 | `tests.list` | `vitest list {files}` | `jest --listTests {files}` lists files only: leave it empty |
 | falsify runner | `vitest run --bail 1 {files}`, `named` the same with `-t {names}` | `jest --bail {files}`, `named` with `-t {names}` |
-| `falsify.coverage` | `command` `vitest run {files} --coverage --coverage.reporter=lcov`, `named` with `-t {names}`, `lcov` `coverage/lcov.info` (`@vitest/coverage-v8`) | `jest {files} --coverage --coverageReporters=lcov`, `named` with `-t {names}`, `coverage/lcov.info` |
+| each runner's coverage | `coverage` the runner's command with `--coverage --coverage.reporter=lcov`, `coverage_named` the same with `-t {names}`, `lcov` `coverage/lcov.info` from the runner's folder (`@vitest/coverage-v8`) | `coverage` with `--coverage --coverageReporters=lcov`, `coverage_named` with `-t {names}`, `coverage/lcov.info` |
 | `checks.fast` | format `prettier --check .`, `fix` `prettier --write --ignore-unknown {files}` · lint `eslint . --cache` · types `tsc --noEmit` | same |
 
 - **Fast checks** run before any test, in `spry.py gate` and in CI. Use the project's own tools

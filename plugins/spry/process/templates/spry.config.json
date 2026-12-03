@@ -1,6 +1,6 @@
 {
-  "spry": "0.101.0",
-  "spry_baseline": "CH-112",
+  "spry": "0.102.0",
+  "spry_baseline": "CH-113",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -69,7 +69,7 @@
     "controls": "guards",
     "exclude": [],
     "runners": [
-      {"match": ["<glob of test files>"], "cwd": "package", "command": "<runner with fail-fast flag> {files}", "named": ""}
+      {"match": ["<glob of test files>"], "cwd": "package", "command": "<runner with fail-fast flag> {files}", "named": "", "coverage": "", "coverage_named": ""}
     ],
     "coverage": {"command": "", "named": "", "lcov": ""}
   },

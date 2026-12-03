@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.101.0"
+VERSION = "0.102.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -3434,6 +3434,9 @@ def runners(project: Project) -> list:
         command = str(runner.get("command") or "")
         if "{files}" not in command:
             raise PlanError("a falsify runner's command needs `{files}`: " + json.dumps(runner))
+        for key in ("coverage", "coverage_named"):
+            if runner.get(key) and re.search(r"<[a-z][a-z ,/-]*>", str(runner[key])):
+                raise PlanError(f"a falsify runner's `{key}` is still the template's placeholder: " + str(runner[key]))
         named = runner.get("named")
         if named and not ("{files}" in str(named) and "{names}" in str(named)):
             raise PlanError("a falsify runner's `named` runs named tests: it needs `{files}` and `{names}`: " + json.dumps(runner))
@@ -4878,17 +4881,26 @@ def fill_command(command: str, files: list, names=None) -> str:
 
 
 def coverage_config(project: Project) -> dict | None:
-    """`falsify.coverage`: a command that runs test files with coverage (`{files}`), the one that runs
-    named tests in them (`named`, with `{names}` too) and the `lcov` file either writes — or None."""
-    given = project.config.get("falsify", {}).get("coverage")
-    if not given or (isinstance(given, dict) and not given.get("command")):
-        return None
-    named = given.get("named") if isinstance(given, dict) else None
-    if not isinstance(given, dict) or "{files}" not in str(given.get("command") or "") or not given.get("lcov") \
-            or (named and not ("{files}" in str(named) and "{names}" in str(named))):
+    """`falsify.coverage`, or None when nothing runs tests with coverage. Each runner may carry its own
+    `coverage` (`{files}`) and `coverage_named` (`{files}` and `{names}`) — run in the runner's folder,
+    as its tests are — and its own `lcov`; `falsify.coverage`'s `command`, `named` and `lcov` serve a
+    runner that has none."""
+    given = project.config.get("falsify", {}).get("coverage") or {}
+    table = project.config.get("falsify", {}).get("runners") or []
+    if not isinstance(given, dict):
         raise PlanError("falsify.coverage is {\"command\": \"… {files} …\", \"named\": \"… {files} … {names} …\", "
-                        "\"lcov\": \"coverage/lcov.info\"} — `named` optional; a command that runs the tests with "
-                        "coverage and the lcov file it writes")
+                        "\"lcov\": \"coverage/lcov.info\"}, or each runner's `coverage`, `coverage_named` and `lcov`")
+    if not given.get("command") and not any(isinstance(r, dict) and r.get("coverage") for r in table):
+        return None
+    for where, command, named, lcov in [("falsify.coverage", given.get("command"), given.get("named"), given.get("lcov"))] + \
+            [(f"runner {n}", r.get("coverage"), r.get("coverage_named"), r.get("lcov") or given.get("lcov"))
+             for n, r in enumerate(table, 1) if isinstance(r, dict) and r.get("coverage")]:
+        if not command:
+            continue
+        if "{files}" not in str(command) or (named and not ("{files}" in str(named) and "{names}" in str(named))):
+            raise PlanError(f"{where}: a coverage command needs `{{files}}`, and its named one `{{files}}` and `{{names}}`")
+        if not lcov:
+            raise PlanError(f"{where}: say where the coverage run writes its lcov file (`lcov`, from the runner's folder)")
     return given
 
 
@@ -4896,16 +4908,17 @@ def lcov_files(tree: str, pattern: str) -> list:
     return sorted(glob.glob(os.path.join(tree, pattern), recursive=True))
 
 
-def read_lcov(tree: str, path: str) -> dict:
+def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
     """{file relative to `tree`: {line numbers run}} from one lcov file. A file's path may be absolute,
-    or relative to the tree, the lcov file's folder or the folder above it."""
+    or relative to the folder the run ran in, the tree, the lcov file's folder or the one above it."""
     out: dict = {}
     real = os.path.realpath(tree)
     current = None
+    bases = [b for b in (cwd, tree, os.path.dirname(path), os.path.dirname(os.path.dirname(path))) if b]
     for line in read(path).split("\n"):
         if line.startswith("SF:"):
             name, current = line[3:].strip(), None
-            for at in ([""] if os.path.isabs(name) else [tree, os.path.dirname(path), os.path.dirname(os.path.dirname(path))]):
+            for at in ([""] if os.path.isabs(name) else bases):
                 full = os.path.realpath(os.path.join(at, name))
                 if os.path.isfile(native(full)) and full.startswith(real + os.sep):
                     current = out.setdefault(os.path.relpath(full, real).replace(os.sep, "/"), set())
@@ -4921,37 +4934,51 @@ def read_lcov(tree: str, path: str) -> dict:
 
 def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None) -> tuple:
     """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
-    None for the whole file}) reached, run once with `falsify.coverage` in `tree`: the named tests by
-    `named`, the rest whole."""
-    cover = coverage_config(project)
+    None for the whole file}) reached, run with coverage in `tree`: once for each runner and folder
+    the falsify runners put them in, in that folder — the named tests by the named command, the rest
+    whole — reading the lcov file each run writes there."""
+    cover = coverage_config(project) or {}
+    table = runners(project)
     timeout = int(project.config.get("falsify", {}).get("timeout", 600))
-    named = {f: n for f, n in tests.items() if n and cover.get("named")}
-    whole = sorted(f for f, n in tests.items() if n is None or (n and not cover.get("named")))
-    runs = ([fill_command(cover["command"], whole)] if whole else []) + \
-        ([fill_command(cover["named"], sorted(named), set().union(*named.values()))] if named else [])
     reached: dict = {}
     notes = []
-    for command in runs:
-        for stale in lcov_files(tree, cover["lcov"]):
-            os.remove(native(stale))
-        code, output = run_command(command, tree, timeout, env)
-        found = lcov_files(tree, cover["lcov"])
-        last = (ANSI.sub("", output).strip().split("\n") or [""])[-1]
-        if not found:
-            why = "timed out" if code is None else f"exited {code}" + (f": {last}" if last else "")
-            raise PlanError(f"falsify.coverage wrote no {cover['lcov']} — `{command}` {why}")
-        if code != 0:
-            notes.append(f"the coverage run exited {code}" + (f" ({last})" if last else "") + " — its lcov is used as written")
-        for path in found:
-            for rel, numbers in read_lcov(tree, path).items():
-                reached.setdefault(rel, set()).update(numbers)
+    for (index, cwd), files in group_files(project, list(tests)).items():
+        runner = table[index]
+        command = runner.get("coverage") or cover.get("command")
+        named_command = runner.get("coverage_named") or (cover.get("named") if not runner.get("coverage") else None)
+        lcov = runner.get("lcov") or cover.get("lcov")
+        if not command:
+            raise PlanError(f"falsify runner {index + 1} (`{runner['command'][:60]}`) has no `coverage` command, and "
+                            f"{', '.join(files[:2])} runs under it — give it one, or unset the coverage settings")
+        here = in_tree(project, tree, cwd)
+        rel = lambda fs: [os.path.relpath(os.path.join(tree, f), here).replace(os.sep, "/") for f in fs]  # noqa: E731
+        named = {f: tests[f] for f in files if tests[f] and named_command}
+        whole = sorted(f for f in files if tests[f] is None or (tests[f] and not named_command))
+        runs = ([fill_command(command, rel(whole))] if whole else []) + \
+            ([fill_command(named_command, rel(sorted(named)), set().union(*named.values()))] if named else [])
+        for line in runs:
+            for stale in lcov_files(here, lcov):
+                os.remove(native(stale))
+            code, output = run_command(line, here, timeout, env)
+            found = lcov_files(here, lcov)
+            last = (ANSI.sub("", output).strip().split("\n") or [""])[-1]
+            where = project.rel(cwd) if cwd != project.root else "."
+            if not found:
+                why = "timed out" if code is None else f"exited {code}" + (f": {last}" if last else "")
+                raise PlanError(f"the coverage run in {where} wrote no {lcov} — `{line}` {why}")
+            if code != 0:
+                notes.append(f"the coverage run in {where} exited {code}" + (f" ({last})" if last else "")
+                             + " — its lcov is used as written")
+            for path in found:
+                for source, numbers in read_lcov(tree, path, here).items():
+                    reached.setdefault(source, set()).update(numbers)
     out = {}
-    for rel, numbers in reached.items():
+    for source, numbers in reached.items():
         try:
-            lines = read(os.path.join(tree, rel)).split("\n")
+            lines = read(os.path.join(tree, source)).split("\n")
         except (OSError, UnicodeDecodeError):
             continue
-        out[rel] = {unspaced(lines[n - 1]) for n in numbers if 0 < n <= len(lines)}
+        out[source] = {unspaced(lines[n - 1]) for n in numbers if 0 < n <= len(lines)}
     return out, notes
 
 
@@ -5033,7 +5060,7 @@ def falsify_estimate_tests(project: Project, wanted: list, say=print) -> list:
     seconds = {rel: file_seconds(usual, rel) for rel in tests}
     known = None if None in seconds.values() else sum(seconds.values())
     reached, notes = None, []
-    if coverage_config(project):
+    if coverage_config(project) is not None:
         with heavy_lock(project, "falsify estimate", say, known):
             reached, notes = covered_lines(project, project.root, tests, worktree_env(project))
     rule, rows, by_file = control_rule(project), [], {}
@@ -5122,7 +5149,7 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
         fork = fork_point(project, base)
         touched = touched_tests(project, fork)
         names_now = {rel: after for rel, (_before, after) in touched.items()}
-        if coverage_config(project) and changed:
+        if coverage_config(project) is not None and changed:
             reached = whole_reached(project, fork, touched, notes)
     else:
         added, removed = diff_source(project, base, dropped)
