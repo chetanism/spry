@@ -239,6 +239,11 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 
 - **Budgets per file type in config, enforced by `spry check`.** Defaults: `AGENTS.md` 150 lines,
   any knowledge item 120, any `INDEX.md` entry one line.
+- **Room is made before it is needed** (§28, not built). A file reaches its budget mid-slice,
+  when nobody can stop to compact it. `check` warns `near_budget` at `budget_warn` of a file's
+  budget (default 0.9), `/spry:compact` takes those files as well as files over budget, and
+  `slice-open` compacts any file its work order will add to that is already near — as the
+  slice's first commit, documents only, before any code. Over budget is still an error.
 - **`AGENTS.md` admission test** (written into the file): a line stays only if it is a pointer, a
   rule an agent breaks by default, or a rule that cannot be mechanised.
 - **Index → item:** conventions, decisions, external behaviour, security notes. `INDEX.md` is
@@ -427,6 +432,8 @@ first so a slow one never runs only to be thrown away by a lint error.
 - `spry tests --slowest` reads JUnit XML and names the slowest tests.
 - `test-all` runs the whole suite on demand, part by part (`tests.parts`), starting the local
   services (`stack`) only when they are down and stopping only what it started. Report only.
+  It records its total and each part's in the step log, with the number of test files, for the
+  upkeep line (§28, not built).
 - Fewer conflicts come from §4 (one file per item) and §13 (no generated files on branches).
 
 ### Steps — one slice for a story, built in steps
@@ -619,6 +626,27 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `survived — caught at <ref>: this branch lost the test that noticed`, which blocks; survived →
   `survived at <ref> too`, a person's to accept. A test file new since `<ref>` cannot be compared, so
   a survivor whose tests are all new stays a bare `survived`: a merge goes into a file that existed.
+- **`--whole` narrowed to the tests that changed** (§28, not built). A guard can lose the test
+  that noticed it only if a test the branch removed or changed reached it. With
+  `falsify.coverage` set — a command that runs named tests with coverage and the path of the
+  `lcov` file it writes — `suggest --whole` finds those tests (the nearest test declaration above
+  each changed hunk; unsure → the whole file), runs their old versions once at `<ref>` with
+  coverage, and drafts only the guards on lines they reached. Each control's `files` runs those
+  tests by name first (`{names}`), and the whole file only if they miss it. Coverage chooses what
+  falsify tries; falsify still proves each one (CH-99's rejection stands). Without the setting,
+  `--whole` drafts as now. From connect's SL-748: one 5,779-line file, about 21 hours drafted,
+  most of it guards no merged test reached. Pulse wrote the same narrowing per test file as a
+  script (`scripts/narrow-falsify.ts`).
+- **`falsify estimate` before the work exists** (§28, not built): `--tests <file>[::<name>]…`
+  prints `estimate · <controls> · <test-file runs> · about <time>` for a change to those tests,
+  from the guards they reach (with `falsify.coverage`) or the code they import, and each file's
+  usual seconds (the step log, §17, else JUnit). `test-review` and `tidy` size their tasks by it.
+- **A run in pieces** (§28, not built). `falsify run --for 30m` stops starting controls when the
+  time is up, records what it ran (`--record`), lets go of the lock and stops. The next run skips
+  every control that already has a row, matched by its `<!-- f:… -->` key, unless `--again`. A run
+  of hours becomes pieces across sessions, and other sessions' gates take the lock between them.
+  Each piece pays its own baseline. `merge-check` still wants a row for every control, so nothing
+  is skipped, only spread out.
 - **`expect` names acceptance criteria** (`S-1/AC-2`), or the bug or task for a bug's or a task's
   slice (`B-4`, `T-7`) — neither has criteria; tests are found by those IDs in their names. Or it
   names a test file by its path (one `tests.match` takes): a task's guard is often covered by a
@@ -1030,9 +1058,10 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `security-audit`, `prelaunch` | 8 | Standalone reviews |
 | `pace` | 7 | Where slices' time went (§17): a fresh agent reads the page and proposes a process change, config change, bug or nothing per finding, each with its evidence. Report only |
 | `test-all` | 8 | The whole suite on purpose, the local services managed; failures, slow and flaky tests named. Report only |
-| `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria — per package or feature; the chosen groups become a task whose close proves it with `falsify suggest --whole` and `run --before` (§16, CH-99). Report only |
+| `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria, proved below (§28) — per package or feature; the chosen groups become a task whose close proves it with `falsify suggest --whole` and `run --before` (§16, CH-99). Tasks sized by `falsify estimate` under `tidy.falsify_cap`, a split of a big file first (§28). Report only |
+| `tidy` | 8 | Code and tests that can be cleaner with no behaviour changed, since the last run or in one area: signals from the tool, judged by the agent, ranked by payoff; the chosen ones become `tidy:` tasks, each provable in one session, one side moving at a time (§28). Report only |
 | `explore` | 8 | Seeded, replayable exploratory walk over an isolated instance; oracles are the area's ACs. Report only |
-| `compact` | 7 | A file back under budget by moving sections to their owners; a pointer left, no fact lost |
+| `compact` | 7 | A file back under budget, or under `budget_warn` before a slice needs the room (§11), by moving sections to their owners; a pointer left, no fact lost |
 | `retro` | 7 | `pace` and `memory-check` read together: a rule the agent keeps relearning, and slices that still lose time to it, is one finding. One proposal per finding with its evidence; a memory alone is never a finding. Report only |
 | `memory-check` | 7 | Claude Code's memory checked against the repository, the plan and GitHub: keep, update or delete per memory with its evidence; obvious changes offered together, each tricky one asked alone; changes nothing until approved, commits nothing |
 | `worktree` | 8 | Move the session into a worktree of its own: claim one by name or index, or make one set up by the project's script; never one another session claimed (§24) |
@@ -1058,7 +1087,7 @@ from (§14).
 
 | Kept | Changed | Dropped |
 |---|---|---|
-| Skills run the project; slice loop; work order before code; demo; falsify; decisions; chat rules; process-change; security-audit; prelaunch; test-scenarios; test-all; manual-test → `explore`; context-compact → `compact`; update; contribute; adopt | BRD → incremental milestones; registers → item folders; ledger → derived status; CLAUDE.md → AGENTS.md | many-to-many claims, `requirement-verify`, `coverage-review`, `change-request`, velocity, code graph, maintenance/cleanup |
+| Skills run the project; slice loop; work order before code; demo; falsify; decisions; chat rules; process-change; security-audit; prelaunch; test-scenarios; test-all; manual-test → `explore`; context-compact → `compact`; update; contribute; adopt | BRD → incremental milestones; registers → item folders; ledger → derived status; CLAUDE.md → AGENTS.md; maintenance/cleanup → `tidy`, one task per cleanup (§28, not built) | many-to-many claims, `requirement-verify`, `coverage-review`, `change-request`, velocity, code graph |
 
 Later: `product-docs`, `product-guide`, `spry-web` plugin.
 
@@ -1232,6 +1261,13 @@ in `spry/history/writ.md`, then retires `canon/`.
   person's choice in every project, and a pinned model may not be one they have; a config key
   for it, before anyone asked; and `slice-open` keeping its close, which left the saving to a
   threshold.
+- 2026-12-04 — **cleanup comes back as `tidy`, run by a person, in tasks of one session each**
+  (§28). It was left out of the move from writ to keep that move small, not because it failed.
+  A cleanup is proved by keeping one side still — code with the tests unchanged, tests with the
+  code unchanged — and the tool checks which side moved. A task is sized by the time its falsify
+  run takes, not by its lines: connect's first test merge was a small diff and 21 hours of proof.
+  Rejected: running it on a schedule, a quota of slices, an *Upkeep* epic, documents in scope
+  (`compact` has them), and one pull request per pass (§28 *Rejected*).
 
 ## 23. Built
 
@@ -2004,3 +2040,173 @@ planned slice that waits for a builder, is the one state nobody can see.
   builder, and CH-40 already says `owner` means the builder.
 - **One `owner` that moves at each stage.** `work-report` would credit the slice to whoever touched
   it last, and nobody would know who planned or built it.
+
+## 28. Tidy — code and tests kept clean, a small piece at a time
+
+> **Status:** designed 2026-12-04, not built. To be built as seven CH entries, in this order:
+> falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
+> testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
+> keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.
+
+Purpose: agents leave the same mess people do, and nothing in the slice loop removes it. A slice
+adds what its story needs. No slice merges the second copy of a helper into the first. In two
+projects, sampled on 2026-12-03:
+
+- **The small markers are clean, and lint keeps them so:** no TODO, FIXME or skipped test, no
+  stray `console.*`, and 2 and 7 exports that nothing uses at all. A dead-code pass finds little.
+- **The mess is the same thing written again.** In connect: `isRecord` defined 53 times in 16
+  packages, with two different bodies; `buildServer({…35 stores})` pasted into 124 api tests;
+  about 1,000 exports that nothing outside their own file uses. In pulse: test helpers copied
+  instead of shared (`sources()` ×30, `counting()` ×24, `cookieFor` ×13), 17 api routes each with
+  their own error mapper, and a web client caught half-way between two styles. The most-changed
+  files in both are barrels and hand-kept lists, where merge conflicts come from.
+- **Tests cost more than code.** Pulse has 1.25 lines of test per line of source and 49 test files
+  over 1,000 lines; 884 criteria are tested in more than one layer. Its gate's affected tests took
+  about 19 hours in all. Connect has 55 test files over 1,000 lines, and CI runs no tests because
+  the suite is too slow.
+- **Both projects ran writ's `/cleanup`,** scoped to the files changed since the last pass, with a
+  backlog of *Deferred* and *Settled* rows. connect ran four passes of 25–48 files each, the last
+  +1,851 / −2,329, each one pull request mixing documents, code and tests and ending in the full
+  suite. It was not carried over to spry (§21), and no pass has run since.
+- **A test merge that test-review proposed would have taken 21 hours of falsify** (connect's
+  SL-748, one 5,779-line integration file). The code was small. The proof was the cost.
+
+The rules below keep each cleanup small enough to finish in one session, provable without a
+person reading every line, and cheap enough to run often.
+
+### Finding — `/spry:tidy`, run by a person, report only
+
+- **Two scopes.** *Since the last run:* the files changed since the last tidy, so new mess is
+  found while it is one copy, not 53. *An area:* one package, folder or feature from the backlog,
+  for mess that is already there. Never the whole repository in one run, as with `test-review`.
+- **The tool gives the signals; the agent judges.** `spry.py tidy-signals <scope>` prints, without
+  knowing the language:
+  - how often each file changed in the last 1,000 commits (`git log`);
+  - names defined in more than one file — a function, constant or type of the same name, found by
+    each stack's definition pattern (`stacks/<stack>.md`);
+  - file sizes, and the test files the gate picks most often and their seconds (§17, CH-103);
+  - files that in-progress slices touch, from their work orders, so the run leaves them alone.
+  Real duplication, and whether a copy is deliberate, needs code read by the agent.
+- **A finding is a change with a name.** The agent names each kind from Fowler's refactoring
+  catalogue or Beck's tidyings (*Tidy First?*): Extract Function, Move Function, Inline,
+  Remove Dead Code, Normalise Symmetries. Test kinds are `test-review`'s, plus *split* and
+  *proved below* (below).
+- **Ranked by payoff:** how often the files change × how many copies × the test seconds the
+  change saves. Then `ASK` which become tasks: all · named · none.
+- **`spry/knowledge/tidy.md` remembers what not to do again.** *Settled* rows are deliberate
+  duplication a person kept: the admin's own copy of a console helper, a test body written out
+  in full so it reads on its own. A run never offers a settled finding again. *Runs* rows (date,
+  scope, found, tasks) are how the next run and the reminders know when the last one was. A
+  finding judged worth doing and not chosen becomes nothing: the open tidy tasks are the backlog.
+
+### Tasks — where they go and how big they are
+
+- **Each chosen finding is a task with `tidy:` in its front-matter**, saying which side moves:
+  `code`, `tests` or `split`. That is how `status`, `serve` and the next run find them.
+- **Under the item whose code it changes; cross-cutting ones under the milestone in progress.**
+  A task never counts toward its parent (§5), so neither holds a milestone open. Rejected: a
+  standing *Upkeep* epic, which would never be done, so the milestone above it never would.
+- **Sized by what it costs to prove, not by lines.** Before a task is written, `falsify estimate`
+  (§16) gives the time its falsify run will take. A task over `tidy.falsify_cap` (default 30
+  minutes) is split — one merge group, one helper, one package — until each part fits. A part
+  that cannot fit is reported, not written: "split `routes.test.tsx` first".
+- **A mechanical change can be wide:** merging 53 copies of `isRecord` into one is one task done
+  by a script, cheap to review and cheap to prove (its guards only moved, so falsify drafts
+  nothing, CH-97).
+- **One session.** A task the agent cannot finish in one session is too big. The longer a
+  cleanup branch lives, the more other slices change its files.
+
+### Proof — one side moves at a time
+
+A cleanup changes no behaviour. The tests are the measure of behaviour, so a code tidy keeps them
+and a test tidy keeps the code. `check --base` enforces it on a branch whose slice's task has
+`tidy:`. *Test code* is whatever `tests.match` takes; a project adds its shared test helpers
+(`packages/db/src/testing/**`).
+
+| `tidy:` | May change | Proof |
+|---|---|---|
+| `code` | source; tests only by the shapes below | the unchanged tests pass; falsify of what the diff adds (moved guards are not drafted) |
+| `tests` | tests only | `falsify suggest --whole` narrowed to the changed tests, then `run --before` (§16) |
+| `split` | tests only, every line moved | each added line is a line the diff removed, whitespace aside, or an import; with `tests.list` set, the runner lists the same tests before and after. No falsify: a split loses nothing for it to find |
+
+- **What a `code` tidy may do to a test:**
+  - delete lines — the tests of code it removed;
+  - change an import line — a helper that moved;
+  - change a line only by a name the same diff renames in source, read from the source diff's
+    paired lines.
+  Anything else — an assertion changed, a test added — is refused: that is a behaviour change or a
+  test tidy, and goes in a slice of its own.
+- **Deleted tests are proved like a test merge.** `falsify suggest --whole`, narrowed to the
+  deleted tests, then `run --before origin/<main>`. A guard in code that still exists that only a
+  deleted test noticed reads `survived — caught at …` and blocks. Tests of code the slice
+  deleted have nothing left to notice.
+- **An exception is named, not slipped in.** The work order's `### Tidy exceptions` lists each
+  file and why. The reviewer checks each one against its reason. A change outside the shapes in a
+  file the section does not name fails `check --base`.
+- **A split comes before a merge, in its own task.** The merge tasks in that file wait on it
+  (`blocked_by`). By the time a merge runs, the split files are on the main branch, so its
+  before-and-after comparison works. This changes CH-103's rejection of splitting in
+  `test-review`: both its reasons — a split leaves falsify nothing to find, and a new file breaks
+  the comparison — hold within one slice and not across two. Which files to split still comes
+  from `pace`: picked often, slow, and its tests import different code.
+
+### Tests — each rule proved once, at the lowest layer that can notice
+
+- **The rule, in `process/testing.md`:** a criterion is proved at the lowest layer where a test can
+  fail for it — a domain rule in a domain test. A higher layer tests its own job once per route
+  or screen: the mapping, the wiring, the rendering, not each rule again. Pulse's 884 criteria
+  tested in more than one layer built up because nothing said otherwise.
+- **Readable on its own (DAMP, from *Software Engineering at Google*).** Sharing setup is a good
+  tidy (`buildServer`, `cookieFor`). Pulling assertions into helpers is not: a test should say what
+  it checks without opening another file.
+- **`test-review` gains *proved below*:** a test of a criterion a lower layer already proves, with
+  no assertion of its own layer's job. Its removal is a `tests` tidy, proved by falsify like any
+  merge.
+
+### Reminders — in `serve` and `status`
+
+- **One line, at the top of the backlog**, in `serve` and in `/spry:status`:
+  `Upkeep: 18 slices merged since the last tidy · 4 tidy tasks open · whole suite 14m 20s, +22% in 30 days`.
+  It is read from `tidy.md`'s last run, the plan and the step log. No quota: the person decides
+  when; the line keeps a backlog from being forgotten, as connect's was for two months.
+- **`test-all` records its total** (and each part's) as a `test-all` row in the step log, with the
+  number of test files beside it, so a slower suite and a bigger suite read differently. The
+  step log is per checkout, so the comparison is on one machine.
+
+### Keeping it out — tools in the gate, a few lines of rules
+
+The cheapest prevention costs no tokens until it fails: a check in `checks.fast`. Rules an agent
+must read come last, and are short.
+
+- **Each stack profile lists its upkeep tools** (`stacks/<stack>.md`, *Upkeep tools*): for
+  TypeScript, knip (exports, files and dependencies nothing uses), jscpd (copied blocks) and lint
+  rules that ban a known copy (`no-restricted-syntax` for a local `isRecord`). Lint already keeps
+  `console.*` and `process.env` out of both projects.
+- **The kind of app changes what they can check.** In an app an unused export is dead code; in a
+  library the exports are its interface, so knip needs its entry points. Setup asks which kind.
+- **A tool that reports existing mess runs on the changed files only, or against a baseline,** so
+  turning it on never turns every gate red.
+- **Offered at setup and on update.** The stack section of the `init` and `adopt` interview asks
+  which to add. `/spry:update` offers them with the CH entry; its *already here* check reads the
+  project's `checks`. A project that has none gets *add knip to `checks.fast`* as the first task
+  of its first tidy.
+- **Copy #2 is cheaper to stop than copy #53 is to merge.** The review at close reports code that
+  re-implements a helper the repository has, with both paths, as a Should. The research step
+  already looks for similar code before the plan.
+- **What the agent reads is short.** The project's conventions say where shared code lives — one
+  line per package — and `tidy.md` says what is settled. The rest is named, not copied: *Tidy
+  First?*, Fowler's catalogue, *Software Engineering at Google*'s testing chapters, Google's code
+  review guide. A rule that matters becomes a lint rule, not a line that says "follow the guide".
+
+### Rejected
+
+- **A scheduled agent that tidies and merges on its own.** Manual for now: each run ends in tasks
+  a person chose, built through the usual slice loop.
+- **A quota of tidy slices per feature slice.** The reminder shows the backlog; the person picks
+  the time.
+- **One pull request per pass, as writ's `/cleanup` did.** Documents, code and tests in one
+  diff, proved by the full suite at the end: four passes in connect, and none after the first
+  month.
+- **Documents in tidy.** `/spry:compact` covers them (§11).
+- **Line coverage as the proof.** CH-99's reason stands: coverage stays the same when an
+  assertion is dropped. Coverage chooses which guards falsify tries (§16); falsify proves.
