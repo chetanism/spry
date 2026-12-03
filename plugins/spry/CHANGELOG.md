@@ -2280,3 +2280,19 @@ Entry format:
 - **Adapt:** `budget_warn` — a share of the budget, or 0 to turn the warning off.
 - **Migrate:** nothing. The first `spry check` may name files near their budget: `/spry:compact`
   them when convenient.
+
+## CH-109 · Each criterion proved once, at the lowest layer that can fail for it
+
+- **Date:** 2026-12-04 · **Version:** 0.98.0
+- **Touches:** `process/slicing.md` (*Plan*, `Tests`), `process/testing.md` (*Test review*),
+  `skills/test-review`
+- **Why:** nothing said at which layer a criterion is tested, so the same rule was tested in the
+  domain, again through the API and again on the screen — one project had 884 criteria tested in
+  more than one layer, each a test to run and to change. A slice's plan now proves each criterion
+  once, at the lowest layer where a test can fail for it; a route or screen tests its own job
+  (mapping, wiring, rendering) once. Setup is shared, assertions are not: a test says what it
+  checks without opening another file. `/spry:test-review` finds tests *proved below* — retesting a
+  criterion a lower layer proves, asserting nothing of their own layer — and removes them, proved
+  by falsify like a merge.
+- **Adapt:** nothing.
+- **Migrate:** nothing. Existing tests are found by `/spry:test-review` when it is next run.

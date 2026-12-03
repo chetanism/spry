@@ -1921,7 +1921,7 @@ class Kit(unittest.TestCase):
     # reads them again, so a rule added is paid for until it is cut. Over budget → cut or merge
     # something first; raise a number only with the reason in the commit message.
     PROCESS_BUDGETS = {"slicing.md": 400, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
-                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 190, "qa.md": 70,
+                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 191, "qa.md": 70,
                        "setup.md": 115, "updating.md": 80, "compacting.md": 75, "audits.md": 60, "contributing.md": 55,
                        "recording.md": 45, "changing.md": 25, "from-writ.md": 450}
 

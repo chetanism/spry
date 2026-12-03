@@ -114,6 +114,9 @@ rows to choose from, without the rest of the backlog or its links' paths. An *In
    - `Must not`: the rules this could break, linked.
    - `Tests`: each criterion cited by a test whose name contains `<story>/AC-<n>` — an existing test
      extended (the ID in its name, assertions added) before a new one. A test gains, never loses.
+     Each criterion is proved once, at the lowest layer where a test can fail for it — a domain rule
+     in a domain test; a route or screen tests its own job once (mapping, wiring, rendering), not
+     each rule again. Share setup, never assertions: a test says what it checks without another file.
    - `Demo`: copy-pasteable; no value to fill in by hand.
 3. **Conflict check** — `conflicts.md`, from the brief's *Related*; once the steps name their
    files, `spry.py related <slice file>` again for open slices on the same ones.
@@ -134,9 +137,8 @@ rows to choose from, without the rest of the backlog or its links' paths. An *In
      4. what each step needs from an earlier one, and whether the plan names it.
    - It reports **Blocker** (hard to undo, and not asked), **Should** or **Nit**, each with the
      line of the work order it rests on.
-   - **Verify each finding** against the plan and the code; drop what does not hold. A Blocker
-     that stands becomes an ask in step 5, before any code. An accepted Should changes the work
-     order now.
+   - **Verify each finding** against the plan and the code; drop what does not hold. A Blocker that
+     stands becomes an ask in step 5, before any code. An accepted Should changes the work order now.
    - Record it as the work order's last section, `### Design review`: `- <n> Blocker, <n> Should —
      <n> asked` — the findings that stood, and how many went to the person — then one line for
      each Blocker and its answer. `merge-check` warns when the section is missing or a Blocker
@@ -199,8 +201,7 @@ Run on whichever model the person chose; the work order holds what this session 
 
 - **Every request reads the whole session again.** The cost of a step is the session's size times
   the requests it takes, so take fewer:
-  - Independent reads and commands go in one call (`a; b; c`) or in parallel calls, never one by
-    one.
+  - Independent reads and commands go in one call (`a; b; c`) or in parallel calls, never one by one.
   - Read only the part of a file or an output you need (`sed -n`, `grep -n`), never a whole log.
   - Let the tool wait (`gate` in the background, `merge-ready --wait`), never a polling loop.
   - `spry.py brief SL-<n> --as <skill>` gives the slice, what its skill reads first and this
@@ -250,26 +251,24 @@ that merges.
 1. **Rebase:** `spry.py take SL-<n> --for close` (refused → ask, as in *Build* step 1). Tree
    committed; when the brief says `origin/<main>` has moved, rebase onto it — a rebase after the
    gate means a second gate. `spry.py gate --fast` passes.
-2. **What changed:** compare the diff (`git diff <main>...HEAD`) with each step's plan under
-   `### Steps`; write only the
-   differences and why. Delete the section if none.
+2. **What changed:** compare the diff (`git diff <main>...HEAD`) with each step's plan under `###
+   Steps`; write only the differences and why. Delete the section if none.
 3. **Proof:** every criterion in `covers` has a citing test, or tell QA which need a manual check
    (`[Test]` under `NEXT`).
 4. **Follow-ups:** bugs, tasks, decisions found — create them (`spry.py new …`, `/spry:record`) and
    list their IDs. With `mint: main` each number is taken on the main branch and the main branch is
    merged into this one, so the ID is final at once: cite it anywhere.
 5. **Review:** `spry.py publish SL-<n> review` — commits the close notes under `spry/`, pushes
-   (`--force-with-lease`, so step 1's rebase goes up), and replaces the PR body with
-   `pr-body --base origin/<main>`; the PR stays a draft. Code is committed first, as it was built.
-   `/spry:review SL-<n>`, and the fixes accepted applied (`reviewing.md` §5a)
-   — before falsify and the gate, so a fix costs neither a second time. It starts one reviewer
-   per step and one for the seams (`reviewing.md` §3a; `spry.py step SL-<n> --ranges` gives each
-   its diff, from any branch) — a single reviewer for a slice of one step, or a light one (the
-   brief's *Rigor*). **Each fix, and each test falsify adds, is `git commit --fixup=<its step's
-   commit>`** — the step the code belongs to; never `--squash`, whose message would bury the
-   step's trailer. The review reads no
-   Falsify rows yet; `merge-check` and the merge's ask cover them. The close waits for the review's
-   Ask 1; on *c* or *d* it goes on to *Falsify* with nothing fixed.
+   (`--force-with-lease`, so step 1's rebase goes up), and replaces the PR body with `pr-body --base
+   origin/<main>`; the PR stays a draft. Code is committed first, as it was built. `/spry:review
+   SL-<n>`, and the fixes accepted applied (`reviewing.md` §5a) — before falsify and the gate, so a
+   fix costs neither a second time. It starts one reviewer per step and one for the seams
+   (`reviewing.md` §3a; `spry.py step SL-<n> --ranges` gives each its diff, from any branch) — a
+   single reviewer for a slice of one step, or a light one (the brief's *Rigor*). **Each fix, and
+   each test falsify adds, is `git commit --fixup=<its step's commit>`** — the step the code belongs
+   to; never `--squash`, whose message would bury the step's trailer. The review reads no Falsify
+   rows yet; `merge-check` and the merge's ask cover them. The close waits for the review's Ask 1; on
+   *c* or *d* it goes on to *Falsify* with nothing fixed.
    - **Record it** under `### Review` in the close summary: `- <n> Blocker, <n> Should, <n> Nit —
      <n> fixed` — the findings that stood once verified, every reviewer counted together, and
      how many were fixed. Another review after the fixes adds its own line.
@@ -296,13 +295,12 @@ that merges.
    - Falsify comes after the review and before the gate, and needs no gate first: it runs its own
      baseline.
 7. **Gate:** commit the Falsify table, then `spry.py step SL-<n> --squash` folds the fixups into
-   their steps — every step one clean commit again, for a person who reads the PR commit by
-   commit. (With `mint: main` the main branch may have been merged in at step 4: when `--squash`
-   stops on that merge, rebase onto `origin/<main>` and run it again.) Then `spry.py gate`
-   passes. Otherwise
-   fix what fails and run it again — it repeats only what the fix could change. A branch that
-   changed only test files runs just those, then `tests.always`, and says so on its first line;
-   it stamps green like any pass. A changed integration test runs too, so start its services first.
+   their steps — every step one clean commit again, for a person who reads the PR commit by commit.
+   (With `mint: main` the main branch may have been merged in at step 4: when `--squash` stops on
+   that merge, rebase onto `origin/<main>` and run it again.) Then `spry.py gate` passes. Otherwise
+   fix what fails and run it again — it repeats only what the fix could change. A branch that changed
+   only test files runs just those, then `tests.always`, and says so on its first line; it stamps
+   green like any pass. A changed integration test runs too, so start its services first.
 8. `spry.py publish SL-<n> ready` — sets `state: closed` and `closed: <today>` (the Done page dates
    the item by it, and `merge-check` blocks without it); runs the gate (only `check` runs — nothing
    but documents changed), and on red puts the slice back to open and commits nothing; commits
