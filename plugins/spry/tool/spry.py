@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.95.0"
+VERSION = "0.96.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -4038,9 +4038,21 @@ def falsify_seconds(project: Project, plan: list):
     return None if each is None else each * len(plan)
 
 
-def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, jobs=None) -> list:
-    """Run a plan. Returns [(entry, result, note)], result caught | survived | unreliable."""
+def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, jobs=None, stop=None,
+                done: set | frozenset = frozenset()) -> list:
+    """Run a plan. Returns [(entry, result, note)], result caught | survived | unreliable.
+    `stop()` true: no control starts after it — a run in pieces (`--for`); the controls it left are
+    not in the result. `done`: row keys already recorded — those controls are left out."""
     whole = load_plan(project, plan_path)
+    if done:
+        left = [e for e in whole if control_key(e["file"], e["find"]) not in done]
+        if len(left) < len(whole):
+            said = len(whole) - len(left)
+            say(f"skipped {said} control{'s' if said != 1 else ''} with a row already — `--again` runs them")
+        if not left:
+            say("every control has a row — nothing left to run")
+            return []
+        whole = left
     plan = [e for e in whole if not e["_unnamed"]]
     table = runners(project)
     timeout = int(project.config.get("falsify", {}).get("timeout", 600))
@@ -4079,19 +4091,24 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         # The wait is before the first command starts, so it never counts against `falsify.timeout`.
         with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
             if jobs > 1:
-                results = falsify_parallel(project, plan, table, timeout, groups, jobs, say)
+                results = falsify_parallel(project, plan, table, timeout, groups, jobs, say, stop=stop)
             else:
-                results = falsify_serial(project, plan, table, timeout, groups, say)
+                results = falsify_serial(project, plan, table, timeout, groups, say, stop=stop)
     finally:
         signal.signal(signal.SIGTERM, previous)
     dirty = [e["file"] for e in plan if not git_clean(project.root, e["file"])]
     if dirty:
         raise PlanError("after the run these files are not as committed — check them now: " + ", ".join(dirty))
     ran = iter(results)
-    return [unnamed[id(e)] if e["_unnamed"] else next(ran) for e in whole]
+    out = [unnamed[id(e)] if e["_unnamed"] else next(ran) for e in whole]
+    left = sum(1 for r in out if r is None)
+    if left:
+        say(f"time is up: {len(out) - left} of {len(out)} controls ran, {left} left — the same command again runs "
+            "the rest; it skips every control with a row")
+    return [r for r in out if r is not None]
 
 
-def falsify_before(project: Project, results: list, ref: str, say=print, jobs=None) -> list:
+def falsify_before(project: Project, results: list, ref: str, say=print, jobs=None, stop=None) -> list:
     """`run --before <ref>`: each bare survivor runs again on the code at `ref` — where the branch left the
     main branch — with the tests as they were there. Caught there, the branch lost the test that noticed:
     `survived — caught at <ref>`, which `merge-check` blocks. Survived there too, nothing was lost:
@@ -4117,15 +4134,23 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
     plan = [e for _n, e in again]
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
     with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
-        ran = falsify_parallel(project, plan, table, timeout, groups, jobs_for(project, jobs, len(plan)), say, commit=fork)
+        ran = falsify_parallel(project, plan, table, timeout, groups, jobs_for(project, jobs, len(plan)), say, commit=fork,
+                               stop=stop)
     out = list(results)
-    for (n, _e), (_entry, result, _note) in zip(again, ran):
+    for (n, _e), got in zip(again, ran):
+        if got is None:  # the time was up: no row, so the next piece runs it whole
+            out[n] = None
+            continue
+        _entry, result, _note = got
         entry = results[n][0]
         if result == "caught":
             out[n] = (entry, "survived", f"caught at {ref}: this branch lost the test that noticed")
         elif result == "survived":
             out[n] = (entry, "survived", f"survived at {ref} too")
-    return out
+    cut = sum(1 for r in out if r is None)
+    if cut:
+        say(f"time is up: {cut} survivor{'s' if cut != 1 else ''} not yet run at {ref} — left unrecorded, for the next piece")
+    return [r for r in out if r is not None]
 
 
 def slot_env(slot: int, slots: int) -> dict:
@@ -4158,8 +4183,9 @@ def prepare_slot(project: Project, cwd: str, env: dict, timeout: int, say):
     say(f"setup · slot {slot}")
 
 
-def falsify_serial(project: Project, plan: list, table: list, timeout: int, groups: dict, say) -> list:
-    """One control at a time, in this tree; every file restored, whatever happens."""
+def falsify_serial(project: Project, plan: list, table: list, timeout: int, groups: dict, say, stop=None) -> list:
+    """One control at a time, in this tree; every file restored, whatever happens. A control not
+    started before `stop()` is None in the result."""
     env = {**slot_env(1, 1), **worktree_env(project)}
     prepare_slot(project, project.root, env, timeout, say)
     red = baseline(project, groups, table, timeout, project.root, say, env)
@@ -4172,6 +4198,9 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
 
     try:
         for entry in plan:
+            if stop and stop():
+                results.append(None)
+                continue
             target = os.path.join(project.root, entry["file"])
             with open(native(target), "rb") as handle:
                 original = handle.read()
@@ -4257,7 +4286,7 @@ def registered_worktrees(project: Project) -> set:
 
 
 def falsify_parallel(project: Project, plan: list, table: list, timeout: int, groups: dict, jobs: int, say,
-                     commit: str | None = None) -> list:
+                     commit: str | None = None, stop=None) -> list:
     """Controls spread over `jobs` git worktrees of HEAD. This tree is never written to.
 
     The baseline runs inside the worktrees, not here: something every worktree lacks that the tests
@@ -4326,6 +4355,9 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
 
         def one(entry):
             tree = free.get()
+            if stop and stop():  # no control starts once the time is up
+                free.put(tree)
+                return None
             target = os.path.join(tree, entry["file"])
             try:
                 with open(native(target), "rb") as handle:
@@ -4345,16 +4377,20 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
             try:
                 for future in futures:
                     i, entry = futures[future]
-                    results[i] = (entry, *future.result())
-                    with lock:
-                        say(f"{results[i][1]}: {entry['control']}")
+                    got = future.result()
+                    results[i] = None if got is None else (entry, *got)
+                    if got is not None:
+                        with lock:
+                            say(f"{results[i][1]}: {entry['control']}")
             except BaseException:
                 pool.shutdown(wait=True, cancel_futures=True)
                 raise
         for i, entry in enumerate(plan):
             if i not in results:
-                results[i] = (entry, *one(entry))
-                say(f"{results[i][1]}: {entry['control']} (serial runner)")
+                got = one(entry)
+                results[i] = None if got is None else (entry, *got)
+                if got is not None:
+                    say(f"{results[i][1]}: {entry['control']} (serial runner)")
         return [results[i] for i in range(len(plan))]
     finally:
         # Take the borrowed links out first: git on Windows walks into a junction as if it were a
@@ -8307,6 +8343,17 @@ def step_estimates(project: Project, names: list) -> dict:
         v, m = sorted(values), len(values) // 2
         return v[m] if len(v) % 2 else (v[m - 1] + v[m]) / 2
     return {n: median(t) for n, t in times.items() if t}
+
+
+def parse_span(text: str) -> float:
+    """Seconds in `30m`, `1h`, `1h30m`, `90s`; a bare number is minutes."""
+    found = re.fullmatch(r"\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?\s*", text or "")
+    if text and text.strip().isdigit():
+        return int(text) * 60.0
+    if not found or not any(found.groups()):
+        raise PlanError(f"--for {text}: a time such as 30m, 1h or 1h30m")
+    h, m, sec = (int(g or 0) for g in found.groups())
+    return h * 3600.0 + m * 60 + sec
 
 
 def duration(seconds: float) -> str:
@@ -12446,6 +12493,9 @@ def main(argv=None) -> int:
     q.add_argument("--before", metavar="REF", help="run each survivor again where the branch left REF: caught there "
                    "means the branch lost the test that noticed")
     q.add_argument("--jobs", type=int, help="worktrees to run in parallel (default: falsify.parallel; 1 = serial)")
+    q.add_argument("--for", dest="span", metavar="TIME", help="a run in pieces: start no control after TIME (30m, 1h, "
+                   "1h30m) and record what ran; the next run skips every control with a row (needs --record)")
+    q.add_argument("--again", action="store_true", help="with --for: run the controls that have a row too")
     p = sub.add_parser("agent-hook", help="for Claude Code's hooks: one hook call, its payload on stdin (hooks/hooks.json)")
     p.add_argument("name", choices=AGENT_HOOKS)
     p = sub.add_parser("worktree", help="the worktrees sessions build in: list, make, claim, release, home, prune (§24)")
@@ -12792,9 +12842,21 @@ def main(argv=None) -> int:
                 print(f"then: falsify run {project.rel(out)} --dry-run, and with --record {args.slice}")
                 return 0
             started = time.time()
-            results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs)
+            stop, done = None, frozenset()
+            if args.span:
+                span = parse_span(args.span)
+                if not args.record:
+                    raise PlanError("a run in pieces keeps what each piece ran: add --record SL-n")
+                if args.replace:
+                    raise PlanError("--replace would drop the rows the earlier pieces wrote — not with --for")
+                # the time waited for the lock is not the run's: other sessions ran in it
+                stop = lambda: time.time() - started - LOCK_WAITED[0] >= span  # noqa: E731
+                item = project.items.get(args.record)
+                if item is not None and not args.again:
+                    done = falsify_keys(item)
+            results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs, stop=stop, done=done)
             if args.before and not args.dry_run:
-                results = falsify_before(project, results, args.before, jobs=args.jobs)
+                results = falsify_before(project, results, args.before, jobs=args.jobs, stop=stop)
             if not args.dry_run:
                 waited = round(LOCK_WAITED[0], 1)
                 counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}

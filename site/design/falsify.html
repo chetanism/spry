@@ -232,7 +232,11 @@ changed line sits under — runs them once with coverage, as they were before, a
 guards they reached. One merge of tests had drafted about 21 hours of falsify, most of it guards no
 changed test reached.
 <code>falsify estimate --tests</code> says what such a proof will cost before the change is written, so a
-merge too big to prove in one sitting is split first. <a href="../guides/testing.html#fewer-tests-sprytest-review">Fewer tests →</a></p>
+merge too big to prove in one sitting is split first.</p>
+<p><strong>A long proof runs in pieces.</strong> <code>falsify run --for 30m --record SL-n</code> starts no
+control once half an hour is up, records what ran and lets go of the lock, so other sessions' gates
+run in between. The same command again picks up the controls that have no row yet. Each piece runs
+its own baseline; the merge still wants a row for every control. <a href="../guides/testing.html#fewer-tests-sprytest-review">Fewer tests →</a></p>
 
 <h2>Is it worth it?</h2>
 <p>The cost is a few minutes per slice, mostly unattended. The trade-off is honest: falsify proves the
