@@ -10,7 +10,8 @@ argument-hint: "[ID, or a level such as feature]"
    item's branch, a level is `--level <level>`. A big plan is printed only as deep as fits; show it
    as printed, and offer one branch (`status <ID>`) for whatever the person asks about next — never
    `--all` unless they ask for everything.
-2. Reply per `spry/process/chat.md`, at the tone in `.spry/tone`, else 5 (`chat.md`).
+2. Reply per `spry/process/chat.md`, at the tone in `.spry/tone`, else 5 (`chat.md`). The first
+   line it prints, `Upkeep: …`, goes first, as printed: how long since the last `/spry:tidy`.
    - **Tone 1–4:** a few `[Note]` bullets per milestone in plain words — what is done, what is being
      built, what is stuck and why. Titles, not IDs alone. No tree.
    - **Any tone:** where a line has `stories … · all work …`, give both — the scope promised, and

@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.99.0"
+VERSION = "0.100.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -6077,6 +6077,64 @@ def split_check(project: Project, slice_id: str, base: str | None = None, say=pr
     return out
 
 
+def test_file_count(project: Project) -> int:
+    """How many test files the repository holds: a bigger suite and a slower one read apart."""
+    listed = git(project.root, "ls-files", "--", ".", ":(exclude)spry").stdout.split("\n")
+    globs = project._test_globs()
+    return sum(1 for r in listed if r and any(g.match(r) for g in globs) and EXPECT_FILE_NAME.match(r.rsplit("/", 1)[-1]))
+
+
+def test_all_record(project: Project, parts: list) -> str:
+    """`tests --record part=seconds …`: a `test-all` row in the step log — the total, each part, and
+    the number of test files — for the upkeep line (§28). The step log is this checkout's."""
+    seconds = {}
+    for given in parts:
+        name, _, value = given.partition("=")
+        try:
+            seconds[name.strip()] = float(value)
+        except ValueError:
+            raise SystemExit(f"--record {given}: a part and its seconds, such as unit=41")
+    total = seconds.pop("total", None)
+    total = sum(seconds.values()) if total is None else total
+    files = test_file_count(project)
+    pace_log(project, "test-all", total, parts={k: round(v, 1) for k, v in seconds.items()}, files=files)
+    return f"recorded · whole suite {duration(total)} · {files} test files"
+
+
+DAY = 86400
+
+
+def upkeep_line(project: Project) -> str:
+    """`Upkeep: …` — slices merged since the last tidy, tidy tasks open, and the whole suite's time
+    against 30 days before, from `tidy.md`, the plan and the step log. Shown, never written into a
+    page the tool commits: the suite's times are this checkout's."""
+    runs = tidy_runs(project)
+    since = runs[-1][0].strip() if runs else ""
+    merged = [s for s in project.of_type("slice") if project.done(s) and closed_on(s) and closed_on(s) > since]
+    parts = [f"{len(merged)} slice{'s' if len(merged) != 1 else ''} merged "
+             + (f"since the last tidy ({since})" if since else "and no tidy yet")]
+    open_tasks = [t for t in project.of_type("task") if str(t.fm.get("tidy", "")).strip() in TIDY_KINDS
+                  and not project.done(t) and t.state != "dropped"]
+    parts.append(f"{len(open_tasks)} tidy task{'s' if len(open_tasks) != 1 else ''} open")
+    rows = [r for r in pace_steps(project) if r.get("command") == "test-all" and isinstance(r.get("seconds"), (int, float))]
+    if not rows:
+        parts.append("whole suite not timed yet — /spry:test-all")
+    else:
+        last = rows[-1]
+        said = f"whole suite {duration(last['seconds'])}" + (f", {last['files']} test files" if last.get("files") else "")
+        older = [r for r in rows[:-1] if r.get("at", 0) <= last.get("at", 0) - 30 * DAY]
+        before = older[-1] if older else (rows[0] if len(rows) > 1 else None)
+        if before and before.get("seconds"):
+            when = "in 30 days" if older else "since " + time.strftime("%Y-%m-%d", time.localtime(before.get("at", 0)))
+            grew = round(100 * (last["seconds"] - before["seconds"]) / before["seconds"])
+            said += f" — {grew:+d}% time"
+            if last.get("files") and before.get("files"):
+                said += f", {round(100 * (last['files'] - before['files']) / before['files']):+d}% files"
+            said += f" {when}"
+        parts.append(said)
+    return "Upkeep: " + " · ".join(parts)
+
+
 # ---------------------------------------------------------------- generated blocks on a branch
 
 BLOCK = re.compile(r"<!-- spry:(\w+) -->\n(.*?)<!-- /spry:\1 -->", re.S)
@@ -6662,6 +6720,7 @@ aside a.dropped b,aside a.dropped span,.badge.dropped{text-decoration:line-throu
 aside .show{margin:0 6px 8px;font-size:12px;color:var(--dim)}aside .show label{margin-left:8px}
 aside:has(#show-dropped:not(:checked)) li:is(:has(>a.dropped),:has(>details>summary>a.dropped)):not(:has([aria-current])),
 aside:has(#show-done:not(:checked)) li:is(:has(>a>.mark.done),:has(>details>summary>a>.mark.done)):not(:has([aria-current])):not(:has(.mark:not(.done):not(.dropped))){display:none}
+.upkeep{font-size:13px;margin:8px 0 4px;padding:6px 12px;border-left:3px solid var(--line);color:var(--dim)}
 .pick{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:13px;margin:8px 0 4px;padding:8px 12px;
 border:1px solid var(--line);border-radius:8px;background:var(--soft)}.pick b{font-weight:600}
 .pick button{font:inherit;padding:2px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}.badge.dropped{background:var(--accent-soft);color:var(--accent)}
@@ -6982,6 +7041,8 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     fm, start, _ = parse_front_matter(text)
     body = "\n".join(text.split("\n")[start:]) if fm is not None else text
     meta = serve_meta(project, item, repo) if item else ""
+    if doc in (os.path.join(project.spry, "BACKLOG.md"), os.path.join(project.spry, "README.md")):
+        meta += f'<p class="upkeep">{html.escape(upkeep_line(project))}</p>'  # this checkout's: never in the file
     if doc == os.path.join(project.spry, "BACKLOG.md") and len(project.top) > 1:
         meta += serve_pick(project, hide)
     if doc == os.path.join(project.spry, "README.md"):  # the home page: a bar for each top-level item
@@ -12769,7 +12830,9 @@ def main(argv=None) -> int:
     p = sub.add_parser("codeowners", help="write .github/CODEOWNERS from team.review")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 if it is stale")
     p = sub.add_parser("tests", help="test-suite reports")
-    p.add_argument("--slowest", action="store_true", required=True, help="the slowest tests and files")
+    p.add_argument("--slowest", action="store_true", help="the slowest tests and files")
+    p.add_argument("--record", nargs="+", metavar="PART=SECONDS", help="/spry:test-all: the whole suite's time, "
+                   "each part's (and total= when the parts overlap), into the step log for the upkeep line")
     p.add_argument("--junit", help="report file, folder or glob (default: tests.junit)")
     p.add_argument("--limit", type=int, default=10)
     p = sub.add_parser("draw", help="a replayable choice for an exploratory walk")
@@ -12975,6 +13038,8 @@ def main(argv=None) -> int:
         pace_log(project, "check", time.time() - started, errors=errors)
         return 1 if errors else 0
     if args.command == "status":
+        if not args.id:
+            print(upkeep_line(project) + "\n")
         print(status(project, args.level, args.id, args.all))
         return 0
     if args.command == "worktree":
@@ -13148,6 +13213,11 @@ def main(argv=None) -> int:
             print("up to date")
         return 0
     if args.command == "tests":
+        if args.record:
+            print(test_all_record(project, args.record))
+            return 0
+        if not args.slowest:
+            raise SystemExit("tests --slowest, or tests --record part=seconds …")
         print(slowest(project, args.junit, args.limit))
         return 0
     if args.command == "merge-check":

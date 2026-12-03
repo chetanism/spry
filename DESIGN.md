@@ -434,7 +434,7 @@ first so a slow one never runs only to be thrown away by a lint error.
 - `test-all` runs the whole suite on demand, part by part (`tests.parts`), starting the local
   services (`stack`) only when they are down and stopping only what it started. Report only.
   It records its total and each part's in the step log, with the number of test files, for the
-  upkeep line (§28, not built).
+  upkeep line (CH-111, §28): `spry tests --record <part>=<seconds> …`.
 - Fewer conflicts come from §4 (one file per item) and §13 (no generated files on branches).
 
 ### Steps — one slice for a story, built in steps
@@ -1752,6 +1752,10 @@ in `spry/history/writ.md`, then retires `canon/`.
   `tidy-split` proves a split by `tests.list`. The review at close names a re-implemented helper as
   a Should. Rejected: a definition pattern read from each stack profile — the tool would parse
   prose; one pattern per extension, in the tool, with `tidy.definitions` beside it.
+- 2026-12-04 — the upkeep line (CH-111, 0.100.0, §28): slices merged since the last tidy, tidy
+  tasks open, and the whole suite's time and test files against 30 days before, in `serve` and
+  `status`; `test-all` records its times with `tests --record`. Rejected: the line in
+  `BACKLOG.md` — the step log is this checkout's, so the committed page would differ per machine.
 
 ## 24. Worktrees and progress
 
@@ -2076,7 +2080,7 @@ planned slice that waits for a builder, is the one state nobody can see.
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
 > **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, A in CH-108, B in CH-109, C in
-> CH-110, the rest not built. Seven CH entries, in this order:
+> CH-110, E in CH-111, F not built. Seven CH entries, in this order:
 > falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
 > testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
 > keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.
@@ -2199,10 +2203,12 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
 
 ### Reminders — in `serve` and `status`
 
-- **One line, at the top of the backlog**, in `serve` and in `/spry:status`:
+- **One line, at the top of the backlog**, in `serve` (and its home page) and in `/spry:status` (CH-111):
   `Upkeep: 18 slices merged since the last tidy · 4 tidy tasks open · whole suite 14m 20s, +22% in 30 days`.
   It is read from `tidy.md`'s last run, the plan and the step log. No quota: the person decides
-  when; the line keeps a backlog from being forgotten, as connect's was for two months.
+  when; the line keeps a backlog from being forgotten, as connect's was for two months. Shown,
+  never written into `BACKLOG.md`: the step log is per checkout, so the committed page would
+  differ from one machine to the next.
 - **`test-all` records its total** (and each part's) as a `test-all` row in the step log, with the
   number of test files beside it, so a slower suite and a bigger suite read differently. The
   step log is per checkout, so the comparison is on one machine.
