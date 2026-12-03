@@ -2251,3 +2251,18 @@ Entry format:
   `named` on each runner that can run tests by name. All optional; `stacks/<stack>.md` has them.
   Without them `--whole` drafts as before.
 - **Migrate:** nothing.
+
+## CH-107 · Falsify in pieces
+
+- **Date:** 2026-12-04 · **Version:** 0.96.0
+- **Touches:** `tool/spry.py` (`falsify run --for`, `--again`), `process/slicing.md` (*Close*, step 6)
+- **Why:** a falsify run of hours holds one session for as long, and, through `checks.lock`, every
+  other session's gate. `falsify run <plan> --record SL-n --for 30m` starts no control once 30
+  minutes are up (the time waited for the lock aside), records what ran, lets go of the lock and
+  stops, saying how many are left. The same command again skips every control with a row — by its
+  `<!-- f:… -->` key — so a long proof becomes pieces across sessions, with other sessions' gates
+  between them. `--again` runs those too. A survivor not yet run at `--before`'s ref gets no row,
+  so the next piece runs it whole. `merge-check` still wants a row for every control. A run
+  without `--for` runs every control, as before.
+- **Adapt:** nothing.
+- **Migrate:** nothing.

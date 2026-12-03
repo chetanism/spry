@@ -288,8 +288,8 @@ that merges.
      a network) gets the row `skipped — <reason>`, for a person to accept at the merge.
    - A `control` may be renamed in plain words; keep the `<!-- f:… -->` in its row.
    - `falsify run .spry/falsify/SL-<n>.json --dry-run`, then the same with `--record SL-<n>` — it
-     runs each control's tests, restores every file, and writes the table. Commit first: with
-     `falsify.parallel` it runs in worktrees of its own.
+     runs each control's tests, restores every file, and writes the table. Commit first. An
+     estimate past 30 minutes runs in pieces: `--for 30m`, again until no control is left.
    - `survived` → a new test, then run again until `caught`. Only when no test should catch it,
      write the reason after `survived` in that row (`survived — logged only; no rule depends on
      it`). A bare `survived` blocks the merge.

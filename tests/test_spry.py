@@ -2838,6 +2838,46 @@ class Falsify(unittest.TestCase):
             self.assertEqual(spry.main(["--root", self.root, "falsify", "estimate", "--tests", "tests/test_lend.py::test_ok"]), 0)
         self.assertIn("estimate · 2 controls", out.getvalue())
 
+    def test_a_run_in_pieces_stops_starting_controls_and_the_next_skips_those_with_rows(self):
+        """CH-107: `run --for` starts no control once the time is up and records what ran; the next
+        run skips every control with a row, unless `--again`."""
+        self.assertEqual([spry.parse_span(t) for t in ("30m", "1h", "1h30m", "90s", "45")], [1800, 3600, 5400, 90, 2700])
+        with self.assertRaises(spry.PlanError):
+            spry.parse_span("soon")
+        both = [self.guard("    if count >= 3:", ["S-1/AC-1"]), self.guard("    if overdue:", ["S-1/AC-2"])]
+        said = []
+        results = spry.falsify_run(spry.Project(self.root), self.plan(both), say=said.append,
+                                   stop=iter([False, True]).__next__)
+        self.assertEqual([(e["control"], r) for e, r, _ in results], [("if count >= 3:", "caught")])
+        self.assertIn("time is up: 1 of 2 controls ran, 1 left", "\n".join(said))
+        spry.record_falsify(spry.Project(self.root), "SL-1", spry.falsify_rows(results))
+        done = spry.falsify_keys(spry.Project(self.root).items["SL-1"])
+        said = []
+        results = spry.falsify_run(spry.Project(self.root), self.plan(both), say=said.append, done=done)
+        self.assertEqual([(e["control"], r) for e, r, _ in results], [("if overdue:", "survived")])
+        self.assertIn("skipped 1 control with a row already — `--again` runs them", said)
+        said = []
+        self.assertEqual(spry.falsify_run(spry.Project(self.root), self.plan(both), say=said.append, jobs=2,
+                                          stop=lambda: True), [], "in worktrees too, no control starts after the time")
+        self.assertIn("time is up: 0 of 2 controls ran, 2 left", "\n".join(said))
+
+    def test_a_run_in_pieces_records_each_piece(self):
+        """CH-107: `--for` needs `--record` — a piece not kept is lost — and refuses `--replace`."""
+        path = self.plan([self.guard("    if count >= 3:", ["S-1/AC-1"]), self.guard("    if overdue:", ["S-1/AC-2"])])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m"]), 1)
+            self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m", "--record", "SL-1",
+                                        "--replace"]), 1)
+        self.assertIn("add --record SL-n", err.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m", "--record", "SL-1"]), 0)
+            self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m", "--record", "SL-1"]), 0)
+        self.assertIn("every control has a row — nothing left to run", out.getvalue())
+        with open(self.slice_doc) as handle:
+            self.assertEqual(handle.read().count("<!-- f:"), 2)
+
     def gate_config(self, fast, affected="python3 run.py tests/test_limit.py"):
         log = os.path.join(tempfile.mkdtemp(), "ran")
         self.addCleanup(shutil.rmtree, os.path.dirname(log))

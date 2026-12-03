@@ -643,12 +643,15 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   prints `estimate · <controls> · <test-file runs> · about <time>` for a change to those tests,
   from the guards they reach (with `falsify.coverage`) or the code they import, and each file's
   usual seconds (the step log, §17, else JUnit). `test-review` and `tidy` size their tasks by it.
-- **A run in pieces** (§28, not built). `falsify run --for 30m` stops starting controls when the
-  time is up, records what it ran (`--record`), lets go of the lock and stops. The next run skips
-  every control that already has a row, matched by its `<!-- f:… -->` key, unless `--again`. A run
-  of hours becomes pieces across sessions, and other sessions' gates take the lock between them.
-  Each piece pays its own baseline. `merge-check` still wants a row for every control, so nothing
-  is skipped, only spread out.
+- **A run in pieces** (CH-107, §28). `falsify run --for 30m` stops starting controls when the
+  time is up — the time waited for the lock aside — records what it ran (`--record`, which it
+  needs; never `--replace`, which would drop the earlier pieces' rows), lets go of the lock and
+  stops. The next run with `--for` skips every control that already has a row, matched by its
+  `<!-- f:… -->` key, unless `--again`; a survivor not yet run at `--before`'s ref gets no row, so
+  the next piece runs it whole. A run of hours becomes pieces across sessions, and other
+  sessions' gates take the lock between them. Each piece pays its own baseline. `merge-check`
+  still wants a row for every control, so nothing is skipped, only spread out. A run without
+  `--for` runs every control, as before: after a new test, the survivors are run again.
 - **`expect` names acceptance criteria** (`S-1/AC-2`), or the bug or task for a bug's or a task's
   slice (`B-4`, `T-7`) — neither has criteria; tests are found by those IDs in their names. Or it
   names a test file by its path (one `tests.match` takes): a task's guard is often covered by a
@@ -1726,6 +1729,11 @@ in `spry/history/writ.md`, then retires `canon/`.
   (CH-106, 0.95.0, §16, §28). One test merge drafted about 21 hours of falsify, most of it guards
   no changed test reached. Rejected: test names from the runner — each runner lists them its own
   way; indentation places a line in a test in every language spry reads.
+- 2026-12-04 — falsify in pieces (CH-107, 0.96.0, §16, §28). A run of hours held one session and,
+  through the lock, every other session's gate. `run --for 30m` stops starting controls when the
+  time is up and records what ran; the next piece skips the controls with rows. Rejected: stopping
+  a control mid-run — its result would be lost and its file left to restore; skipping rows on every
+  run — the survivors are run again after a new test, and would be skipped.
 
 ## 24. Worktrees and progress
 
@@ -2049,7 +2057,7 @@ planned slice that waits for a builder, is the one state nobody can see.
 
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
-> **Status:** designed 2026-12-04; G built in CH-106, the rest not built. Seven CH entries, in this order:
+> **Status:** designed 2026-12-04; G built in CH-106, H in CH-107, the rest not built. Seven CH entries, in this order:
 > falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
 > testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
 > keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.

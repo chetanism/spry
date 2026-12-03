@@ -122,6 +122,10 @@ draft need a person: <code>mutation: write one</code>, where deleting the line w
 <span class="p">$ </span>python3 spry/tool/spry.py falsify run .spry/falsify/SL-1.json --dry-run
 <span class="p">$ </span>python3 spry/tool/spry.py falsify run .spry/falsify/SL-1.json --record SL-1</code></pre>
 
+<p>A run whose estimate is long — past half an hour — goes in pieces: <code>--for 30m</code> starts no
+control after thirty minutes, records what ran and lets go of the lock; the same command again picks
+up where it stopped.</p>
+
 <p>The run restores every file, even on Ctrl-C, and writes the results into the slice. SL-1 from the
 worked example — its third control first survived; a test was added and falsify run again, which
 replaced that row with <em>caught</em>. <em>What changed</em> in the close summary keeps the story:</p>

@@ -534,8 +534,13 @@ reached by the tests named, run once with coverage</code></pre>
 including on an error, Ctrl-C or SIGTERM. Before it takes the heavy-check lock it prints
 <code>estimate · &lt;controls&gt; · &lt;test-file runs&gt; · about &lt;time&gt;</code>, the time from the
 median a control took over the last five recorded runs; <code>suggest</code> prints the same.</p>
-<pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] [--before REF] plan</code></pre>
+<pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] [--before REF] [--for TIME] [--again] plan</code></pre>
 <ul>
+  <li><code>--for TIME</code> — a run in pieces (<code>30m</code>, <code>1h</code>, <code>1h30m</code>): no control starts once
+  the time is up, not counting the wait for the lock; what ran is recorded, and it says how many are
+  left. The same command again skips every control that has a row. Needs <code>--record</code>; never with
+  <code>--replace</code>.</li>
+  <li><code>--again</code> — with <code>--for</code>: run the controls that have a row too.</li>
   <li><code>--before REF</code> — run each survivor again on the code and tests where the branch left
   <code>REF</code>. Caught there, the branch lost the test that noticed: <code>survived — caught at REF</code>, which
   <code>merge-check</code> blocks. Survived there too: <code>survived at REF too</code>, for a person to accept.</li>
