@@ -12,7 +12,8 @@ audience: 8
 | `tests.retry` | `vitest run --changed origin/main --no-file-parallelism` | `jest --changedSince=origin/main --runInBand` |
 | `tests.all` | `vitest run` (threads by default) | `jest --maxWorkers=50%` |
 | `tests.junit` | `reports/junit.xml` — the runner writes it with `--reporter=junit --outputFile=reports/junit.xml` | the file `jest-junit` writes (`JEST_JUNIT_OUTPUT_FILE`) |
-| falsify runner | `vitest run --bail 1 {files}` | `jest --bail {files}` |
+| falsify runner | `vitest run --bail 1 {files}`, `named` the same with `-t {names}` | `jest --bail {files}`, `named` with `-t {names}` |
+| `falsify.coverage` | `command` `vitest run {files} --coverage --coverage.reporter=lcov`, `named` with `-t {names}`, `lcov` `coverage/lcov.info` (`@vitest/coverage-v8`) | `jest {files} --coverage --coverageReporters=lcov`, `named` with `-t {names}`, `coverage/lcov.info` |
 | `checks.fast` | format `prettier --check .`, `fix` `prettier --write --ignore-unknown {files}` · lint `eslint . --cache` · types `tsc --noEmit` | same |
 
 - **Fast checks** run before any test, in `spry.py gate` and in CI. Use the project's own tools

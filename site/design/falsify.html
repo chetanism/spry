@@ -225,7 +225,14 @@ as they were. Caught before and missed now means the branch lost it, and the mer
 assertion is back. Missed both times means no test ever caught it — worth a test, but not this
 branch's doing. Both commands print an estimate — controls, test-file runs and, from the last
 runs, about how long — before the heavy lock is taken, so a run of days is stopped before it holds
-up every other session. <a href="../guides/testing.html#fewer-tests-sprytest-review">Fewer tests →</a></p>
+up every other session.</p>
+<p>Only a guard a changed test reached can have lost the test that noticed it. With
+<code>falsify.coverage</code> set, <code>--whole</code> finds the tests the branch changed — the declaration each
+changed line sits under — runs them once with coverage, as they were before, and drafts only the
+guards they reached. One merge of tests had drafted about 21 hours of falsify, most of it guards no
+changed test reached.
+<code>falsify estimate --tests</code> says what such a proof will cost before the change is written, so a
+merge too big to prove in one sitting is split first. <a href="../guides/testing.html#fewer-tests-sprytest-review">Fewer tests →</a></p>
 
 <h2>Is it worth it?</h2>
 <p>The cost is a few minutes per slice, mostly unattended. The trade-off is honest: falsify proves the

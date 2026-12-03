@@ -626,18 +626,20 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `survived — caught at <ref>: this branch lost the test that noticed`, which blocks; survived →
   `survived at <ref> too`, a person's to accept. A test file new since `<ref>` cannot be compared, so
   a survivor whose tests are all new stays a bare `survived`: a merge goes into a file that existed.
-- **`--whole` narrowed to the tests that changed** (§28, not built). A guard can lose the test
+- **`--whole` narrowed to the tests that changed** (CH-106, §28). A guard can lose the test
   that noticed it only if a test the branch removed or changed reached it. With
-  `falsify.coverage` set — a command that runs named tests with coverage and the path of the
-  `lcov` file it writes — `suggest --whole` finds those tests (the nearest test declaration above
-  each changed hunk; unsure → the whole file), runs their old versions once at `<ref>` with
-  coverage, and drafts only the guards on lines they reached. Each control's `files` runs those
-  tests by name first (`{names}`), and the whole file only if they miss it. Coverage chooses what
+  `falsify.coverage` set — a command that runs test files with coverage, `named` the same for
+  tests named by a regular expression (`{names}`), and the path of the `lcov` file they write —
+  `suggest --whole` finds those tests (the declaration each changed line sits under by
+  indentation; a line outside any test → the whole file), runs their versions at the fork once
+  with coverage, in a worktree of their own, and drafts only the guards on lines they reached.
+  Each control carries the changed tests' `names`; a runner with `named` runs them first, and
+  the whole files only if they miss it. Coverage chooses what
   falsify tries; falsify still proves each one (CH-99's rejection stands). Without the setting,
   `--whole` drafts as now. From connect's SL-748: one 5,779-line file, about 21 hours drafted,
   most of it guards no merged test reached. Pulse wrote the same narrowing per test file as a
   script (`scripts/narrow-falsify.ts`).
-- **`falsify estimate` before the work exists** (§28, not built): `--tests <file>[::<name>]…`
+- **`falsify estimate` before the work exists** (CH-106, §28): `--tests <file>[::<name>]…`
   prints `estimate · <controls> · <test-file runs> · about <time>` for a change to those tests,
   from the guards they reach (with `falsify.coverage`) or the code they import, and each file's
   usual seconds (the step log, §17, else JUnit). `test-review` and `tidy` size their tasks by it.
@@ -1022,7 +1024,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `scrub <file>` | private words (product, people, glossary terms, emails, URLs) left in text about to leave the project |
 | `proc <file> [<section>…] [--list]` | a process file's opening and only the `##` sections named, matched by their first words — what a skill reads instead of the whole file; `--list` the headings and their sizes. `proc --for <skill>` (CH-82) prints all a skill reads before it starts — its sections, then `chat.md`, `writing.md` and `conflicts.md` where it reads them, and *Steps* in a steps project — from one table in the tool (`PROC_FOR`: `slice-open`, `slice-plan`, `slice-build`, `slice-close`, `merge`, and a reviewer's `review-slice`, `review-plan`, `review-other`) |
 | `find <query>` | full-text search, best sections first (§11) |
-| `falsify suggest <slice>` · `falsify run <plan>` | §16 |
+| `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
 | `tests --slowest` | §15 |
 | `install --agent` | §3 |
 | `codeowners` | §14 |
@@ -1720,6 +1722,10 @@ in `spry/history/writ.md`, then retires `canon/`.
 - 2026-12-03 — each in-progress slice shows its stage; planning, building and closing change hands
   (CH-105, 0.94.0, §27). Rejected: a typed `stage:`; counting step commits on CI, which fetches each
   branch's tip only; one `owner` that moves at each stage.
+- 2026-12-04 — falsify sized before the work, and `--whole` narrowed to the tests that changed
+  (CH-106, 0.95.0, §16, §28). One test merge drafted about 21 hours of falsify, most of it guards
+  no changed test reached. Rejected: test names from the runner — each runner lists them its own
+  way; indentation places a line in a test in every language spry reads.
 
 ## 24. Worktrees and progress
 
@@ -2043,7 +2049,7 @@ planned slice that waits for a builder, is the one state nobody can see.
 
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
-> **Status:** designed 2026-12-04, not built. To be built as seven CH entries, in this order:
+> **Status:** designed 2026-12-04; G built in CH-106, the rest not built. Seven CH entries, in this order:
 > falsify sized and narrowed (G), falsify in pieces (H), compact before the budget (A), the
 > testing-layer rule (B), `/spry:tidy` and its one-side rule (C), reminders (E), and tools that
 > keep mess out, by stack (F). Changes §11, §15, §16, §20, §21 and `test-review`.

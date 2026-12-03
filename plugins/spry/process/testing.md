@@ -66,12 +66,13 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
    stronger; the same files — within one, or into one that already exists, so the code before can
    be compared. A merge that needs a weaker assertion is not offered.
 4. **Report** (chat rules): per group — the file, tests → 1, its kind, lines saved, seconds saved
-   when JUnit says; then totals before and after. `ASK` which groups become a task: all · named · none.
+   when JUnit says, and what proving it costs (`spry.py falsify estimate --tests <file>::<test>…`);
+   then totals before and after. `ASK` which groups become a task: all · named · none.
 5. **On a yes:** `/spry:task` with the groups as its steps, built as any slice. At close, falsify
-   with `falsify suggest <SL> --whole` — the guards of the code the changed tests import — then
-   `falsify run <plan> --before origin/<main> --record <SL>`, which runs each survivor again on the
-   code and tests before the branch. `survived — caught at …`: a merge lost what noticed it, and
-   `merge-check` blocks. `survived at … too`: never noticed — a follow-up test, not this task's.
+   with `falsify suggest <SL> --whole` — the guards of the code the changed tests import, only those
+   they reached with `falsify.coverage` set — then `falsify run <plan> --before origin/<main> --record
+   <SL>`: each survivor again on the code and tests before the branch. `survived — caught at …`: a
+   merge lost what noticed it; `merge-check` blocks. `survived at … too`: a follow-up test's.
 
 Never: edit a test here; offer a merge that drops an ID or an assertion; call lines saved coverage
 kept — only falsify says that.
