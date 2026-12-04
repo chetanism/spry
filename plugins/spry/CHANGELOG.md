@@ -2432,3 +2432,16 @@ Entry format:
 - **Adapt:** nothing.
 - **Migrate:** a test merge whose falsify plan fell back to the whole file: draft it again with
   `falsify suggest --whole`.
+
+## CH-118 · A regular expression does not end a table test
+
+- **Date:** 2026-12-04 · **Version:** 0.107.0
+- **Touches:** `tool/spry.py` (`falsify suggest --whole`, `falsify estimate`)
+- **Why:** reading a table test to its end for its name, `--whole` took a quote inside a regular
+  expression — `matchAll(/'([^']*)'::text/g)` — for the start of a string, closed the table at the
+  wrong bracket, and named no test for any of its rows or body: the whole file again. A `/` after an
+  operator, an opening bracket, `return`, `typeof` or `case` now starts a regular expression, read
+  past its classes (`[/]`) and flags; after a name, `)`, `]` or a number it still divides.
+- **Adapt:** nothing.
+- **Migrate:** a test merge into tables whose falsify plan fell back to the whole file: draft it
+  again with `falsify suggest --whole`.

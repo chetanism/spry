@@ -2964,6 +2964,29 @@ class Falsify(unittest.TestCase):
         self.commit("t2 removed")
         self.assertEqual(spry.touched_tests(p, fork)["tests/d.test.ts"], ({"t2"}, set()))
 
+    def test_a_regular_expression_does_not_end_a_table(self):
+        """CH-118: a quote, bracket or `/` inside a regular expression is not code; a `/` after a value
+        still divides; a merge into a table whose body holds one keeps `--whole` narrowed."""
+        table = ["  it.each([", "    { a: 1 },", "  ])(", "    'x $a',", "    async ({ a }) => {",
+                 "      const m = [...s.matchAll(/'([^']*)'::text/g)];",
+                 "      const n = /[/]\"`(]/.test(x) ? a / b / c : (x) / 2;", "    },", "  );"]
+        self.assertEqual(spry.table_tests(table), [(0, 8, "x $a")])
+        for code in ("x = a / b / c)", "x = (y) / 2)", "a = [1] / 2)", "return /'/.test(s))", "n = 4 / 2 /* c */ + /)/)"):
+            self.assertEqual(spry.skip_code(code, 0, ")"), len(code), code)
+        self.covered_repo(coverage=False)
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["tests"]["match"].append("**/*.test.ts")
+        one = lambda i: f"  it('t{i}', () => {{\n    expect({i}).toBe({i});\n  }});\n\n"
+        before = "describe('d', () => {\n" + one(1) + one(2) + one(3) + "});\n"
+        self.write({"spry/spry.config.json": json.dumps(config), "tests/d.test.ts": before})
+        self.commit("three tests")
+        p, fork = spry.Project(self.root), self.git("rev-parse", "HEAD").strip()
+        self.write({"tests/d.test.ts": "describe('d', () => {\n" + one(1) + "\n".join(table) + "\n});\n"})
+        self.commit("t2 and t3 merged into a table")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/d.test.ts"], ({"t2", "t3"}, {"x $a"}))
+
     TABLE_TESTS = ("describe('nodes', () => {\n"
                    "  it.each([\n"
                    "    { kind: 'a', expected: 1 }, // don't split\n"
