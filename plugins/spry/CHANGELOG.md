@@ -2418,3 +2418,17 @@ Entry format:
   as `claim` and `publish` do, and the skill asks who before passing it.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+## CH-117 · A test's closing line is placed in that test
+
+- **Date:** 2026-12-04 · **Version:** 0.106.0
+- **Touches:** `tool/spry.py` (`falsify suggest --whole`, `falsify estimate`)
+- **Why:** a test's closing line (`  });`) sits at the indentation of its `it(`, so `--whole`
+  walked past the declaration and placed the line in no test. Every branch that removes or adds a
+  whole test has one in its diff, and fell back to the whole file: in one merge of 15 tests into 8,
+  ten such lines kept a 6,000-line file's 433 controls, about 9 hours. A line of closing brackets
+  now names the test whose declaration is the nearest line above at its own indentation; the
+  closer of a `describe`, a helper or a call inside a test is placed as before.
+- **Adapt:** nothing.
+- **Migrate:** a test merge whose falsify plan fell back to the whole file: draft it again with
+  `falsify suggest --whole`.

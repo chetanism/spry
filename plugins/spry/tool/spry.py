@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.105.0"
+VERSION = "0.106.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -4866,6 +4866,10 @@ def test_names(lines: list) -> set:
     return ({test_decl(x) for x in lines} | {name for _, _, name in table_tests(lines)}) - {None}
 
 
+# A line of closing brackets only — `});`, `);`, `}` — at the indentation of what it closes.
+CLOSER = re.compile(r"^\s*[)\]}]+[);,]*\s*$")
+
+
 def indent_of(line: str) -> int:
     wide = line.expandtabs(4)
     return len(wide) - len(wide.lstrip())
@@ -4873,7 +4877,8 @@ def indent_of(line: str) -> int:
 
 def test_around(lines: list, n: int, tables=None):
     """The name of the test whose body holds line `n` (from 0): the table test it lies in (`tables`,
-    from `table_tests`), else the declaration it sits under by indentation. None for a line outside any
+    from `table_tests`), else the declaration it sits under by indentation, or the one it closes at its
+    own indentation (`  });` under `  it(`). None for a line outside any
     test — an import, a helper, a shared set-up, which may change every test in the file — or one the
     indentation cannot place."""
     inside = [t for t in (table_tests(lines) if tables is None else tables) if t[0] <= n <= t[1]]
@@ -4883,6 +4888,10 @@ def test_around(lines: list, n: int, tables=None):
     if name:
         return name
     floor = indent_of(lines[n])
+    if CLOSER.match(lines[n]):
+        above = next((x for x in reversed(lines[:n]) if x.strip() and indent_of(x) <= floor), "")
+        if indent_of(above) == floor and test_decl(above):
+            return test_decl(above)
     for line in reversed(lines[:n]):
         if not line.strip() or indent_of(line) >= floor:
             continue
