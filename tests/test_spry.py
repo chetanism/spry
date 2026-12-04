@@ -6836,6 +6836,25 @@ class Publish(unittest.TestCase):
                          .stdout.strip(), "docs(slice): SL-2 closing taken over from Asha by Ravi")
         self.assertEqual(row(self.root), ("building", "Ravi"), "its own builder's close shows once the close notes are pushed")
 
+    def test_take_names_its_owner_when_git_names_no_member(self):
+        """CH-116: a clone whose git identity matches no one in team.members takes with `--owner`."""
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["team"] = {"members": [{"name": "Tess"}, {"name": "Ravi", "github": "ravi-dev"}]}
+        with open(path, "w") as handle:
+            json.dump(config, handle)
+        self.git("commit", "-qam", "a team")
+        self.git("push", "-q")
+        stranger = self.clone("Ravi Kumar")
+        with self.assertRaises(SystemExit) as caught:
+            self.at(stranger, "take", "SL-2")
+        self.assertIn("pass --owner <name>", str(caught.exception))
+        code, out = self.at(stranger, "take", "SL-2", "--owner", "ravi")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(spry.Project(stranger).items["SL-2"].fm["owner"], "Ravi")
+
     def test_take_needs_a_published_work_order(self):
         with self.assertRaises(SystemExit) as caught:
             self.run_tool("take", "SL-2")

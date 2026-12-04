@@ -1013,7 +1013,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `next <type>` | next free ID |
 | `new <type> --parent --title…` · `new --batch <file>` | create items from their templates, next IDs, right folders — several in one call, all or none; with `mint: main` the IDs are taken on the main branch in one push (§22) |
 | `claim <slice>` · `release <slice>` | take a slice before opening it — on the main branch with `mint: main`, refused when someone holds it, with its `planned_by` (and `owner` only with `--owner`) — and cut its branch; give it back |
-| `take <slice> [--for build\|close] [--force]` | hold a slice's next stage (§27): `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
+| `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the per-slice issues from before CH-52 still open, `--close` closes them with a comment |
 | `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer (CH-85) — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints (CH-93). Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step (CH-83); `merge-ready` says the same before its ask. `--as <skill>` (CH-82) ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most (CH-84) A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
@@ -2069,7 +2069,11 @@ planned slice that waits for a builder, is the one state nobody can see.
   does nothing when the stage is already yours. With `mint: main`, `claim` writes `planned_by`,
   not `owner`, on the main branch. **Nobody runs it by hand:** the handover is the next person
   running the next skill. It costs one pushed commit per handover and nothing when the same person
-  does every stage.
+  does every stage. Whose stage it is comes from git's `user.name` or the start of `user.email`;
+  when neither names a member, `take` refuses and the skill asks who, then passes `--owner <name>`
+  as `claim` and `publish` take it (CH-116, from issue #76: a member named by first name, a full
+  name in git, and `slice-build` stopped at its first step). Rejected: git aliases per member in
+  `team.members` — a new field for what one flag already says.
 - **Taking over a stage someone else holds is the person's call.** `take` refuses when the stage
   already has a holder who is not you: the build's is its `owner`, and the close's is a `closed_by`
   already written. Closing a build someone else finished is the handover, not a takeover. The skill then stops and asks ("SL-4 is being built by Ravi —

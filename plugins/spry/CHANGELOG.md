@@ -2406,3 +2406,15 @@ Entry format:
 - **Adapt:** nothing.
 - **Migrate:** a test merge whose falsify plan fell back to the whole file for `it.each` or
   `test.each` tables: draft it again with `falsify suggest --whole`.
+
+## CH-116 · `take` names its owner
+
+- **Date:** 2026-12-04 · **Version:** 0.105.0
+- **Touches:** `tool/spry.py` (`take --owner`), `process/slicing.md` (*Build*, step 1)
+- **Why:** `take` finds who is at the clone from git's `user.name` or the start of `user.email`.
+  When neither names a member of `team.members` — a member named by first name, a full name in
+  git — it refused with "pass --owner <name>", yet took no `--owner`, so `slice-build` and
+  `slice-close` stopped at their first step. `take` now takes `--owner`, a member's name or login,
+  as `claim` and `publish` do, and the skill asks who before passing it.
+- **Adapt:** nothing.
+- **Migrate:** nothing.

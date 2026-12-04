@@ -377,7 +377,7 @@ spry new --batch FILE</code></pre>
 It first brings the branch up to date with the remote, then commits the slice file alone and pushes.
 The push is the claim, and every clone's backlog reads it. <code>/spry:slice-build</code> and
 <code>/spry:slice-close</code> run it as their first step, so nobody types it.</p>
-<pre><code>spry take [--for {build,close}] [--force] slice</code></pre>
+<pre><code>spry take [--for {build,close}] [--force] [--owner OWNER] slice</code></pre>
 <ul>
   <li>If the stage is already yours, it does nothing.</li>
   <li>If someone else holds the stage, it is refused (exit 1) and names them. A build is held by its
@@ -385,6 +385,9 @@ The push is the claim, and every clone's backlog reads it. <code>/spry:slice-bui
   else finished goes ahead without asking. Taking over is a person's
   decision: the skill asks, and passes <code>--force</code> only on a yes. The commit says who took it
   over from whom.</li>
+  <li>It takes the stage for the person git names: the member whose name or login is git's
+  <code>user.name</code> or the start of <code>user.email</code>. When neither names a member, it is refused,
+  and the skill asks who and passes <code>--owner &lt;name&gt;</code>.</li>
 </ul>
 
 <h3 id="release">release</h3>

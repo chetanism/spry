@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.104.0"
+VERSION = "0.105.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -8022,11 +8022,13 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
     return 0
 
 
-def take(project: Project, slice_id: str, part: str = "build", force: bool = False, say=print) -> int:
+def take(project: Project, slice_id: str, part: str = "build", force: bool = False, owner: str = "",
+         say=print) -> int:
     """Hold a slice's next stage (§27): `build` sets `owner:`, `close` sets `closed_by:` when the closer is
     not the builder. Brings the branch up to the remote's first, then commits the slice file alone and
     pushes — the push is the claim, read by every backlog. A stage someone else holds is refused (exit 1)
-    unless `force`: taking over is the person's call, asked by the skill. 0 when nothing needed doing."""
+    unless `force`: taking over is the person's call, asked by the skill. Who takes it is `owner` (a
+    member's name or login) or, empty, the person git says is at this clone. 0 when nothing needed doing."""
     if part not in ("build", "close"):
         raise SystemExit("take --for build or close")
     item = project.items.get(slice_id)
@@ -8046,7 +8048,7 @@ def take(project: Project, slice_id: str, part: str = "build", force: bool = Fal
             item = project.items[slice_id]
     if item.state != "open" or "## Work order" not in item.text:
         raise SystemExit(f"{slice_id} is {item.state} with no published work order — `/spry:slice-plan {slice_id}` first")
-    me = resolve_owner(project, "")
+    me = resolve_owner(project, owner)
     builder, closer = owner_of(item), unset_if_template(item.fm.get("closed_by"))
     if part == "close" and not builder:
         raise SystemExit(f"nobody has taken {slice_id} to build — `take {slice_id}` first; nothing taken")
@@ -12988,6 +12990,7 @@ def main(argv=None) -> int:
     p.add_argument("slice")
     p.add_argument("--for", dest="part", choices=("build", "close"), default="build")
     p.add_argument("--force", action="store_true", help="take it over from whoever holds it — only on the person's yes")
+    p.add_argument("--owner", default="", help="who takes it: a team.members name or login (default: the person git names)")
     p = sub.add_parser("merge-ready", help="merging.md steps 1–5: checks, merge-check, PR body, approval, base — then the ask")
     p.add_argument("target", nargs="?", help="PR number or slice ID (default: the current branch's slice)")
     p.add_argument("--wait", nargs="?", type=float, const=30.0, metavar="MINUTES",
@@ -13375,7 +13378,7 @@ def main(argv=None) -> int:
     if args.command == "publish":
         return publish(project, args.slice, args.stage, args.owner, build=args.build)
     if args.command == "take":
-        return take(project, args.slice, args.part, args.force)
+        return take(project, args.slice, args.part, args.force, args.owner)
     if args.command == "merge-ready":
         return merge_ready(project, args.target, wait=args.wait)
     if args.command == "merge-finish":
