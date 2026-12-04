@@ -2943,6 +2943,52 @@ class Falsify(unittest.TestCase):
         self.assertEqual(spry.touched_tests(p, spry.fork_point(p, "sl-1"))["tests/test_lend.py"], (None, None),
                          "an import may change every test: the whole file")
 
+    TABLE_TESTS = ("describe('nodes', () => {\n"
+                   "  it.each([\n"
+                   "    { kind: 'a', expected: 1 }, // don't split\n"
+                   "  ])(\n"
+                   "    'S-1/AC-2 a $kind node',\n"
+                   "    async ({ kind }) => {\n"
+                   "      expect(kind).toBe('a');\n"
+                   "    },\n"
+                   "  );\n"
+                   "  test.each`\n"
+                   "    a    | b\n"
+                   "    ${1} | ${')'}\n"
+                   "  `('adds %i to %s', ({ a }) => {\n"
+                   "    expect(a).toBe(1);\n"
+                   "  });\n"
+                   "});\n"
+                   "it.each([[1]])('top %d', (n) => {\n"
+                   "  expect(n).toBe(1);\n"
+                   "});\n")
+
+    def test_a_table_test_is_named_by_the_name_after_its_table(self):
+        """CH-115: a row, the line closing the table and a body line under `it.each([` or `` test.each` ``
+        all name the test; a table changed alone keeps `--whole` narrowed; its name matches every row."""
+        lines = self.TABLE_TESTS.split("\n")
+        self.assertEqual([spry.test_around(lines, n) for n in (1, 2, 3, 6, 10, 11, 13, 16, 17)],
+                         ["S-1/AC-2 a $kind node"] * 4 + ["adds %i to %s"] * 3 + ["top %d"] * 2)
+        self.assertIsNone(spry.test_around(["it.each([", "  [1],"], 1), "a table never closed names nothing")
+        pattern = re.compile(spry.names_pattern({"S-1/AC-2 a $kind node", "100%% of %s"}))
+        self.assertTrue(pattern.search("S-1/AC-2 a closed node") and pattern.search("100% of x"))
+        self.assertFalse(pattern.search("S-1/AC-2 b node"))
+        self.covered_repo(coverage=False)
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["tests"]["match"].append("**/*.test.ts")
+        self.write({"spry/spry.config.json": json.dumps(config), "tests/nodes.test.ts": self.TABLE_TESTS})
+        self.commit("table tests")
+        p = spry.Project(self.root)
+        fork = self.git("rev-parse", "HEAD").strip()
+        self.write({"tests/nodes.test.ts": self.TABLE_TESTS.replace("{ kind: 'a', expected: 1 },",
+                                                                    "{ kind: 'a', expected: 1 }, { kind: 'b', expected: 2 },")
+                                                           .replace("${1} | ${')'}", "${2} | ${')'}")})
+        self.commit("rows changed")
+        names = {"S-1/AC-2 a $kind node", "adds %i to %s"}
+        self.assertEqual(spry.touched_tests(p, fork)["tests/nodes.test.ts"], (names, names))
+
     def test_whole_drafts_only_the_guards_the_changed_tests_reached(self):
         """CH-106: with falsify.coverage, `--whole` runs the changed tests as they were where the branch
         began, and drafts only the guards they reached; each control runs those tests by name first."""

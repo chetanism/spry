@@ -228,7 +228,8 @@ runs, about how long — before the heavy lock is taken, so a run of days is sto
 up every other session.</p>
 <p>Only a guard a changed test reached can have lost the test that noticed it. With
 <code>falsify.coverage</code> set, <code>--whole</code> finds the tests the branch changed — the declaration each
-changed line sits under — runs them once with coverage, as they were before, and drafts only the
+changed line sits under, or the table test (<code>it.each([…])('name', …)</code>) whose rows or body
+hold it — runs them once with coverage, as they were before, and drafts only the
 guards they reached. One merge of tests had drafted about 21 hours of falsify, most of it guards no
 changed test reached.
 <code>falsify estimate --tests</code> says what such a proof will cost before the change is written, so a

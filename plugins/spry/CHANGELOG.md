@@ -2390,3 +2390,19 @@ Entry format:
 - **Migrate:** a test-review or tidy task written over the cap and not yet built: put a `tidy:
   split` task of its file before it (`blocked_by`), and estimate its merges again once the split
   has landed.
+
+## CH-115 · A table test is named, so `--whole` stays narrow
+
+- **Date:** 2026-12-04 · **Version:** 0.104.0
+- **Touches:** `tool/spry.py` (`falsify suggest --whole`, `falsify estimate --tests`, a runner's
+  `named` and `coverage_named`)
+- **Why:** merging tests usually means a table — `it.each([…])('name', …)` or `` test.each`…`('name', …) ``
+  — and its name follows the table, lines below the declaration. `--whole` named no test for a
+  changed row and fell back to the whole file: one merge of 15 tests into 8 drafted 433 controls,
+  each a 75-second rerun of a 6,000-line file, about 9 hours, against 177 for the 8 tests changed.
+  The table is now read to its end for the name, which then holds for its rows and body; a table
+  that cannot be read still means the whole file. In `{names}`, a table name's `$kind`, `$0`, `%s`,
+  `%i`, `%#` and the like match any row's value (`%%` stays a `%`).
+- **Adapt:** nothing.
+- **Migrate:** a test merge whose falsify plan fell back to the whole file for `it.each` or
+  `test.each` tables: draft it again with `falsify suggest --whole`.

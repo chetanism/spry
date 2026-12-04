@@ -632,7 +632,8 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `falsify.coverage` set — a command that runs test files with coverage, `named` the same for
   tests named by a regular expression (`{names}`), and the path of the `lcov` file they write —
   `suggest --whole` finds those tests (the declaration each changed line sits under by
-  indentation; a line outside any test → the whole file), runs their versions at the fork once
+  indentation, or the table test — `it.each([…])('name', …)` — whose rows or body hold it, CH-115;
+  a line outside any test → the whole file), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.
   Each control carries the changed tests' `names`; a runner with `named` runs them first, and
   the whole files only if they miss it. A runner may carry its own `coverage`, `coverage_named`
@@ -1775,6 +1776,13 @@ in `spry/history/writ.md`, then retires `canon/`.
   `falsify estimate` names the file whose runs are most of a proof over `tidy.falsify_cap` and says
   to split it first; `test-review` and `tidy` never write a task over the cap on an approval.
   Rejected: `--for` pieces as the answer — they spread 1h28m out, a split makes it smaller.
+- 2026-12-04 — a table test is named (CH-115, 0.104.0, §28), from issue #80. A merge of tests
+  into `it.each` tables named none of them — the name follows the table, lines below — so
+  `--whole` fell back to the whole 6,000-line file: 433 controls, about 9 hours, against 177 for
+  the 8 tests changed. The table is read to its end for the name, and a name's `$kind` or `%s`
+  matches any row's value in `{names}`. A table that cannot be read to its end still means the
+  whole file: never a wrong name. Rejected: placeholders kept only in names that came from a table —
+  a plain name holding `$x` matches a little more, never less, and no name has to carry its origin.
 
 ## 24. Worktrees and progress
 
