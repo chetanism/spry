@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.106.0"
+VERSION = "0.107.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -4806,9 +4806,16 @@ def test_decl(line: str):
     return next((g for g in found.groups()[1:] if g), None) if found else None
 
 
+# A `/` starts a regular expression, not a division, after an operator, an opening bracket, a
+# keyword, or nothing; after a value — a name, `)`, `]`, a number — it divides.
+REGEX_BEFORE = re.compile(r"(?:^|[(,=:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case))\s*$")
+REGEX_BODY = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
+
+
 def skip_code(text: str, i: int, close: str):
     """The index just past the `close` (`)`, `}` or a backtick) that ends what starts at `i`, skipping
-    strings, templates, comments and brackets nested inside; None when the text ends first."""
+    strings, templates, regular expressions, comments and brackets nested inside; None when the text
+    ends first."""
     depth = 0
     while i < len(text):
         c = text[i]
@@ -4830,6 +4837,11 @@ def skip_code(text: str, i: int, close: str):
             i = text.find("\n", i)
         elif close != "`" and text.startswith("/*", i):
             i = text.find("*/", i) + 2 if "*/" in text[i:] else -1
+        elif close != "`" and c == "/" and REGEX_BEFORE.search(text, max(0, i - 40), i):
+            end = REGEX_BODY.match(text, i)
+            if end is None:
+                return None
+            i = end.end()
         elif close != "`" and c in "([{":
             depth += 1
             i += 1

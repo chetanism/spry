@@ -1789,6 +1789,11 @@ in `spry/history/writ.md`, then retires `canon/`.
   removing or adding a whole test fell back to the whole file. A line of closing brackets names the
   test only when the nearest line above at its own indentation is that test's declaration — never
   a `describe`'s or a helper's closer.
+- 2026-12-04 — a regular expression does not end a table test (CH-118, 0.107.0, §28), from issue
+  #82. A quote inside `/'…'/g` was read as a string, so the table closed at the wrong bracket and
+  named nothing. A `/` after an operator, an opening bracket or `return` starts a regular
+  expression; after a value it divides. A wrong guess reads a table to the wrong end or not at all:
+  the second is the whole file, as before.
 
 ## 24. Worktrees and progress
 
