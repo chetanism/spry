@@ -168,6 +168,7 @@ Run on whichever model the person chose; the work order holds what this session 
 1. **Branch:** `git fetch`, `git switch <branch:>` — in another worktree → build there
    (`/spry:worktree`); never a new branch. Then `spry.py take SL-<n>`: the build is yours, pushed.
    Refused, someone else builds it → stop and ask to take it over; `take --force` only on a yes.
+   Refused, git names no member → ask who, then `take --owner <name>`.
 2. **Read** what the work order names: the files in the steps still to build, the rules linked
    under `Must not`, the `### Design review` answers — in one call. The brief's *Rules that failed
    the checks most* are the lint and type rules this project's code keeps breaking: write to them. Not the planning again: the parent, the
