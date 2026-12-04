@@ -633,6 +633,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   tests named by a regular expression (`{names}`), and the path of the `lcov` file they write —
   `suggest --whole` finds those tests (the declaration each changed line sits under by
   indentation, or the table test — `it.each([…])('name', …)` — whose rows or body hold it, CH-115;
+  a test's closing `});` → the declaration at its own indentation, CH-117;
   a line outside any test → the whole file), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.
   Each control carries the changed tests' `names`; a runner with `named` runs them first, and
@@ -1783,6 +1784,11 @@ in `spry/history/writ.md`, then retires `canon/`.
   matches any row's value in `{names}`. A table that cannot be read to its end still means the
   whole file: never a wrong name. Rejected: placeholders kept only in names that came from a table —
   a plain name holding `$x` matches a little more, never less, and no name has to carry its origin.
+- 2026-12-04 — a test's closing line is placed in that test (CH-117, 0.106.0, §28), from issue #82.
+  `  });` sits at its `it(`'s indentation, so the walk up passed the declaration by: every branch
+  removing or adding a whole test fell back to the whole file. A line of closing brackets names the
+  test only when the nearest line above at its own indentation is that test's declaration — never
+  a `describe`'s or a helper's closer.
 
 ## 24. Worktrees and progress
 

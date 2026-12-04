@@ -2943,6 +2943,27 @@ class Falsify(unittest.TestCase):
         self.assertEqual(spry.touched_tests(p, spry.fork_point(p, "sl-1"))["tests/test_lend.py"], (None, None),
                          "an import may change every test: the whole file")
 
+    def test_a_tests_closing_line_is_placed_in_that_test(self):
+        """CH-117: `  });` under `  it(` is that test's line, so a branch that removes or adds a whole
+        test keeps `--whole` narrowed; a closer of a describe, a helper or a nested call is not."""
+        js = ["describe('d', () => {", "  it('y', async () => {", "    foo({", "    });", "  });",
+              "  const h = () => {", "  };", "});"]
+        self.assertEqual([spry.test_around(js, n) for n in (3, 4, 6, 7)], ["y", "y", None, None])
+        self.assertEqual(spry.test_around(["func TestLend(t *testing.T) {", "\tx := 1", "}"], 2), "TestLend")
+        self.covered_repo(coverage=False)
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["tests"]["match"].append("**/*.test.ts")
+        two = "describe('d', () => {\n" + "".join(f"  it('t{i}', () => {{\n    expect({i}).toBe({i});\n  }});\n\n"
+                                                   for i in (1, 2, 3)) + "});\n"
+        self.write({"spry/spry.config.json": json.dumps(config), "tests/d.test.ts": two})
+        self.commit("three tests")
+        p, fork = spry.Project(self.root), self.git("rev-parse", "HEAD").strip()
+        self.write({"tests/d.test.ts": two.replace("  it('t2', () => {\n    expect(2).toBe(2);\n  });\n\n", "")})
+        self.commit("t2 removed")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/d.test.ts"], ({"t2"}, set()))
+
     TABLE_TESTS = ("describe('nodes', () => {\n"
                    "  it.each([\n"
                    "    { kind: 'a', expected: 1 }, // don't split\n"
