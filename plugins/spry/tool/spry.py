@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.103.0"
+VERSION = "0.104.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -4794,9 +4794,76 @@ TEST_DECL = re.compile(r"""^\s*(?:(?:it|test)(?:\.\w+)*\s*\(?\s*(['"`])((?:\\.|(
                        r"|(?:async\s+)?def\s+(test\w*)\s*\(|func\s+(Test\w*)\s*\(|(?:pub\s+)?(?:async\s+)?fn\s+(test_\w*)\s*\()")
 
 
+# A table test, `it.each([…])('name', …)` or `` test.each`a | b`('name', …) ``: its name follows the
+# table, often lines below. A format: vitest and jest put each row's values where `$kind`, `%s` stand.
+TEST_EACH = re.compile(r"^\s*(?:it|test)(?:\.\w+)*\.each\s*([(`])")
+
+
 def test_decl(line: str):
+    if TEST_EACH.match(line):
+        return None
     found = TEST_DECL.match(line)
     return next((g for g in found.groups()[1:] if g), None) if found else None
+
+
+def skip_code(text: str, i: int, close: str):
+    """The index just past the `close` (`)`, `}` or a backtick) that ends what starts at `i`, skipping
+    strings, templates, comments and brackets nested inside; None when the text ends first."""
+    depth = 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if close == "`" and c == "`":
+            return i + 1
+        if close == "`" and text.startswith("${", i):
+            i = skip_code(text, i + 2, "}")
+        elif close != "`" and c in "'\"":
+            end = re.compile(r"(?:\\.|[^\\\n])*?" + c).match(text, i + 1)
+            if end is None:
+                return None
+            i = end.end()
+        elif close != "`" and c == "`":
+            i = skip_code(text, i + 1, "`")
+        elif close != "`" and text.startswith("//", i):
+            i = text.find("\n", i)
+        elif close != "`" and text.startswith("/*", i):
+            i = text.find("*/", i) + 2 if "*/" in text[i:] else -1
+        elif close != "`" and c in "([{":
+            depth += 1
+            i += 1
+        elif close != "`" and c in ")]}":
+            if depth == 0:
+                return i + 1 if c == close else None
+            depth -= 1
+            i += 1
+        else:
+            i += 1
+        if i is None or i < 0:
+            return None
+    return None
+
+
+def table_tests(lines: list) -> list:
+    """[(first line, last line, name)] of each table test (`TEST_EACH`), from 0: the declaration, its
+    rows and its body. The name is None when the table cannot be read to its end — never a wrong name."""
+    out = []
+    for n, line in enumerate(lines):
+        found = TEST_EACH.match(line)
+        if not found:
+            continue
+        text = "\n".join(lines[n:n + 2000])
+        end = skip_code(text, found.end(), ")" if found.group(1) == "(" else "`")
+        name = re.compile(r"""\s*\(\s*(['"`])((?:\\.|(?!\1).)+)\1""").match(text, end) if end else None
+        stop = skip_code(text, name.end(), ")") if name else None
+        out.append((n, n + text.count("\n", 0, stop), name.group(2)) if stop else (n, n, None))
+    return out
+
+
+def test_names(lines: list) -> set:
+    """Every test a file declares, by name — table tests' among them."""
+    return ({test_decl(x) for x in lines} | {name for _, _, name in table_tests(lines)}) - {None}
 
 
 def indent_of(line: str) -> int:
@@ -4804,10 +4871,14 @@ def indent_of(line: str) -> int:
     return len(wide) - len(wide.lstrip())
 
 
-def test_around(lines: list, n: int):
-    """The name of the test whose body holds line `n` (from 0): the declaration it sits under by
-    indentation. None for a line outside any test — an import, a helper, a shared set-up, which may
-    change every test in the file — or one the indentation cannot place."""
+def test_around(lines: list, n: int, tables=None):
+    """The name of the test whose body holds line `n` (from 0): the table test it lies in (`tables`,
+    from `table_tests`), else the declaration it sits under by indentation. None for a line outside any
+    test — an import, a helper, a shared set-up, which may change every test in the file — or one the
+    indentation cannot place."""
+    inside = [t for t in (table_tests(lines) if tables is None else tables) if t[0] <= n <= t[1]]
+    if inside:
+        return inside[-1][2]
     name = test_decl(lines[n])
     if name:
         return name
@@ -4858,20 +4929,31 @@ def touched_tests(project: Project, fork: str) -> dict:
             continue
         before = git(project.root, "show", f"{fork}:{prefix}{f['old']}").stdout.split("\n")
         after = git(project.root, "show", f"HEAD:{prefix}{f['new']}").stdout.split("\n")
-        gone = [test_around(before, n - 1) for n in f["removed"] if 0 < n <= len(before) and before[n - 1].strip()]
-        came = [test_around(after, n - 1) for n in f["added"] if 0 < n <= len(after) and after[n - 1].strip()]
+        were, are = table_tests(before), table_tests(after)
+        gone = [test_around(before, n - 1, were) for n in f["removed"] if 0 < n <= len(before) and before[n - 1].strip()]
+        came = [test_around(after, n - 1, are) for n in f["added"] if 0 < n <= len(after) and after[n - 1].strip()]
         if None in gone or None in came:
             out[rel] = (None, None)
             continue
-        there = {test_decl(x) for x in before} - {None}
-        here = {test_decl(x) for x in after} - {None}
+        there, here = test_names(before), test_names(after)
         out[rel] = (set(gone) | (set(came) & there), set(came) | (set(gone) & here))
     return out
 
 
+# What vitest and jest fill in a table test's name with each row's values; `%%` is a literal `%`.
+NAME_FORMAT = re.compile(r"%%|%[sdifjoOcp#]|\$#|\$\w+(?:\.\w+)*")
+
+
 def names_pattern(names) -> str:
-    """Test names as one regular expression, `a|b`, each name's characters taken literally."""
-    return "|".join(re.sub(r"([\\^$.|?*+()\[\]{}])", r"\\\1", n) for n in sorted(names))
+    """Test names as one regular expression, `a|b`, each name's characters taken literally but for a
+    table test's placeholders (`$kind`, `%s`), which match any row's value. A plain name that holds
+    one matches a little more than itself, never less."""
+    def one(name):
+        parts = NAME_FORMAT.split(name)
+        holes = ["%" if hole == "%%" else None for hole in NAME_FORMAT.findall(name)] + [""]
+        return "".join(re.sub(r"([\\^$.|?*+()\[\]{}])", r"\\\1", part + (hole or "")) + ("" if hole is not None else ".*")
+                       for part, hole in zip(parts, holes))
+    return "|".join(one(n) for n in sorted(names))
 
 
 def fill_command(command: str, files: list, names=None) -> str:
