@@ -474,7 +474,13 @@ the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of
   an option.
 - **Net:** about 45% of bookkeeping commits go, with the same protection against two sessions
   taking one ID or one slice.
-- **First, a spike:** GitHub, two clones and two claims at the same moment.
+- **The spike** (2026-12-08, `chetanism/spry`, two clones, throwaway `spike/claim-*` branches, since
+  deleted):
+  - **Five races with distinct commits:** exactly one won each. GitHub refuses the other on the
+    server, `[remote rejected] (cannot lock ref …: reference already exists)`.
+  - **A claim after the first had landed, fetched:** `[rejected] (stale info)`.
+  - **The same commit pushed twice:** `= … [up to date]`. The hole is real on GitHub too, so
+    `claim`'s own unique commit, and treating `=` as refused, are required, not optional.
 
 ### Learning
 
