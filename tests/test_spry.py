@@ -915,6 +915,19 @@ class Backlog(Base):
         self.assertEqual([(i.id, need) for i, need in items["planning"]],
                          [("F-2", "finishing — it is a draft"), ("F-3", "stories")])
 
+    def test_an_item_planned_as_tasks_alone_needs_no_planning(self):
+        """CH-119: a feature holding a live task or bug and no story is planned; a dropped task is not enough,
+        and an epic holding only a task still needs features."""
+        for state, listed in (("ready", []), ("dropped", [("F-3", "stories")])):
+            t = self.tree(**{self.key(f"{E}/F-3-z/README.md"): item("F-3"),
+                             self.key(f"{E}/F-3-z/tasks/T-9-t/README.md"): item("T-9", state=state)})
+            _, items = self.sections(t)
+            self.assertEqual([(i.id, need) for i, need in items["planning"]], listed, state)
+        t = self.tree(**{"spry__plan__M-1-m__E-2-e__README.md": item("E-2"),
+                         "spry__plan__M-1-m__E-2-e__tasks__T-9-t__README.md": item("T-9")})
+        _, items = self.sections(t)
+        self.assertIn(("E-2", "features"), [(i.id, need) for i, need in items["planning"]], "an epic still needs features")
+
     def test_every_row_says_its_type_and_a_slice_takes_what_it_builds(self):
         blocked = slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [T-1]\n")
         t = self.tree(**{self.key(f"{S}/SL-1-a.md"): blocked, self.key(f"{self.T}/README.md"): item("T-1"),

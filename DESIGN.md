@@ -273,7 +273,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 - `spry/BACKLOG.md` holds a `<!-- spry:backlog -->` block: slices in progress (open, or a branch
   named `sl-<n>-…` exists), each with its *Stage* and who holds it (§27), those that *need a builder* first; one table of planned *Slices* — ready to build first, then blocked, each
   with a *Blocked by* column — items that need slicing (no slice, or criteria no slice covers; those
-  that wait last, with *Blocked by*), and what needs planning (drafts, items with no children). **Plan order, never typed:** by top-level item; inside one, bugs, tasks, then stories,
+  that wait last, with *Blocked by*), and what needs planning (drafts, items with no children, save a feature holding a live task or bug). **Plan order, never typed:** by top-level item; inside one, bugs, tasks, then stories,
   in tree order; slices by ID. Every row has a *Part of* column: everything above it, top level
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
   the slice or on something it is part of; *Blocked by* names each blocker with where it stands on
@@ -1794,6 +1794,12 @@ in `spry/history/writ.md`, then retires `canon/`.
   named nothing. A `/` after an operator, an opening bracket or `return` starts a regular
   expression; after a value it divides. A wrong guess reads a table to the wrong end or not at all:
   the second is the whole file, as before.
+- 2026-12-05 — a feature planned as tasks alone needs no planning (CH-119, 0.108.0, §13). A feature
+  holding only tasks and bugs — a design system — sat under *Needs planning* for good, asking for
+  stories no one would write. A live task or bug anywhere under the item whose next level is stories
+  now counts as its plan; a dropped one does not. A milestone or epic still needs its next level: a
+  set-up task under it is not a plan. Rejected: a field marking an item task-only — the tree
+  already says so.
 
 ## 24. Worktrees and progress
 

@@ -2445,3 +2445,16 @@ Entry format:
 - **Adapt:** nothing.
 - **Migrate:** a test merge into tables whose falsify plan fell back to the whole file: draft it
   again with `falsify suggest --whole`.
+
+## CH-119 · A feature planned as tasks alone needs no planning
+
+- **Date:** 2026-12-05 · **Version:** 0.108.0
+- **Touches:** `tool/spry.py` (`backlog`)
+- **Why:** a ready item with nothing at its next level was listed under *Needs planning* even when
+  it held tasks or bugs. Some features are planned as task-only work — a design system, say, with
+  tasks and bugs and never a story — and sat there for good, with nothing to plan. An item whose
+  next level is stories and that holds a live task or bug anywhere under it is now planned; a
+  dropped one does not count, and a milestone or epic still needs its next level. Its tasks still
+  pass through *Needs slicing* and *Slices* as before.
+- **Adapt:** nothing.
+- **Migrate:** nothing.
