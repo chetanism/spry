@@ -64,8 +64,9 @@ The agent then makes it <em>complete</em>:</p>
 <h2>Take updates — /spry:update</h2>
 
 <p>Updates are <strong>offered entry by entry, adapted, never transplanted.</strong> spry keeps a changelog of
-every change a project may want (<code>CH-1</code>, <code>CH-2</code>…), and your config remembers the last one you
-considered (<code>spry_baseline</code>).</p>
+every change a project may want (<code>CH-1</code>, <code>CH-2</code>…), grouped by release, and your config remembers
+the last one you considered (<code>spry_baseline</code>). A change that only the tool carries is listed under its
+release's <em>Taken with the tool</em> and comes with the new tool, without a question.</p>
 
 <ol class="steps">
   <li><strong>The newest spry first.</strong>

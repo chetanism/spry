@@ -2056,17 +2056,28 @@ class Kit(unittest.TestCase):
             version = json.load(handle)["version"]
         with open(os.path.join(plugin, "process", "templates", "spry.config.json")) as handle:
             template = json.load(handle)
-        with open(os.path.join(plugin, "CHANGELOG.md")) as handle:
-            changelog = handle.read()
         import re
-        entries = re.findall(r"^## (CH-\d+) · .*\n+- \*\*Date:\*\* \S+ · \*\*Version:\*\* (\S+)", changelog, re.M)
-        self.assertTrue(entries)
-        numbers = [int(e[0].split("-")[1]) for e in entries]
+        with open(os.path.join(plugin, "changelog", "0.x.md")) as handle:
+            frozen = re.findall(r"^## CH-(\d+) · .*\n+- \*\*Date:\*\* \S+ · \*\*Version:\*\* (\S+)", handle.read(), re.M)
+        self.assertEqual([int(n) for n, _v in frozen], list(range(1, 121)), "0.x holds CH-1 to CH-120, frozen (CH-121)")
+        with open(os.path.join(plugin, "CHANGELOG.md")) as handle:
+            changelog = handle.read().split("\n## ", 1)[1]   # the releases, after the format's own example lines
+        releases = re.split(r"^## ", "## " + changelog, flags=re.M)[1:]
+        self.assertTrue(releases)
+        numbers = [n for n, _v in frozen]
+        for release in releases:
+            self.assertRegex(release, r"^\d+\.\d+\.\d+ · \d{4}-\d{2}-\d{2}\n", "a release is `## <version> · <date>`")
+            alone = re.findall(r"^### CH-(\d+) · ", release, re.M)
+            tool = re.findall(r"^- CH-(\d+) · .+ — ", release.split("### Taken with the tool", 1)[1], re.M) \
+                if "### Taken with the tool" in release else []
+            self.assertTrue(alone or tool, f"release {release.split()[0]} carries no entry")
+            numbers += sorted(alone + tool, key=int)
+        numbers = [int(n) for n in numbers]
         self.assertEqual(numbers, list(range(1, len(numbers) + 1)), "CH numbers run 1, 2, 3 … with none reused")
         self.assertEqual(spry.VERSION, version)
         self.assertEqual(template["spry"], version)
-        self.assertEqual(template["spry_baseline"], entries[-1][0], "a new project starts at the last entry")
-        self.assertEqual(entries[-1][1], version, "the last entry ships in the current version")
+        self.assertEqual(template["spry_baseline"], f"CH-{numbers[-1]}", "a new project starts at the last entry")
+        self.assertEqual(releases[-1].split(" ·")[0], version, "the last release is the current version")
 
     # Lines each process file may hold. A session reads these on every slice and every request
     # reads them again, so a rule added is paid for until it is cut. Over budget → cut or merge

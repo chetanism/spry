@@ -36,9 +36,9 @@ Say in the reply which version this update reads.
 
 ## 2. What spry gained
 
-Every entry in `<plugin>/CHANGELOG.md` after `spry_baseline`, read from the plugin root §0 settled.
-None → say so, offer
-`vendor --diff`'s output if anything differs anyway, and stop.
+Every entry after `spry_baseline`, from the plugin root §0 settled: `<plugin>/changelog/0.x.md` first
+when the baseline is one of its entries (CH-1 to CH-120), then `<plugin>/CHANGELOG.md`, by release.
+None → say so, offer `vendor --diff`'s output if anything differs anyway, and stop.
 
 ## 3. Check each entry before asking
 
@@ -53,8 +53,9 @@ For each entry, read the files it touches in the plugin and in the project, and 
 
 ## 4. Offer, then ask
 
-- One `[Note]` per entry: what it changes for this project, in its own names and paths — not the
-  changelog's words.
+- One `[Note]` per entry: what it changes here, in the project's names and paths, not the changelog's.
+- A release's *Taken with the tool* entries: one `[Note]` for them all and no ask — §5 replaces the
+  tool, which takes them; §6 records them as one `taken` row.
 - One numbered ask per entry not `already here`: `a` take as is · `b` take adapted (say how) ·
   `c` skip (say what is lost). One `(recommended)`.
 - The person may answer for a group: "skip everything about CI".

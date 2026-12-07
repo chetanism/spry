@@ -7,9 +7,11 @@ is the source of truth for every decision; read the section you are changing fir
 
 - **No agent attribution** in commits, pull requests or issues — no `Co-Authored-By`, no session
   links, no "Generated with" lines.
-- **Any change a project may want gets a `CH-n` entry** in `plugins/spry/CHANGELOG.md` and a version
-  bump in `plugin.json`, `tool/spry.py` (`VERSION`), and the config template (`spry`,
-  `spry_baseline`). `tests/test_spry.py` (`Kit`) fails when they disagree.
+- **Any change a project may want gets a `CH-n` entry** in `plugins/spry/CHANGELOG.md`, under its
+  release's `## <version> · <date>`: offered alone, or one line under *Taken with the tool* when it
+  touches only the tool or the plugin's skills. Each release bumps `plugin.json`, `tool/spry.py`
+  (`VERSION`) and the config template (`spry`, `spry_baseline`); `tests/test_spry.py` (`Kit`) fails
+  when they disagree. `changelog/0.x.md` (CH-1 to CH-120) is frozen.
 - **Tool:** Python standard library only, 3.10+. One file.
 - **The worked example** (`docs/example/`) must pass `check` and `index --check` — it is what people
   read first.

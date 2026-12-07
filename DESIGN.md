@@ -1294,7 +1294,9 @@ in `spry/history/writ.md`, then retires `canon/`.
   `changing.md`, and *Bugs and tasks* in `planning.md`. Audit reports live in
   `spry/knowledge/audits/` (index → item); `new` also makes `checks`, `convention`, `external`, `audit`.
 - **Update / contribute mechanics:** `plugins/spry/CHANGELOG.md` holds one `CH-n` entry per change a
-  project may want (why · touches · adapt · migrate). A project's config holds `spry_baseline` — the
+  project may want (why · touches · adapt · migrate), grouped by release since CH-121: an entry that
+  touches only the tool is one line under *Taken with the tool*, taken without an ask; CH-1 to CH-120
+  are frozen in `changelog/0.x.md`. A project's config holds `spry_baseline` — the
   last entry it considered — and `spry/knowledge/process-changes.md` logs its local changes and
   every entry taken, adapted or skipped, so an update keeps local changes. The tool is never changed
   locally; it is replaced whole.
