@@ -594,8 +594,8 @@ the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of
 
 | # | Release | Contents | Measure |
 |---|---|---|---|
-| 1 | **Outcomes and the spike** | pace value columns (survivor → test or accepted, finding → fixed or rejected, Blocker → plan changed); the claim spike | every later row can be measured |
-| 2 | **Cut** | §1 removals; the contradictions; README status; DESIGN §22/§23 → decisions and changelog; freeze the CHANGELOG (§4) | process and DESIGN lines; nothing a project uses lost |
+| 1 | **CH cleanup, outcomes and the spike** | connect and pulse-v2 at CH-119 first; freeze CH-1…119 into `changelog/0.x.md`, entries grouped by release from here (§4); pace value columns (survivor → test or accepted, finding → fixed or rejected, Blocker → plan changed); the claim spike | every later row can be measured; every v2 entry in the new format |
+| 2 | **Cut** | §1 removals; the contradictions; README status; DESIGN §22/§23 → decisions and changelog; CH citations out of DESIGN and the site (§4) | process and DESIGN lines; nothing a project uses lost |
 | 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; behaviour unchanged, 460 tests green | test time; size of later diffs |
 | 4 | **Checks and CI** | queue on by default; mend lint; refuse reruns; background gates; `ci.mode`; `spry/gate` status | full gates with tests a slice (→ 1); quiet retries; CI minutes |
 | 5 | **Review and proof** | Nits collapsed; one reviewer up to N steps; design review always; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar | review spend; Blockers found; falsify hours; survivors → tests |
