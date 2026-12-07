@@ -30,3 +30,10 @@ Format:
   and taken without an ask. CH-1 to CH-120 are frozen in `changelog/0.x.md`.
 - **Adapt:** nothing.
 - **Migrate:** nothing — `spry_baseline` still names a `CH-n`.
+
+### Taken with the tool
+
+- CH-122 · Pace shows what each step returned — the design review, the review at close and falsify,
+  each with its cost beside what it found, in `pace --summary` and `/spry:pace`; a survivor a later
+  run catches is kept as `caught — once survived; a test now notices it`, so falsify's return can be
+  counted.

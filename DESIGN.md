@@ -724,7 +724,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
 
 ## 17. Pace — where a slice's time goes
 
-> **Status:** built in CH-44 (0.33.0); the `/spry:pace` skill in CH-47 (0.36.0); `/spry:retro`, which joins it with memory-check, in CH-48 (0.37.0); tokens, falsify outcomes and gate reruns in CH-57 (0.46.0); red checks by rule, subagents by kind, review findings and a comparison within one size in CH-61 (0.50.0); bugs filed later, by the slice that introduced them, in CH-62 (0.51.0); spend by phase in CH-76 (0.65.0), with subagents and one-call requests in CH-77 (0.66.0); the test files the affected tests picked in CH-103 (0.92.0). Prototype: `docs/spikes/pace.py`.
+> **Status:** built in CH-44 (0.33.0); what each step returned in CH-122 (0.110.0); the `/spry:pace` skill in CH-47 (0.36.0); `/spry:retro`, which joins it with memory-check, in CH-48 (0.37.0); tokens, falsify outcomes and gate reruns in CH-57 (0.46.0); red checks by rule, subagents by kind, review findings and a comparison within one size in CH-61 (0.50.0); bugs filed later, by the slice that introduced them, in CH-62 (0.51.0); spend by phase in CH-76 (0.65.0), with subagents and one-call requests in CH-77 (0.66.0); the test files the affected tests picked in CH-103 (0.92.0). Prototype: `docs/spikes/pace.py`.
 
 Purpose: show where each slice's time and tokens went — the agent, the checks, waiting on a person —
 so that person can judge what to change: the process, the config, the tests, or spry. Report only;
@@ -835,6 +835,10 @@ it never changes anything.
   review, written at `slice-close` step 5 — and the bullets under `### Choices taken` where a
   project's own process keeps that section; spry's does not ask for it. Questions put to the
   person come from the session log. `merge-check` shows the review line and never asks for it.
+  Falsify's own return comes from its table (CH-122): `record` marks a row that a later run caught
+  where an earlier one said `survived` — `caught — once survived; a test now notices it`, the key
+  (file and line) unchanged, so only a test changed — and a row `survived — caught at <ref>` is a
+  test the branch lost.
 - **Bugs filed later** — what got past the reviews. A bug's front matter may name the slice whose
   change brought it in: `introduced_by: SL-n`, or a list when two slices made it together.
   `/spry:bug` asks once and writes it only on the person's answer; empty is allowed, and `check`
@@ -861,9 +865,14 @@ it never changes anything.
     context; each *per 100 lines* as p25 / median / p75 once a bucket has four slices; the bugs
     filed later, in all and per slice.
   - **Subagents:** per kind, how many, in how many slices, their time, the median, the spend.
+  - **What each step returned** (CH-122, in `--summary`): per reading step — design review, review
+    at close, falsify — the slices with a record, its cost (agents, their time and spend; falsify's
+    run time) and what it returned (Blockers and the slices holding them, Shoulds, Nits, fixed;
+    survivors now caught by a test, accepted, tests lost); then the bugs filed later. Measures,
+    never judges: a step whose return stays small beside its cost is the skill's finding to make.
   - **Findings, a row per slice:** the design review's Blockers, Shoulds and asks; the close
-    review's Blockers, Shoulds, Nits and fixes; questions asked; choices taken; the bugs filed
-    later against the slice, by ID and severity.
+    review's Blockers, Shoulds, Nits and fixes; what falsify returned; questions asked; choices
+    taken; the bugs filed later against the slice, by ID and severity.
   - **Red checks:** red runs and slices per check, then the twenty rules behind the most red runs.
   - **Tokens, falsify and reruns, a row per slice:** spend, per 100 lines, the subagents' share,
     peak context and context entering close; falsify runs, controls, caught, survived, unreliable

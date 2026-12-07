@@ -52,6 +52,12 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
      review at close that still finds Blockers after a design review, findings recorded and not
      fixed. No `### Review` line in most slices → say the counts are missing, not that the
      reviews found nothing;
+   - **what each step returned:** a row of *What each step returned* whose cost is large and whose
+     return is small, over 20 slices or more with a record — reviews that find no Blocker, falsify
+     whose survivors are all accepted and none caught by a test. The proposal narrows the step
+     (`rigor: 0` for that kind of item, a `falsify.exclude`, fewer reviewers) or `/spry:contribute`
+     when spry should. A survivor counts as caught by a test only from CH-122: before it, say the
+     column is new, not that falsify returned nothing;
    - **bugs filed later:** bugs whose `introduced_by` names a slice — what got past both reviews.
      Several against slices of one size, or against slices whose reviews found nothing, is a
      finding. The slices after a change have had less time for their bugs to be found: a lower
