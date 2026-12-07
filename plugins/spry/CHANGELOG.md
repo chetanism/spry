@@ -2458,3 +2458,16 @@ Entry format:
   pass through *Needs slicing* and *Slices* as before.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+## CH-120 · An import list defines nothing
+
+- **Date:** 2026-12-07 · **Version:** 0.109.0
+- **Touches:** `tool/spry.py` (`tidy-signals`: `DEFINITIONS`, the TypeScript and JavaScript row)
+- **Why:** a formatter breaks a long import onto one name a line, and `  type SeededContext,` matched
+  the row's `type` alternative, so every file importing a type counted as a copy of it. In one
+  monorepo six of the top 15 *Names defined in more than one file* were such names (× 142 for a type
+  defined once), hiding the real copies below them (issue #84). A `type` now counts only with its `=`,
+  an `interface` with its `{`, `<` or `extends`; a generic's default (`type X<T = string> =`), a
+  `declare`, a `default` class and a `const enum` are found as before or newly.
+- **Adapt:** nothing — a project that replaced the row through `tidy.definitions` may remove its own.
+- **Migrate:** nothing.
