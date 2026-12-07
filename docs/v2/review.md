@@ -17,8 +17,11 @@ Chetan, 2026-12-07:
 - **With `mint: main`, a claim is the slice's remote branch, created atomically**, and IDs stay on
   the main branch (§3 *Bookkeeping*). `mint: local` stays.
 - **`ci.mode`, `light` by default; the local gate posts a `spry/gate` commit status** (§3 *CI*).
+- **A task can absorb bugs and tasks** (`absorbs:`), so small work is batched with one parent per
+  item kept (§3 *The unit of work*).
+- **`order:` on the backlog**, reversing §22 (2026-10-09) (§2).
 
-Still open: §8.
+Nothing is open (§8).
 
 ## 0. Evidence
 
@@ -262,8 +265,8 @@ more than 100%.
     value columns exist.
 - **Local process changes that survive an update:** overlays (§3). pulse-v2 lost its UTF-8 fix
   twice; 98 and 259 lines differ from the plugin.
-- **Batched small work:** small slices cost about 3× per line, and 53–57% of slices are tasks and
-  bugs. How to batch them without breaking "one parent per item" is open (§8).
+- **Batched small work: a task absorbs bugs and tasks.** Small slices cost about 3× per line, and
+  53–57% of slices are tasks and bugs (§3 *The unit of work*).
 - **Upstream what the projects keep rebuilding:**
   - keep the first failing run's log;
   - migration-number uniqueness, as a stack check;
@@ -330,7 +333,14 @@ v2 keeps the promise and rebuilds how it is kept.
 ### The unit of work
 
 - **A slice is one PR, under one parent** (as now), with steps committed by the tool (as now).
-- **Batching small work:** open (§8).
+- **Batching small work: a task absorbs bugs and tasks.**
+  - `absorbs: [B-7, T-9]` on a task, whose slices fix them all.
+  - An absorbed item is done when the task that absorbs it is done; it keeps its own folder and
+    parent.
+  - The backlog lists absorbed items under the task, not as work of their own.
+  - `check` refuses an item absorbed twice, an absorbed item with slices of its own, and a cycle.
+  - A bug's `introduced_by` still counts against the slice that caused it.
+  - pulse-v2 built something close (#89).
 - **Size:** `steps.max_lines` stays, as a measured default (§2).
 
 ### Rigor and lanes
@@ -589,7 +599,7 @@ the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of
 | 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; behaviour unchanged, 460 tests green | test time; size of later diffs |
 | 4 | **Checks and CI** | queue on by default; mend lint; refuse reruns; background gates; `ci.mode`; `spry/gate` status | full gates with tests a slice (→ 1); quiet retries; CI minutes |
 | 5 | **Review and proof** | Nits collapsed; one reviewer up to N steps; design review always; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar | review spend; Blockers found; falsify hours; survivors → tests |
-| 6 | **Claims** | the remote branch as the claim (from the spike); daily index; `order:` | bookkeeping commits per PR; claim races (none) |
+| 6 | **Claims and backlog** | the remote branch as the claim (from the spike); daily index; `order:`; `absorbs:` | bookkeeping commits per PR; claim races (none); active time per 100 lines on tasks and bugs |
 | 7 | **Migration** | closed slices (about 1,900) to the trimmed template and the falsify sidecar; claimed state; compatibility paths removed | `check` clean on both projects |
 | 8 | **Conductor and overlays → 2.0** | `next`; grouped commands, aliases removed; skill merges; process overlays; DESIGN rewritten | process lines; update conflicts; requests a slice |
 
@@ -634,16 +644,4 @@ it made was checked again before being taken.
 
 ## 8. Open
 
-1. **Batched small work, one parent per item.** Small slices cost about 3× per line, and 53–57% of
-   slices are tasks and bugs. Options:
-   - **a.** A task can *absorb* bugs and tasks:
-     - `absorbs: [B-7, T-9]` on a task whose slice fixes them all;
-     - each absorbed item is done when the absorbing task is done;
-     - one parent stays, the folder tree is untouched, and the backlog shows the absorbed items
-       under the task;
-     - pulse-v2 built something close ("a slice absorbed into another one", #89).
-   - **b.** A slice may cover several items under the same parent: one parent, but it only batches
-     siblings.
-   - **c.** No batching. Small work pays the 3× until rigor 0 makes it cheaper.
-2. **`order:` on the backlog** reverses §22 (2026-10-09). Take it, or keep a hand-made order outside
-   spry, as catch-up does?
+Nothing. Batched small work (`absorbs:`) and `order:` were decided on 2026-12-07 (*Decided*).
