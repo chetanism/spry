@@ -276,9 +276,15 @@ tests to change.</p>
 
 <p>An agent that writes no session log gets the time report without the tokens.</p>
 
-<p>Four more tables say what the time and tokens bought:</p>
+<p>Five more tables say what the time and tokens bought:</p>
 
 <ul>
+  <li><strong>What each step returned</strong>, one row per reading step: the design review, the review at
+  close and falsify, each with what it cost — its agents, their time and spend, or falsify's run time —
+  beside what the slice files say it found: Blockers and the slices they were in, findings fixed,
+  survivors a test now catches, survivors accepted, tests a branch lost. A last row counts the bugs filed
+  later — what got past them all. It is in <code>--summary</code>, so a step that costs much and returns
+  little is what <code>/spry:pace</code> reads first.</li>
   <li><strong>Subagents</strong>, by what each was started for — build, design review, review, fix, tests
   or other, read from the few words the session gave it. Each kind has its count, its own working time
   and its spend. That time runs beside the session's; the session's share is the wait above. A
@@ -286,7 +292,7 @@ tests to change.</p>
   are left out, as they are for the session.</li>
   <li><strong>Findings</strong>, a row per slice, from the slice file: what the
   <a href="building.html#the-design-review">design review</a> found before any code, what the review at
-  close found and how much of it was fixed (the slice's <em>Review</em> section), how many questions
+  close found and how much of it was fixed (the slice's <em>Review</em> section), what falsify returned, how many questions
   the agent put to you, and the bugs filed later against the slice — what got past both reviews. A bug
   counts once it <a href="bugs-and-tasks.html#the-slice-that-introduced-it">names the slice that
   introduced it</a>.</li>

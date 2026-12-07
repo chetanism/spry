@@ -2784,7 +2784,7 @@ class Falsify(unittest.TestCase):
                             [again, "| No key | — | S-1/AC-1 | skipped — no clock here |", "| New | — | S-1/AC-2 | caught |"])
         rows = spry.falsify_table(spry.Project(self.root).items["SL-1"])
         self.assertEqual([(r[0], r[3]) for r in rows],
-                         [("if count >= 3:", "caught"), ("An overdue member", "caught"),
+                         [("if count >= 3:", "caught"), ("An overdue member", "caught — once survived; a test now notices it"),
                           ("No key", "skipped — no clock here"), ("New", "caught")])
         # A row written by hand, then run from the plan, is replaced — not added a second time.
         keyed = "| New <!-- f:0000abcd --> | m | S-1/AC-2 | caught |"
@@ -4812,6 +4812,30 @@ class Pace(Base):
         agents = spry.pace_read_log(path, 1800, [])["agents"]
         self.assertEqual(agents[0][1], 600 + 300, "the five-hour gap is left out")
 
+    def test_what_falsify_returned_is_read_from_the_slice(self):
+        """CH-122: a survivor a later run catches is marked, so pace can count what falsify returned."""
+        old, new = "| if x: <!-- f:1234abcd --> | never true | S-1/AC-1 | survived |", "| if x: <!-- f:1234abcd --> | never true | S-1/AC-1 | caught |"
+        self.assertEqual(spry.turned(old, new), "| if x: <!-- f:1234abcd --> | never true | S-1/AC-1 | caught — once survived; a test now notices it |")
+        self.assertEqual(spry.turned(spry.turned(old, new), new), spry.turned(old, new), "kept on a later run")
+        self.assertEqual(spry.turned(new, new), new, "caught from the start: nothing to say")
+        self.assertEqual(spry.turned(old, old), old)
+        table = ("\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + spry.turned(old, new) + "\n"
+                 "| a | m | e | survived — a test double |\n| b | m | e | survived |\n"
+                 "| c | m | e | survived — caught at abc1234: this branch lost the test that noticed |\n| d | m | e | caught |\n")
+        self.assertEqual(spry.falsify_outcomes(slice_("SL-1") + table),
+                         {"controls": 5, "caught": 2, "turned": 1, "lost": 1, "skipped": 0, "unreliable": 0, "accepted": 1, "open": 1})
+        self.assertIsNone(spry.falsify_outcomes(slice_("SL-1")))
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1") + table + "\n### Review\n\n- 1 Blocker, 2 Should, 3 Nit — 5 fixed\n"})
+        self.log(t, "a", self.session())
+        p = t.project()
+        slices = spry.pace_slices(p, spry.pace_logs(p))
+        self.assertIn("- falsify returned: 1 survivor now caught by a test, 1 accepted, 1 with no reason yet, 1 lost a test — of 5 controls",
+                      spry.pace_slice_lines(slices["SL-1"], [], spry.pace_config(p)))
+        page = spry.pace_page(p, slices)
+        self.assertIn("| review at close | 1 | – | 1 Blockers (in 1 slices), 2 Shoulds, 3 Nits; 5 fixed |", page)
+        self.assertIn("| falsify | 1 | – | 1 survivors now caught by a test (in 1 slices), 1 accepted, 1 tests lost — of 5 controls |", page)
+        self.assertIn("## What each step returned", spry.pace_summary(page))
+
     def test_a_slice_shows_its_design_review(self):
         text = slice_("SL-1") + "\n### Design review\n\n- 1 Blocker, 4 Should — 1 asked\n"
         t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): text})
@@ -4912,7 +4936,7 @@ class Pace(Base):
         self.assertIn("- choices taken without asking: 2", lines)
         self.assertIn("- red checks: lint 2× — oxc(no-map-spread) 7, TS1 1; format 1×", lines, "a failed test step is not a red check")
         page = spry.pace_page(p, {"SL-1": s})
-        self.assertIn("| SL-1 | 1 | 4 | 1 | 1 | 4 | 2 | 5 | 0 | 2 |", page)
+        self.assertIn("| SL-1 | 1 | 4 | 1 | 1 | 4 | 2 | 5 | – | – | – | 0 | 2 |", page)
         self.assertIn("| lint | 2 | 1 |", page)
         self.assertIn("| lint | `oxc(no-map-spread)` | 2 | 7 | 1 |", page)
         self.assertIn(("ok", "review: 1 Blocker, 4 Should, 2 Nit — 5 fixed, over 2 reviews"), spry.merge_check(p, "SL-1"))
@@ -4970,7 +4994,7 @@ class Pace(Base):
         self.assertIn("- bugs filed later: 1 — B-1 (major)", spry.pace_slice_lines(slices["SL-1"], [], spry.pace_config(p)))
         self.assertFalse([r for r in spry.pace_slice_lines(slices["SL-2"], [], spry.pace_config(p)) if "bugs filed" in r])
         page = spry.pace_page(p, slices)
-        self.assertIn("| SL-1 | – | – | – | – | – | – | – | 0 | – | B-1 (major) |", page)
+        self.assertIn("| SL-1 | – | – | – | – | – | – | – | – | – | – | 0 | – | B-1 (major) |", page)
         self.assertEqual((spry.pace_measures(slices["SL-1"])["bugs filed later"], spry.pace_measures(slices["SL-2"])["bugs filed later"]), (1, 0))
         plain = self.tree()
         self.log(plain, "a", self.session())

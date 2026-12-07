@@ -4454,11 +4454,26 @@ def falsify_rows(results) -> list:
     return rows
 
 
+TURNED = "once survived; a test now notices it"   # a survivor caught on a later run: a test was added or sharpened
+
+
+def turned(old: str, new: str) -> str:
+    """`new`, marked when it catches a control `old` let survive (CH-122). The control's key — its file and
+    line — is the same, so only the tests changed: the one return of falsify a slice file can show."""
+    cell = lambda row: re.split(r"(?<!\\)\|", row.strip().strip("|"))[-1].strip()
+    before, after = cell(old), cell(new)
+    if not after.startswith("caught") or TURNED in after or not (before.startswith("survived") or TURNED in before):
+        return new
+    note = after[len("caught"):].lstrip(" —-–")
+    return new[:new.rstrip().rstrip("|").rstrip().rindex(after)] + f"caught — {TURNED}" + (f"; {note}" if note else "") + " |"
+
+
 def record_falsify(project: Project, slice_id: str, rows: list, replace: bool = False) -> tuple:
     """Write rows into the slice's Falsify table: a row for a control already there replaces it in place —
     matched by its `<!-- f:… -->` key, or by its control cell when the old row has none (written by hand) —
     and a new control is added at the end. Rows this run did not touch stay, so a run of only the survivors
-    keeps the rest; `replace` drops them. Returns (the slice's file, how many rows were kept untouched)."""
+    keeps the rest; `replace` drops them. A survivor now caught says so (`TURNED`). Returns (the slice's
+    file, how many rows were kept untouched)."""
     item = project.items.get(slice_id)
     if item is None or item.type != "slice":
         raise PlanError(f"no slice {slice_id}")
@@ -4494,7 +4509,7 @@ def record_falsify(project: Project, slice_id: str, rows: list, replace: bool = 
         if at is None or at in touched:  # two mutations of one line in one run: both rows stay
             kept.append(row)
             at = len(kept) - 1
-        kept[at] = row
+        kept[at] = turned(kept[at], row)
         touched.add(at)
         if found:
             by_key.setdefault(found.group(1), at)
@@ -7274,9 +7289,37 @@ def serve(root: str, port: int | None = None, open_browser: bool = True, say=pri
 
 def falsify_table(item: Item) -> list:
     """Cells of each result row in the slice's Falsify table, row keys left out."""
-    lines = section_lines(item.text, "Falsify") or []
+    return falsify_table_of(item.text)
+
+
+def falsify_table_of(text: str) -> list:
+    lines = section_lines(text, "Falsify") or []
     rows = [[ROW_KEY.sub("", c) for c in cells] for _i, cells in table_rows(lines)]
     return [r for r in rows if r and r[0].lower() != "control"]
+
+
+def falsify_outcomes(text: str) -> dict | None:
+    """What a slice's Falsify table returned (CH-122): survivors a test now notices, survivors accepted with
+    a reason, tests the branch lost (`caught at <ref>`), and the rest. None when it has no table."""
+    rows = [r for r in falsify_table_of(text) if len(r) >= 4]
+    if not rows:
+        return None
+    results = [r[-1].strip() for r in rows]
+    out = {"controls": len(results), "caught": sum(1 for r in results if r.startswith("caught")),
+           "turned": sum(1 for r in results if r.startswith("caught") and TURNED in r),
+           "lost": sum(1 for r in results if r.startswith("survived") and "caught at" in r),
+           "skipped": sum(1 for r in results if r.startswith("skipped")),
+           "unreliable": sum(1 for r in results if r.startswith("unreliable"))}
+    survived = [r for r in results if r.startswith("survived") and "caught at" not in r]
+    out["accepted"] = sum(1 for r in survived if re.match(r"survived\s*(?:—|–|--|-)\s*\S", r))
+    out["open"] = len(survived) - out["accepted"]
+    return out
+
+
+def falsify_outcomes_said(f: dict) -> str:
+    return (f"{f['turned']} survivor{'s' if f['turned'] != 1 else ''} now caught by a test, {f['accepted']} accepted"
+            + (f", {f['open']} with no reason yet" if f["open"] else "") + (f", {f['lost']} lost a test" if f["lost"] else "")
+            + f" — of {f['controls']} controls")
 
 
 def falsify_keys(item: Item) -> set:
@@ -10257,7 +10300,8 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             # light as planned and as built: level 0, and no more code than the light limit
             s["rigor"] = 0 if (item.type == "slice" and rigor_of(project, item) == 0
                                and (s.get("lines") or 0) <= light_config(project)["max_lines"]) else 1
-            for key, read_it in (("design", design_review), ("review", close_review), ("choices", choices_taken)):
+            for key, read_it in (("design", design_review), ("review", close_review), ("choices", choices_taken),
+                                 ("returned", falsify_outcomes)):
                 found = read_it(item.text)
                 if found is not None:
                     s[key] = found
@@ -10836,6 +10880,8 @@ def pace_check_lines(s: dict, conf: dict) -> list:
             row += (f"; the last run: {last.get('caught', 0)} caught, {last.get('survived', 0)} survived, "
                     f"{last.get('unreliable', 0)} unreliable of {last.get('controls', 0)}")
         rows.append(row)
+    if s.get("returned"):
+        rows.append(f"- falsify returned: {falsify_outcomes_said(s['returned'])}")
     r = pace_reruns(s)
     parts = []
     if r["repeats"]:
@@ -10921,6 +10967,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                 for k in group:
                     if kinds.get(k, 0) >= 1:
                         rows.append(f"| {PACE_LABEL[k]} | {pace_time(kinds[k])} | {pace_share(kinds[k], total)} |")
+    rows += pace_returned(chosen, conf["weights"])
     changes = [compare] if compare else pace_merged(chosen, [c for c in pace_changes(project) if chosen[0]["first"] < c[0] < chosen[-1]["last"]])[-5:]
     rows += ["", "## Before and after each change", ""]
     if not changes:
@@ -10995,17 +11042,21 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                 c = subs[kind]
                 rows.append(f"| {kind} | {c['n']} | {c['slices']} | {pace_time(c['seconds'])} | {pace_time(pace_median(c['each']))} | "
                             f"{pace_tokens(c['spend']) if c['spend'] else '–'} |")
-    found = [s for s, _ in flagged[:60] if s.get("design") or s.get("review") or s.get("choices") is not None or s.get("bugs")]
+    found = [s for s, _ in flagged[:60] if s.get("design") or s.get("review") or s.get("returned") or s.get("choices") is not None
+             or s.get("bugs")]
     if found:
         rows += ["", "## Findings, newest first", "", "What each slice file records: the design review before any code, the "
-                 "review at close, and — where the project's process lists them — the choices taken without asking. "
+                 "review at close, what falsify returned — survivors a test now catches, survivors accepted with a reason, tests the "
+                 "branch lost — and, where the project's process lists them, the choices taken without asking. "
                  "*Questions* are the ones the agent put to you, from the session log. *Bugs filed later* are the bugs whose "
                  "`introduced_by` names the slice — what got past both reviews.", "",
-                 "| slice | design review: Blocker | Should | asked | review: Blocker | Should | Nit | fixed | questions | choices taken | bugs filed later |",
-                 "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+                 "| slice | design review: Blocker | Should | asked | review: Blocker | Should | Nit | fixed "
+                 "| falsify: now caught | accepted | lost | questions | choices taken | bugs filed later |",
+                 "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
         for s in found:
-            d, r = s.get("design") or {}, s.get("review") or {}
+            d, r, f = s.get("design") or {}, s.get("review") or {}, s.get("returned") or {}
             cells = [d.get(k, "–") for k in ("blockers", "shoulds", "asked")] + [r.get(k, "–") for k in ("blockers", "shoulds", "nits", "fixed")]
+            cells += [f.get(k, "–") for k in ("turned", "accepted", "lost")]
             later = "–" if s.get("bugs") is None else pace_bugs_said(s["bugs"]) or "0"
             rows.append(f"| {s['id']} | " + " | ".join(str(c) for c in cells + [s.get("questions", 0), "–" if s.get("choices") is None else s["choices"], later]) + " |")
     red = {}
@@ -11074,7 +11125,50 @@ def pace_picked(chosen: list, top: int = 15) -> list:
     return rows
 
 
-PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "By size", "By level", "Before and after each change")
+PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "By size", "By level",
+                "Before and after each change")
+
+
+def pace_returned(chosen: list, weights: dict) -> list:
+    """`## What each step returned` (CH-122): each reading step's cost beside what the slice files say it
+    found, so a step that costs and returns nothing can be named — the page never judges which."""
+    def subs(kind):
+        cells = [c for s in chosen for c in pace_subs(s, weights) if c[0] == kind]
+        if not cells:
+            return "–"
+        spend = sum(c[3] for c in cells)
+        return f"{sum(c[1] for c in cells)} agents, {pace_time(sum(c[2] for c in cells))}" + (f", {pace_tokens(spend)}" if spend else "")
+    def some(key, field):
+        return sum(1 for s in chosen if (s.get(key) or {}).get(field))
+    rows = []
+    design = [s["design"] for s in chosen if s.get("design")]
+    if design:
+        rows.append(f"| design review | {len(design)} | {subs('design review')} | {sum(d['blockers'] for d in design)} Blockers "
+                    f"(in {some('design', 'blockers')} slices), {sum(d['shoulds'] for d in design)} Shoulds; "
+                    f"{sum(d['asked'] for d in design)} asked |")
+    review = [s["review"] for s in chosen if s.get("review")]
+    if review:
+        rows.append(f"| review at close | {len(review)} | {subs('review')} | {sum(r['blockers'] for r in review)} Blockers "
+                    f"(in {some('review', 'blockers')} slices), {sum(r['shoulds'] for r in review)} Shoulds, "
+                    f"{sum(r['nits'] for r in review)} Nits; {sum(r['fixed'] for r in review)} fixed |")
+    proof = [s["returned"] for s in chosen if s.get("returned")]
+    if proof:
+        ran = [pace_falsify(s) for s in chosen if s.get("returned")]
+        seconds = sum(f["seconds"] for f in ran if f)
+        rows.append(f"| falsify | {len(proof)} | " + (f"{pace_time(seconds)} of runs" if seconds else "–") + " | "
+                    f"{sum(f['turned'] for f in proof)} survivors now caught by a test (in {some('returned', 'turned')} slices), "
+                    f"{sum(f['accepted'] for f in proof)} accepted, {sum(f['lost'] for f in proof)} tests lost — "
+                    f"of {sum(f['controls'] for f in proof)} controls |")
+    bugs = [s["bugs"] for s in chosen if s.get("bugs") is not None]
+    if bugs:
+        rows.append(f"| what got past them | {len(bugs)} | – | {sum(len(b) for b in bugs)} bugs filed later "
+                    f"(in {sum(1 for b in bugs if b)} slices) |")
+    if not rows:
+        return []
+    return ["", "## What each step returned", "",
+            "Each reading step's cost beside what the slice files say it found. A survivor counts as caught by a test only "
+            "once a run after CH-122 records it; a slice with no record of a step is left out of its row.", "",
+            "| step | slices with a record | cost | returned |", "|---|---:|---|---|"] + rows
 
 
 def pace_summary(page: str) -> str:
