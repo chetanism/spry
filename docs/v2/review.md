@@ -1,24 +1,37 @@
 ---
 title: spry v2 — review and direction
-summary: What spry 1.x costs and returns on two real projects, what to cut, what to add, what v2 should be, how to get there, and how to retire the CH entries.
+summary: What spry 0.x costs and returns on two real projects, what to cut, what to add, what v2 should be, how to get there, and how to retire the CH entries.
 audience: 8
 ---
 # spry v2 — review and direction
 
-2026-12-07 · spry 0.108.0 · CH-119
+2026-12-07 · spry 0.108.0 · CH-119 · reviewed by a fresh agent the same day (§7)
 
-**Decided (Chetan, 2026-12-07):** v2 arrives as a series of measured releases (§6), not a branch
-built in one go. Open: falsify's scope (§3 *Proof*), and how bookkeeping leaves history (§3
-*Bookkeeping*).
+## Decided
+
+Chetan, 2026-12-07:
+
+- **v2 arrives as a series of releases**, each measured with `pace --compare` against the one
+  before, not as a rewrite on a branch.
+- **Falsify stays on every slice; coverage picks what it mutates** (§3 *Proof*).
+- **With `mint: main`, a claim is the slice's remote branch, created atomically**, and IDs stay on
+  the main branch (§3 *Bookkeeping*). `mint: local` stays.
+- **`ci.mode`, `light` by default; the local gate posts a `spry/gate` commit status** (§3 *CI*).
+
+Still open: §8.
 
 ## 0. Evidence
 
-Sources: `spry pace` over connect (270 slices, 2026-11-04 → 12-07) and pulse-v2 (317 slices,
-11-05 → 12-07); both projects' plans, configs, git logs, local process files and Claude Code
-transcripts; the 34 spry GitHub issues; an anatomy of `spry.py`, the skills and the process files.
-pulse-v2-antigravity is a clone of pulse-v2 made 2026-11-09 to try Antigravity for QA. It is
-frozen at 0.40.0 with one gate run and no commits of its own, so it is evidence only for "spry does
-not carry to another agent".
+### Sources
+
+- **pace:** `spry pace` over connect (270 slices, 2026-11-04 → 12-07) and pulse-v2 (317 slices,
+  11-05 → 12-07).
+- **The projects:** both projects' plans, configs, git logs, local process files and Claude Code
+  transcripts (11-06 → 12-07 only).
+- **Issues:** the 34 spry GitHub issues.
+- **spry itself:** an anatomy of `spry.py`, the skills and the process files.
+- **pulse-v2-antigravity:** a clone of pulse-v2 made 2026-11-09 to try Antigravity for QA. It is
+  frozen at 0.40.0, with one gate run and no commits of its own.
 
 ### What spry is now
 
@@ -37,28 +50,40 @@ The process budgets held, so the growth went into the tool (11×), the config an
 
 ### Where a slice's time goes (pace)
 
+Shares of active time. The rows overlap: checks run inside review and fixes, so the shares add up to
+more than 100%.
+
 | | connect | pulse-v2 |
 |---|---|---|
 | Active time, median / p90 | 1h22 / 3h58 | 51m / 1h52 |
 | Tokens, median slice / per 100 lines | 4.4M / 481k | 2.2M / 609k |
-| Checks + waiting on background checks | ~43% | ~37% |
-| Review + fixes after review | 35% | 39% |
-| Waiting on a person (incl. merge) | 18% | 23% |
+| Checks + waiting on background checks | 42–44% | 37% |
+| Review + its fixes (checks at close included) | 35% | 39% |
+| The agent's own fix work | ~3.5% | ~3.5% |
+| Waiting on a person (all phases) / at the merge | 18% / 4.6% | 23% / 7.6% |
 | spry's own bookkeeping commands | 6% | 11% |
-| Full gates a slice (one expected) | 4.0 (1.85 with tests) | 3.9 (1.56 with tests) |
+| Full gates a slice / of them with tests | 4.2 / 1.9 | 3.9 / 1.6 |
 | Quiet retries, time lost | 170, 17h | 117, 7.6h |
-| Top red checks | lint 230, format 128, types 103 | lint 309, format 145, types 82 |
-| Falsify: controls / survived / unreliable | 13,337 / 31% / 14% | 4,594 / 34% / 7% |
-| Design review: slices with a Blocker, share of spend | 32%, 2.6% | 20%, 3.8% |
+| Top red checks | lint 230, affected tests 142, format 128, types 103 | lint 310, format 145, types 82 |
+| Falsify: controls / survived / unreliable | 13,337 / 31% / 14% | 4,604 / 34% / 7% |
+| Design review: slices with a Blocker, share of spend | 43 of 133 (32%), 2.6% | 32 of 186 (17%), 3.8% |
 | Close review: slices with a Blocker, share of spend | 26%, 12% | 9.5%, 15% |
-| Bugs filed later, and in slices > 1,300 lines | 19, 15 of them | 13, 8 of them |
+| Bugs filed later | 19 | 13 |
 | Asked the person vs choices taken alone | 72 vs 1,391 | 57 vs 1,051 |
 
-- **Slices got slower, not dearer.** Time per 100 lines (300–1,300-line slices) went from 7m28 →
-  26m06 in connect and 7m08 → 10m45 in pulse-v2. Tokens per 100 lines stayed flat or fell.
-  The rise is waiting, while steps were added: design review, recorded reviews, step commits,
-  falsify `--whole`, several sessions on one laptop.
-- **Swap full, load 26–32 on an 8-core M1** with three sessions (`connect/.spry/machine-load-task.md`).
+- **Slices got slower, not dearer.** In slices of 300–1,300 lines, time per 100 lines went from 7m28
+  to 26m06 in connect and from 7m08 to 10m45 in pulse-v2. Tokens per 100 lines stayed flat or fell.
+  The rise is waiting, and it came while steps were added: design review, recorded reviews, step
+  commits, falsify `--whole`, several sessions on one laptop.
+- **One laptop, three sessions:** swap full and load 26–32 on an 8-core M1
+  (`connect/.spry/machine-load-task.md`).
+- **Small slices cost about 3× per line.** Under 300 lines: 28m47 and 956k tokens per 100 lines.
+  At 2,500 lines or more: 4m15 and 332k (connect).
+- **Bugs against slice size are mixed.**
+  - **Per slice:** they rise with size (connect 0.02 → 0.15 a slice).
+  - **Per 100k changed lines:** connect has 5.7 at ≤ 1,300 lines against 3.7 above it; pulse-v2
+    has 4.8 against 7.1.
+  - With 32 bugs in all, size is not shown to cause them.
 
 ### How the projects use it
 
@@ -66,405 +91,559 @@ The process budgets held, so the growth went into the tool (11×), the config an
 |---|---|---|
 | Real slices under story / task / bug | 280 / 140 / 178 | 418 / 311 / 234 |
 | New stories vs new tasks+bugs after the writ import | 27 vs 311 | 189 vs 400 |
-| Bookkeeping commits per merged PR | ~2.7 (1,261 plan, 570 claim, 506 index) | ~2.9 |
+| Bookkeeping commits | 1,261 `docs(plan)` (415 new slices), 570 claims, ~480–506 index | ~2.9 per merged PR |
 | Criteria proven by test titles | 583 / 714 | 2,201 / 2,592 |
 | `checks.md` check-log rows | 0 | 17 |
-| `/spry:update` runs | 54 | 50 |
+| `/spry:update` runs | 27 | 25 |
 | Vendored process differing from the plugin | 9 files, 98 lines | 11 files, 259 lines |
-| `/clear` typed | 1,795 | 2,227 |
 
-- **Both projects override spry's process with a local `catch-up.md`** (98 and 104 lines, since
-  2026-10-16): one PR per story, two lanes (light/full, by who approves), reversible choices
-  logged not asked, and claims, conflict checks, close summaries and falsify cut. It asks spry for
-  feature-sized PRs and one PR for several bugs or tasks. Partly upstreamed as `rigor: 0`.
-- **Skills typed:** `slice-close` 398/444, `slice-open` 299/262, `merge` 166/244. Never typed:
-  `explore`, `status`, `retro`, `security-audit`, `test-scenarios`, `epic`. `pace` 2/4, `tidy` 2/2,
-  `memory-check` 2/4.
-- **Config moved away from shipped defaults:** `rigor` 1→0, design review switched on,
-  `fresh_context` 150k → 300k/200k, `steps.max_lines` 800 → 2,500/1,500, `falsify.timeout`
-  600→180 and `parallel` → 1 (connect), long `falsify.exclude` lists, `worktrees.max` 4→7 (pulse).
-- **Built locally because spry lacks it:** catch-up mode and its order file (the backlog has
-  no priority), a heavy-check lock (later upstreamed), `keep-first-run.ts`, a migration-number
-  uniqueness check, direct pushes to `dev` for plan-only changes (D-227, D-256), `### Questions`
-  routed to the issue, `/product-docs`, `/product-guide`, `/app-review`, `/screen`,
-  `/design-system`, Gherkin tags, approval rules by path.
-- **Issues:** 11 of 34 are about falsify, 6 about gate speed and locks, 4 about pace, 2 each about
-  budgets vs generated blocks, Windows and owners.
+- **Both projects override the process with a local `catch-up.md`** (98 and 104 lines, since
+  2026-10-16). It sets one PR per story and two lanes. The lanes are chosen by *who approves*, and
+  the light one merges without asking. It also logs reversible choices instead of asking, and cuts
+  claims, conflict checks, close summaries and falsify. It asks spry for feature-sized PRs and one
+  PR for several bugs or tasks. Part of it was upstreamed as `rigor: 0`.
+- **Skills run** (typed or through the Skill tool): `slice-close` 199/222. Never run in either
+  project: `explore`, `status`, `retro`, `security-audit`, `test-scenarios`, `epic`. Rarely:
+  `pace` 2/4, `tidy` 2/2, `memory-check` 2/4.
+- **Config moved away from the shipped defaults:**
+  - `rigor` 1→0, design review switched on;
+  - `fresh_context` 150k → 300k/200k, `steps.max_lines` 800 → 2,500/1,500;
+  - `falsify.timeout` 600→180 and `parallel` → 1 (connect); long `falsify.exclude` lists;
+  - `worktrees.max` 4→7 (pulse-v2).
+- **CI:**
+  - connect has run no tests in CI since 2026-11-01 ("too slow"), and before that spent three
+    weeks blocked by billing;
+  - pulse-v2's gate workflow has been off on pull requests since 2026-11-01;
+  - in both, `spry check` is the only job that still runs on every PR;
+  - a private repository on GitHub's Free plan cannot require checks or up-to-date branches.
+- **Built locally because spry lacks it:**
+  - catch-up mode and its order file (`catch-up-sort.md`);
+  - a heavy-check lock, later upstreamed;
+  - `keep-first-run.ts`;
+  - a migration-number uniqueness check;
+  - direct pushes to `dev` for plan-only changes (D-227, D-256);
+  - `### Questions` routed to the linked issue;
+  - the skills `/product-docs`, `/product-guide`, `/app-review`, `/screen`, `/design-system`;
+  - Gherkin tags and approval rules by path.
+- **Issues:** 11 of 34 are about falsify, 6 about gate speed and locks, 4 about pace, and 2 each
+  about budgets against generated blocks, Windows, and owners.
 
 ### What earns its cost
 
-- **Criteria cited in test titles** — 82–87% proven, nearly free.
-- **Design review** — Blockers on 20–32% of slices for ~3% of spend; both projects turned it on.
-  The sampled Blockers are real: a published field changing silently, foreign keys breaking purges,
-  a leaking secret.
-- **The plan as a folder tree with derived status**, steps committed by the tool (resumable), the
-  gate's fingerprint, the red-gate log, `pace` itself.
+- **Criteria cited in test titles:** 82–87% proven, nearly free.
+- **Design review:**
+  - finds Blockers on 17–32% of slices for about 3% of spend, and both projects turned it on;
+  - the sampled Blockers are real: a published field changing silently, foreign keys that break
+    purges, a secret that leaks.
+- **The plan as a folder tree, with derived status.**
+- **Steps committed by the tool**, so a slice can be resumed.
+- **The gate's fingerprint, the red-gate log, and `pace` itself.**
 
-### What does not, or cannot show that it does
+### What costs more than it shows it returns
 
-- **Falsify's method, not its purpose.** It finds real gaps. In connect, 149 of 229 slices
-  that ran it had survivors on the first run, and 121 of them had a later, smaller run that
-  caught some, about 1,440 controls. In pulse-v2 it was 86 of 143 slices and about 309
-  controls. These figures come from the run sequence in the step log, an estimate. Close
-  summaries confirm what happened: "one survivor … now has its test".
-  - **Cost:** about 7% of time (50h in connect, 17.5h in pulse-v2), and 1,962 lines, the
-    largest area of the tool.
-  - **Noise:** 1,032 and 835 controls were skipped. Most accepted survivors were test doubles,
-    demo data, dev CLI argument checks or unreachable invariants. Of connect's accepted
-    survivors, 275 were "survived at origin/dev too".
-  - **Lexer patches:** CH-115, 117 and 118 patched its hand-written JS lexer, all in one week.
-- **Gate reruns** — 4 full gates a slice where the process expects one; 62/24 reruns on unchanged
-  code; format and lint as the top reds, which a tool can mend.
-- **Close review** — 3.3/2.7 agents a slice, ~1,800 Nits; with its fixes, the biggest phase.
-- **Bookkeeping in git** — 2.7–2.9 commits per product PR on the main branch.
-- **Per-slice ceremony on small work** — what catch-up mode cut.
+- **Falsify: its method costs; its value is unmeasured.**
+  - **Cost:** about 7% of time (50.5h in connect and 17.5h in pulse-v2, mostly in the background)
+    and 1,962 lines of code, the largest area of the tool.
+  - **Noise:** 1,032 and 835 controls skipped. Most accepted survivors are test doubles, demo data,
+    dev CLI argument checks or unreachable invariants, and 275 in connect also "survived at
+    origin/dev too".
+  - **Patches:** CH-115, 117 and 118 patched its hand-written JS lexer, all in one week.
+  - **Value:** close summaries show survivors turning into tests ("one survivor … now has its
+    test"). The step log says how many only as an upper bound: about 1,150 controls in connect
+    and 210 in pulse-v2, against 2,565 and 1,395 survivors on the first run. Pieces (`--for`) and
+    reruns of unreliable controls make the same pattern. §22 (CH-57) already rejected reading
+    value from run counts.
+  - **The firmest evidence:** pulse-v2's 39 rows reading "caught at REF", where a branch lost a test.
+- **Gate reruns:** four full gates a slice where the process expects one; 62 and 24 reruns on
+  unchanged code; lint and format are the top reds, and a tool can mend both.
+- **Close review:** 3.3 and 2.7 agents a slice, about 1,800 Nits. It costs tokens (12–15% of spend)
+  more than wall time.
+- **Bookkeeping in git:** about 2.7–2.9 commits per product PR.
+- **The same ceremony on small work:** that is what catch-up mode cut.
 
 ## 1. What to get rid of
 
-Each line carries its evidence. "Remove" means from the plugin; a project that wants something
-keeps it as a local process change.
+"Remove" means from the plugin. A project that wants something keeps it as a local process change.
 
 ### Whole features
 
-- **writ adoption** — `process/from-writ.md` (450 lines, 18.5% of all process, vendored to every
-  project), *Adopted before CH-7/21* fix-ups, `skills/adopt`'s writ branch, `site/design/writ.html`.
-  Both writ projects are adopted. Keep only the tool's reading of `spry/history/`.
-- **`spry run`** — 154 lines and 6 config keys; no skill or process file calls it; ~3 mentions per
-  project.
-- **`owners --from-prs`** — a one-time backfill, done.
-- **`say` / `watch` / the progress log** — ~380 lines; `say` used 2/0 times. Fold what `watch`
-  shows into `worktree list`.
-- **`install --agent cursor|gemini|claude`** — no project uses them; the Antigravity trial fell
-  back to naming process files by hand. Keep `generic` (AGENTS.md) only, or nothing, see §3.
-- **The rigor ladder, levels 2–5** — an unbuilt draft in DESIGN §25. Lanes replace it (§3).
-- **The falsify lexer** — guard and table-test detection by regex (`skip_code`, `table_tests`,
-  `test_around`, ~480 lines). Coverage selects instead (§3).
-- **`view` + `hooks` + `done` as their own commands** — fold into `backlog`/`status` sections;
-  `serve` stays.
+- **writ adoption:**
+  - `process/from-writ.md`: 450 lines, 18.5% of all process, vendored to every project;
+  - the *Adopted before CH-7/21* fix-ups, `skills/adopt`'s writ branch and
+    `site/design/writ.html`;
+  - both writ projects are adopted. Keep only the tool's reading of `spry/history/`.
+- **`owners --from-prs`:** a one-time backfill, already done.
+- **`say`, `watch` and the progress log:** about 380 lines; `say` was used 2 and 0 times. Fold what
+  `watch` shows into `worktree list`.
+- **`install --agent cursor|gemini|claude`:** no project uses them, and the Antigravity trial fell
+  back to naming process files by hand. Keep `generic`.
+- **The rigor ladder, levels 2–5:** an unbuilt draft in DESIGN §25.
+- **The falsify lexer:** guard and table-test detection by regex (`skip_code`, `table_tests`,
+  `test_around`, about 480 lines). Coverage picks instead (§3).
+- **`view`, `hooks` and `done` as commands of their own:** fold them into `backlog` and `status`
+  sections. `serve` stays.
+- **`spry run`:** no skill calls it and it was used about 3 times a project, but it is the
+  conductor that exists today (§26). Keep it until `next` (§3) shows which form of conducting
+  gets used, then keep one.
 
-### Skills (34 → about 15)
+### Skills (34 → about 22)
 
-- **Merge:** `milestone`/`epic`/`feature`/`story` → `plan <level>` (same procedure, same shape);
-  `slice-open`/`slice-plan`/`slice-build` → `build` (steps 1–2 are word for word the same);
-  `pace`/`memory-check`/`retro` → `retro`; `tidy`/`test-review`/`compact` → `tidy`;
-  `security-audit`/`prelaunch` → `audit`; `record`/`process-change` → `record`;
-  `status`/`work-report` → `status`; `update`/`contribute` → `update`.
-- **Out of the core:** `explore` (never run, though pulse configured it), `test-scenarios` (0
-  uses), `tone` → a config line.
+- **Merge:**
+  - `milestone`, `epic`, `feature` and `story` → `plan <level>`: one procedure, one shape;
+  - `security-audit` and `prelaunch` → `audit`;
+  - `status` and `work-report` → `status`.
+- **Keep separate, as settled:**
+  - `slice-plan` and `slice-build`: a model per session (§22, 2026-11-18). `slice-open` stays as
+    the two in one session;
+  - `pace`, `memory-check` and `retro` (§22, 2026-10-31);
+  - `update` and `contribute`: they go opposite ways;
+  - `tone`: per clone, never team-wide.
+- **Out of the core:** `explore` (never run), `test-scenarios` (never run).
 
 ### Concepts and switches
 
-- **States** `claimed` and `take`'s separate stage — a draft PR is the claim (§3).
-- **Switches:** `slices.design_review`, `planning.review`, `slices.pick`, `mint: local`, the 9
-  `hooks.*` booleans (one list instead), `progress.transcripts`.
-- **Slice template sections** `### Covers` (said three times), `### Tests` (re-derived at close),
-  `### Follow-ups` (items have their own files). The Falsify table leaves the slice file (§3): it is
-  11–18% of slice text and pushed connect's slice budget 200 → 700.
-- **`## Conflict check` on every plan item as a dated section** — keep the findings, drop the
-  ritual line when there are none.
-- **Compatibility paths** for pre-CH-25, pre-CH-40, pre-CH-52, pre-CH-88 data (`slices.mode`,
-  `issues --legacy`, a slice's `issue:`). v2's migration converts them once.
+- **The `claimed` state, and `take` as its own stage**, under `mint: main`: the remote branch is
+  the claim (§3).
+- **Switches:** `slices.design_review`, `planning.review` and `slices.pick`. The 9 `hooks.*`
+  booleans become one list.
+- **Slice template sections:**
+  - `### Covers`: said three times;
+  - `### Tests`: re-derived at close;
+  - `### Follow-ups`: those items have their own files;
+  - the Falsify table moves out of the slice file (§3): it is 11–18% of slice text and pushed
+    connect's slice budget from 200 to 700.
+- **`## Conflict check` as a dated section on every plan item:** keep the findings; drop the
+  section when there are none.
+- **Compatibility paths** for data from before CH-25, CH-40, CH-52 and CH-88 (`slices.mode`,
+  `issues --legacy`, a slice's `issue:`), once the migration release (§6) has converted that data.
 
 ### Documents
 
 - **DESIGN §23 *Built*** (521 lines) repeats the changelog. **§22 *Settled*** (171 lines) and the
   *Rejected* lists become decision records.
-- **237 `CH-n` citations in DESIGN, 122 on the site, 15 in the tool's output** — DESIGN describes
+- **CH citations:** 237 in DESIGN, 122 on the site and 15 in the tool's output. DESIGN describes
   what is; the changelog and git hold when.
-- **README's "Status: untried"** — 1,500+ slices have run on two projects.
+- **README's "Status: untried":** about 1,500 slices have run on two projects.
 
 ### Contradictions to fix whatever else happens
 
-- `process/merging.md:20-22` says never `gh pr checks`; `process/merging.md:30-31` uses it.
-- `test-all` is "only when a person asks" (`skills/test-all/SKILL.md:3`, `slicing.md:230`) but
+- **`test-all`:** "only when a person asks" (`skills/test-all/SKILL.md:3`, `slicing.md:230`), yet
   `testing.md:13-14` and `merging.md:95-96` run it unasked.
-- Default tone: `chat.md:13-14` says 5; `pace`, `retro` and `memory-check` assume 7.
-- `conflicts.md:8` and `interview.md:8` leave out `slice-plan`, `bug` and `task`, which run them.
-- `templates/slice.md:17` says the work order is written by `slice-open` only.
-- `gate.keep_going` is read by the tool and missing from the config template.
+- **Default tone:** `chat.md:13-14` says 5; `pace`, `retro` and `memory-check` assume 7.
+- **Who runs conflict checks:** `conflicts.md:8` and `interview.md:8` leave out `slice-plan`, `bug`
+  and `task`, which run them.
+- **Who writes the work order:** `templates/slice.md:17` says only `slice-open`.
+- **`gate.keep_going`:** the tool reads it, but it is missing from the config template.
 
 ## 2. What to add
 
-- **Work units that fit the work** — one slice for several tasks or bugs, and a slice covering
-  criteria across one feature's stories. 53–57% of real slices are tasks and bugs; both projects
-  asked for this in catch-up mode and `check` refuses it today.
-- **Lanes the tool decides** — light and full from measured triggers (lines, paths such as
-  migrations, auth, money, tenancy, a public API). Absorbs catch-up's lanes, `rigor: 0` and the
-  design-review switch; the projects can then delete `catch-up.md`.
-- **An order on the backlog** — `order:` or a ranked list, so "what next" is the team's call, not
-  plan order. Catch-up keeps `catch-up-sort.md` because the backlog has no priority.
-- **Fix before check, for lint too** — `fix` exists for the formatter only; lint is the top red
-  check (230/309 red runs). `eslint --fix`, `ruff --fix` on the step's files before the fast gate.
-- **One heavy-check queue per machine, on by default** — sized to the machine, gates in the
-  background always. 46%/29% of slices had quiet retries, 17h lost in connect, swap full.
-- **Choices taken, shown at the merge** — 1,391 choices taken alone vs 72 asked; design review
-  found 65 that were hard to undo taken as easy. Listing a slice's choices in the merge ask lets
-  the person check the third decision they own.
-- **A batch merge** — one ask for every ready slice, merged in order by the tool. The person still
-  says yes; waiting on them is 14–20% of time, mostly in the merge phase.
-- **Value, beside cost, in pace** — survivor → test added / accepted; finding → fixed / rejected;
-  design-review Blocker → plan changed. Today pace can say what a step costs but not what it
-  returned, so no step is ever removed.
-- **A slice-size cap the config cannot loosen past a hard limit** — 23 of 32 later bugs came from
-  slices over 1,300 lines; both projects loosened `max_lines`.
-- **Local process changes that survive an update** — an overlay (§3) instead of edited vendored
-  files. pulse lost its UTF-8 fix twice; 98/259 lines differ.
-- **Upstream what the projects built and keep rebuilding:** keep the first failing run's log,
-  migration-number uniqueness (as a stack check), questions routed to the linked issue, `app-review`'s
-  refute-by-a-fresh-agent ledger. `product-docs`/`product-guide` belong in the long-planned
-  `spry-web` add-on, not the core.
+- **An order on the backlog.**
+  - `order:` on items, or one ranked list per milestone.
+  - Catch-up keeps `catch-up-sort.md` because the backlog has none.
+  - **This reverses §22 (2026-10-09, "no priority field").** The reversal is deliberate, and its
+    evidence is that both projects keep a hand-made order outside spry.
+- **Fix before check, for lint too.** Today `fix` covers only the formatter, yet lint is the top
+  red check (230 and 310 red runs). Run `eslint --fix` or `ruff --fix` on the step's files before
+  the fast gate.
+- **One heavy-check queue per machine, on by default.** It is sized to the machine, and gates always
+  run in the background. 46% and 29% of slices had quiet retries; connect lost 17h to them.
+- **Choices taken, shown at the merge.**
+  - 1,391 choices were taken alone, against 72 asked.
+  - Listing a slice's choices in the merge ask lets the person check the third decision they own.
+- **Value beside cost in pace:**
+  - for falsify: a survivor ends as test added or accepted;
+  - for review: a finding ends as fixed or rejected;
+  - for design review: a Blocker ends with the plan changed.
+  - Without these, pace can name a step's cost but never its return, so no step is ever removed.
+    **This comes first (§6).**
+- **The slice-size cap as a measured default, not a hard limit.**
+  - Bugs per line do not rise with size (§0), and small slices cost 3× per line.
+  - Keep `steps.max_lines`, and set its shipped value from pace's bug and cost columns once the
+    value columns exist.
+- **Local process changes that survive an update:** overlays (§3). pulse-v2 lost its UTF-8 fix
+  twice; 98 and 259 lines differ from the plugin.
+- **Batched small work:** small slices cost about 3× per line, and 53–57% of slices are tasks and
+  bugs. How to batch them without breaking "one parent per item" is open (§8).
+- **Upstream what the projects keep rebuilding:**
+  - keep the first failing run's log;
+  - migration-number uniqueness, as a stack check;
+  - questions routed to the linked issue;
+  - `app-review`'s ledger, where a fresh agent refutes findings;
+  - `product-docs` and `product-guide` belong in the long-planned `spry-web` add-on, not the core.
 
 ## 3. spry v2 — from scratch
 
 ### What spry is for
 
-A person decides three things — the criteria, anything hard to undo, the merge. Everything
-between runs without them, because the tool's checks stand in for watching. The plan is in
-plain words in the repository, and progress is derived from it.
+A person decides three things: the criteria, anything hard to undo, and the merge. Everything in
+between runs without them, because the tool's checks stand in for watching. The plan is in plain
+words in the repository, and progress is derived from it.
 
 That promise held up. 82–87% of criteria are proven by tests, and design review catches the
-hard-to-undo choices. What failed is the cost of keeping the promise: ~40% of a slice is waiting on
-checks, ~37% is review and its fixes, and the teams wrote their own lighter process within a week of
-adopting. v2 keeps the promise and rebuilds how it is kept.
+hard-to-undo choices. What failed is the cost of keeping it:
+
+- about 40% of a slice is waiting on checks;
+- the same ceremony applies to a 50-line bug fix as to a feature;
+- the teams wrote their own lighter process within a week of adopting.
+
+v2 keeps the promise and rebuilds how it is kept.
 
 ### Principles
 
-1. **The tool conducts; the agent works.** v1 writes the procedure in prose (2,428 lines) and checks
-   afterwards. v2 has one command that says the next action and its reading, verifies it, and
-   records it. Prose holds only judgment: how to write a work order, what a reviewer looks for,
-   when to ask. pace's bold-flag rule — "never propose wording it again" — already says prose does
-   not hold.
-2. **One loop, two lanes.** Every unit of work goes plan → build → close → merge. The lane — light
-   or full — is computed from size and paths, never chosen by the agent and never a switch.
-3. **A unit is one pull request a person can read.** It covers a story, a feature's criteria or a
-   batch of tasks and bugs, under a hard size cap.
-4. **A check runs once per answer.** One queue per machine, mend before check, one full gate per
-   unit.
-5. **Every step shows its return.** A step pace cannot show the value of within N units goes,
-   as any step does.
-6. **Git history is for the product.** IDs, claims and progress tables stay out of the main
-   branch's log.
-7. **Small enough to hold in your head.** About 15 skills, about 1,200 lines of process, one config
-   schema with every default in one place, DESIGN under a budget.
-8. **Kept from v1:** status derived, never typed; plain words for plan items; files the only source;
-   the folder tree as the hierarchy; criteria cited in test names; same for one person or ten.
+1. **The tool conducts; the agent works.**
+   - Every step the tool can say, it says (`next`, §3), and it verifies what was done.
+   - Prose holds only judgment: how to write a work order, what a reviewer looks for, when to ask.
+   - Evidence that prose rules do not hold: pace's rule "never propose wording it again", and the
+     four gates a slice.
+   - `spry run` was barely used, so conducting inside a session (`next`) is tried before more of
+     it across sessions.
+2. **Every step shows its return.** pace records the outcome of each step, not only its cost. A
+   step whose outcome stays silent for N slices goes, as any step does.
+3. **A check runs once per answer.** One queue per machine; mend before check; one full gate with
+   tests a slice.
+4. **The proof is local; CI is a convenience.** Nothing waits on a CI that may never start.
+5. **Git history is for the product.** Claims and progress refreshes stay out of the main branch's
+   log. IDs stay, because the conflict check needs other sessions' plans (§3 *Bookkeeping*).
+6. **Small enough to hold in your head:**
+   - about 22 skills;
+   - process under 2,000 lines, with writ out;
+   - one config schema with every default in one place;
+   - DESIGN under a budget.
+7. **Kept from 0.x:**
+   - status derived, never typed;
+   - plain words in plan items;
+   - files the only source;
+   - one parent per item;
+   - the folder tree as the hierarchy;
+   - criteria cited in test names;
+   - the same for one person or ten;
+   - `mint: main` and `mint: local`.
 
 ### The plan
 
-- **Levels:** milestone → feature → story by default; epic opt-in (`/spry:epic` was never run).
-  Tasks and bugs under any level, first-class.
-- **`order:`** on items (or one ranked list per milestone), read by the backlog.
-- **Templates trimmed:** milestone and epic merged into one shape; conflict check records findings
-  only.
+- **Levels:** milestone → feature → story by default, with epic opt-in (`/spry:epic` was never run).
+  Tasks and bugs sit under any level and are first-class.
+- **`order:`** on items, read by the backlog (§2; reverses §22).
+- **Templates trimmed:** the conflict check records findings only.
 - **One planning skill:** `/spry:plan <milestone|feature|story|task|bug> [#issue]`.
 
 ### The unit of work
 
-- **Still called a slice; it is one PR.** `covers:` takes a story's criteria (as now), several
-  tasks and bugs (`for: [T-3, B-7]`), or criteria across one feature.
-- **Steps inside, committed by the tool** — kept; it is what makes a unit resumable.
-- **Hard cap:** ~1,000 changed lines of code (generated files aside), lowerable, not raisable.
-- **States:** `planned → building → closing → closed`, read from the branch and draft PR. No claim
-  commit.
+- **A slice is one PR, under one parent** (as now), with steps committed by the tool (as now).
+- **Batching small work:** open (§8).
+- **Size:** `steps.max_lines` stays, as a measured default (§2).
 
-### The lanes
+### Rigor and lanes
 
-| | Light | Full |
-|---|---|---|
-| When | ≤ 300 lines and no `lanes.full_paths` hit | otherwise |
-| Plan | work order | work order + design review (always) |
-| Build | steps, fast gate + related tests per step | same |
-| Close | one reviewer | one reviewer; step reviewers + seams only above N steps |
-| Proof | criteria cited, tests never loosened, falsify on the guards the changed tests reach | same |
-| Merge | person's yes, may be batched | person's yes, choices taken listed |
+- **No new lanes concept.** What the review drafted as lanes already exists as `rigor: 0` (light),
+  `slices.light.max_lines` and `slices.light.never`. Both projects use them.
+- **What changes:**
+  - **Design review always runs at rigor 1.** The switch goes; both projects turned it on.
+  - **Light is checked at close, not guessed at plan.** Today a slice that outgrows light is warned
+    at merge-check. v2 adds the paths catch-up's light lane cannot see — a new dependency, a
+    deleted column, a changed public contract — to `light.never` patterns the tool tests on the
+    diff.
+- **Catch-up's light lane merges without asking. v2 does not.** So the projects keep the approval
+  part of `catch-up.md` as a local change, or drop it; spry does not take it.
 
 ### One command conducts
 
-- **`spry next [SL-n]`** prints the next action with exactly what to read for it. It merges
-  `brief --as`, `proc --for`, `step`, `publish`, `take`, `claim` and `link`. Running it again after
-  the action verifies the action and records it.
-- **Skills:** `/spry:build SL-n` loops on `next` until a person's decision or a fresh-context
-  point. `/spry:close` and `/spry:merge` stay separate because a fresh session is cheaper there.
-- **Agent-neutral for free:** any agent that can run a command and read its output can follow
-  `next`. Drop the per-agent `install` targets.
+- **`spry next [SL-n]`** prints the next action and exactly what to read for it.
+  - It merges `brief --as`, `proc --for`, `step`, `publish`, `take` and `link`.
+  - Run again after the action, it verifies the action and records it.
+- **The skills stay** (§1), each looping on `next` within its phase.
+- **Any agent** that can run a command and read its output can follow `next`.
 
 ### Checks
 
-- **A machine-wide queue, on by default**, with slots from CPU and memory; every gate runs in the
-  background and reports once.
-- **Mend before check:** every `fix` (formatter and linter) runs on the step's files before the fast
-  gate.
-- **One full gate per unit.** A rerun on the same fingerprint is refused unless a failing file
-  changed; load is classified as now.
-- **`gate.full: local | ci`** — run the full gate in CI when the project can afford minutes, which
-  takes the laptop out of the contention.
+- **A machine-wide queue, on by default.** Slots are set from CPU and memory; every gate runs in
+  the background and reports once.
+- **Mend before check:** every `fix`, formatter and linter alike, runs on the step's files before
+  the fast gate.
+- **One full gate with tests a slice.** A rerun on the same fingerprint is refused unless a failing
+  file changed; load is classified as now. The target is gates with tests going from 1.6–1.9 to 1.
+
+### CI — `ci.mode`
+
+- **`light`, the default:**
+  - one job, no dependency install;
+  - on a PR, `check --base`; on a push to the main branch, `index` and `issues --sync`;
+  - about one billed minute a run.
+- **`off`:** no workflow. `merge-finish` refreshes the tables and syncs issues locally, as it already
+  does when CI left them stale (CH-33).
+- **`full`:** today's template, for a paid plan or a public repository.
+- **The tool follows the mode:**
+  - `merge-ready` never waits for, or asks about, a check the mode does not run;
+  - the local gate on the PR's head is the proof, not CH-15's exception with a reason asked at each
+    merge.
+- **The local gate posts its result as a `spry/gate` commit status** on the head commit, through
+  `gh api`.
+  - It costs no minutes and shows on the PR.
+  - `merge-check` reads it, so a closer on another machine sees it.
+  - A status is a record, not a lock: anyone with write access can post one.
+- **What `light` gives up, and what replaces each:**
+  - **The main branch moving under a PR:** `merge-finish` gates the rebased head locally. Today that
+    is a written convention in connect.
+  - **The full suite on main and nightly:** `test-all` runs locally, and the upkeep line in `status`
+    says when it has not run for N days.
+  - **An index refresh when CI does not start:** the refresh is idempotent, so whichever of CI and
+    `merge-finish` runs first does it.
+- **`/spry:init` asks for the plan and the repository's visibility**, picks the mode, and writes
+  that mode's workflow.
 
 ### Proof
 
-- **Criteria in test titles; a test gains, never loses** — kept as is.
-- **Falsify on every slice, with a new method.** It finds real gaps (§0), so the purpose stays;
-  the method changes:
-  - **Coverage picks the guards.** `falsify.coverage` is required: lcov picks the guards the
-    changed tests reach, and the regex lexer goes.
-  - **Noise is excluded by default.** Test doubles, demo data, dev CLIs and guards the main
-    branch already leaves unproven ("survived at origin/dev too") are left out before drafting,
-    not accepted one by one afterwards.
-  - **Native tools are allowed.** A stack may name a native mutation tool (Stryker incremental,
-    mutmut) in its profile, as CH-112 did for upkeep tools.
-- **A survivor ends as `test added` or `accepted: <reason>`,** recorded, so pace can show what
-  falsify returned.
+- **Kept as is:** criteria in test titles, and "a test gains, never loses".
+- **Falsify on every slice, with coverage picking what it mutates:**
+  - With `falsify.coverage` set, an added guard that no test reaches is reported `survived — no
+    test reaches it` with nothing run.
+  - Only the guards a test reaches are mutated.
+  - Unreached guards are the gaps falsify exists to find, so they are reported for free, never left
+    out.
+  - Without coverage, drafting is as today. Coverage is the recommended setup, not required,
+    because pulse-v2 has none.
+- **The lexer goes once coverage drafting is proven** on both projects.
+- **Noise is excluded before drafting:** test doubles, demo data, dev CLIs, and guards that already
+  survive on the main branch. Today they are accepted one by one afterwards.
+- **A stack may name a native mutation tool** in its profile (Stryker incremental, mutmut), as
+  CH-112 did for upkeep tools.
+- **A survivor ends as `test added` or `accepted: <reason>`, recorded** (§2), so pace can show what
+  falsify returns.
 - **The Falsify table moves to `SL-n.falsify.md`** beside the slice, with one summary line in the
   slice.
-- **QA:** `checks.md` scenarios and the check log stay as the manual proof path, optional. `explore`
+- **QA:** `checks.md` scenarios and the check log stay as the manual proof path, optional; `explore`
   and the QA page move to an add-on.
 
 ### Review
 
-- **One reviewer by default.** Posts Blockers and Shoulds; Nits go in one collapsed list the author
-  may apply or ignore, without an ask.
-- **Design review always in the full lane.**
-- **pace records finding → fixed / rejected.**
+- **Design review: always at rigor 1.**
+- **The close review posts Blockers and Shoulds.** Nits go in one collapsed list the author may
+  apply or ignore, without an ask.
+- **One reviewer for a slice of up to N steps**, with step and seams reviewers above that. This saves
+  tokens (12–15% of spend), not much wall time.
+- **pace records each finding as fixed or rejected.**
 
 ### The merge
 
-- **The person's yes stays.**
-- **`/spry:merge` with no argument** lists every ready unit with its `!` lines and its choices taken.
-  One answer can merge several; the tool merges in order, rebasing between them.
+- **The person's yes stays, one slice at a time.**
+  - A batch merge was considered and dropped. A person's wait at the merge is only 4.6–7.6% of
+    slice time.
+  - Rebasing between merges would need a gate each time, by `merging.md` step 5.
+- **The merge ask lists the choices the agent took alone**, next to the `!` lines.
 
-### Bookkeeping out of history
+### Bookkeeping, under `mint: main`
 
-Why `mint: main` exists: two sessions or people must never take one ID or build one slice. The push
-is the lock. connect's bookkeeping commits: 1,261 `docs(plan)` (415 of them new slices), 570 claims,
-506 index refreshes.
+**Why `mint: main` exists:** two sessions or people must never take one ID or build one slice, and
+the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of them new slices),
+570 claims, and about 480–506 index refreshes.
 
-- **The claim is the slice's branch on the remote, created atomically.** The tool pushes `sl-<n>-…`
-  with `--force-with-lease=refs/heads/sl-<n>-…:` ("must not exist"), so the second session's
-  push is refused.
-  - This is the same lock as today, without the commit on main.
-  - `claim` already refuses when that branch exists on the remote, and the backlog already counts
-    a slice whose branch exists as in progress. The branch's first commit sets `owner`.
-  - **Removes** the 570 claim commits and `release`'s commits.
+- **The claim is the slice's remote branch, created atomically.**
+  - `claim` makes a commit of its own on the new branch: the slice's `planned_by` and `owner`, and a
+    nonce.
+  - It pushes that commit with `--force-with-lease=refs/heads/sl-<n>-…:`, which succeeds only if
+    the branch does not exist.
+  - **The commit must be unique.** Pushed at the main branch's tip, two clones push the same commit,
+    and the second gets `[up to date]`, exit 0 (tested with git 2.56). A different commit is
+    refused (`stale info`).
+  - `claim` treats a porcelain `=` as refused.
+  - Changes elsewhere in the tool:
+    - `holder`, `claimed` and `refuse` read the remote branch, not `branch:` on main;
+    - the backlog fetches with `--prune` before listing what is in progress;
+    - `release` deletes the remote branch, refusing if it holds commits beyond the claim;
+    - `link --branch` goes through the same lock.
+  - **Removes** the 570 claim commits.
 - **IDs stay on the main branch** (`new` as now).
-  - A new item's file is there for every other session's `related` and `find`. The conflict
-    check sees in-flight plans, and the merge base holds the file.
-  - A counter ref (`refs/spry/ids`) would take the ID with no commit, but the file would then
-    reach others only when its branch merges. Conflicts would not rise, but the conflict check
-    would go blind to plans in flight.
-  - Rejected for that reason.
-- **Generated tables:** CI refreshes them in one commit at most daily; `serve` and `view` show
-  them live. **Removes** most of the 506 index commits.
-- **Net:** about 46% of bookkeeping commits go, with the same protection against two sessions
+  - A new item's file is there for every other session's `related` and `find`, so the conflict
+    check sees plans in flight, and the merge base holds the file.
+  - A counter ref would take the ID without a commit, but the conflict check would stop seeing
+    other sessions' plans. Rejected.
+- **Generated tables:** at most one refresh a day under `ci.mode: light`, or at the merge under
+  `off`. `serve` and `view` show them live. **Removes** most index commits.
+- **`mint: local` stays**, unchanged. It is the default, the only mode for a protected main branch
+  and for working offline (§22, 2026-10-10). The branch claim can give it a lock it lacks today, as
+  an option.
+- **Net:** about 45% of bookkeeping commits go, with the same protection against two sessions
   taking one ID or one slice.
-- **Before building, a spike:** GitHub honours an empty `--force-with-lease` on a new branch from
-  several clones at once.
+- **First, a spike:** GitHub, two clones and two claims at the same moment.
 
 ### Learning
 
-- **`/spry:retro`** — pace and memory-check together, with value columns (§2).
-- **pace stays always on** and keeps reading Claude Code's logs, isolated in its own module because
-  that format is not a stable API.
+- **`pace`, `memory-check` and `retro` stay as they are**, with value columns added (§2).
+- **pace keeps reading Claude Code's logs**, isolated in its own module, because that format is not
+  a stable API.
 
 ### The tool
 
-- **Source in modules, shipped as one file:** `tool/src/spry/{config,plan,slice,gate,falsify,pace,serve,hooks}.py`,
-  built by a stdlib build script into `tool/spry.py` (or a zipapp). Stdlib only, 3.10+.
-- **Commands grouped:** `plan …`, `slice …`/`next`, `gate`, `falsify`, `pace`, `worktree`, `serve`,
-  `hook`. Old names become aliases for one minor version.
+- **Source in modules, shipped as one file:**
+  - modules: `tool/src/spry/{config,plan,slice,gate,falsify,pace,serve,hooks}.py`;
+  - built by a stdlib build script into the vendored `tool/spry.py`;
+  - stdlib only, 3.10+.
+  - AGENTS.md's "One file" rule becomes "one file shipped" first (§6).
+- **Commands grouped:** `plan …`, `slice …` and `next`, `gate`, `falsify`, `pace`, `worktree`,
+  `serve`, `hook`. The old names stay as aliases until 2.0.
 - **One config schema:** defaults, types and descriptions in one table; `spry config --explain`;
   `check` refuses an unknown key.
 
 ### Distribution
 
-- **Process files stay vendored but untouched.** A project's changes live in
-  `spry/process/local/<file>.md` as section overlays (add after / replace `## X`), applied by
-  `proc`. An update replaces vendored files whole and never loses a local change.
-- **Releases batched, about weekly,** each with one release entry (§4). One update per release,
-  not ~50 in seven weeks.
+- **Process files stay vendored and untouched.**
+  - A project's changes go in `spry/process/local/<file>.md` as overlays: add after `## X`, or
+    replace `## X`.
+  - Each overlay records a hash of the section it changes. `update` and `check` warn when the
+    plugin's section changed underneath it.
+  - Skills read process files only through `proc`, which applies the overlays. `check` refuses a
+    skill or process file that names `spry/process/*.md` for reading.
+  - A local file that overrides everything, like `catch-up.md`, stays a local file named in
+    AGENTS.md.
+- **Releases are batched, about weekly**, with one update per release.
 
 ### Documents
 
-- **`DESIGN.md`:** the current spec, budgeted (~800 lines).
+- **`DESIGN.md`:** the current spec, under a budget of about 800 lines.
 - **`docs/decisions/`:** settled and rejected options, each with its evidence.
-- **The changelog** holds history. The site follows the spec.
+- **The changelog:** history.
+- **The site:** updated in the release that changes what it describes, as AGENTS.md requires.
 
 ### What v2 is not
 
-- Not a rewrite. Every part above exists in 1.x or in a project's local process today.
-- Not automatic merging.
-- Not a multi-agent product. It is Claude Code first; others can follow `next`.
+- Not a rewrite. Every part above exists in 0.x or in a project's local process today.
+- Not automatic merging, and not merging without a person.
+- Not a multi-agent product. It is Claude Code first; other agents can follow `next`.
 
 ## 4. Cleaning up the CH entries
 
 ### Facts
 
-- 119 entries, 2,460 lines, median 18 lines each.
-- 45 entries say `Adapt: nothing` and `Migrate: nothing`, and 65 `Adapt: nothing`. A tool-only
-  change is taken by replacing the tool whole anyway, yet `/spry:update` offers each one alone.
-- A new project starts at the latest baseline and never reads an old entry. The only readers of old
-  entries are connect (CH-118) and pulse-v2 (CH-116). antigravity (CH-51) is an abandoned clone.
-- `CH-n` is cited 237× in DESIGN, 122× on the site, 68× in tests, 15× in the tool, 6× in process
-  and skills.
+- 119 entries, 2,460 lines, median 18 lines.
+- 45 entries say `Adapt: nothing` and `Migrate: nothing`. 22 of those still touch vendored `process/`
+  or `templates/` files, so about 23 are truly tool-only. Replacing the tool takes those, yet
+  `/spry:update` offers each one alone.
+- A new project starts at the latest baseline and never reads an old entry. Only connect (CH-118)
+  and pulse-v2 (CH-116) read them; antigravity (CH-51) is an abandoned clone.
+- `/spry:update` reads only the installed plugin's `CHANGELOG.md`, and Claude Code installs only the
+  newest plugin, so a project can never update through an old plugin version.
+- `CH-n` is cited 237 times in DESIGN, 122 on the site, 68 in tests, 15 in the tool, and 6 in
+  process files and skills.
 
 ### Proposal
 
-1. **Close 1.x.** Bring connect and pulse-v2 to the last 1.x entry. Leave antigravity frozen, or
-   delete the clone.
-2. **Freeze the old entries.** Move CH-1 … CH-last to `plugins/spry/changelog/1.x.md`; it is not
-   vendored and not read by update. The live `CHANGELOG.md` starts with **one entry, `CH-<next> ·
-   spry 2.0`**, whose *Migrate* is the v2 migration that `/spry:update` walks through once. IDs keep
-   counting (never reused). A project below the last 1.x entry updates through 1.x first.
-3. **From then on, entries are grouped by release:**
-   - `## 2.1.0 · 2026-12-21` holds that release's entries.
-   - An entry needing a choice or a migration keeps today's shape and is offered alone.
-   - Tool-only fixes (`Adapt`/`Migrate`: nothing) are one line each under *Fixed*. Replacing the tool
-     takes them, so there is no ask.
-   - "One CH per change a project benefits from" holds; only the asking changes.
-4. **Take history out of the current-behaviour texts.** DESIGN, process, site and tool output state
-   what is. A test names a CH only where it pins a regression. Commit subjects keep `CH-n`.
-5. **Shorter entries:** *Why* in three lines at most. The evidence lives in the commit or the
+1. **Freeze 0.x, readable.**
+   - Move CH-1 … CH-119 to `plugins/spry/changelog/0.x.md`, not vendored.
+   - `updating.md` §2 reads it only when a project's `spry_baseline` is in it, then the live file.
+   - Bring connect and pulse-v2 up to CH-119 first, so in practice nobody reads it.
+2. **No single "spry 2.0" entry.** Each v2 release carries its own entries as now. 2.0 is the version
+   number of the release that removes the aliases and the compatibility paths, not one big
+   migration.
+3. **Entries grouped by release from now on:**
+   - a release heading, `## 0.109.0 · 2026-12-14`, holds that release's entries;
+   - an entry needing a choice, a migration, or a vendored process or template change keeps today's
+     shape and is offered alone;
+   - a tool-only fix is one line under *Fixed* and taken without an ask;
+   - once overlays ship, a process change with no local overlay on its section is taken without an
+     ask too;
+   - AGENTS.md's rule becomes "a CH entry per change a project may want, and a version bump per
+     release".
+4. **History out of the texts that describe current behaviour.** DESIGN, process files, the site and
+   the tool's output state what is. A test names a CH only where it pins a regression. Commit
+   subjects keep `CH-n`.
+5. **Shorter entries:** *Why* in three lines at most; the evidence goes in the commit or the
    decision record.
 
-### Alternatives considered
+### Alternatives rejected
 
-- **Squashing related entries into fewer** (all falsify entries as one) — rewrites history that two
-  projects' `process-changes.md` cite, for no reader. Freezing is cheaper and loses nothing.
-- **Deleting old entries and leaving it to git** — breaks the citations in those projects'
-  `process-changes.md` files; the frozen file keeps them resolvable.
+- **Squashing related entries into fewer:** it rewrites history that the projects'
+  `process-changes.md` files cite, for no reader.
+- **Deleting old entries:** it breaks those citations. The frozen file keeps them resolvable.
 
 ## 5. Other things worth knowing
 
-- **Nothing gets removed.** 119 entries added steps, switches and exceptions; CH-88 (one way to
-  build) is the only real removal. The process budgets ratcheted to the current size (24 lines of
-  headroom) and complexity moved into the tool and config instead. v2 needs a removal rule: every
-  step gets a value measure, and a review date at which it goes if the measure stays silent.
-- **Fix-per-incident drives the churn.** CH-115/117/118 each patched a lexer for one JS shape found
-  on one slice. When a heuristic keeps needing patches, replace the method (coverage) rather than
-  adding a case.
-- **spry is developed by the people who use it daily on two products.** That is why it improves
-  fast, and why a big-bang v2 is risky. Ship v2 as releases, each measured by pace before and after.
-- **The agent rarely asks.** About 5% of decisions were asked (72 of 1,463 in connect, 57 of 1,108 in pulse-v2). Either it is well
-  calibrated, or the hard-to-undo check is weak; design review's 65 Blockers in connect say the
-  latter at least sometimes. That is why choices taken belong in the merge ask.
-- **94–96% of requests make one tool call, and cache reads are 62–69% of spend.** spry cannot
-  change the model, but fewer, richer commands (`next`) cut requests directly.
-- **Windows:** two issues so far (cp1252, file order). Keep a Windows CI job for the tool if any
-  team member is on Windows.
-- **The test suite takes 213 s,** mostly git subprocesses. Split per module and run modules in
-  parallel when the tool is split.
-- **Duplicates in the tool:** `indent_of` (4592, 4886), `DATE` (135, 1412), `QUOTED`.
+- **Nothing gets removed.**
+  - 119 entries added steps, switches and exceptions; CH-88 (one way to build) is the only real
+    removal.
+  - The process budgets ratcheted up to whatever the current size was, so complexity moved into the
+    tool and config.
+  - Principle 2 is the removal rule.
+- **Fixing one incident at a time drives the churn.** CH-115, 117 and 118 each patched the lexer for
+  one JS shape. When a heuristic keeps needing cases, change the method.
+- **spry is developed by the people who use it daily on two products.** That is why it improves fast,
+  and why each release must keep both projects working.
+- **About 5% of decisions were asked.** 72 of 1,463 in connect; 57 of 1,108 in pulse-v2. Design
+  review's Blockers show that some choices the agent took alone needed a person.
+- **94–96% of requests make one tool call, and cache reads are 62–69% of spend.** Fewer, richer
+  commands (`next`) cut requests.
+- **Windows:** two issues so far. Keep a Windows run of the tool's tests.
+- **The test suite takes 213 s**, mostly in git subprocesses. Split it per module and run the modules
+  in parallel.
+- **Duplicates in the tool:** `indent_of` (lines 4592 and 4886), `DATE` (135 and 1412), `QUOTED`.
 
 ## 6. From here to v2
 
-Each step is one release, measured with `pace --compare` against the one before. The order puts
-cost cuts first, because they pay at once on both projects, and the riskiest change (bookkeeping
-and command names) last.
+- Each row is one release, measured with `pace --compare` against the one before.
+- Both projects update to each release before the next starts.
+- The site changes in the release that changes what it describes.
 
 | # | Release | Contents | Measure |
 |---|---|---|---|
-| 1 | **Cut** | §1 removals; fix the contradictions; README status; DESIGN §22/§23 to decisions and changelog; freeze the CHANGELOG (§4) | process and DESIGN lines; nothing a project uses lost |
-| 2 | **Split the tool** | modules + build into one file; one config schema; `main` as a dispatch table; behaviour unchanged, 460 tests green | test time; tool diff per later CH |
-| 3 | **Checks** | queue on by default; mend lint before check; refuse reruns on the same fingerprint; background gates | full gates a slice (4 → ~1.5); quiet retries; checks share of time |
-| 4 | **Review and proof** | one reviewer and Nits collapsed; design review on; falsify selected by coverage, noise excluded by default, the lexer removed; survivor and finding outcomes recorded; falsify sidecar | review+fixes share; Blockers found; falsify hours and survivors turned into tests; bugs filed later |
-| 5 | **Lanes and units** | computed lanes; multi-task/bug slices; feature slices; `order:`; hard size cap; choices taken at merge; batch merge | per-slice time on small work; projects delete `catch-up.md` |
-| 6 | **Bookkeeping** | spike, then the remote branch as the claim (atomic create); daily index commit; IDs stay on main | bookkeeping commits per product PR (2.7 → ~1.5) |
-| 7 | **Conductor, skills, overlay → 2.0** | `spry next`; ~15 skills; grouped commands with aliases; process overlays; DESIGN rewritten; site | concepts; process lines; update conflicts |
+| 1 | **Outcomes and the spike** | pace value columns (survivor → test or accepted, finding → fixed or rejected, Blocker → plan changed); the claim spike | every later row can be measured |
+| 2 | **Cut** | §1 removals; the contradictions; README status; DESIGN §22/§23 → decisions and changelog; freeze the CHANGELOG (§4) | process and DESIGN lines; nothing a project uses lost |
+| 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; behaviour unchanged, 460 tests green | test time; size of later diffs |
+| 4 | **Checks and CI** | queue on by default; mend lint; refuse reruns; background gates; `ci.mode`; `spry/gate` status | full gates with tests a slice (→ 1); quiet retries; CI minutes |
+| 5 | **Review and proof** | Nits collapsed; one reviewer up to N steps; design review always; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar | review spend; Blockers found; falsify hours; survivors → tests |
+| 6 | **Claims** | the remote branch as the claim (from the spike); daily index; `order:` | bookkeeping commits per PR; claim races (none) |
+| 7 | **Migration** | closed slices (about 1,900) to the trimmed template and the falsify sidecar; claimed state; compatibility paths removed | `check` clean on both projects |
+| 8 | **Conductor and overlays → 2.0** | `next`; grouped commands, aliases removed; skill merges; process overlays; DESIGN rewritten | process lines; update conflicts; requests a slice |
+
+The riskiest are 7 and 8, which change every project's files. They come last, after the measured
+releases have shown what to keep.
+
+## 7. What the fresh review changed
+
+A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
+against pace, the slice files and git, and tested the claim lock on a bare repository. Each finding
+it made was checked again before being taken.
+
+- **The claim:** a second push of the same commit with an empty lease succeeds. The claim now makes a
+  unique commit.
+- **`mint: local`** stays: it is the default and the mode for protected or offline main branches.
+- **Falsify:** coverage now reports unreached guards instead of dropping them. Value is an upper
+  bound until outcomes are recorded, so outcomes come first.
+- **Multi-task and cross-story slices** broke "one parent per item". They are now an open question
+  (§8).
+- **The size cap:** bugs per line do not rise with size. It is a measured default, not a hard cap.
+- **Lanes:** not a new concept. They already exist as `rigor: 0` and `light.never`, and catch-up's
+  light lane merges without asking, which v2 keeps out.
+- **The batch merge was dropped:** the person's wait at the merge is 4.6–7.6% of slice time.
+- **Skill merges** that reversed settled decisions (plan and build, pace and retro, update and
+  contribute, tone) were withdrawn. `order:` is marked as the reversal it is.
+- **Overlays:** each now hashes the section it changes, and skills read process files only through
+  `proc`.
+- **CH cleanup:**
+  - 0.x, not 1.x;
+  - the frozen file stays readable by `update`;
+  - no single 2.0 entry;
+  - "no ask" applies only to the 23 truly tool-only entries.
+- **The path:** outcomes first; the spike early; a migration release; the site every release.
+- **Corrected figures:**
+  - pulse-v2 falsify controls: 4,604;
+  - pulse-v2 design-review Blocker rate: 17%;
+  - typed skill counts were doubled in the logs, now halved;
+  - time shares overlap;
+  - affected tests are connect's second red.
+- **Not taken:** `merging.md:30-31` was listed as a contradiction; it is the by-hand path for PRs no
+  slice names. Dropped.
+
+## 8. Open
+
+1. **Batched small work, one parent per item.** Small slices cost about 3× per line, and 53–57% of
+   slices are tasks and bugs. Options:
+   - **a.** A task can *absorb* bugs and tasks:
+     - `absorbs: [B-7, T-9]` on a task whose slice fixes them all;
+     - each absorbed item is done when the absorbing task is done;
+     - one parent stays, the folder tree is untouched, and the backlog shows the absorbed items
+       under the task;
+     - pulse-v2 built something close ("a slice absorbed into another one", #89).
+   - **b.** A slice may cover several items under the same parent: one parent, but it only batches
+     siblings.
+   - **c.** No batching. Small work pays the 3× until rigor 0 makes it cheaper.
+2. **`order:` on the backlog** reverses §22 (2026-10-09). Take it, or keep a hand-made order outside
+   spry, as catch-up does?
