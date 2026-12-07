@@ -21,7 +21,7 @@ The person may name one (`$ARGUMENTS`). Otherwise look at:
 
 - **Would another project use it, unchanged in shape?** Product rules, domain words and this team's
   habits are not contributions.
-- **Is it already in spry?** Check `<plugin>/CHANGELOG.md` and the plugin's files.
+- **Is it already in spry?** Check `<plugin>/CHANGELOG.md`, `<plugin>/changelog/0.x.md` and the plugin's files.
 - **Evidence:** how long it has been used here, and what it caught or saved — a slice, a bug, a
   number. No evidence → say so in the issue; it is still worth offering, but labelled untried.
 - Offer the candidates as numbered asks: `a` contribute · `b` skip (why) — one `(recommended)`.
