@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.108.0"
+VERSION = "0.109.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -5899,7 +5899,11 @@ DEFINITIONS = {
     ".ts": r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s+(\w+)"
            r"|^\s*(?:export\s+)?(?:const|let)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::[^=]+)?=>"
            r"|^\s*(?:export\s+)?(?:const|let)\s+(\w+)\s*=\s*(?:async\s+)?function\b"
-           r"|^\s*(?:export\s+)?(?:abstract\s+)?(?:class|interface|type|enum)\s+(\w+)",
+           # A type's own shape, so `  type X,` in a formatter's one-name-a-line import list is no copy (CH-120).
+           r"|^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+)"
+           r"|^\s*(?:export\s+)?(?:declare\s+)?interface\s+(\w+)\s*(?:<|\{|extends\b)"
+           r"|^\s*(?:export\s+)?(?:declare\s+)?type\s+(\w+)\s*(?:<.*?>)?\s*="
+           r"|^\s*(?:export\s+)?(?:declare\s+)?(?:const\s+)?enum\s+(\w+)",
     ".go": r"^func\s+(?:\([^)]*\)\s*)?(\w+)|^type\s+(\w+)",
     ".rs": r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)|^\s*(?:pub\s+)?(?:struct|enum|trait)\s+(\w+)",
     ".rb": r"^\s*def\s+(?:self\.)?(\w+[?!]?)|^\s*class\s+(\w+)",

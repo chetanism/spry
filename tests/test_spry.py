@@ -729,6 +729,18 @@ class Tidy(Base):
         self.assertIn("- `isRecord` × 2 (settled)", spry.tidy_signals(t.project(), ["src"]))
         self.assertTrue(spry.tidy_signals(t.project(), []).startswith("tidy-signals · since the last tidy (2000-01-01)"))
 
+    def test_an_import_list_defines_nothing(self):
+        """CH-120: a formatter's one-name-a-line import puts `type X,` at a line's start; only the
+        definition counts — with a generic's default, and a default class, still found."""
+        t, run = self.repo("code")
+        self.change(t, run, {
+            "src/seed.ts": "export type Seeded<T = string> = { id: T }\nexport default class Pool {}\n",
+            "src/a.ts": "import {\n  aTenant,\n  type Seeded,\n} from './seed.ts'\nexport { type Seeded as S } from './seed.ts'\n",
+            "src/b.ts": "import {\n  type Seeded,\n  Pool,\n} from './seed.ts'\nexport interface Pool<T> {\n  t: T\n}\n"})
+        out = spry.tidy_signals(t.project(), ["src"])
+        self.assertNotIn("`Seeded`", out)
+        self.assertIn("- `Pool` × 2 — src/b.ts, src/seed.ts", out)
+
 
 class Backlog(Base):
     PAGE = "---\ntitle: Backlog\naudience: 4\n---\n# Backlog\n\n<!-- spry:backlog -->\n<!-- /spry:backlog -->\n"
