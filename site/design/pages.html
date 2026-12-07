@@ -50,7 +50,7 @@ from the plan itself.</p>
 <tr><td>In progress</td><td>Slices that are open, or claimed, or have a branch named <code>sl-&lt;n&gt;-…</code>. Each has a <em>Stage</em>: <em>needs a builder</em>, <em>planning</em>, <em>building</em>, <em>closing</em> or <em>ready to merge</em>. It is read from the slice file at the tip of its branch, so it shows how far a slice has got on another person's machine. <em>Who</em> names whoever holds that stage. Rows that need a builder come first: pick those up, and leave the rest to whoever holds them.</td></tr>
 <tr><td>Slices</td><td>Every planned slice: those ready to build first — the first row is next, and <code>/spry:slice-open</code> with no ID offers it — then those waiting. Its <em>Blocked by</em> column names each blocker, where it stands on this page, and who owns it.</td></tr>
 <tr><td>Needs slicing</td><td>Ready items with no slice, or with criteria no slice covers. Those waiting on unfinished work come last, with their own <em>Blocked by</em>.</td></tr>
-<tr><td>Needs planning</td><td>Drafts to finish, and items with no children yet.</td></tr>
+<tr><td>Needs planning</td><td>Drafts to finish, and items with no children yet — save a feature holding a live task or bug.</td></tr>
 </tbody></table></div>
 <ul>
   <li><strong>Plan order, never typed.</strong> By top-level item; inside one, bugs first, then tasks,

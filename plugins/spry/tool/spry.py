@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.107.0"
+VERSION = "0.108.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -1442,8 +1442,9 @@ def backlog(project: Project) -> dict:
             kind = project.child_level(n.type) if n.type in project.levels else None
             if n.state == "draft":
                 out["planning"].append((n, "finishing — it is a draft"))
-            elif kind and kind != "slice" and n.state == "ready" and not project.counted(n, kind):
-                out["planning"].append((n, PLURAL[kind]))
+            elif (kind and kind != "slice" and n.state == "ready" and not project.counted(n, kind)
+                  and not (kind == "story" and (project.descendants(n, "task") or project.descendants(n, "bug")))):
+                out["planning"].append((n, PLURAL[kind]))   # a feature planned as tasks and bugs alone is planned
         units = sorted((n for n in nodes if n.type in rank), key=lambda n: rank[n.type])
         for unit in units:
             if unit.state != "ready" or any(a.state == "draft" for a in unit.ancestors()) or project.done(unit):
