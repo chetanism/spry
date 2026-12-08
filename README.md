@@ -14,7 +14,7 @@ agents too — that runs a project the way an agile team already thinks about it
   acceptance criterion is proven by a test or a QA check. The folders *are* the hierarchy, so the
   plan is browsable on GitHub by anyone.
 
-> **Status: untried.** The tool is tested; the process has not yet run a real milestone.
+> **Status: in use.** Two products are built with it day to day — over 1,500 slices so far.
 > Inspired by [writ](https://github.com/chetanism/writ).
 
 **Documentation:** [chetanism.github.io/spry](https://chetanism.github.io/spry/) — guides, the design,
