@@ -32,8 +32,7 @@ related: [M-1]
 
 ## Conflict check
 
-- Checked 2026-12-02 against: roadmap, M-1, security
-- No conflicts found.
+None.
 
 ## Epics
 

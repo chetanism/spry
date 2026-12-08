@@ -41,8 +41,7 @@ related: []
 
 ## Conflict check
 
-- Checked 2026-09-28 against: roadmap, glossary, security, performance
-- No conflicts found.
+None.
 
 ## Epics
 

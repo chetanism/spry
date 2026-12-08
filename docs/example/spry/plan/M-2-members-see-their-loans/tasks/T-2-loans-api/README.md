@@ -24,8 +24,7 @@ related: []
 
 ## Conflict check
 
-- Checked 2026-12-02 against: M-2, security, open slices (SL-4)
-- No conflicts found.
+None.
 
 ## Slices
 

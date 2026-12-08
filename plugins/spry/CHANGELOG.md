@@ -71,3 +71,12 @@ Format:
   `offer` as a local process change in `slicing.md` if it matters.
 - **Migrate:** remove `slices.pick` and `planning` from `spry/spry.config.json`; `check` warns while
   they are there.
+
+### CH-126 · A conflict check that finds nothing is one line
+
+- **Touches:** `process/conflicts.md`
+- **Why:** most checks find nothing, yet each wrote a dated line of what it read and a line saying
+  so, on every plan item and slice. Now such a section holds `None.`; `check` still sees that the
+  check ran.
+- **Adapt:** nothing.
+- **Migrate:** nothing — the dated form is still accepted.

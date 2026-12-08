@@ -50,5 +50,5 @@ In the document's `Conflict check` section (`##` in plan items, `###` under the 
 - First line: `Checked <date> against: <what>`.
 - One line per finding: `<Kind>: <item or file> <what> → <resolution>`.
 - `→ open` for anything not yet resolved.
-- No findings → `- No conflicts found.` under the first line.
-- `spry check` refuses `ready` / `open` without a `Checked` line, or with any `→ open`.
+- No findings → the section is one line, `None.`: no date, no list.
+- `spry check` refuses `ready` / `open` without a `Checked` line or `None.`, or with any `→ open`.
