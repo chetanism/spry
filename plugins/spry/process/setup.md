@@ -91,9 +91,6 @@ reads `spry/` and test names, so no existing file can fail it.
 
 Run §0, then the survey below, then §1–§4 with the changes listed here.
 
-**A writ project** — a folder holding `BRD.md`, `ID-REGISTRY.md` and a `*SLICE-QUEUE.md`, usually
-`canon/` — also follows `from-writ.md` beside this file. Where the two differ, `from-writ.md` wins.
-
 1. **Survey before asking.** Read and record in `spry/knowledge/codebase.md`
    (`templates/knowledge-topic.md`; index → item when over budget):
    - stack, package manager, test runner, the commands that run tests, and how long a full run takes;

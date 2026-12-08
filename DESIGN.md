@@ -29,7 +29,7 @@ plugins/spry/                     # the process plugin
   hooks/hooks.json                # Claude Code hooks, each switched on in a project's config (§18)
   process/                        # rules every agent follows; vendored into each project
     chat.md  writing.md  conflicts.md  interview.md  planning.md  slicing.md  setup.md
-    from-writ.md  merging.md  reviewing.md  qa.md  testing.md  recording.md  audits.md  changing.md
+    merging.md  reviewing.md  qa.md  testing.md  recording.md  audits.md  changing.md
     compacting.md  updating.md  contributing.md
     templates/                    # every document type, one file each
   tool/spry.py                    # single file, Python stdlib only, 3.10+
@@ -82,7 +82,7 @@ spry/
     external/<dependency>/INDEX.md + <behaviour>.md
     security.md  performance.md  … # interview outputs, index→item when over budget
     tidy.md                       # /spry:tidy: what was kept on purpose, and each run (§28)
-  history/writ.md                 # adopted from writ only: old ID → new (process/from-writ.md)
+  history/writ.md                 # adopted from writ only: old ID → new
   history/writ/slices/            # writ's slice summaries, as written; check skips, find lists last
   history/writ/requirements/      # writ's requirement details, as written; their content is in stories
   process/                        # vendored from the plugin: rules + templates
@@ -1089,7 +1089,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `process-change` | 7 | Change the process in every file it touches |
 | `update` | 7 | Offer a project what spry gained since it was set up; port only what is chosen |
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
-| `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work; a writ project is planned from its mapping file (`process/from-writ.md`) — built with `init` |
+| `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 
 Every review — at close, of a work order, of a plan item — is done by the plugin's `spry:reviewer`
 agent (`agents/reviewer.md`, CH-85): its tools are Bash, Read, Grep and Glob, so it cannot edit, and
@@ -1112,13 +1112,8 @@ from (§14).
 
 Later: `product-docs`, `product-guide`, `spry-web` plugin.
 
-**Adopting a writ project** (`process/from-writ.md`): writ's agent first cleans up in writ's terms
-and writes `canon/to-spry.md` — the tree as titles, every traceable ID with what it becomes (`ac`,
-`story`, `rule`, `knowledge`, `milestone`, `drop`) and whether it is done, unbuilt queue rows,
-documents (each into spry; history only for records of what happened), local process changes,
-requirement details (a file with several jobs is a feature) and test scenarios split into features, stories and `checks.md`. The person approves it; adopt builds the plan from it, gives each
-built story one closed `Built under writ` slice, rewrites test citations to `S-n/AC-m` from the trail
-in `spry/history/writ.md`, then retires `canon/`.
+Projects adopted from writ keep `spry/history/writ.md` and `spry/history/writ/`, which `check` skips
+and `find` lists last. A project still on writ is adopted like any other codebase.
 
 ## 22. Settled
 
