@@ -278,8 +278,8 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
   the slice or on something it is part of; *Blocked by* names each blocker with where it stands on
   this page (in progress, ready to build, blocked, …) and its owner. `backlog --section ready`
-  prints *Ready to build*, the ready slices alone. `slice-open` with no ID offers its first ready row — or, with `slices.pick: ask`, lists the first
-  four and recommends none. Every table numbers its rows from 1, and every row has a *Type*: story, task or bug — for a slice, what it builds;
+  prints *Ready to build*, the ready slices alone. `slice-open` with no ID lists the first
+  four ready rows and recommends none. Every table numbers its rows from 1, and every row has a *Type*: story, task or bug — for a slice, what it builds;
   above those, the level (`feature`, …).
 - `spry/DONE.md` holds a `<!-- spry:done -->` block: every finished story, task and bug, newest
   first — `#`, item, type, *Part of*, and *Closed*: the latest `closed:` date of the slices it
@@ -1100,8 +1100,7 @@ The slice skills and `merge` hold only the call that prints their reading (`brie
 
 `milestone` / `epic` / `feature` / `story` share one procedure (`process/planning.md`); each skill
 only names its template and level. Every plan item, with `bug` and `task`, finishes with a
-`/spry:review` by a new agent before it goes `ready` (`planning.review`, default `always`; a bug
-with replayable evidence skips it). Each of them, `bug` and `task` take a GitHub issue, `#42`, to plan
+`/spry:review` by a new agent before it goes `ready` (a bug with replayable evidence skips it). Each of them, `bug` and `task` take a GitHub issue, `#42`, to plan
 from (§14).
 
 ## 21. From writ

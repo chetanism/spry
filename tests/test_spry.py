@@ -4189,12 +4189,14 @@ class Merge(Base):
         t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "slices": {"design_review": "yes"}})})
         self.assertProblem(t.problems(), "`slices.design_review` is `yes`")
 
-    def test_planning_review_is_always_or_offer(self):
-        t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "planning": {"review": "never"}})})
-        self.assertProblem(t.problems(), "`planning.review` is `never`")
-        for value in ("always", "offer"):
-            t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "planning": {"review": value}})})
-            self.assertFalse([p for p in t.problems() if "planning.review" in str(p)])
+    def test_planning_review_and_slices_pick_are_gone(self):
+        def warned(config):
+            t = self.tree(**{"spry__spry.config.json": json.dumps(config)})
+            return [str(p) for p in spry.check(t.project()) if p.level == "warning"]
+        self.assertFalse([p for p in warned(CONFIG) if "is gone" in p])
+        warned = warned({**CONFIG, "planning": {"review": "always"}, "slices": {"pick": "ask"}})
+        self.assertProblem(warned, "`planning.review` is gone")
+        self.assertProblem(warned, "`slices.pick` is gone")
 
     def test_open_slice_blocks(self):
         t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="open")})

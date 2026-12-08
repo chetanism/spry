@@ -52,7 +52,6 @@ fill optional sections for the sake of it — delete them.
    draft as it stands in the working tree (`reviewing.md` §1–§4). Solo, it is the only second pair of
    eyes. Show its findings; on the person's yes, apply the accepted ones to the draft. Several items
    finished in one run are reviewed together, one agent each, in parallel.
-   - `planning.review: "offer"` → offer it in one line instead, and go on at a no.
    - **A bug with replayable evidence** (`planning.md` → *Bugs and tasks*) skips it, and says so in
      one line.
 4. Show the person a short summary at their tone; ask to mark it `ready`.

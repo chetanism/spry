@@ -220,16 +220,9 @@ it shipped can post on those issues itself — <code>spry issues --json</code> l
 
 <h2>Picking the next slice</h2>
 
-<p><code>/spry:slice-open</code> with no ID reads <em>Ready to build</em> from the backlog. <code>slices.pick</code> decides
-how it offers them:</p>
-
-<div class="table-wrap"><table>
-  <thead><tr><th>Setting</th><th>Behaviour</th><th>Suits</th></tr></thead>
-  <tbody>
-    <tr><td><code>offer</code> <span class="badge">default</span></td><td>The first row, recommended, plus the next two</td><td>Teams happy to follow plan order</td></tr>
-    <tr><td><code>ask</code></td><td>The first four rows, none recommended</td><td>Teams where outside things — a design, another team's date — often decide</td></tr>
-  </tbody>
-</table></div>
+<p><code>/spry:slice-open</code> with no ID reads <em>Ready to build</em> from the backlog and lists the
+first four rows, recommending none: the order is the plan's, and what else bears on the choice — a
+design not settled, another team's date — is yours.</p>
 
 <h2 id="hand-over">Planning, building and closing by different people</h2>
 

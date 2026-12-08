@@ -60,3 +60,14 @@ Format:
   was missing from the config template.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+### CH-125 · `slices.pick` and `planning.review` leave the config
+
+- **Touches:** `process/slicing.md`, `process/chat.md`, `process/setup.md`, `process/interview.md`,
+  `templates/spry.config.json`, `skills/slice-open`, `skills/slice-plan`
+- **Why:** two switches fewer. `slice-open` with no ID lists the first four ready slices and
+  recommends none, as `ask` did; every new plan item is reviewed before `ready`, as `always` did.
+- **Adapt:** a project that set `slices.pick: offer` now gets four rows and no recommendation; keep
+  `offer` as a local process change in `slicing.md` if it matters.
+- **Migrate:** remove `slices.pick` and `planning` from `spry/spry.config.json`; `check` warns while
+  they are there.
