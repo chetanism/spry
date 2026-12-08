@@ -1311,38 +1311,6 @@ class Owner(Base):
         self.assertIn(("block", "no `owner:` — who built it: `link SL-1 --owner`"), spry.merge_check(t.project(), "SL-1"))
         self.assertIn(("ok", "built by A"), spry.merge_check(self.tree().project(), "SL-1"))
 
-    def test_fill_owners_from_pull_requests(self):
-        def pr(number, login, name=""):
-            return {"number": number, "author": {"login": login, "name": name}}
-
-        def slice_with(ident, owner, pr_number, state="closed"):
-            return owned(slice_(ident, state=state), owner).replace("pr: 1\n", f"pr: {pr_number}\n")
-
-        files = {"spry__spry.config.json": json.dumps(TEAM),
-                 self.key(f"{S}/SL-1-a.md"): slice_with("SL-1", "", 11),
-                 self.key(f"{S}/SL-2-b.md"): slice_with("SL-2", "<name>", 12, state="open"),
-                 self.key(f"{S}/SL-3-c.md"): slice_with("SL-3", "Asha", 13),
-                 self.key(f"{S}/SL-4-d.md"): slice_with("SL-4", "", 14),
-                 self.key(f"{S}/SL-5-e.md"): slice_with("SL-5", "", "<number, once opened>"),
-                 self.key(f"{S}/SL-6-f.md"): slice_with("SL-6", "", 16, state="planned")}
-        prs = [pr(11, "ravi-dev"), pr(12, "Asha-K"), pr(13, "ravi-dev"), pr(14, "stranger"), pr(16, "ravi-dev")]
-        t = self.tree(**files)
-        said = spry.fill_owners(t.project(), prs, dry=True)
-        self.assertEqual(said, {"filled": ["SL-1: Ravi", "SL-2: Asha"], "replaced": [],
-                                "differs": ["SL-3: Asha, PR #13 by Ravi"], "unknown": ["SL-4 (PR #14 by stranger)"],
-                                "no_pr": ["SL-5"]})
-        self.assertNotIn("owner: Ravi", self.head(t))
-        said = spry.fill_owners(t.project(), prs, replace=True)
-        self.assertEqual(said["replaced"], ["SL-3: Ravi (was Asha)"])
-        self.assertIn("owner: Ravi", self.head(t))
-        self.assertIn("owner: Asha", self.head(t, "SL-2-b.md"))
-        self.assertIn("owner: Ravi", self.head(t, "SL-3-c.md"))
-        self.assertNotIn("owner:", self.head(t, "SL-6-f.md"))
-        self.assertEqual(spry.fill_owners(t.project(), prs)["filled"], [])
-        solo = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_with("SL-1", "", 11)})
-        spry.fill_owners(solo.project(), [pr(11, "chetan", "Chetan Verma")])
-        self.assertIn("owner: Chetan Verma", self.head(solo))
-
 
 class Branch(Base):
     """Generated blocks on a branch: only the main branch gets them."""

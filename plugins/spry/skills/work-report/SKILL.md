@@ -24,8 +24,8 @@ argument-hint: "<person> [from YYYY-MM-DD] [to YYYY-MM-DD]"
      about a slice;
    - *In progress now*: one bullet per slice;
    - `[Note]` bullets for what the tool could not count: `unowned` slices (closed in the range with
-     no owner — they may be this person's), `undated` ones (left out). For unowned slices,
-     `/spry:update` names the one-time fill from pull requests (CH-40).
+     no owner — they may be this person's), `undated` ones (left out). An unowned slice gets its
+     owner with `spry.py link <slice> --owner <name>`.
    - Nothing closed and nothing open → say so, and name the owners the tool lists, in case the
      name was spelled another way.
 5. **Write nothing** to the repository. Asked for a file → `.spry/reports/work-<person>-<from>-<to>.md`

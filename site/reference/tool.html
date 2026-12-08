@@ -222,17 +222,6 @@ slice files alone, never git. <code>/spry:work-report</code> writes its report f
   <li><code>--json</code> — with each file's path, for the skill.</li>
 </ul>
 
-<h3 id="owners">owners</h3>
-<p>Once, for slices opened before CH-40: fills each open or closed slice's missing <code>owner</code> from
-its pull request's author — a member's name by their GitHub login, or with no members the author's GitHub
-name. An owner already there is kept and listed when the author differs.</p>
-<pre><code>gh pr list --state all --limit 5000 --json number,author &gt; .spry/prs.json
-spry owners --from-prs .spry/prs.json [--replace] [--dry-run]</code></pre>
-<ul>
-  <li><code>--replace</code> — also change an owner the PR's author contradicts.</li>
-  <li><code>--dry-run</code> — change nothing; say what would change.</li>
-</ul>
-
 <h3 id="index">index</h3>
 <p>Regenerates the marker blocks (children tables, proof tables, coverage, backlog, done) and every
 <code>INDEX.md</code>. Run by CI on the main branch only.</p>
