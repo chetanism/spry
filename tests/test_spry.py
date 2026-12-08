@@ -18,6 +18,9 @@ import unittest.mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(REPO, "plugins", "spry", "tool"))
+# git 2.5x runs maintenance in the background after a commit, and it can still be writing in a test's
+# repository while the test removes it (`maintenance.lock`). The tests' repositories need none.
+os.environ.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false"})
 import spry  # noqa: E402
 
 EXAMPLE = os.path.join(REPO, "docs", "example")
