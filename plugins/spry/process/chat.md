@@ -47,8 +47,8 @@ Every bullet starts with one tag in brackets.
 - The stem carries its own context — what is being chosen, and the fact it turns on, quoted
   inline. The reader answers without opening anything: "2b" is a full answer.
 - One line per option, saying why it is or is not the better choice.
-- Exactly one option marked `(recommended)` — except where config leaves the choice to the person
-  without one (`slices.pick: ask`).
+- Exactly one option marked `(recommended)` — except which slice to open next, which is the
+  person's alone (`slicing.md`).
 - Recommend on the merits alone: the option best for the project — correct, meeting the ask, within
   the plan's rules, at the project's lowest risk and cost. Never for the agent's sake: less work, a
   smaller diff, fewer files, no rerun, a follow-up instead, keeping work already done, or the answer

@@ -33,9 +33,7 @@ undo. To plan and build in separate sessions — say, on different models — us
 <p>With no ID, the agent first checks <em>In progress</em> for a slice someone has planned that still
 <em>needs a builder</em>, and offers <code>/spry:slice-build</code> for it. Then it reads the first rows of
 <em>Ready to build</em> (<code>spry.py backlog --section "in progress" --section ready --rows 4 --plain</code>)
-and asks which to open. By default
-it recommends the first row and offers the next two. A project can set <code>slices.pick: ask</code> in its config instead:
-then it lists the first four and recommends none, because what else bears on the choice — a design
+and asks which to open. It lists the first four and recommends none, because what else bears on the choice — a design
 not settled, an outside team's date — is the person's call. See <a href="team.html">Work as a team</a>.</p>
 
 <h2>What happens</h2>

@@ -1071,10 +1071,14 @@ def check(project: Project):
     if review not in (None, True, False):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         f"`slices.design_review` is `{review}` — `true` or `false`")
-    plan_review = (project.config.get("planning") or {}).get("review")
-    if plan_review not in (None, "always", "offer"):
+    if "review" in (project.config.get("planning") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
-                        f"`planning.review` is `{plan_review}` — `always` or `offer`")
+                        "`planning.review` is gone: every new plan item is reviewed before it goes `ready` — remove the key",
+                        "warning")
+    if "pick" in (project.config.get("slices") or {}):
+        project.problem(os.path.join(project.spry, "spry.config.json"), 1,
+                        "`slices.pick` is gone: `slice-open` with no ID lists the first four ready slices and recommends "
+                        "none — remove the key", "warning")
     known = set(project.items) | set(project.decisions)
     for item in project.items.values():
         for key in ("blocked_by", "related"):

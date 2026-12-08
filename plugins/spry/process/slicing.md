@@ -76,12 +76,10 @@ of its own, with a smaller model if they like (`/spry:slice-build`), and close i
 
 No argument → read `spry.py backlog --section "in progress" --section ready --rows 4 --plain` — the
 rows to choose from, without the rest of the backlog or its links' paths. An *In progress* row that
-*needs a builder* is planned already: offer `/spry:slice-build` for it first. Then ask which to open:
-
-- `slices.pick: offer` (default) — the first row, recommended, and the next two as alternatives.
-- `slices.pick: ask` — the first four rows, none recommended: the order is the plan's and the
-  dependencies', and what else bears on the choice (a design not settled, an outside team's date) is
-  the person's. The one exception to `chat.md`'s single `(recommended)`.
+*needs a builder* is planned already: offer `/spry:slice-build` for it first. Then ask which to open,
+from the first four rows, none recommended: the order is the plan's and the dependencies', and what
+else bears on the choice (a design not settled, an outside team's date) is the person's. The one
+exception to `chat.md`'s single `(recommended)`.
 
 0. **Claim it:** `spry.py claim SL-<n>` — before anything else, so nobody spends an hour on a work
    order someone else is writing. With `mint: main` it sets the slice's `branch:` and `planned_by:` on
