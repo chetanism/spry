@@ -21,6 +21,19 @@ Chetan, 2026-12-07:
   item kept (§3 *The unit of work*).
 - **`order:` on the backlog**, reversing §22 (2026-10-09) (§2).
 
+Chetan, 2026-12-08:
+
+- **spry plans as an architect, not one slice alone** (§3 *Written once*). What crosses slices — a
+  shape of code, a shape of test, where shared code lives — is recorded once and cited.
+- **A work order holds what the diff cannot show.** `### Steps` shrinks to contracts and takes the
+  tests in; the summary and the must-nots are what the person reads when the plan is shown.
+- **Patterns live in `knowledge/patterns/` with `P-n` IDs**, so `check` resolves each citation and
+  `pace` counts them.
+- **Measured first:** two `pace` columns ship alone before release 3; patterns cited comes with
+  release 5 (§6).
+- **The falsify lexer stays for a stack with no lcov** (§3 *Proof*).
+- **pulse-v2 adopts first**; connect follows two weeks later (§6 *Bringing the projects over*).
+
 Nothing is open (§8).
 
 ## 0. Evidence
@@ -164,6 +177,39 @@ more than 100%.
 - **Bookkeeping in git:** about 2.7–2.9 commits per product PR.
 - **The same ceremony on small work:** that is what catch-up mode cut.
 
+### What a slice writes
+
+Measured 2026-12-08. Slice documents — 787 files in connect, 1,229 in pulse-v2 — are 99k of the
+146k lines under connect's `spry/plan/` and 115k of pulse-v2's 216k; slices under `spry/history/`
+are left out. The
+table is the slices closed since 2026-11-01, 329 in connect and 530 in pulse-v2, except its last
+two rows.
+
+| | connect | pulse-v2 |
+|---|--:|--:|
+| Lines a slice document | 179 | 124 |
+| of them `### Falsify` (written by the tool) | 38 | 15 |
+| of them `### Steps` | 32 | 20 |
+| of them `### Tests` | 11 | 8 |
+| of them `### Conflict check` | 8 | 7 |
+| Test lines per source line, whole repository | 0.75 | 1.24 |
+| Falsify seconds a control, pace's *a control* column | 14 | 14 |
+
+- **A work order says the change twice before the diff says it a third time.** connect's SL-777 has
+  72 source lines, 235 test lines and 101 document lines; its `### Steps` and `### Tests` describe
+  the code and the tests in English.
+- **Generated files and fixtures count as source**, so the true test ratios are higher.
+- **Seconds a control is timed** in pace's step log: 13.6 s in connect, 13.8 s in pulse-v2.
+- **Merging tests afterwards saves counts, not lines, and costs falsify time.** In pulse-v2, T-319
+  took 43 tests to 15 and saved 44 lines (118 estimated); T-321 saved 3 lines (32 estimated) for
+  an estimated 23 minutes of falsify; T-323 saved 62 for an estimated 27.
+- **One file can set the price of every control that reaches it:** connect's
+  `workflow-executor.integration.test.ts` is 6,025 lines.
+- **`test-review` and `tidy` arrived after both projects were built**, so they find copy #2 only
+  once it exists. `tidy` has run twice in each project.
+- **`writing.md` already holds what STE, Diátaxis and BLUF would add:** one term per concept, no
+  hedging, one fact per line, the summary first. Those make sentences clearer, not fewer.
+
 ## 1. What to get rid of
 
 "Remove" means from the plugin. A project that wants something keeps it as a local process change.
@@ -182,7 +228,8 @@ more than 100%.
   back to naming process files by hand. Keep `generic`.
 - **The rigor ladder, levels 2–5:** an unbuilt draft in DESIGN §25.
 - **The falsify lexer:** guard and table-test detection by regex (`skip_code`, `table_tests`,
-  `test_around`, about 480 lines). Coverage picks instead (§3).
+  `test_around`, about 480 lines). Coverage picks instead (§3); the lexer stays only for a stack
+  with no lcov.
 - **`view`, `hooks` and `done` as commands of their own:** fold them into `backlog` and `status`
   sections. `serve` stays.
 - **`spry run`:** no skill calls it and it was used about 3 times a project, but it is the
@@ -214,7 +261,7 @@ more than 100%.
   - `### Covers`: said three times;
   - `### Tests`: re-derived at close;
   - `### Follow-ups`: those items have their own files;
-  - the Falsify table moves out of the slice file (§3): it is 11–18% of slice text and pushed
+  - the Falsify table moves out of the slice file (§3): it is 11–21% of slice text and pushed
     connect's slice budget from 200 to 700.
 - **`## Conflict check` as a dated section on every plan item:** keep the findings; drop the
   section when there are none.
@@ -260,6 +307,15 @@ more than 100%.
   - for design review: a Blocker ends with the plan changed.
   - Without these, pace can name a step's cost but never its return, so no step is ever removed.
     **This comes first (§6).**
+- **What a slice writes, in pace** (§0 *What a slice writes*):
+  - document lines per 100 code lines;
+  - test lines per source line, in the slice's diff — not §0's whole-repository ratio;
+  - patterns cited, from release 5.
+  - Falsify seconds a control is pace's already (*a control*).
+  - The first two read slice files and `git diff --numstat`, so "before" comes from history, and
+    they ship alone, ahead of the split (§6).
+- **Knowledge that crosses slices:** patterns, a lean work order and tests shaped at the plan (§3
+  *Written once*).
 - **The slice-size cap as a measured default, not a hard limit.**
   - Bugs per line do not rise with size (§0), and small slices cost 3× per line.
   - Keep `steps.max_lines`, and set its shipped value from pace's bug and cost columns once the
@@ -344,6 +400,88 @@ v2 keeps the promise and rebuilds how it is kept.
   - pulse-v2 built something close (#89).
 - **Size:** `steps.max_lines` stays, as a measured default (§2).
 
+### Written once
+
+A slice is written well and alone. What an architect adds is what crosses slices, and it is carried
+by steps that already exist: the work order, the design review and the merge ask. No new skill and
+no new template section. New asks: `init`'s, once a project, and the one-off harvest (§6 *Bringing
+the projects over*).
+
+Part is built, and moves earlier:
+
+- the close review reports a re-implemented helper as a Should (`reviewing.md` → *Conventions*);
+- `tidying.md` has the shared-code convention recorded at the first tidy;
+- `slicing.md` *Plan* proves a criterion once, at the lowest layer, in its `Tests` guidance;
+- the five test kinds are `test-review`'s (`testing.md`).
+
+- **Patterns: `spry/knowledge/patterns/`, one file each, `P-n`.**
+  - An entry holds its name, when it applies, an **exemplar path in the code**, the test shape it
+    needs and the guards it carries. The code is the pattern; the entry points at it.
+  - **Admitted from its second use**, at most 15 lines. The offer is a line in the merge ask,
+    beside the choices taken (§2) — never a question of its own.
+  - A work order cites it: `` `purge.ts` — P-7 batch loop over `message` ``, one line.
+  - `check` resolves every `P-n` and its exemplar path; `pace` counts citations, and one never
+    cited is offered for removal.
+  - **Told from a convention by two things:** a pattern has an exemplar path and a test shape, and
+    is cited by its ID. A convention is a rule with its why, and has neither.
+  - `compacting.md`'s routing row "a pattern, its example, its exception" → conventions changes to
+    name both homes. Conventions that pass the test move — moved, never restated.
+- **The work order holds what the diff cannot show.**
+  - `### Steps`: per file, the contract — a signature, an invariant of that file — or a `P-n`, and
+    what existing code it is built on. Not the implementation in English.
+  - **A contract is still enough to build from in another session** (`slicing.md` *Plan* 2): the
+    names and shapes a file adds stay; the how, in English, goes. `slice-build` still asks when a
+    step is short (`docs/decisions/settled.md`).
+  - **A rule is written in one place:** what holds inside one file is in its step; a decision,
+    convention or rule the whole slice could break is in `### Must not`, as a link.
+  - **`### Tests` goes, as §1 has it.** A test file is a file of its step: its bullet gives the
+    criterion, its **layer**, and the table, file or fixture **it joins**. A new test file or a new
+    start (app, database, server) carries its reason.
+  - **A re-implemented helper becomes a Should at design review**, from a Should at close: the
+    reviewer searches for each name the plan would define, and an accepted Should changes the work
+    order before any code (`slicing.md` *Plan* 4).
+  - `### Conflict check` stays as release 2 left it: the findings, or `None.`.
+  - **New slices take this shape in release 5; closed slices migrate in 7**, as with the falsify
+    sidecar.
+- **Tests shaped at the plan, by `test-review`'s own kinds** (`testing.md`): subsumed, one table,
+  one start, several criteria and proved below.
+  - **The design review refuses them**, from each step's test bullets, before the test is written.
+    slice-plan does not read `testing.md`, so the five kinds move into `slicing.md` *Plan*, a line
+    each, in place of its `Tests` guidance.
+  - **A criterion is proven once, at the lowest layer that can see it.** A higher layer adds one
+    wiring test a seam.
+  - **A test map a package**, in its conventions: each layer, what it proves, its fixture.
+- **Code a cheap test can reach.** Guards live in pure code where a unit test reaches them; the
+  design review asks where each new guard lives and which test reaches it. That is what a falsify
+  control costs.
+- **A run-time ceiling a test file:** `tests.file_seconds`, unset by default. `merge-check` warns on
+  a test file the slice touches that is over it in the last JUnit report (`tests.junit`). A
+  warning, not red: run time moves with machine load (§0). A file over it is split when it is
+  small, not at 6,025 lines.
+- **`init` and `adopt` ask where shared code lives**, a line a package, rather than the first tidy.
+- **`test-review` and `tidy` stay**, for what gets past the plan.
+- **No process budget rises.** `testing.md`, `reviewing.md`, `compacting.md` and `tidying.md` are at
+  theirs, `slicing.md` is at 395 of 400, `merging.md` 114 of 115 and `setup.md` 112 of 115, so each
+  rule added names the lines it replaces in the same entry. A pattern's and a test map's own rules live in their templates.
+
+Expected on new slices — estimates, to be replaced by the pace columns:
+
+| | Today, connect / pulse-v2 | Expected | Sure? |
+|---|---|---|---|
+| Slice document, lines | 179 / 124 | about 115 / 93 | fairly |
+| of that, by the falsify sidecar (*Proof*, decided before) | | −37 / −14 | yes |
+| of that, by *Written once* | | about −27 / −17 | fairly |
+| `### Steps` and `### Tests` together | 43 / 28 | about 16 / 11, in `### Steps` | fairly |
+| Tests in new work | — | 30–50% fewer | a guess |
+| Test lines in new work | — | 10–20% fewer | a guess |
+| Falsify seconds a control | 14 / 14 | about 6–8 | a guess |
+| New source lines, from reuse | — | 5–10% fewer | a weak guess |
+
+- **The document cut saves reading — the person's and the reviewer's — more than slice time.**
+  Checks are about 40% of a slice and review about 37%, overlapping (§0).
+- **The time comes from the tests:** fewer starts, smaller files and cheaper controls shorten the
+  gate and falsify.
+
 ### Rigor and lanes
 
 - **No new lanes concept.** What the review drafted as lanes already exists as `rigor: 0` (light),
@@ -412,8 +550,9 @@ v2 keeps the promise and rebuilds how it is kept.
   - Unreached guards are the gaps falsify exists to find, so they are reported for free, never left
     out.
   - Without coverage, drafting is as today. Coverage is the recommended setup, not required,
-    because pulse-v2 has none.
-- **The lexer goes once coverage drafting is proven** on both projects.
+    because a stack may have no lcov. Both projects have it by 2026-12-08, connect on each runner.
+- **The lexer goes where coverage exists, once coverage drafting is proven** on both projects. A
+  stack with no lcov keeps it, so falsify still runs on every slice (Chetan, 2026-12-08).
 - **Noise is excluded before drafting:** test doubles, demo data, dev CLIs, and guards that already
   survive on the main branch. Today they are accepted one by one afterwards.
 - **A stack may name a native mutation tool** in its profile (Stryker incremental, mutmut), as
@@ -603,15 +742,43 @@ the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of
 |---|---|---|---|
 | 1 | **CH cleanup, outcomes and the spike** | connect and pulse-v2 at CH-119 first; freeze CH-1…119 into `changelog/0.x.md`, entries grouped by release from here (§4); pace value columns (survivor → test or accepted, finding → fixed or rejected, Blocker → plan changed); the claim spike | every later row can be measured; every v2 entry in the new format |
 | 2 | **Cut** | §1 removals; the contradictions; README status; DESIGN §22/§23 → decisions and changelog; CH citations out of DESIGN and the site (§4) | process and DESIGN lines; nothing a project uses lost |
-| 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; behaviour unchanged, 460 tests green | test time; size of later diffs |
+| 2a | **What a slice writes** | two pace columns (§2), document lines per 100 code lines and test lines per source line, computed from history; nothing else | a baseline for release 5 on both projects, from before it |
+| 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; behaviour unchanged, every test green | test time; size of later diffs |
 | 4 | **Checks and CI** | queue on by default; mend lint; refuse reruns; background gates; `ci.mode`; `spry/gate` status | full gates with tests a slice (→ 1); quiet retries; CI minutes |
-| 5 | **Review and proof** | Nits collapsed; one reviewer up to N steps; design review always; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar | review spend; Blockers found; falsify hours; survivors → tests |
+| 5 | **Review and proof** | Nits collapsed; one reviewer up to N steps; design review always; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar; *Written once* (§3): `knowledge/patterns/`, the lean work order, tests shaped at the plan, the test-file ceiling, `init`'s shared-code line | review spend; Blockers found; falsify hours; survivors → tests; document lines per 100 code lines; test lines per source line; falsify seconds a control; patterns cited |
 | 6 | **Claims and backlog** | the remote branch as the claim (from the spike); daily index; `order:`; `absorbs:` | bookkeeping commits per PR; claim races (none); active time per 100 lines on tasks and bugs |
 | 7 | **Migration** | closed slices (about 1,900) to the trimmed template and the falsify sidecar; claimed state; compatibility paths removed | `check` clean on both projects |
 | 8 | **Conductor and overlays → 2.0** | `next`; grouped commands, aliases removed; skill merges; process overlays; DESIGN rewritten | process lines; update conflicts; requests a slice |
 
 The riskiest are 7 and 8, which change every project's files. They come last, after the measured
 releases have shown what to keep.
+
+### Bringing the projects over
+
+For *Written once* (§3). The standards apply to new work; nothing closed is rewritten, and release 7
+migrates closed slices' template by tool.
+
+1. **Baseline:** both projects take the pace columns (release 2a), and each compares itself before
+   and after with `pace --compare`. pulse-v2's `test-all` of
+   2026-12-08, its first with `tests.junit`, is the "before" for test time.
+2. **Harvest the patterns:** one run a package finds shapes used three times or more, to keep the
+   first set small; one used twice is offered at its next use. The person admits 10–20 a project,
+   expected, each pointing at its best exemplar.
+3. **Write the test map and the shared-code line a package**, from what exists.
+4. **Ceilings as ratchets:** a test file already over the run-time ceiling goes in a baseline at
+   today's value, as `.jscpd-baseline.json` does for clones. Nothing turns red on the first day; a
+   new file meets the real ceiling.
+5. **Retrofit the costly few only:** ranked as `tidying.md` → *Report* ranks, with a file's falsify
+   seconds as the test seconds saved. The top files get a `tidy: split`. No mass merge of tests: §0 shows
+   what it returns.
+6. **The touch rule:** a slice brings the tests inside its own diff to the standard, and nothing
+   past it.
+
+- **pulse-v2 first:** it closes more slices a week (530 against 329 since 2026-11-01), so the
+  numbers arrive sooner. Both have `tests.junit` and coverage set. Both take release 5; connect
+  starts steps 2–6 two weeks after pulse-v2.
+- **Steps 2 and 3 run once release 5 ships the pattern and test-map templates.** They write
+  knowledge files only, no code.
 
 ### Release 2 — Cut, as built
 
@@ -627,8 +794,9 @@ Chetan, 2026-12-08, on what §1 would have cost the projects:
 What §1 removes belongs to a later release when that release changes the same thing:
 
 - design review always → 5;
-- the falsify lexer → 5;
-- the claimed state, compatibility paths and slice template sections → 7, with the migration;
+- the falsify lexer → 5, where coverage exists;
+- the claimed state and compatibility paths → 7, with the migration;
+- slice template sections → 5 for new slices (§3 *Written once*), 7 for closed ones;
 - the 9 `hooks.*` booleans → 3, with the config schema;
 - skill merges, `view`, `hooks` and `done` → 8;
 - `spry run` waits for `next`.
