@@ -42,7 +42,7 @@
     python3 spry/tool/spry.py link <slice> [--branch B] [--pr N] [--owner [NAME]]   # set them in the slice's front-matter
     python3 spry/tool/spry.py link <item> --issue N   # the GitHub issue a plan item came from, added to its `issues:`
     python3 spry/tool/spry.py issues [--sync [--dry-run]] [--offline] [--json]   # each linked issue's stage; --sync sets labels and comments
-    python3 spry/tool/spry.py issues --legacy [--close]   # issues made per slice before CH-52 still open; --close closes them
+    python3 spry/tool/spry.py issues --legacy [--close]   # issues spry once made one per slice, still open; --close closes them
     python3 spry/tool/spry.py merge-message <slice> [--ci-local REASON]   # the squash commit: subject, summary, trailers
     python3 spry/tool/spry.py gate [--force] [--fast] [--full] [--failed]   # check, fast checks, affected tests — or only the changed ones when the branch adds only tests (--full: affected anyway) — then tests.always (--fast: no tests, no stamp; --failed: only the tests the last red gate named, no stamp); skipped while no code changed
     python3 spry/tool/spry.py changed --base <ref>   # for CI: code=true when anything but docs changed
@@ -1015,13 +1015,13 @@ def check(project: Project):
 
     if "issue" in (project.config.get("slices") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
-                        "`slices.issue` is gone (CH-52): a slice no longer gets a GitHub issue — remove the key; "
+                        "`slices.issue` is gone: a slice no longer gets a GitHub issue — remove the key; "
                         "issues now link to the plan items they asked for (`link <item> --issue N`)", "warning")
     mode = (project.config.get("slices") or {}).get("mode")
     if mode is not None:
         steps_max = ((project.config.get("slices") or {}).get("steps") or {}).get("max")
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
-                        "`slices.mode` is gone (CH-88): every slice is built in steps — remove the key"
+                        "`slices.mode` is gone: every slice is built in steps — remove the key"
                         + ("; to keep one change a slice, as `split` did, set `slices.steps.max` to 1 "
                            "(until then the tool reads it as 1)" if mode != "steps" and steps_max is None else ""), "warning")
     related = ((project.config.get("slices") or {}).get("steps") or {}).get("related")
@@ -2028,7 +2028,7 @@ def link_slice(project: Project, slice_id: str, fields: dict) -> str:
     if item is None or item.type != "slice":
         raise SystemExit(f"no slice {slice_id}")
     if "issue" in fields:
-        raise SystemExit("a slice gets no GitHub issue (CH-52) — link the issue to the story, bug or task it asked "
+        raise SystemExit("a slice gets no GitHub issue — link the issue to the story, bug or task it asked "
                          f"for: `link {item.parent.id if item.parent else '<item>'} --issue N`")
     if not fields:
         raise SystemExit("nothing to set — give --branch, --pr or --owner")
@@ -8137,7 +8137,7 @@ def run_phase(project: Project, item: Item) -> tuple:
         return "plan", item.state
     steps = [s for s in slice_steps(item.text) if s["n"]]
     if not steps:
-        raise PlanError(f"{item.id} has no `### Steps` — a work order from before CH-88: run its skills by hand")
+        raise PlanError(f"{item.id} has no `### Steps` — a work order written before slices had steps: run its skills by hand")
     head = step_head(project, item, None)
     if head is None:
         raise PlanError(f"cannot find {item.id}'s branch here or on {REMOTE} — `git fetch {REMOTE}`")
@@ -8707,7 +8707,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         return 1
     head = head or "HEAD"
     if not slice_steps(item.text):
-        say(f"{item.id} has no `### Steps` — a work order from before CH-88: it is one step, committed by hand "
+        say(f"{item.id} has no `### Steps` — a work order written before slices had steps: it is one step, committed by hand "
             "and read by one reviewer")
         return 1
     base = step_base(project, base)
@@ -11111,7 +11111,7 @@ def pace_returned(chosen: list, weights: dict) -> list:
         return []
     return ["", "## What each step returned", "",
             "Each reading step's cost beside what the slice files say it found. A survivor counts as caught by a test only "
-            "once a run after CH-122 records it; a slice with no record of a step is left out of its row.", "",
+            "once a run on spry 0.110.0 or later records it; a slice with no record of a step is left out of its row.", "",
             "| step | slices with a record | cost | returned |", "|---|---:|---|---|"] + rows
 
 
@@ -12849,7 +12849,7 @@ def main(argv=None) -> int:
     p.add_argument("--dry-run", action="store_true", help="with --sync: say what would change, change nothing")
     p.add_argument("--offline", action="store_true", help="do not ask gh: the stages from the plan alone")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--legacy", action="store_true", help="issues made per slice before CH-52 that are still open")
+    p.add_argument("--legacy", action="store_true", help="issues spry once made one per slice that are still open")
     p.add_argument("--close", action="store_true", help="with --legacy: close them, each with a comment")
     p = sub.add_parser("brief", help="a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer")
     p.add_argument("slice")

@@ -100,6 +100,14 @@ Format:
 - **Adapt:** nothing.
 - **Migrate:** nothing.
 
+### CH-130 · The tool, the skills and the process cite no CH
+
+- **Touches:** `tool/spry.py`, `process/merging.md`, `process/slicing.md`, `skills/pace`
+- **Why:** a warning, a rule or a step said which changelog entry made it, which tells the reader
+  nothing they can act on. Each now says what is and what to do; the changelog and git hold when.
+- **Adapt:** nothing.
+- **Migrate:** nothing.
+
 ### Taken with the tool
 
 - CH-129 · `owners --from-prs` goes — a one-time backfill of slice owners from pull request authors,
