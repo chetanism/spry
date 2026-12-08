@@ -80,3 +80,13 @@ Format:
   check ran.
 - **Adapt:** nothing.
 - **Migrate:** nothing — the dated form is still accepted.
+
+### CH-127 · `worktree list` shows what each worktree is doing; `watch`, `say` and the progress log go
+
+- **Touches:** `tool/spry.py`, `process/slicing.md`, `templates/spry.config.json`
+- **Why:** about 380 lines for a panel and a log; `say` was run twice in two projects. `worktree
+  list` now shows what `watch` did — the claim, the slice's step, what the session is doing, the
+  heavy-check lock — without a log. The commands that wrote the log still renew the claim.
+- **Adapt:** nothing.
+- **Migrate:** remove `progress` from `spry/spry.config.json` (`check` warns while it is there) and
+  delete `.spry/progress/` in the main checkout.

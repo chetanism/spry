@@ -6063,7 +6063,7 @@ SETUP_SEEN = ("python3 -c \"import os; e = os.environ; open('.setup-seen', 'w').
 
 
 class Worktrees(Base):
-    """Worktrees made, claimed, sent home and pruned by the tool; the progress log `watch` reads (§24)."""
+    """Worktrees made, claimed, listed, sent home and pruned by the tool (§24)."""
 
     def setUp(self):
         config = {**CONFIG, "main_branch": "main", "hooks": {"session": True, "session_end": True},
@@ -6190,8 +6190,6 @@ class Worktrees(Base):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.git_in(tree, "branch", "--show-current").strip(), "alt1")
         self.assertEqual(self.git_in(tree, "rev-parse", "HEAD"), self.git_in(self.root, "rev-parse", "main"))
-        events = spry.progress_events(spry.Project(self.root, load=False))
-        self.assertEqual([(e["worktree"], e["stage"]) for e in events], [("one", "home")])
         self.assertEqual(self.run_tool("worktree", "home")[0], 1, "the main checkout rests on main")
 
     def test_prune_removes_slot_trees_no_run_owns(self):
@@ -6221,7 +6219,7 @@ class Worktrees(Base):
         listed = self.git_in(self.root, "worktree", "list")
         self.assertNotIn("spry-falsify", listed)
 
-    def test_each_command_writes_the_log_in_the_main_checkout(self):
+    def test_a_command_in_a_worktree_renews_its_claim(self):
         self.run_tool("worktree", "new", "one")
         tree = self.path("one")
         self.run_tool("worktree", "claim", "one")
@@ -6229,27 +6227,12 @@ class Worktrees(Base):
         with open(record) as handle:
             before = json.load(handle)["claim"]["at"]
         time.sleep(0.15)
-        self.assertEqual(self.run_tool("say", "routes", "written", "--slice", "SL-1", root=tree)[0], 0)
         self.run_tool("gate", "--fast", root=tree)
-        events = spry.progress_events(spry.Project(self.root, load=False))
-        self.assertEqual([(e["worktree"], e["stage"], e["said"]) for e in events],
-                         [("one", "say", "routes written"), ("one", "gate", "gate --fast green")])
-        self.assertEqual(events[0]["slice"], "SL-1")
         with open(record) as handle:
-            self.assertGreater(json.load(handle)["claim"]["at"], before, "a worktree that reports keeps its claim")
-        with unittest.mock.patch.object(spry, "PROGRESS_LIMIT", 200):
-            for n in range(30):
-                spry.progress_event(spry.Project(self.root, load=False), "say", f"line {n}")
-        self.assertLessEqual(len(spry.progress_events(spry.Project(self.root, load=False))), 40)
+            self.assertGreater(json.load(handle)["claim"]["at"], before, "a worktree that works keeps its claim")
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "progress")), "no log is written")
 
-    def test_gate_said(self):
-        steps = [["spry check", 0.1, True], ["lint", 2.0, False], ["types", 1.0, False]]
-        self.assertEqual(spry.gate_said(1, {"steps": steps}, False, False), "gate red: lint, types")
-        self.assertEqual(spry.gate_said(0, {"steps": [], "skipped": "stamp"}, False, False),
-                         "gate skipped: no code changed since green")
-        self.assertEqual(spry.gate_said(0, {"steps": []}, True, False), "gate --fast green")
-
-    def test_watch_shows_each_worktree_its_slice_and_step(self):
+    def test_worktree_list_shows_each_slices_step_and_its_session(self):
         self.run_tool("worktree", "new", "one")
         tree = self.path("one")
         self.run_tool("worktree", "claim", "one")
@@ -6261,15 +6244,21 @@ class Worktrees(Base):
         with open(doc, "w") as handle:
             handle.write(text)
         self.git_in(tree, "commit", "-qam", "SL-1 step 1: Routes", "-m", "Step: SL-1/1")
-        self.run_tool("say", "routes done", root=tree)
-        page = spry.watch_render(spry.Project(self.root, load=False), width=200)
-        self.assertIn("one #1 · sl-1-a", page)
-        self.assertIn("claimed by pid", page)
-        self.assertIn("S-1 › SL-1 Slice SL-1 · step 2 of 2 · Page", page, "the story the slice belongs to")
-        self.assertIn("routes done", page)
-        self.assertNotIn("quiet for", page)
-        later = spry.watch_render(spry.Project(self.root, load=False), width=200, now=time.time() + 2 * 3600)
-        self.assertRegex(later, r"quiet for (1h5\d|2h0\d)")
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, True)
+        folder = os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(tree).rstrip(os.sep)))
+        os.makedirs(folder)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 120))
+        with open(os.path.join(folder, "s.jsonl"), "w") as handle:
+            handle.write(json.dumps({"type": "assistant", "timestamp": stamp, "requestId": "r1", "message": {
+                "stop_reason": "tool_use", "usage": {"input_tokens": 42000, "output_tokens": 10},
+                "content": [{"type": "tool_use", "id": "t1", "name": "AskUserQuestion", "input": {}}]}}) + "\n")
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": home}):
+            code, out = self.run_tool("worktree", "list")
+        self.assertEqual(code, 0, out)
+        self.assertIn("one · #1 · `sl-1-a` · claimed by pid", out)
+        self.assertIn("    S-1 › SL-1 Slice SL-1 · step 2 of 2 · Page", out, "the story the slice belongs to")
+        self.assertRegex(out, r"    asked you a question · 2m · context 42k")
 
     def test_transcripts_say_what_a_session_waits_on(self):
         log = os.path.join(self.root, "log.jsonl")

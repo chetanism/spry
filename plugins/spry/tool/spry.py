@@ -51,8 +51,6 @@
     python3 spry/tool/spry.py review-check <payload.json> --diff <file|-> [--own]   # would GitHub take this review?
     python3 <plugin>/tool/spry.py install --agent <generic|claude|cursor|gemini> [--root <project>]
     python3 spry/tool/spry.py worktree list | new [name] | claim <name|index> | release [name] | home [name] | prune [--kept]
-    python3 spry/tool/spry.py say "<text>" [--slice SL-n]   # a milestone line for `watch`, by hand
-    python3 spry/tool/spry.py watch [-n seconds] [--once]   # a panel per worktree: claim, slice, step, last milestones
 
 Run from anywhere inside the project, or pass --root. The project root is the nearest directory
 above the current one holding `spry/spry.config.json`.
@@ -1075,6 +1073,10 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`planning.review` is gone: every new plan item is reviewed before it goes `ready` — remove the key",
                         "warning")
+    if "progress" in project.config:
+        project.problem(os.path.join(project.spry, "spry.config.json"), 1,
+                        "`progress` is gone: `worktree list` shows each worktree's step and what its session is doing, "
+                        "with no log — remove the key", "warning")
     if "pick" in (project.config.get("slices") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.pick` is gone: `slice-open` with no ID lists the first four ready slices and recommends "
@@ -2809,7 +2811,7 @@ def session_context(project: Project) -> int | None:
     """Tokens of context this checkout's agent session carries, from its newest log — the session that
     made this call spoke last. None when no log is found."""
     try:
-        transcript = watch_session({"path": tree_top(project.root)}, project, time.time())
+        transcript = session_log({"path": tree_top(project.root)}, project, time.time())
     except (OSError, ValueError):
         return None
     return transcript.context if transcript and transcript.context else None
@@ -7743,8 +7745,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
     for level, text in lines:
         say(f"{mark[level]} {text}")
     blocks = [t for level, t in lines if level == "block"]
-    progress_event(project, "merge-check", "merge-ready: " + ("ready" if not blocks else
-                                                               f"{len(blocks)} block{'s' if len(blocks) != 1 else ''}"), item.id)
+    claim_touch(project)
     if blocks:
         say(f"{len(blocks)} thing{'s block' if len(blocks) != 1 else ' blocks'} the merge")
         return 1
@@ -7911,7 +7912,7 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
         say(f"✗ gh pr merge failed: {last_line(done)} — nothing merged")
         return 1
     say(f"✓ merged PR #{pr} — {subject.strip()}")
-    progress_event(project, "merge", f"merged #{pr}", item.id)
+    claim_touch(project)
     git(project.root, "push", "-q", REMOTE, "--delete", branch)  # gone already when GitHub deletes head branches
 
     conf = worktrees_config(project)
@@ -8057,7 +8058,7 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
             link_slice(Project(project.root), slice_id, {"pr": pr})
             commit_docs(project, [rel], f"docs(slice): {slice_id} PR #{pr}", say)
             push_branch(project, branch, say)
-        progress_event(project, "open", f"opened, PR #{pr}", slice_id)
+        claim_touch(project)
         built_by = owner_of(Project(project.root).items[slice_id])
         say(f"next: build {slice_id}" + (f" — `step {slice_id}`" if slice_steps(item.text) else "")
             + ("" if built_by else f" — it needs a builder: `/spry:slice-build {slice_id}` takes it"))
@@ -8091,7 +8092,7 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
     if done.returncode != 0:
         raise SystemExit(f"`gh pr ready {pr}` failed: {last_line(done)}")
     say(f"✓ PR #{pr} ready for review")
-    progress_event(project, "close", f"closed, PR #{pr} ready", slice_id)
+    claim_touch(project)
     return 0
 
 
@@ -8149,7 +8150,7 @@ def take(project: Project, slice_id: str, part: str = "build", force: bool = Fal
         raise SystemExit(f"`git push` of `{branch}` was refused: {last_line(done)} — someone pushed first; "
                          f"`take {slice_id}` again reads what they did. Nothing taken")
     say(f"✓ pushed `{branch}` — {slice_id} is {me}'s to {part}")
-    progress_event(project, part, took, slice_id)
+    claim_touch(project)
     return 0
 
 
@@ -8879,8 +8880,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 + (f" — {', '.join(named)}" if named else f" — {GATE_LOG}"))
         else:
             say(f"step {k} not committed: the fast checks are red")
-        red = [line[2:].split(" · ")[0] for line in said if line.startswith("✗ ")]
-        progress_event(project, "step", f"step {k} of {total} not committed: red {', '.join(red) or 'checks'}", item.id)
+        claim_touch(project)
         return code
     added = git(project.root, "add", "-A", "--", ".")
     made = git(project.root, "commit", "-q", "-m", f"{item.id} step {k}: {step['title']}", "-m", f"Step: {item.id}/{k}") \
@@ -8894,7 +8894,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     over = step_size_line(project, k, sha)
     if over:
         say(f"! {over} — split it before the next step (`git reset --soft HEAD^`), or a person accepts it at the merge")
-    progress_event(project, "step", f"step {k} of {total} committed ({sha})", item.id)
+    claim_touch(project)
     stop = context_stop(project, f"/spry:slice-build {item.id}") if k < total else None
     if stop:
         # The step is committed, so nothing is lost: the next session starts at step k + 1 from the commits.
@@ -9184,14 +9184,13 @@ def gate(project: Project, force: bool = False, say=print, fast: bool = False, f
         code = rerun_failed(project, say, seen)
         pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=True,
                  failed=True, **seen)
-        progress_event(project, "gate", gate_said(code, seen, True, True))
+        claim_touch(project)
         return code
     code = run_gate(project, force, say, fast, full, seen, step_tests, related)
     # A wait for the lock is another run's time: `waited` records it, `seconds` leaves it out.
     pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=fast, full=full,
              force=force, **seen)
-    if step_tests is None:  # a step's commit says its own line
-        progress_event(project, "gate", gate_said(code, seen, fast, False))
+    claim_touch(project)
     return code
 
 
@@ -11685,8 +11684,6 @@ def memory_text(report: dict) -> str:
 
 WORKTREE_DEFAULTS = {"dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 4, "setup": "", "share": [],
                      "stale_after": 12}
-PROGRESS_DEFAULTS = {"transcripts": False, "quiet": 15, "keep": 400}
-PROGRESS_LIMIT = 256 * 1024  # over this many bytes, the log keeps its newest `progress.keep` lines
 SESSION_ENV = ("SPRY_SESSION", "CLAUDE_CODE_SESSION_ID")
 AGENT_PID_ENV = ("SPRY_SESSION_PID", "CLAUDE_PID")
 AGENT_PROCESS = re.compile(r"(?:^|[/\\\s])(?:claude(?:\.exe)?|claude-code)(?:\s|$)|@anthropic-ai[/\\]claude-code", re.I)
@@ -11711,17 +11708,6 @@ def worktrees_config(project: Project) -> dict | None:
         raise SystemExit("spry.config.json: worktrees.share is a list of paths")
     if not isinstance(conf["home_branch"], str) or not re.search(r"\{(?:index|name)\}", conf["home_branch"]):
         raise SystemExit("spry.config.json: worktrees.home_branch names each worktree's branch: `alt{index}` or `{name}`")
-    return conf
-
-
-def progress_config(project: Project) -> dict:
-    conf = {**PROGRESS_DEFAULTS, **(project.config.get("progress") or {})}
-    if conf["transcripts"] not in (False, None, "", "claude-code"):
-        raise SystemExit("spry.config.json: progress.transcripts is false or \"claude-code\"")
-    try:
-        conf["quiet"], conf["keep"] = float(conf["quiet"]), max(10, int(conf["keep"]))
-    except (TypeError, ValueError):
-        raise SystemExit("spry.config.json: progress.quiet is minutes, progress.keep a number of lines")
     return conf
 
 
@@ -12085,7 +12071,7 @@ def worktree_home(project: Project, conf: dict, given: str | None, say=print) ->
         return 1
     sha = git(row["path"], "rev-parse", "--short", "HEAD").stdout.strip()
     say(f"{row['name']} on `{home}` at {base} ({sha})")
-    progress_event(project, "home", f"on {home} at {base} ({sha})", root=row["path"])
+    claim_touch(project, root=row["path"])
     return 0
 
 
@@ -12154,8 +12140,10 @@ def row_slice(row: dict) -> tuple:
     return ident, names.read(doc) or "", f"{folder.group(1)}-{folder.group(2)}" if folder else None
 
 
-def worktree_list(project: Project, conf: dict, say=print) -> int:
-    rows = worktree_rows(project, conf)
+def worktree_list(project: Project, conf: dict, say=print, now: float | None = None) -> int:
+    """Each worktree: its index, branch and claim; the step its slice is at; what its agent session is
+    doing, from Claude Code's session log."""
+    rows, now = worktree_rows(project, conf), now or time.time()
     for row in rows:
         record = row.get("record") or {}
         index = f"#{record['index']}" if record.get("index") else ("—" if not row["main"] else "main")
@@ -12168,100 +12156,64 @@ def worktree_list(project: Project, conf: dict, say=print) -> int:
         if row.get("gone"):
             say(f"{row['name']} · {index} · gone — `worktree prune` forgets it")
             continue
-        ident, text, _parent = row_slice(row)
-        slice_said = ""
-        if ident:
-            fm = parse_front_matter(text)[0] or {}
-            slice_said = f" · {ident} {fm.get('state', '?')}"
         parts = [row["name"], index, f"`{row['branch'] or 'detached'}`"] + ([claim] if claim else [])
-        say(" · ".join(parts) + slice_said)
+        say(" · ".join(parts))
         say(f"    {row['path']}")
+        stage = worktree_stage(row, project)
+        if stage:
+            say(f"    {stage}")
+        try:
+            session = session_log(row, project, now)
+        except (OSError, ValueError):
+            session = None
+        if session:
+            doing, _asks = session.state(now)
+            say(f"    {doing} · context {session.context // 1000}k")
+    try:
+        locks = [p for p in lock_paths(project) if os.path.exists(native(p))]
+    except SystemExit:
+        locks = []
+    for lock in locks:
+        with open(native(lock), "a+") as handle:
+            if not lock_try(handle):
+                say(lock_holder(lock))
     left = conf["max"] - sum(1 for r in rows if r.get("record") and not r.get("gone"))
     if left > 0:
         say(f"{left} more under `worktrees.max` — `worktree new` makes one")
     return 0
 
 
-# -- progress: one line per milestone, written by the tool
+# -- a claim lives while its worktree works
 
-def progress_path(project: Project) -> str:
-    return spry_home(project, "progress", "events.jsonl")
-
-
-def progress_event(project: Project, stage: str, said: str, slice_id: str | None = None, root: str | None = None) -> None:
-    """One line in the main checkout's `.spry/progress/events.jsonl`. Never fails the command it reports."""
+def claim_touch(project: Project, root: str | None = None) -> None:
+    """Renew the claim of the worktree this command runs in: a step, a gate, a falsify run, an open, a close, a
+    merge. A claim nobody renews for `worktrees.stale_after` hours is stale. Never fails the command."""
     try:
-        top = tree_top(root or project.root)
-        branch = git(top, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
         conf = worktrees_config(project)
-        name = "main"
-        if conf is not None:
-            rows = worktree_rows(project, conf)
-            row = next((r for r in rows if r["path"] == top), None)
-            name = row["name"] if row else os.path.basename(top)
-            record = (row or {}).get("record") or {}
-            if record.get("claim"):  # a claim lives while its worktree reports
-                with file_lock(spry_home(project, "worktrees", ".lock"), wait=5):
-                    fresh = worktree_records(project).get(record["name"])
-                    if fresh and fresh.get("claim"):
-                        fresh["claim"]["at"] = round(time.time(), 1)
-                        write_json(record_path(project, record["name"]), fresh)
-        elif top != tree_top(pace_root(project)):
-            name = os.path.basename(top)
-        line = json.dumps({"at": round(time.time(), 1), "worktree": name, "root": top, "branch": branch,
-                           **({"slice": slice_id} if slice_id else {}), "stage": stage, "said": said[:300]},
-                          ensure_ascii=False)
-        path, keep = progress_path(project), progress_config(project)["keep"]
-        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
-        with file_lock(path + ".lock", wait=5):
-            with open(native(path), "a+", encoding="utf-8", newline="\n") as handle:
-                handle.write(line + "\n")
-                if handle.tell() > PROGRESS_LIMIT:
-                    handle.seek(0)
-                    kept = handle.readlines()[-keep:]
-                    handle.seek(0)
-                    handle.truncate()
-                    handle.writelines(kept)
+        if conf is None:
+            return
+        top = tree_top(root or project.root)
+        row = next((r for r in worktree_rows(project, conf) if r["path"] == top), None)
+        record = (row or {}).get("record") or {}
+        if record.get("claim"):
+            with file_lock(spry_home(project, "worktrees", ".lock"), wait=5):
+                fresh = worktree_records(project).get(record["name"])
+                if fresh and fresh.get("claim"):
+                    fresh["claim"]["at"] = round(time.time(), 1)
+                    write_json(record_path(project, record["name"]), fresh)
     except (OSError, ValueError, SystemExit, subprocess.SubprocessError):
         pass
 
 
-def progress_events(project: Project) -> list:
-    try:
-        text = read(progress_path(project))
-    except OSError:
-        return []
-    out = []
-    for line in text.split("\n"):
-        try:
-            event = json.loads(line) if line.strip() else None
-        except ValueError:
-            continue
-        if isinstance(event, dict) and "at" in event:
-            out.append(event)
-    return out
+# -- what a worktree is doing: its slice's step, and its agent session
 
 
-def gate_said(code: int, seen: dict, fast: bool, failed: bool) -> str:
-    kind = "gate --failed" if failed else "gate --fast" if fast else "gate"
-    if seen.get("skipped") == "failed":
-        return f"{kind} red, not run again: the code is unchanged"
-    if seen.get("skipped"):
-        return f"{kind} skipped: " + ("no code changed since green" if seen["skipped"] == "stamp" else "only documents changed")
-    if code == 0:
-        return f"{kind} green"
-    red = [name for name, _seconds, ok in seen.get("steps") or [] if not ok]
-    return f"{kind} red: {', '.join(red) or 'see .spry/gate/last.log'}"
-
-
-# -- watch
-
-def watch_ago(seconds: float) -> str:
+def ago(seconds: float) -> str:
     s = max(0, int(seconds))
     return f"{s}s" if s < 60 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h{s % 3600 // 60:02d}"
 
 
-def watch_stage(row: dict, project: Project) -> str | None:
+def worktree_stage(row: dict, project: Project) -> str | None:
     """`S-2 › SL-4 <title> · step 2 of 4 · <step>` from the slice file, the folder it sits in and the
     branch's `Step:` trailers."""
     ident, text, parent = row_slice(row)
@@ -12341,7 +12293,7 @@ class Transcript:
             for block in content if isinstance(content, list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
                     given = block.get("input") if isinstance(block.get("input"), dict) else {}
-                    self.pending[block.get("id")] = (block.get("name"), watch_doing(block), at,
+                    self.pending[block.get("id")] = (block.get("name"), tool_doing(block), at,
                                                      bool(given.get("run_in_background")))
         elif kind == "user":
             for block in content if isinstance(content, list) else []:
@@ -12363,20 +12315,20 @@ class Transcript:
         """(text, waits_on_you) — what the session is doing now."""
         asked = [p for p in self.pending.values() if p[0] == "AskUserQuestion"]
         if asked:
-            return f"asked you a question · {watch_ago(now - asked[0][2])}", True
+            return f"asked you a question · {ago(now - asked[0][2])}", True
         if self.pending:
             name, text, started, _bg = max(self.pending.values(), key=lambda p: p[2])
-            return f"running: {text} · {watch_ago(now - started)}", False
+            return f"running: {text} · {ago(now - started)}", False
         waiting = [w for w in self.background.values() if now - w[2] < 3 * 3600]
         if self.stop == "end_turn":
             if waiting:
                 name, text, started = max(waiting, key=lambda p: p[2])
-                return f"waiting on: {text} · {watch_ago(now - started)}", False
-            return f"waiting on you · {watch_ago(now - self.last)}", True
-        return f"working · {watch_ago(now - self.last)} ago", False
+                return f"waiting on: {text} · {ago(now - started)}", False
+            return f"waiting on you · {ago(now - self.last)}", True
+        return f"working · {ago(now - self.last)} ago", False
 
 
-def watch_doing(block: dict) -> str:
+def tool_doing(block: dict) -> str:
     given = block.get("input") if isinstance(block.get("input"), dict) else {}
     name = block.get("name") or "?"
     if name == "Bash":
@@ -12391,7 +12343,7 @@ def watch_doing(block: dict) -> str:
 TRANSCRIPTS: dict = {}
 
 
-def watch_session(row: dict, project: Project, now: float) -> Transcript | None:
+def session_log(row: dict, project: Project, now: float) -> Transcript | None:
     """The session log of the worktree that spoke last, among the three written most recently in 48 hours:
     `/clear` starts a new file and touches the old one."""
     home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
@@ -12405,98 +12357,6 @@ def watch_session(row: dict, project: Project, now: float) -> Transcript | None:
         transcript.read(weights)
         read_.append(transcript)
     return max(read_, key=lambda t: t.last)
-
-
-def watch_render(project: Project, colour: bool = False, width: int | None = None, now: float | None = None) -> str:
-    now = now or time.time()
-    conf = worktrees_config(project) or {**WORKTREE_DEFAULTS}
-    progress = progress_config(project)
-    bold, dim, red, yellow, reset = ("\033[1m", "\033[2m", "\033[31m", "\033[33m", "\033[0m") if colour else ("",) * 5
-    width = width or shutil.get_terminal_size((120, 40)).columns
-    events = progress_events(project)
-    by_root: dict = {}
-    for event in events:
-        by_root.setdefault(os.path.realpath(str(event.get("root") or "")), []).append(event)
-    top = [f"{time.strftime('%H:%M:%S', time.localtime(now))} · spry watch"]
-    locks = []
-    try:
-        locks = [p for p in lock_paths(project) if os.path.exists(native(p))]
-    except SystemExit:
-        pass
-    held = []
-    for lock in locks:
-        with open(native(lock), "a+") as handle:
-            if not lock_try(handle):
-                held.append(lock_holder(lock))
-    if locks:
-        top.append("; ".join(held) if held else "heavy-check lock free")
-    panels = []
-    for row in worktree_rows(project, conf):
-        if row.get("gone"):
-            continue
-        said = by_root.get(row["path"], [])
-        record = row.get("record") or {}
-        index = f" #{record['index']}" if record.get("index") else ""
-        lines = [(bold, f"{row['name']}{index} · {row['branch'] or 'detached'}")]
-        state, held = claim_state(record, conf), record.get("claim") or {}
-        if not row["main"]:
-            lines.append(("", "free" if state == "free" else
-                          f"claimed by pid {held.get('pid')} · {watch_ago(now - float(held.get('since') or now))}"
-                          + (" · stale" if state == "stale" else "")))
-        stage = watch_stage(row, project)
-        if stage:
-            lines.append(("", stage))
-        transcript = watch_session(row, project, now) if progress["transcripts"] == "claude-code" else None
-        last = max([e["at"] for e in said] + [transcript.last if transcript else 0])
-        if transcript:
-            text, asks = transcript.state(now)
-            lines.append((yellow if asks else "", text))
-            fresh = f" · {'cleared' if transcript.cleared else 'started'} {watch_ago(now - transcript.begun)} ago" \
-                if transcript.begun else ""
-            lines.append((dim, f"context {transcript.context // 1000}k · spend {transcript.spend / 1e6:.1f}M{fresh}"))
-        if said:
-            for event in said[-5:]:
-                lines.append(("", f"{time.strftime('%H:%M', time.localtime(event['at']))} {event.get('said') or event.get('msg') or ''}"))
-        if last:
-            quiet = now - last > progress["quiet"] * 60
-            busy = state == "live" or (transcript and not transcript.state(now)[1])
-            mark = (red, f"quiet for {watch_ago(now - last)}") if quiet and busy else (dim, f"last {watch_ago(now - last)} ago")
-            lines.append(mark)
-        elif not row["main"] and state == "free":
-            lines.append((dim, "nothing yet"))
-        if row["main"] and not said and not stage and not transcript:
-            continue
-        panels.append(lines)
-    if not panels:
-        return "\n".join(top + ["", "no worktree has reported yet"])
-    per_row = max(1, min(len(panels), width // 50))
-    cell = max(20, (width - 3 * (per_row - 1)) // per_row)
-    out = [" · ".join(top), ""]
-    for i in range(0, len(panels), per_row):
-        group = panels[i:i + per_row]
-        for k in range(max(len(p) for p in group)):
-            cells = []
-            for panel in group:
-                style, text = panel[k] if k < len(panel) else ("", "")
-                text = text if len(text) <= cell else text[:cell - 1] + "…"
-                cells.append(f"{style}{text}{reset if style else ''}{' ' * (cell - len(text))}")
-            out.append(" │ ".join(cells).rstrip())
-        out.append("")
-    return "\n".join(out).rstrip() + "\n"
-
-
-def watch(project: Project, every: float, once: bool, say=print) -> int:
-    colour = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-    if once:
-        say(watch_render(project, colour).rstrip())
-        return 0
-    try:
-        while True:
-            sys.stdout.write("\033[H\033[J" + watch_render(project, colour))
-            sys.stdout.flush()
-            time.sleep(max(1.0, every))
-    except KeyboardInterrupt:
-        return 0
 
 
 def worktree_command(project: Project, args, say=print) -> int:
@@ -13190,7 +13050,7 @@ def main(argv=None) -> int:
     p.add_argument("name", choices=AGENT_HOOKS)
     p = sub.add_parser("worktree", help="the worktrees sessions build in: list, make, claim, release, home, prune (§24)")
     wsub = p.add_subparsers(dest="action", required=True)
-    wsub.add_parser("list", help="every worktree: index, branch, claim, slice")
+    wsub.add_parser("list", help="every worktree: index, branch, claim, its slice's step, what its session is doing")
     q = wsub.add_parser("new", help="make one under worktrees.dir on its home branch at the main branch's head, then set it up")
     q.add_argument("name", nargs="?")
     q = wsub.add_parser("claim", help="take a worktree for this session; refuses one a live session holds")
@@ -13202,12 +13062,6 @@ def main(argv=None) -> int:
     q.add_argument("name", nargs="?")
     q = wsub.add_parser("prune", help="remove falsify slot trees no run owns, and records of worktrees that are gone")
     q.add_argument("--kept", action="store_true", help="also the slot trees kept warm between runs")
-    p = sub.add_parser("say", help="add a milestone line to the progress log, for `watch`")
-    p.add_argument("text", nargs="+")
-    p.add_argument("--slice", help="the slice it is about (default: none)")
-    p = sub.add_parser("watch", help="a panel per worktree: claim, slice and step, last milestones, quiet ones marked")
-    p.add_argument("-n", type=float, default=5.0, metavar="SECONDS", help="redraw every N seconds (default 5)")
-    p.add_argument("--once", action="store_true", help="draw once and stop")
     p = sub.add_parser("review-check", help="would GitHub take this review as it stands? exit 1 if not")
     p.add_argument("payload", help="the review's JSON: commit_id, event, body, comments")
     p.add_argument("--diff", required=True, help="the pull request's diff (`gh pr diff <n>`), or - for stdin")
@@ -13231,7 +13085,7 @@ def main(argv=None) -> int:
         here = args.root or find_root(os.getcwd())
         if here:
             with contextlib.suppress(SystemExit, OSError):
-                progress_event(Project(here, load=False), "review", "review-check: " + said)
+                claim_touch(Project(here, load=False))
         return 1 if problems else 0
 
     if args.command == "agent-hook":
@@ -13274,7 +13128,7 @@ def main(argv=None) -> int:
         return 2
     # `new`, `claim` and `release` open only the files they write (`Names`), `memory-check` only the
     # items a memory names; a document needs the plan.
-    light = args.command in ("claim", "release", "memory-check", "worktree", "say", "watch", "proc") or (args.command == "new" and args.type not in DOCUMENT_KINDS)
+    light = args.command in ("claim", "release", "memory-check", "worktree", "proc") or (args.command == "new" and args.type not in DOCUMENT_KINDS)
     project = Project(root, load=not light)
 
     if args.command == "check":
@@ -13300,11 +13154,6 @@ def main(argv=None) -> int:
         return 0
     if args.command == "worktree":
         return worktree_command(project, args)
-    if args.command == "say":
-        progress_event(project, "say", " ".join(args.text), args.slice)
-        return 0
-    if args.command == "watch":
-        return watch(project, args.n, args.once)
     if args.command == "coverage":
         print(coverage_block(project, os.path.join(project.spry, "COVERAGE.md")))
         return 0
@@ -13484,8 +13333,7 @@ def main(argv=None) -> int:
             print(f"{mark[level]} {text}")
         blocks = sum(1 for s, _ in lines if s == "block")
         pace_log(project, "merge-check", time.time() - started, slice=args.slice, blocks=blocks)
-        progress_event(project, "merge-check", "merge-check: " + ("ready to merge" if not blocks else
-                                                                   f"{blocks} block{'s' if blocks != 1 else ''}"), args.slice)
+        claim_touch(project)
         if not blocks:
             pace_on_merge_check(project, args.slice)
         print("ready to merge" if not blocks else f"{blocks} thing{'s block' if blocks != 1 else ' blocks'} the merge")
@@ -13571,8 +13419,7 @@ def main(argv=None) -> int:
                 counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
                 pace_log(project, "falsify", time.time() - started - waited, controls=len(results),
                          **({"waited": waited} if waited >= 0.1 else {}), **counts)
-                progress_event(project, "falsify", "falsify " + (", ".join(f"{n} {r}" for r, n in counts.items() if n) or "ran nothing"),
-                               args.record)
+                claim_touch(project)
         except PlanError as e:
             print("plan refused: " + str(e), file=sys.stderr)
             return 1

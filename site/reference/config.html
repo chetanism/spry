@@ -114,7 +114,6 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
   "memory": { "index_lines": 60, "index_bytes": 8000, "line_chars": 200, "stale_days": 30 },
   "slices": { "design_review": false, "fresh_context": 150000, "light": { "max_lines": 300, "never": ["**/migrations/**", "**/*.sql"] }, "steps": { "max": 5, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": "" } },
   "worktrees": { "dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 4, "setup": "", "share": [], "stale_after": 12 },
-  "progress": { "transcripts": false, "quiet": 15, "keep": 400 },
   "run": { "command": ["claude"], "args": [], "models": {}, "review": "ask", "timeout": 90, "max_sessions": 12 },
   "main_branch": "main",
   "mint": "local"
@@ -291,10 +290,10 @@ off, so a project set up before 0.34.0 has none until it takes them. New project
   </tbody>
 </table>
 
-<h2>Worktrees and progress</h2>
+<h2>Worktrees</h2>
 
 <p>All optional. Without a <code>worktrees</code> block, <code>spry.py worktree</code> says so and nothing
-else changes; the progress log and <code>spry.py watch</code> work either way. See
+else changes. See
 <a href="../guides/team.html#worktrees">Worktrees</a>.</p>
 
 <table>
@@ -305,10 +304,7 @@ else changes; the progress log and <code>spry.py watch</code> work either way. S
     <tr><td><code>worktrees.max</code></td><td>How many worktrees <code>worktree new</code> makes; each gets an index from 1 to this.</td><td><code>4</code></td></tr>
     <tr><td><code>worktrees.setup</code></td><td>Your script, run once in a new worktree with <code>SPRY_WORKTREE</code> (its index) and <code>SPRY_WORKTREE_NAME</code> set: create its database, pick its ports, write its <code>.env</code>. Falsify slots run it too, with <code>SPRY_FALSIFY_SLOT</code> set as well, so one script isolates both.</td><td><code>""</code></td></tr>
     <tr><td><code>worktrees.share</code></td><td>Files copied from the main checkout into a new worktree before the set-up — an <code>.env.example</code>, say.</td><td><code>[]</code></td></tr>
-    <tr><td><code>worktrees.stale_after</code></td><td>Hours after which a claim whose worktree wrote nothing can be taken by another session.</td><td><code>12</code></td></tr>
-    <tr><td><code>progress.transcripts</code></td><td><code>"claude-code"</code>: <code>watch</code> also reads each session's log, for what it is doing now — working, running a command, waiting on you — its context, its spend and the time since its last <code>/clear</code>.</td><td><code>false</code></td></tr>
-    <tr><td><code>progress.quiet</code></td><td>Minutes without a progress line before <code>watch</code> marks a claimed worktree <em>quiet</em>.</td><td><code>15</code></td></tr>
-    <tr><td><code>progress.keep</code></td><td>Lines the progress log keeps once it passes 256 KB.</td><td><code>400</code></td></tr>
+    <tr><td><code>worktrees.stale_after</code></td><td>Hours after which a claim no command renewed can be taken by another session.</td><td><code>12</code></td></tr>
   </tbody>
 </table>
 
