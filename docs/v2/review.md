@@ -201,7 +201,8 @@ more than 100%.
   - `pace`, `memory-check` and `retro` (§22, 2026-10-31);
   - `update` and `contribute`: they go opposite ways;
   - `tone`: per clone, never team-wide.
-- **Out of the core:** `explore` (never run), `test-scenarios` (never run).
+- **Out of the core:** `explore` (never run), `test-scenarios` (never run), once the QA add-on
+  exists to take them (§6, release 2).
 
 ### Concepts and switches
 
@@ -611,6 +612,49 @@ the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of
 
 The riskiest are 7 and 8, which change every project's files. They come last, after the measured
 releases have shown what to keep.
+
+### Release 2 — Cut, as built
+
+Chetan, 2026-12-08, on what §1 would have cost the projects:
+
+- **`slices.pick` is fixed to `ask`.** connect sets `ask` and pulse-v2 `offer`. `planning.review`
+  goes too: both run its default, `always`.
+- **`explore` and `test-scenarios` stay** until the QA add-on (§3 *Proof*) exists to take them.
+  pulse-v2 has its `explore` scripts set up.
+- **A conflict check that finds nothing is one line**, `None.`, so `check` can still prove that it
+  ran.
+
+What §1 removes belongs to a later release when that release changes the same thing:
+
+- design review always → 5;
+- the falsify lexer → 5;
+- the claimed state, compatibility paths and slice template sections → 7, with the migration;
+- the 9 `hooks.*` booleans → 3, with the config schema;
+- skill merges, `view`, `hooks` and `done` → 8;
+- `spry run` waits for `next`.
+
+Version 0.111.0, one commit per entry, in this order:
+
+| CH | Entry | Offered |
+|---|---|---|
+| 123 | writ adoption leaves the plugin: `from-writ.md`, adopt's writ branch, DESIGN §21 and the writ page; update deletes the project's copy and never `spry/history/` | alone |
+| 124 | The contradictions: `test-all` only when asked, tone 5 by default, who runs conflict checks, who writes the work order, `gate.keep_going` in the template | alone |
+| 125 | `slices.pick` and `planning.review` leave the config: pick asks, plan review always runs | alone |
+| 126 | A conflict check that finds nothing is one line | alone |
+| 127 | `watch`, `say` and the progress log go; `worktree list` shows each worktree's step and its session | alone |
+| 128 | `install` writes the generic skills only | alone |
+| 129 | `owners --from-prs` goes | with the tool |
+| 130 | The tool's output cites no CH | with the tool |
+
+Then, without CH entries, since no project takes them:
+
+- README's status;
+- DESIGN §22 *Settled* and the *Rejected* lists → `docs/decisions/`;
+- §23 *Built* removed, since the changelog holds it;
+- the rigor ladder draft out of §25;
+- CH citations out of DESIGN and the site.
+
+Before: process 2,429 lines, templates 880, skills 765, DESIGN 2,319, tool 13,617.
 
 ## 7. What the fresh review changed
 
