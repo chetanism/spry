@@ -49,8 +49,7 @@ gh pr create --fill --draft && gh pr checks --watch   # vitest job fails
 
 ### Conflict check
 
-- Checked 2026-09-30 against: T-1, performance, open slices (none)
-- No conflicts found.
+None.
 
 ## Close summary
 

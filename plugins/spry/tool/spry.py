@@ -1109,7 +1109,7 @@ def check(project: Project):
             body = section_lines(item.text, "Conflict check")
             if body is None:
                 project.problem(item.doc, 1, f"{item.state} without a `Conflict check` section — spry/process/conflicts.md")
-            else:
+            elif [line.strip() for _, line in body if line.strip() and not line.lstrip().startswith("<!--")] != ["None."]:
                 if not any(CHECKED_LINE.match(line) for _, line in body):
                     project.problem(item.doc, (body[0][0] if body else 0) + 1,
                                     "conflict check has no `- Checked <date> against: …` line")

@@ -25,8 +25,7 @@ related: []
 
 ## Conflict check
 
-- Checked 2026-09-30 against: M-1, performance, open slices (none)
-- No conflicts found.
+None.
 
 ## Slices
 

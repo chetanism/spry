@@ -247,6 +247,14 @@ class Check(Base):
         t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", check=False)})
         self.assertProblem(t.problems(), "without a `Conflict check` section")
 
+    def test_a_check_that_found_nothing_is_one_line(self):
+        def problems(body):
+            text = re.sub(r"(## Conflict check\n\n)- Checked [^\n]*\n- No conflicts found\.\n", lambda m: m.group(1) + body, item("F-1"))
+            return [p for p in self.tree(**{f"{F}/README.md".replace("/", "__"): text}).problems() if "onflict" in p]
+        self.assertEqual(problems("None.\n"), [])
+        self.assertProblem(problems("None, I think.\n"), "no `- Checked <date> against: …` line")
+        self.assertProblem(problems("None.\n- Contradiction: D-1 → open\n"), "no `- Checked")
+
     def test_open_finding(self):
         text = item("F-1").replace("- No conflicts found.", "- Contradiction: D-1 → open")
         t = self.tree(**{f"{F}/README.md".replace("/", "__"): text})
