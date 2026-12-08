@@ -99,3 +99,8 @@ Format:
   Codex and Cursor read; `--agent generic` still works.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+### Taken with the tool
+
+- CH-129 · `owners --from-prs` goes — a one-time backfill of slice owners from pull request authors,
+  run by both projects long ago; `link <slice> --owner <name>` sets a missing one.

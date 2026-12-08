@@ -9,7 +9,6 @@
     python3 spry/tool/spry.py backlog            # in progress, slices (ready, then blocked), needs slicing, needs planning
     python3 spry/tool/spry.py done               # finished stories, tasks and bugs, newest first
     python3 spry/tool/spry.py work <owner> --since <day> [--until <day>] [--json]   # what one person built
-    python3 spry/tool/spry.py owners --from-prs <file|-> [--replace] [--dry-run]   # once: slice owners from PR authors
     python3 spry/tool/spry.py view [--since <commit>]   # the generated pages for this working tree → .spry/view/
     python3 spry/tool/spry.py serve [--port N] [--no-open]   # browse the plan in a browser, read-only, local only
     python3 spry/tool/spry.py hooks [--remove]   # refresh .spry/view/ after each checkout and pull
@@ -1780,7 +1779,7 @@ def work_text(report: dict) -> str:
     if report["unowned"]:
         notes.append(f"{len(report['unowned'])} slice{'s' if len(report['unowned']) != 1 else ''} closed in this range "
                      f"name{'s' if len(report['unowned']) == 1 else ''} no owner, so may be missing here: "
-                     f"{', '.join(report['unowned'])} — `owners --from-prs` fills them from their pull requests")
+                     f"{', '.join(report['unowned'])} — `link <slice> --owner <name>` sets one")
     if report["undated"]:
         one = len(report["undated"]) == 1
         notes.append(f"{len(report['undated'])} of {who}'s closed slices {'has' if one else 'have'} no `closed:` date "
@@ -1789,47 +1788,6 @@ def work_text(report: dict) -> str:
     if notes:
         out += ["", "## Not counted", ""] + [f"- {n}" for n in notes]
     return "\n".join(out)
-
-
-def fill_owners(project: Project, prs: list, replace: bool = False, dry: bool = False) -> dict:
-    """Once, for slices opened before `slice-open` set `owner:`: each open or closed slice's owner from
-    its pull request's author (`gh pr list --state all --json number,author`) — a member's name by
-    their login, solo the author's name. With `replace`, an owner the author contradicts is changed too."""
-    authors = {}
-    for pr in prs if isinstance(prs, list) else []:
-        author = pr.get("author") if isinstance(pr, dict) else None
-        if isinstance(author, dict) and str(pr.get("number", "")).isdigit():
-            authors[int(pr["number"])] = author
-    out = {"filled": [], "replaced": [], "differs": [], "unknown": [], "no_pr": []}
-    for s in sorted(project.of_type("slice"), key=lambda s: natural_key(s.id)):
-        if s.state not in ("open", "closed"):
-            continue
-        pr = str(s.fm.get("pr", "")).lstrip("#")
-        author = authors.get(int(pr)) if pr.isdigit() else None
-        if author is None:
-            if not owner_of(s):
-                out["no_pr"].append(s.id if not pr.isdigit() else f"{s.id} (PR #{pr} not in the list)")
-            continue
-        login = str(author.get("login") or "")
-        if members(project):
-            found = member_named(project, login)
-            name = found["name"] if found else ""
-        else:
-            name = str(author.get("name") or "").strip() or login
-        if not name:
-            if not owner_of(s):
-                out["unknown"].append(f"{s.id} (PR #{pr} by {login})")
-            continue
-        now = owner_of(s)
-        if now and now.lower() == name.lower():
-            continue
-        if now and not replace:
-            out["differs"].append(f"{s.id}: {now}, PR #{pr} by {name}")
-            continue
-        out["replaced" if now else "filled"].append(f"{s.id}: {name}" + (f" (was {now})" if now else ""))
-        if not dry:
-            write(s.doc, set_fields(s.text, {"owner": name}))
-    return out
 
 
 def index_block(project: Project, index_path: str) -> str:
@@ -12850,11 +12808,6 @@ def main(argv=None) -> int:
     p.add_argument("--since", required=True, help="first day, YYYY-MM-DD")
     p.add_argument("--until", help="last day, YYYY-MM-DD (default: today)")
     p.add_argument("--json", action="store_true", help="for /spry:work-report: with each file's path")
-    p = sub.add_parser("owners", help="once: fill slices' missing owner from their pull requests' authors")
-    p.add_argument("--from-prs", required=True, metavar="FILE",
-                   help="`gh pr list --state all --limit 5000 --json number,author`, saved, or - for stdin")
-    p.add_argument("--replace", action="store_true", help="also change an owner the PR's author contradicts")
-    p.add_argument("--dry-run", action="store_true", help="change nothing; say what would change")
     p = sub.add_parser("view", help="write the backlog, coverage and done pages for this working tree to .spry/view/")
     p.add_argument("--since", help="only when the plan or a test changed since this commit (for git hooks)")
     p = sub.add_parser("serve", help="browse the plan and knowledge in a browser, read-only, on this machine")
@@ -13166,24 +13119,6 @@ def main(argv=None) -> int:
     if args.command == "work":
         report = work(project, args.owner, args.since, args.until or date.today().isoformat())
         print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else work_text(report))
-        return 0
-    if args.command == "owners":
-        try:
-            prs = json.loads(sys.stdin.read() if args.from_prs == "-" else read(args.from_prs))
-        except (OSError, ValueError) as e:
-            print(f"cannot read {args.from_prs}: {e}", file=sys.stderr)
-            return 2
-        said = fill_owners(project, prs, args.replace, args.dry_run)
-        heads = (("filled", "would fill" if args.dry_run else "filled"),
-                 ("replaced", "would replace" if args.dry_run else "replaced"),
-                 ("differs", "kept — the PR's author differs; --replace changes it"),
-                 ("unknown", "left — the PR's author is not in team.members"),
-                 ("no_pr", "left — no pull request to read"))
-        for key, head in heads:
-            if said[key]:
-                print(f"{head}:\n" + "\n".join("  " + line for line in said[key]))
-        if not any(said.values()):
-            print("every open and closed slice has its owner")
         return 0
     if args.command == "view":
         written = view(project, args.since)

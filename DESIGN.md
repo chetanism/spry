@@ -129,8 +129,7 @@ spry/
 - A slice's `owner` is **who builds it**, not who planned it: set when the build starts (`take`, or
   `publish open --build` under `slice-open`, §27) from the person git says
   is at the clone (their `team.members` name; solo, git's `user.name`), and required by
-  `merge-check`. The planner is `planned_by`; who closes another's build, `closed_by` (§27). Work is counted by it (`work`, §19); slices older than CH-40 get theirs once from
-  their pull request's author (`owners --from-prs`).
+  `merge-check`. The planner is `planned_by`; who closes another's build, `closed_by` (§27). Work is counted by it (`work`, §19).
 - Slices add `covers: [AC-1, AC-2]`, `branch`, `pr`. A slice gets no GitHub issue (CH-52); an
   `issue:` on an older one is history.
 - Plan items may add `issues: [42]` — the GitHub issues they were asked for in (§14), set by
@@ -1012,7 +1011,6 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `backlog [--section]… [--rows] [--plain]` | the backlog page (§13): in progress, slices (ready, then blocked), needs slicing, needs planning — `ready` names the ready slices alone; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads |
 | `done` | the done page (§13): finished stories, tasks and bugs, newest first |
 | `work <owner> --since [--until] [--json]` | what one person built: their slices closed in the range under each story, task or bug, newest first; their slices being built now; closed slices with no owner or no date, named |
-| `owners --from-prs <file>` | once, for slices from before CH-40: fill a missing slice `owner` from its pull request's author (`gh pr list --json number,author`), a member's name by login |
 | `view [--since]` · `hooks [--remove]` | the generated pages for the working tree in `.spry/view/`; git hooks that refresh them (§13) |
 | `serve [--port] [--no-open]` | browse the plan and knowledge in a browser, read-only, local only (§13) |
 | `index --restore <base>` | on a branch: put back the base's copy of each generated block it changed |
