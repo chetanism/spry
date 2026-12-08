@@ -37,3 +37,14 @@ Format:
   each with its cost beside what it found, in `pace --summary` and `/spry:pace`; a survivor a later
   run catches is kept as `caught — once survived; a test now notices it`, so falsify's return can be
   counted.
+
+## 0.111.0 · 2026-12-08
+
+### CH-123 · writ adoption leaves the plugin
+
+- **Touches:** `process/from-writ.md` (removed), `process/setup.md`, `skills/adopt/SKILL.md`
+- **Why:** the guide was 450 lines, 18% of all process, vendored to every project, and both writ
+  projects are adopted. A project still on writ is adopted like any other codebase.
+- **Adapt:** nothing.
+- **Migrate:** delete `spry/process/from-writ.md`. Keep `spry/history/writ.md` and
+  `spry/history/writ/`: `AGENTS.md`, *Built under writ* slices and code comments link them.

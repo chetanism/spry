@@ -80,28 +80,6 @@ rather than reconstructing the past, and never blocks a line of existing code.</
   time — see <a href="planning.html">Plan the work</a>.</p>
 </div>
 
-<h2>Coming from writ</h2>
-
-<p>If the project ran <a href="../design/writ.html">writ</a>, spry's predecessor — you'll see a folder
-(usually <code>canon/</code>) holding <code>BRD.md</code>, <code>ID-REGISTRY.md</code> and a slice queue —
-adopt follows a longer path, in two halves:</p>
-
-<ol class="steps">
-  <li><strong>writ's own agent writes a mapping file</strong> first, <code>canon/to-spry.md</code>: the plan as
-  a tree of titles, every traceable writ ID and what it becomes, what is done, and where each document
-  goes. Nothing is investigated twice.</li>
-  <li><strong>A person reviews and approves it.</strong> Adopt stops until the file says
-  <code>Status: approved &lt;date&gt; by &lt;name&gt;</code>.</li>
-  <li><strong>No work in flight.</strong> A half-built writ slice has no home in spry, so finish or park it first.</li>
-  <li><strong>Adopt builds the plan from the file</strong> on a branch, one commit per step, ending in one pull
-  request. Each story already built gets one closed <em>Built under writ</em> slice, test citations are
-  rewritten to spry's form, and — in the last commit, only after you have compared <code>spry status</code> with writ's last
-  ledger and said yes — the writ folder is retired. Its records of what happened are kept under
-  <code>spry/history/</code>.</li>
-</ol>
-
-<p>The full mapping is in <a href="../design/writ.html">Coming from writ</a>.</p>
-
 <h2>If it stops part-way</h2>
 
 <p>As with a new project, setup is finished only when <code>spry/README.md</code> exists. Run

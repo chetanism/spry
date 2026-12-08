@@ -46,7 +46,6 @@
       ["Agent hooks", "design/hooks.html"],
       ["Generated pages", "design/pages.html"],
       ["Knowledge and size", "design/knowledge.html"],
-      ["Coming from writ", "design/writ.html"],
     ] },
     { title: "Reference", items: [
       ["Skills", "reference/skills.html"],
