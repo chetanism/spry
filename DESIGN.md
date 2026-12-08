@@ -1489,8 +1489,7 @@ must read come last, and are short.
   project's `checks`. A project that has none gets *add knip to `checks.fast`* as the first task
   of its first tidy.
 - **Copy #2 is cheaper to stop than copy #53 is to merge.** The review at close reports code that
-  re-implements a helper the repository has, with both paths, as a Should. The research step
-  already looks for similar code before the plan.
+  re-implements a helper the repository has, with both paths, as a Should.
 - **What the agent reads is short.** The project's conventions say where shared code lives — one
   line per package — and `tidy.md` says what is settled. The rest is named, not copied: *Tidy
   First?*, Fowler's catalogue, *Software Engineering at Google*'s testing chapters, Google's code
