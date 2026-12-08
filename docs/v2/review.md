@@ -644,7 +644,7 @@ Version 0.111.0, one commit per entry, in this order:
 | 127 | `watch`, `say` and the progress log go; `worktree list` shows each worktree's step and its session | alone |
 | 128 | `install` writes the generic skills only | alone |
 | 129 | `owners --from-prs` goes | with the tool |
-| 130 | The tool's output cites no CH | with the tool |
+| 130 | The tool, the skills and the process cite no CH | alone |
 
 Then, without CH entries, since no project takes them:
 
@@ -654,7 +654,17 @@ Then, without CH entries, since no project takes them:
 - the rigor ladder draft out of §25;
 - CH citations out of DESIGN and the site.
 
-Before: process 2,429 lines, templates 880, skills 765, DESIGN 2,319, tool 13,617.
+| Lines | Before | After |
+|---|--:|--:|
+| process | 2,429 | 1,971 |
+| templates | 880 | 878 |
+| skills | 765 | 761 |
+| DESIGN | 2,319 | 1,510 |
+| tool | 13,617 | 13,386 |
+
+The rest of the measure — `pace --compare` and nothing a project uses lost — comes once connect and
+pulse-v2 have updated. Along the way the tests stopped git's background maintenance in their
+repositories, which had failed one to three tests a run at random.
 
 ## 7. What the fresh review changed
 
