@@ -616,17 +616,9 @@ handles, glossary terms, emails and URLs. Used by <code>/spry:contribute</code>.
 </ul>
 
 <h3 id="install">install</h3>
-<p>Puts the skills where another agent finds them. Run the plugin's copy.</p>
-<pre><code>spry install --agent {generic,claude,cursor,gemini} [--root INSTALL_ROOT]</code></pre>
-<table>
-  <thead><tr><th>Agent</th><th>Writes</th></tr></thead>
-  <tbody>
-    <tr><td><code>generic</code></td><td>The skills to <code>spry/skills/</code>, listed in a generated block of <code>AGENTS.md</code> — any agent that reads <code>AGENTS.md</code> can run them.</td></tr>
-    <tr><td><code>claude</code></td><td>Project skills in <code>.claude/skills/spry-*</code>, for people not using the plugin.</td></tr>
-    <tr><td><code>cursor</code></td><td><code>.cursor/commands/spry-*.md</code>.</td></tr>
-    <tr><td><code>gemini</code></td><td><code>.gemini/commands/spry/*.toml</code>, run as <code>/spry:&lt;name&gt;</code>.</td></tr>
-  </tbody>
-</table>
+<p>Puts the skills where another agent finds them: in <code>spry/skills/</code>, listed in a generated
+block of <code>AGENTS.md</code>, which any agent that reads <code>AGENTS.md</code> follows. Run the plugin's copy.</p>
+<pre><code>spry install [--agent generic] [--root INSTALL_ROOT]</code></pre>
 
 <h3 id="codeowners">codeowners</h3>
 <p>Writes <code>.github/CODEOWNERS</code> from <code>team.review</code> in the config.</p>

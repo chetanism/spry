@@ -123,10 +123,9 @@ change one by one. <a href="../guides/maintaining.html">Keep spry yours →</a><
 <ul>
   <li><strong>Claude Code:</strong> add the marketplace, install the plugin, and the skills appear as
   <code>/spry:&lt;name&gt;</code>.</li>
-  <li><strong>Any other agent:</strong> <code>spry.py install --agent generic</code> writes the skills to
+  <li><strong>Any other agent:</strong> <code>spry.py install</code> writes the skills to
   <code>spry/skills/</code> and lists them in a generated block of <code>AGENTS.md</code>, which most agents
-  (Codex among them) read. <code>--agent claude</code> writes project skills for people not using the
-  plugin, <code>cursor</code> writes Cursor commands, and <code>gemini</code> writes Gemini commands. The four
+  (Codex and Cursor among them) read. The four
   skills that need the plugin itself — <code>init</code>, <code>adopt</code>, <code>update</code>, <code>contribute</code>
   — point at the folder <code>install</code> ran from.</li>
 </ul>

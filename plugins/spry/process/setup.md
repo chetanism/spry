@@ -21,8 +21,8 @@ at once — the tool needs it from topic d on. Set `main_branch` in it then, to 
 default branch — `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`, else
 `git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/` — never assumed to be `main`.
 The interview fills in the rest; `<…>` values wait for their topic. Team members on another agent run
-`python3 <plugin>/tool/spry.py install --agent <generic|claude|cursor|gemini>` — `generic` writes
-the skills to `spry/skills/` and lists them in `AGENTS.md`, which any agent reads.
+`python3 <plugin>/tool/spry.py install`, which writes the skills to `spry/skills/` and lists them in
+`AGENTS.md`, which any agent reads.
 
 **Resuming.** Setup is finished when `spry/README.md` exists — §3 writes it last. A `spry/` without
 it is a run that stopped part-way: skip `vendor` if `spry/process/` exists, read the config and

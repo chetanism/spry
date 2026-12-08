@@ -61,19 +61,11 @@ use:</p>
 
 <pre data-label="Terminal"><code><span class="p">$ </span>git clone https://github.com/chetanism/spry ~/tools/spry
 <span class="p">$ </span>cd ~/projects/your-project
-<span class="p">$ </span>python3 ~/tools/spry/plugins/spry/tool/spry.py install --agent generic</code></pre>
+<span class="p">$ </span>python3 ~/tools/spry/plugins/spry/tool/spry.py install</code></pre>
 
-<div class="table-wrap">
-<table>
-  <thead><tr><th><code>--agent</code></th><th>Writes</th><th>For</th><th>Then type</th></tr></thead>
-  <tbody>
-    <tr><td><code>generic</code></td><td>the skills into <code>spry/skills/</code>, listed in a generated block of <code>AGENTS.md</code></td><td>any agent that reads <code>AGENTS.md</code> — Codex among them</td><td><code>/spry:init</code> — the agent finds it in <code>AGENTS.md</code></td></tr>
-    <tr><td><code>claude</code></td><td>project skills in <code>.claude/skills/spry-*</code></td><td>Claude Code without the plugin</td><td><code>/spry-init</code></td></tr>
-    <tr><td><code>cursor</code></td><td>commands in <code>.cursor/commands/spry-*.md</code></td><td>Cursor</td><td><code>/spry-init</code></td></tr>
-    <tr><td><code>gemini</code></td><td>commands in <code>.gemini/commands/spry/*.toml</code></td><td>Gemini CLI</td><td><code>/spry:init</code></td></tr>
-  </tbody>
-</table>
-</div>
+<p>It copies the skills into <code>spry/skills/</code> and lists them in a generated block of
+<code>AGENTS.md</code>, which any agent that reads it — Codex and Cursor among them — follows. Then
+type <code>/spry:init</code>: the agent finds it in <code>AGENTS.md</code>.</p>
 
 <p>Then start setup with <em>init</em> (a new project) or <em>adopt</em> (existing code), as above.
 Teammates can mix agents on one project: the rules and the tool are copied into the project, so

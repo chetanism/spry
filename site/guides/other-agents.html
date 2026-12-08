@@ -35,24 +35,18 @@ CLI, Codex or anything that reads <code>AGENTS.md</code> run the same process.</
 
 <h2>Install the skills for your agent</h2>
 
-<p>Clone spry once, then run its tool from your project folder with your agent's name:</p>
+<p>Clone spry once, then run its tool from your project folder:</p>
 
 <pre data-label="Terminal"><code><span class="p">$ </span>git clone https://github.com/chetanism/spry ~/spry
 <span class="p">$ </span>cd ~/projects/your-project
-<span class="p">$ </span>python3 ~/spry/plugins/spry/tool/spry.py install --agent generic</code></pre>
+<span class="p">$ </span>python3 ~/spry/plugins/spry/tool/spry.py install</code></pre>
 
-<div class="table-wrap"><table>
-  <thead><tr><th><code>--agent</code></th><th>Writes</th><th>You type</th></tr></thead>
-  <tbody>
-    <tr><td><code>generic</code></td><td>Each skill to <code>spry/skills/&lt;name&gt;.md</code>, and a list of them in a generated block of <code>AGENTS.md</code></td><td><code>/spry:story</code> — the agent reads <code>AGENTS.md</code>, finds the skill and follows it</td></tr>
-    <tr><td><code>claude</code></td><td>Project skills in <code>.claude/skills/spry-&lt;name&gt;/</code> — for Claude Code users not using the plugin</td><td><code>/spry-story</code></td></tr>
-    <tr><td><code>cursor</code></td><td>Commands in <code>.cursor/commands/spry-&lt;name&gt;.md</code></td><td><code>/spry-story</code></td></tr>
-    <tr><td><code>gemini</code></td><td>Commands in <code>.gemini/commands/spry/&lt;name&gt;.toml</code></td><td><code>/spry:story</code></td></tr>
-  </tbody>
-</table></div>
+<p>It writes each skill to <code>spry/skills/&lt;name&gt;.md</code>, and a list of them to a generated block of
+<code>AGENTS.md</code>. You type <code>/spry:story</code>; the agent reads <code>AGENTS.md</code>, finds the skill
+and follows it.</p>
 
-<p><code>generic</code> is the one to reach for when your agent isn't listed: most agents, Codex among them,
-read <code>AGENTS.md</code> at the start of every task.</p>
+<p>Most agents — Codex and Cursor among them — read <code>AGENTS.md</code> at the start of every
+task.</p>
 
 <div class="callout note">
   <span class="callout-title">Skills that need spry itself</span>

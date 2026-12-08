@@ -42,12 +42,9 @@ docs/                             # how to use spry; docs/example/ is a worked p
 ## 3. Install
 
 - **Claude Code (default):** `claude plugin marketplace add <repo>` → `claude plugin install spry`.
-- **Any other agent:** `python3 spry.py install --agent <generic|claude|cursor|gemini>`.
-  `generic` writes the skills to `spry/skills/` and lists them in a generated block of `AGENTS.md`,
-  so any agent that reads `AGENTS.md` (Codex among them) can run them. `claude` writes project
-  skills (`.claude/skills/spry-*`, for people not using the plugin), `cursor` writes
-  `.cursor/commands/spry-*.md`, `gemini` writes `.gemini/commands/spry/*.toml` (`/spry:<name>`).
-  Skills that need the plugin itself (`init`, `adopt`, `update`, `contribute`) point at the path
+- **Any other agent:** `python3 spry.py install` writes the skills to `spry/skills/` and lists them
+  in a generated block of `AGENTS.md`, so any agent that reads `AGENTS.md` (Codex and Cursor
+  among them) can run them. Skills that need the plugin itself (`init`, `adopt`, `update`, `contribute`) point at the path
   `install` ran from.
 - **`process/` and the tool are vendored into the project** (`spry/process/`, `spry/tool/spry.py`)
   so any agent reads the same rules and CI runs without any agent. `/spry:update` keeps them current.
@@ -1045,7 +1042,7 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
 | `tidy-signals [scope…] [--since]` · `tidy-split <slice>` | §28 |
 | `tests --slowest` | §15 |
-| `install --agent` | §3 |
+| `install` | §3 |
 | `codeowners` | §14 |
 | `draw` | seeded, replayable choices for `/spry:explore` |
 | `pace [<slice>] [--since] [--last] [--compare] [--summary]` | where slices' time went (§17): the page in `.spry/view/pace.md`, or one slice in detail; `--summary` prints the part a reader judges from — limits loosened, flags counted, the size table, light slices against the rest (§25), before and after |

@@ -4092,21 +4092,13 @@ class Find(Base):
 
 
 class Install(unittest.TestCase):
-    def test_each_agent(self):
+    def test_generic_writes_every_skill_and_lists_them_in_agents_md(self):
         root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, root)
         skills = sorted(os.listdir(os.path.join(REPO, "plugins", "spry", "skills")))
-        for agent in spry.AGENTS:
-            spry.install(root, agent)
+        spry.install(root)
         self.assertEqual(sorted(f[:-3] for f in os.listdir(os.path.join(root, "spry", "skills"))), skills)
-        self.assertTrue(os.path.isfile(os.path.join(root, ".claude", "skills", "spry-story", "SKILL.md")))
-        self.assertTrue(os.path.isfile(os.path.join(root, ".cursor", "commands", "spry-story.md")))
-        with open(os.path.join(root, ".gemini", "commands", "spry", "story.toml")) as handle:
-            toml = handle.read()
-        self.assertIn("{{args}}", toml)
-        self.assertNotIn("$ARGUMENTS", toml)
-        with open(os.path.join(root, ".claude", "skills", "spry-init", "SKILL.md")) as handle:
-            self.assertIn("name: spry-init\n", handle.read())
+        self.assertEqual(sorted(os.listdir(root)), ["AGENTS.md", "spry"], "nothing for any other agent")
         spry.install(root, "generic")
         with open(os.path.join(root, "AGENTS.md")) as handle:
             agents = handle.read()
