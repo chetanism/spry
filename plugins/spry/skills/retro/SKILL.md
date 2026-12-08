@@ -32,7 +32,7 @@ finding. It changes nothing, commits nothing, and prunes no memory.
 5. **A memory alone is not a finding.** It is per person and per checkout, so a memory that repeats
    a rule, or a stale one, with no pace finding behind it is one `FYI` line — how many, and that
    `/spry:memory-check` deals with them. No proposal is made from it.
-6. **Reply** per `spry/process/chat.md`, at the tone in `.spry/tone`, else 7:
+6. **Reply** per `spry/process/chat.md`, at the tone `chat.md` sets — 7 unless `.spry/tone` says otherwise:
    - `DONE` — `[Checked]` the slices and range, the median active time, and how many memories;
    - `[Found]` one bullet per finding: the pace evidence, the memory that bears on it if one does,
      then the proposal and the skill that carries it out;

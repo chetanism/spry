@@ -48,3 +48,15 @@ Format:
 - **Adapt:** nothing.
 - **Migrate:** delete `spry/process/from-writ.md`. Keep `spry/history/writ.md` and
   `spry/history/writ/`: `AGENTS.md`, *Built under writ* slices and code comments link them.
+
+### CH-124 · Five rules that contradicted each other agree
+
+- **Touches:** `process/testing.md`, `process/merging.md`, `process/chat.md`, `process/conflicts.md`,
+  `process/interview.md`, `templates/slice.md`, `templates/spry.config.json`,
+  `skills/pace`, `skills/retro`, `skills/memory-check`
+- **Why:** the full suite ran unasked after a dependency change and at a merge without CI, though
+  `test-all` runs only when a person asks; the default tone was 5 in one file and 7 in three;
+  `task`, `bug` and `slice-plan` ran conflict checks no file listed them for; `gate.keep_going`
+  was missing from the config template.
+- **Adapt:** nothing.
+- **Migrate:** nothing.

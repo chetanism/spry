@@ -10,8 +10,8 @@ audience level; **shape** comes from this file and is the same at every level.
 
 ## Audience
 
-- Use, in order: the personal override in `.spry/tone`, then the `audience` of the document the
-  current skill is working on, then 5.
+- Use, in order: the personal override in `.spry/tone`; the `audience` of the document the current
+  skill is working on; 7 in `pace`, `retro` and `memory-check`; else 5.
 - **1–3** — plain words; no paths, code, commands or internals; an ID always with its title
   ("S-2 Loan limit").
 - **4–6** — names screens, fields and data; no internals.

@@ -92,7 +92,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
        be red against the main branch it landed on. **Wait for CI on the main branch** — it runs
        the full suite there; never run it again here.
        `gh run list --branch <main> --commit $(git rev-parse HEAD) --json databaseId`, then
-       `gh run watch <id> --exit-status`. No CI on push, or CI that cannot run (step 1) → run
+       `gh run watch <id> --exit-status`. No CI on push, or CI that cannot run (step 1) → offer
        the full suite once (`/spry:test-all`), and say why. Red → say so at once, and offer a bug or a revert — never
        leave it.
    - **The progress tables:** `git pull --ff-only`, then `python3 spry/tool/spry.py index --check`.
