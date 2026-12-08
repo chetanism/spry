@@ -30,8 +30,8 @@ cd ~/projects/your-project && claude
 ```
 
 **Other agents:** clone this repository, then in your project run
-`python3 <clone>/plugins/spry/tool/spry.py install --agent generic` (or `claude`, `cursor`,
-`gemini`). `generic` lists the skills in `AGENTS.md`, which most agents read.
+`python3 <clone>/plugins/spry/tool/spry.py install`. It lists the skills in `AGENTS.md`, which most
+agents read.
 
 ## See it first
 

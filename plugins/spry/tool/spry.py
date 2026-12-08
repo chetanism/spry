@@ -49,7 +49,7 @@
     python3 spry/tool/spry.py changed --base <ref>   # for CI: code=true when anything but docs changed
     python3 spry/tool/spry.py agent-hook <name> < payload.json   # one Claude Code hook call (hooks/hooks.json); `hooks` in the config turns each on
     python3 spry/tool/spry.py review-check <payload.json> --diff <file|-> [--own]   # would GitHub take this review?
-    python3 <plugin>/tool/spry.py install --agent <generic|claude|cursor|gemini> [--root <project>]
+    python3 <plugin>/tool/spry.py install [--agent generic] [--root <project>]   # the skills, for an agent that reads AGENTS.md
     python3 spry/tool/spry.py worktree list | new [name] | claim <name|index> | release [name] | home [name] | prune [--kept]
 
 Run from anywhere inside the project, or pass --root. The project root is the nearest directory
@@ -5569,11 +5569,12 @@ def find_plain(project: Project, files: list, terms: list, limit: int) -> list:
 
 # ---------------------------------------------------------------- install
 
-AGENTS = ("generic", "claude", "cursor", "gemini")
+AGENTS = ("generic",)
 
 
-def install(root: str, agent: str) -> list:
-    """Copy the plugin's skills where another agent finds them. Returns the paths written."""
+def install(root: str, agent: str = "generic") -> list:
+    """Copy the plugin's skills to `spry/skills/` and list them in `AGENTS.md`, which any agent reads.
+    Returns the paths written."""
     here = os.path.dirname(os.path.abspath(__file__))
     plugin = os.path.dirname(here)
     skills = os.path.join(plugin, "skills")
@@ -5589,43 +5590,25 @@ def install(root: str, agent: str) -> list:
             continue
         text = read(source).replace("two folders above this file's folder (`…/plugins/spry`)",
                                     f"`{plugin}` — a copy of spry's `plugins/spry`")
-        fm, start, _ = parse_front_matter(text)
-        fm = fm or {}
-        body = "\n".join(text.split("\n")[start:]).strip() + "\n"
-        description = fm.get("description", "")
-        if agent == "generic":
-            path = os.path.join(root, "spry", "skills", f"{name}.md")
-            content = text
-            short = re.split(r" — |\. |, ", description)[0].rstrip(".")
-            if len(short) > 90:
-                short = short[:90].rsplit(" ", 1)[0] + "…"
-            listing.append(f"- `/spry:{name}` — {short} → `spry/skills/{name}.md`")
-        elif agent == "claude":
-            path = os.path.join(root, ".claude", "skills", f"spry-{name}", "SKILL.md")
-            content = text.replace(f"name: {name}\n", f"name: spry-{name}\n", 1)
-        elif agent == "cursor":
-            path = os.path.join(root, ".cursor", "commands", f"spry-{name}.md")
-            content = f"<!-- {description} -->\n\n{body}"
-        else:
-            if "'''" in body:
-                raise SystemExit(f"skill {name} contains ''' and cannot be written as a TOML literal")
-            path = os.path.join(root, ".gemini", "commands", "spry", f"{name}.toml")
-            content = (f"description = {json.dumps(description, ensure_ascii=False)}\n"
-                       f"prompt = '''\n{body.replace('$ARGUMENTS', '{{args}}')}'''\n")
+        description = (parse_front_matter(text)[0] or {}).get("description", "")
+        path = os.path.join(root, "spry", "skills", f"{name}.md")
+        short = re.split(r" — |\. |, ", description)[0].rstrip(".")
+        if len(short) > 90:
+            short = short[:90].rsplit(" ", 1)[0] + "…"
+        listing.append(f"- `/spry:{name}` — {short} → `spry/skills/{name}.md`")
         os.makedirs(native(os.path.dirname(path)), exist_ok=True)
-        write(path, content)
+        write(path, text)
         written.append(os.path.relpath(path, root).replace(os.sep, "/"))
-    if agent == "generic":
-        agents_md = os.path.join(root, "AGENTS.md")
-        block = ("When the person types `/spry:<name>`, or asks for what a skill below does, read its file "
-                 "and follow it. `$ARGUMENTS` in a skill means what they wrote after the command.\n\n"
-                 + "\n".join(listing))
-        text = read(agents_md) if os.path.isfile(native(agents_md)) else "# AGENTS.md\n"
-        new = replace_block(text, "skills", block)
-        if new is None:
-            new = text.rstrip("\n") + "\n\n## spry skills\n\n<!-- spry:skills -->\n" + block + "\n<!-- /spry:skills -->\n"
-        write(agents_md, new)
-        written.append("AGENTS.md")
+    agents_md = os.path.join(root, "AGENTS.md")
+    block = ("When the person types `/spry:<name>`, or asks for what a skill below does, read its file "
+             "and follow it. `$ARGUMENTS` in a skill means what they wrote after the command.\n\n"
+             + "\n".join(listing))
+    text = read(agents_md) if os.path.isfile(native(agents_md)) else "# AGENTS.md\n"
+    new = replace_block(text, "skills", block)
+    if new is None:
+        new = text.rstrip("\n") + "\n\n## spry skills\n\n<!-- spry:skills -->\n" + block + "\n<!-- /spry:skills -->\n"
+    write(agents_md, new)
+    written.append("AGENTS.md")
     return written
 
 
@@ -12939,8 +12922,8 @@ def main(argv=None) -> int:
     p.add_argument("query", nargs="+")
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--rebuild", action="store_true", help="rebuild the local index from scratch")
-    p = sub.add_parser("install", help="put the skills where another agent finds them (run the plugin's copy)")
-    p.add_argument("--agent", required=True, choices=AGENTS)
+    p = sub.add_parser("install", help="put the skills in spry/skills/ and list them in AGENTS.md, for another agent (run the plugin's copy)")
+    p.add_argument("--agent", default="generic", choices=AGENTS)
     p.add_argument("--root", dest="install_root", help="the project (default: current folder)")
     p = sub.add_parser("codeowners", help="write .github/CODEOWNERS from team.review")
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 if it is stale")

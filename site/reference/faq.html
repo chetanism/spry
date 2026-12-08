@@ -26,8 +26,8 @@ exists.</p>
 
 <h3>Do I need Claude Code?</h3>
 <p>No. spry is built as a Claude Code plugin, and that is the smoothest way to run it, but the skills
-also install for Cursor, Gemini and any agent that reads <code>AGENTS.md</code> (Codex among them):</p>
-<pre data-label="Terminal"><code><span class="p">$ </span>python3 &lt;clone of spry&gt;/plugins/spry/tool/spry.py install --agent generic   <span class="c"># or claude, cursor, gemini</span></code></pre>
+also install for any agent that reads <code>AGENTS.md</code> — Codex and Cursor among them:</p>
+<pre data-label="Terminal"><code><span class="p">$ </span>python3 &lt;clone of spry&gt;/plugins/spry/tool/spry.py install</code></pre>
 <p>The rules live in process files and the tool, not in the agent, so switching agents mid-slice loses
 nothing. One limit: reviews by fresh eyes need an agent that can start a second agent; without one,
 the review asks you to run it in a new session. <a href="../guides/other-agents.html">Use another agent</a>.</p>

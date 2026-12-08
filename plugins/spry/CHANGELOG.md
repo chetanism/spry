@@ -90,3 +90,12 @@ Format:
 - **Adapt:** nothing.
 - **Migrate:** remove `progress` from `spry/spry.config.json` (`check` warns while it is there) and
   delete `.spry/progress/` in the main checkout.
+
+### CH-128 · `install` writes the skills for `AGENTS.md` only
+
+- **Touches:** `tool/spry.py`, `process/setup.md`
+- **Why:** no project used `--agent claude`, `cursor` or `gemini`, and the one trial on another
+  agent named process files by hand. `install` writes `spry/skills/` and the `AGENTS.md` list, which
+  Codex and Cursor read; `--agent generic` still works.
+- **Adapt:** nothing.
+- **Migrate:** nothing.
