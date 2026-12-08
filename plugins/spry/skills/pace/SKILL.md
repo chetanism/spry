@@ -79,7 +79,7 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
    - **nothing** — the time is where the work is. Say so; a clean page is a result.
    A proposal with no evidence behind it is not made. Flags describe; the agent decides what to
    propose, and says how sure it is.
-5. **Reply** per `spry/process/chat.md`, at the tone in `.spry/tone`, else 7:
+5. **Reply** per `spry/process/chat.md`, at the tone `chat.md` sets — 7 unless `.spry/tone` says otherwise:
    - `DONE` — `[Checked]` how many slices and the range, the median active time, and the median
      spend when the page has one;
    - `[Found]` one bullet per finding: the evidence, then the proposal and the skill that carries it out;

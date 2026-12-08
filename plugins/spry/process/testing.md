@@ -10,9 +10,9 @@ cover the rest. **All report; none fixes.** A finding becomes a bug or task the 
 
 ## Full suite
 
-When a person asks, or after a change to dependencies or to build or test configuration — where
-the affected-only run cannot tell what is affected. Never as a routine step of a slice or a
-merge: CI runs the full suite on the main branch and nightly.
+Only when a person asks. After a change to dependencies or to build or test configuration — where
+the affected-only run cannot tell what is affected — offer it in one line. Never as a routine step
+of a slice or a merge: CI runs the full suite on the main branch and nightly.
 
 1. **Say what will run**, in one line: which parts, and whether the stack comes up. If the
    working tree has uncommitted changes, say so — the result is for the tree, not the last commit.

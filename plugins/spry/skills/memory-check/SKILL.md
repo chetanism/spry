@@ -42,7 +42,7 @@ checked, so it goes stale. Its files are the person's, not the project's: this s
    - **tricky** — it needs a judgement: a claim only partly true, a preference that may still hold, a
      merge of two memories, deleting a `user` or `feedback` memory, a date passed with no sign the
      thing happened, anything you would want to ask about.
-4. **Reply** per `spry/process/chat.md`, at the tone in `.spry/tone`, else 7:
+4. **Reply** per `spry/process/chat.md`, at the tone `chat.md` sets — 7 unless `.spry/tone` says otherwise:
    - `DONE` — `[Checked]` how many memories, and the index's size against its budget;
    - `[Found]` one bullet per change: the file, `update` or `delete`, the reason;
    - `FYI` — the memories kept, in one bullet, by count;

@@ -1,6 +1,6 @@
 {
   "spry": "0.111.0",
-  "spry_baseline": "CH-123",
+  "spry_baseline": "CH-124",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -49,6 +49,7 @@
       {"name": "integration", "run": "<command>", "stack": true}
     ]
   },
+  "gate": {"keep_going": "fast"},
   "stack": {
     "running": "<command that exits 0 when the local services are up>",
     "up": "<command that starts them and waits until healthy>",

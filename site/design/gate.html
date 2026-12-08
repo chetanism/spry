@@ -161,8 +161,8 @@ would run it dozens of times. That is slow, and it teaches people to stop waitin
 moves the full suite to where it belongs — CI on the main branch and nightly — and keeps each check
 in a slice tied to what that check can actually tell you.</p>
 <p>The trade-off: an affected-only run trusts the runner's idea of "affected". After a change to
-dependencies or to build or test configuration, where that can't be trusted, run the full suite on
-purpose with <code>/spry:test-all</code>. <a href="../guides/testing.html">Test beyond the slice →</a></p>
+dependencies or to build or test configuration, where that can't be trusted, the agent offers the
+full suite, and runs <code>/spry:test-all</code> only when you say so. <a href="../guides/testing.html">Test beyond the slice →</a></p>
 
 <h2>Finding the slow tests</h2>
 <ul>
