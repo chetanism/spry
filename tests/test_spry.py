@@ -5796,7 +5796,7 @@ print(json.dumps({"result": reply, "session_id": f"sess-{len(seen) + 1}", "num_t
         self.assertEqual(warned(), [])
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "split"}}))
         self.assertEqual(spry.steps_config(self.t.project())["max"], 1)
-        self.assertProblem(warned(), "`slices.mode` is gone (CH-88)")
+        self.assertProblem(warned(), "`slices.mode` is gone:")
         self.assertProblem(warned(), "set `slices.steps.max` to 1")
         self.assertProblem(self.t.problems(), "2 steps, over `slices.steps.max` (1)")
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "split", "steps": {"max": 3}}}))

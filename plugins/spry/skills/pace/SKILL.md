@@ -56,7 +56,7 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
      return is small, over 20 slices or more with a record — reviews that find no Blocker, falsify
      whose survivors are all accepted and none caught by a test. The proposal narrows the step
      (`rigor: 0` for that kind of item, a `falsify.exclude`, fewer reviewers) or `/spry:contribute`
-     when spry should. A survivor counts as caught by a test only from CH-122: before it, say the
+     when spry should. A survivor counts as caught by a test only from spry 0.110.0: before it, say the
      column is new, not that falsify returned nothing;
    - **bugs filed later:** bugs whose `introduced_by` names a slice — what got past both reviews.
      Several against slices of one size, or against slices whose reviews found nothing, is a

@@ -12,7 +12,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
 
 **Every step, every time.** Each exists because skipping it once went wrong.
 
-**The tool runs them** (CH-70), so the agent reads one report instead of running each command:
+**The tool runs them**, so the agent reads one report instead of running each command:
 
 - `python3 spry/tool/spry.py merge-ready <n>` — steps 1–5 on the PR's branch: one `✓`, `!` or `✗` line
   each, a stale PR body refreshed, and — when CI never ran — the gate on the PR's head. It ends with

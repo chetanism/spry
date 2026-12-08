@@ -35,7 +35,7 @@ missing. So open, build, test and close run as one piece of work.
   and its own review. As much of a story as fits `slices.steps` goes in one slice, so the work
   order, falsify, the full gate, CI and the merge are paid once. The tool, not this file, keeps
   the agent to one step at a time (DESIGN.md §15).
-- A work order with `### Plan` and no `### Steps` is from before steps were the rule (CH-88): one
+- A work order with `### Plan` and no `### Steps` is from before steps were the rule: one
   step, committed by hand, read by one reviewer. Everything else here holds for it.
 - Lives as `SL-<n>-<slug>.md` in its parent's folder. States: `planned` → `open` → `closed`
   (or `dropped`). `closed` is set in the pull request's last commit, so on the main branch it
