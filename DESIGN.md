@@ -1051,7 +1051,6 @@ CH-26). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merg
 | `pace [<slice>] [--since] [--last] [--compare] [--summary]` | where slices' time went (§17): the page in `.spry/view/pace.md`, or one slice in detail; `--summary` prints the part a reader judges from — limits loosened, flags counted, the size table, light slices against the rest (§25), before and after |
 | `agent-hook <name>` | one Claude Code hook call, its payload on stdin (§18); run by `hooks/hooks.json`, not by hand |
 | `worktree list \| new [name] \| claim <name\|index> \| release [name] [--force] \| home [name] \| prune [--kept]` | the worktrees sessions build in (§24) |
-| `say "<text>" [--slice]` · `watch [-n s] [--once]` | a milestone line in the progress log; a panel per worktree drawn from it (§24) |
 | `memory-check [--dir] [--offline] [--json]` | Claude Code's memory for this checkout: the index against its files and its budget, front-matter, dates passed on what is still to do, and the items, pull requests and issues (`gh`), commits and paths each memory names; text the repository holds, overlaps |
 
 ## 20. Skills (`spry` plugin)
@@ -1806,7 +1805,7 @@ and `find` lists last. A project still on writ is adopted like any other codebas
   set-up task under it is not a plan. Rejected: a field marking an item task-only — the tree
   already says so.
 
-## 24. Worktrees and progress
+## 24. Worktrees
 
 > **Status:** built in CH-63 (0.52.0). Prototype: a viewer and a milestone writer kept in one
 > project's main checkout, run against four live sessions.
@@ -1830,8 +1829,8 @@ what each is doing, without a token spent on telling it.
   under a file lock so two sessions cannot both win. The process is `CLAUDE_PID` when Claude Code
   runs the command, else the agent found among the command's ancestors, else its shell;
   `SPRY_SESSION_PID` overrides. The session is `CLAUDE_CODE_SESSION_ID`, else the one the
-  session-start hook noted for that process. **Stale** when the process is gone or the worktree
-  wrote no progress line for `stale_after` hours; a stale claim is taken and said. The
+  session-start hook noted for that process. **Stale** when the process is gone or no command
+  renewed it for `stale_after` hours; a stale claim is taken and said. The
   `session_end` hook drops the session's claims, except on `/clear`, which goes on in the same
   process: the session-start hook moves the claim to the new session id (CH-65, 0.54.0). The main
   checkout is never claimed.
@@ -1842,22 +1841,13 @@ what each is doing, without a token spent on telling it.
   `falsify.setup` (§16): one script isolates a worktree and a slot the same way. `worktree prune`
   removes slot trees no run holds — those of interrupted runs, and kept ones whose checkout is
   gone; `--kept` also the warm ones — and the records of worktrees deleted by hand.
-- **Progress log** — `.spry/progress/events.jsonl` in the main checkout. `step --commit`, `gate`,
-  `falsify run`, `review-check`, `merge-check` and `worktree home` each append one line: time,
-  worktree, branch, slice, stage, a short result (`gate red: lint`, `falsify 113 caught, 87
-  survived`, `step 2 of 4 committed (abc1234)`). Over 256 KB it keeps its newest `progress.keep`
-  lines (400). A line written in a claimed worktree keeps its claim fresh. `say "<text>"` adds one by
-  hand. The log never fails the command that writes it.
-- **`watch [-n s] [--once]`:** a panel per worktree — name, index, branch; claim; the story, task
-  or bug the slice sits under, the slice, its state and step (`step 2 of 4 · <title>`, from the work order and the branch's `Step:` trailers); the last
-  five lines; the time since the last, marked *quiet* past `progress.quiet` minutes (15) while the
-  worktree is claimed. The main checkout shows only when it has something to show. A top line
-  names the heavy-check lock's holder (`checks.lock`).
-- **Transcripts, optional:** `progress.transcripts: "claude-code"` adds what each session is doing
-  — working, running a command, waiting on a subagent, waiting on you, asked you a question — its
-  context and its spend (`pace.token_weights`), read a little further on each redraw from the
-  newest session logs of the worktree — and the time since the session's last `/clear`, which
-  starts a new log, or since it started (CH-64). Off by default; other agents get the tool's lines only. A
+- **Renewed by work:** `step --commit`, `gate`, `falsify run`, `review-check`, `merge-check`, the PR
+  commands and `worktree home` renew the claim of the worktree they run in. Nothing is logged.
+- **`worktree list`:** per worktree — name, index, branch, claim; the story, task or bug the slice
+  sits under, the slice and its step (`step 2 of 4 · <title>`, from the work order and the branch's
+  `Step:` trailers); and, from the newest Claude Code session log of the worktree, what the session
+  is doing — working, running a command, waiting on a subagent, waiting on you, asked you a
+  question — and its context. Then who holds the heavy-check lock (`checks.lock`). Reads only. A
   permission prompt reads as a long-running command; the log does not say otherwise.
 
 

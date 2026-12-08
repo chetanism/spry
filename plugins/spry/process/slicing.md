@@ -365,10 +365,8 @@ With a `worktrees` block in the config, spry makes the worktrees and hands them 
   sends it there (`worktree home`) after the squash, in place of checking out the main branch,
   which the main checkout holds.
 - The main checkout is never claimed: plan-only sessions share it.
-- **Progress:** `step --commit`, `gate`, `falsify run`, `review-check`, `merge-check` and
-  `worktree home` each write one line to the main checkout's `.spry/progress/events.jsonl`;
-  `spry.py watch` draws a panel per worktree from it. Inside a long step, `spry.py say "<text>"`
-  adds a milestone — always alongside the next tool call, never as a turn of its own.
+- **`spry.py worktree list`** shows each worktree's claim, the step its slice is at, and what its
+  session is doing. `step --commit`, `gate`, `falsify run` and the PR commands renew the claim.
 - `worktree prune` removes falsify's scratch trees an interrupted run left, and the records of
   worktrees deleted by hand.
 
