@@ -6,6 +6,10 @@
 
 ## 1. Principles
 
+spry serves five goals: development that is **easy to use** for new and existing projects,
+**reliable**, **fast**, **organised** and **cheap**. A change that serves one and costs another says
+why it is worth it. The principles below are the means.
+
 - **One parent per item.** Milestone → Epic → Feature → Story → Slice, each link one-to-many. No
   many-to-many anywhere in the plan.
 - **Status is derived, never typed.** Humans write intent; the tool computes done/total.
