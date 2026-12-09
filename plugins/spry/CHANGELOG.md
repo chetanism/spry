@@ -129,3 +129,6 @@ Format:
   fingerprints in the main checkout's `.spry/greens.json`, so the merge's gate run from another
   worktree, or on a branch checked out again, no longer reruns the tests on code that passed. Both
   projects reran the affected tests this way on 4 and 7 slices of one batch; pace called it a spry bug.
+- CH-134 · `gh` is read and written as UTF-8 — as `git` already is. On Windows with Python 3.14 or
+  earlier, a `→` in a PR body sent on stdin stopped the writer and `merge-ready` hung at the body
+  refresh. A project that set `PYTHONUTF8=1` for this can drop it.

@@ -3079,7 +3079,10 @@ def issue_comment(project: Project, entry: dict, repo: str | None) -> str:
 
 def gh_run(project: Project, *args: str, input: str | None = None) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(["gh", *args], cwd=project.root, capture_output=True, text=True, input=input, timeout=60)
+        # UTF-8 both ways, as `git` has: in a Windows code page a `→` in a body sent on stdin stops the
+        # writer, and `gh … --body-file -` waits forever.
+        return subprocess.run(["gh", *args], cwd=project.root, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", input=input, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as error:
         return subprocess.CompletedProcess(["gh", *args], 1, "", str(error))
 
