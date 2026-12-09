@@ -376,7 +376,10 @@ first so a slow one never runs only to be thrown away by a lint error.
   `fast`, the default; `all` runs the tests anyway; `off` stops at the first failure); a failing test
   step stops the gate. A pass is stamped in `.spry/green` with a fingerprint of the
   code (every file outside `checks.docs`, default `spry/**` and `**/*.md`); while it matches, the
-  gate runs `check` alone. So a document fixed after the tests never re-runs them. The gate also
+  gate runs `check` alone. The fingerprint hashes what the files hold, not where they are, so the
+  clone also keeps its last 50 green fingerprints in the main checkout's `.spry/greens.json`: a pass
+  in one worktree counts for the same code in another — the merge run from a second worktree, or a
+  branch checked out again after another was gated. So a document fixed after the tests never re-runs them. The gate also
   runs `check` alone when the branch — working tree included — changed only `checks.docs` since
   its merge base with `origin/<main>`, so a rebase onto others' code, or a fresh worktree, does not
   re-run steps on code the branch never touched; unsure means it runs them. When the
@@ -427,7 +430,9 @@ first so a slow one never runs only to be thrown away by a lint error.
   changed, and after the affected tests in CI: checks that read the whole code tree (banned words,
   licences), which the affected run picks up only when their own package changes.
 - **`gate --fast`** runs `check` and `checks.fast` only, and stamps nothing — for each change while
-  building, and for review fixes at close. The full gate runs once per slice, at close.
+  building, and for review fixes at close. It runs each `fix` in `checks.fast` on the files changed
+  since `HEAD` first, as `step --commit` does, and names the files it changed. The full gate never
+  changes a file: it is the record that the code as committed passes. The full gate runs once per slice, at close.
 - **CI** follows the same order: `check` (which also prints `changed --base` → `code=true|false`),
   then fast checks, then tests — and the last two only when `code` is true. Slice close pushes twice: once for the review, once at its end.
 - `spry tests --slowest` reads JUnit XML and names the slowest tests.
@@ -575,7 +580,8 @@ three decisions): nothing checked that a choice it took without asking really wa
   each. A Blocker that stands is an ask before any code — the third decision, found by a second
   reader. An accepted Should changes the work order then.
 - **The record:** the work order's last section, `### Design review`, with one count line —
-  `<n> Blocker, <n> Should — <n> asked` — and a line per Blocker and its answer. The section is
+  `<n> Blocker, <n> Should — <n> asked` — and a line per Blocker, `- Blocker: <it> → <what the plan
+  does now>`, or `→ unchanged: <why>`; `pace` counts the first kind as Blockers that changed the plan. The section is
   added at open, like `### Steps`; the slice template does not carry it, so a project with the
   switch off sees no change.
 - **The tool only reads the line.** With the switch on, `merge-check` warns when there is none
@@ -733,7 +739,8 @@ it never changes anything.
   - **Steps spry runs.** `gate`, `falsify run`, `check` and `merge-check` each add one JSON line to
     `.spry/pace/steps.jsonl` of the main checkout, shared by its worktrees. A line holds when it
     ran, the branch, the command and its seconds. A gate's line also holds each step's seconds,
-    the code's fingerprint, whether it ran tests, and the outcome: passed, failed, skipped on the
+    the code's fingerprint, a full gate's fork point (so a gate after a rebase is counted apart, not
+    as the slice's second), whether it ran tests, and the outcome: passed, failed, skipped on the
     stamp, docs only, tests only, or a quiet retry with the seconds its first attempt took
     (`retry_lost`). For a fast check that failed it holds the rules the check's output named and
     how often (`red`), the twelve most frequent: `.spry/gate/last.log` has the whole output, but
@@ -816,11 +823,18 @@ it never changes anything.
   - **By phase:** spend is also split by the phase each request fell in (open, build, close,
     review, fixes, merge, other), so a change aimed at one phase shows there. A subagent's
     spend goes to the phase the session was in when it started.
-  - **One call a request:** of the requests that called a tool, the share that called one. Each
-    request reads the whole session again, so a share over `pace.flags.lone_share` (0.9, from 20
-    such requests) is flagged. The calls that went alone are counted by what they were — a
-    file tool by its name, a shell line by its kind (`Read`, `Bash git`) — and the flag names the
-    largest, so a fix can aim at it.
+  - **One call a request:** of the requests that called a tool, the share that called one, and the
+    share that was one read right after another — the only ones that could have gone together: an
+    edit after a read, or a read of what a run printed, waits on the call before it. Each request
+    reads the whole session again, so a share of reads in a row over `pace.flags.lone_share` (0.15,
+    from 20 such requests) is flagged. The calls that went alone are counted by what they were — a
+    file tool by its name, a shell line by its kind, or `Bash read` when it only reads — and the
+    flag names the largest, so a fix can aim at it.
+  - **Knowledge read:** the lines of `spry/knowledge/` the slice's sessions read, by `Read` or a
+    shell line that only reads — what loading conventions by path is measured against.
+  - **What a slice wrote:** each squash commit's lines split by one reading of a file's kind —
+    generated (`checks.generated`), test (`tests.match`), document (`checks.docs`) or source — as
+    document lines per 100 lines of code and test lines per source line.
   - **Size:** spend and active time are also shown per 100 changed lines, and each slice falls in
     a size bucket (`pace.buckets`: 300, 700, 1300, 2500 lines) so that it is set against slices
     of its own size.
@@ -830,13 +844,13 @@ it never changes anything.
   most red gates, and each is a convention to teach or a rule to fix automatically.
 - **Findings**, from the slice file and never from a log: the design review's count line (§15),
   the close review's — `### Review`, `<n> Blocker, <n> Should, <n> Nit — <n> fixed`, a line per
-  review, written at `slice-close` step 5 — and the bullets under `### Choices taken` where a
+  review, written at `slice-close` step 5, the findings not fixed counted as rejected — and the bullets under `### Choices taken` where a
   project's own process keeps that section; spry's does not ask for it. Questions put to the
   person come from the session log. `merge-check` shows the review line and never asks for it.
   Falsify's own return comes from its table: `record` marks a row that a later run caught
   where an earlier one said `survived` — `caught — once survived; a test now notices it`, the key
-  (file and line) unchanged, so only a test changed — and a row `survived — caught at <ref>` is a
-  test the branch lost.
+  (file and line) unchanged, so only a test changed — and only falsify's own row, `survived — caught
+  at <ref>: this branch lost`, is a test the branch lost.
 - **Bugs filed later** — what got past the reviews. A bug's front matter may name the slice whose
   change brought it in: `introduced_by: SL-n`, or a list when two slices made it together.
   `/spry:bug` asks once and writes it only on the person's answer; empty is allowed, and `check`
@@ -884,6 +898,9 @@ it never changes anything.
       `/spry:update`)
     - a commit that changed `spry.config.json`
     - a new `spry_baseline`
+
+    The page shows the five newest, and every spry update — a config commit that changed the `spry`
+    version — however many came after it.
 
     For each change, it sets the slices closed after it against the same number closed before. It
     compares medians of active time, each category's share, gate failures, retries and waits, raw
@@ -977,7 +994,7 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
-| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run` or `step --commit` | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. A session `run` started is let through |
+| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. A session `run` started is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
 - **One switch each**, `hooks.<key>` in `spry.config.json`, off when missing. `SPRY_HOOKS=off` turns all of them off for one session.

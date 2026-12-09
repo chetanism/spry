@@ -85,8 +85,9 @@ run in another worktree to finish.</p>
   that step's last five green runs in the step log; a step never timed green gets none.</li>
   <li>With <code>tests.retry</code> set, affected tests that fail on a timeout run once more with no
   parallelism. A real failure fails both runs.</li>
-  <li><code>--fast</code> — <code>check</code> and the fast checks only, no tests; stamps nothing. Used
-  for each change while building.</li>
+  <li><code>--fast</code> — <code>check</code> and the fast checks only, no tests; stamps nothing. Each
+  <code>fix</code> in <code>checks.fast</code> runs first on the files changed since <code>HEAD</code>,
+  and the files it changed are named. Used for each change while building.</li>
   <li>A red gate keeps the failing steps&rsquo; full output in <code>.spry/gate/last.log</code>, and its last
   line names the failing test files and that path. On the same code and commands, the next gate does not
   run again: it shows that failure (<code>--force</code> runs it anyway). A failure that looks like the
@@ -264,7 +265,7 @@ search is <code>find</code>; the <a href="#pace">pace</a> page is at <code>/-/pa
   <li>findings per slice, from the slice file: the design review's Blockers, Shoulds and asks; the close review's Blockers, Shoulds, Nits and fixes (<em>Review</em>); the questions the agent asked; the bullets under <em>Choices taken</em>, where a project keeps that section; and the bugs filed later against the slice — each bug whose <code>introduced_by</code> names it</li>
   <li>red checks: how often each fast check failed a gate, and the rules its output named — an oxlint or eslint rule, a <code>TS</code> number, a ruff, flake8 or mypy code, a biome rule. Rules are recorded from 0.50.0 on</li>
   <li>falsify per slice: runs, controls, how many were caught, survived and unreliable, and the seconds a control took</li>
-  <li>reruns per slice: full gates that ran tests, how many ran on code already tested, and the time quiet retries lost</li>
+  <li>reruns per slice: full gates that ran tests, how many ran on code already tested, how many came after a rebase onto the main branch, and the time quiet retries lost</li>
   <li>gate steps</li>
   <li>the slowest calls</li>
 </ul>
