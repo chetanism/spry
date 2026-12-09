@@ -4822,8 +4822,9 @@ class Pace(Base):
         self.assertEqual([spry.pace_phase_of(s) for s in ("spry:slice-plan", "/spry:slice-build", "slice-open")],
                          ["open", "build", "open"])
 
-    def test_a_session_of_one_call_a_request_is_flagged(self):
-        """CH-77: nearly every request that called a tool called one — each re-read the whole session."""
+    def test_reads_in_a_row_one_call_a_request_are_flagged(self):
+        """CH-77, #94: only one read right after another could have gone in one request — a read after an
+        edit, or of what a run printed, waits on the call before it."""
         t = self.tree()
         records = [said(0, "<command-name>/spry:slice-open</command-name>")]
         for n in range(25):
@@ -4832,11 +4833,30 @@ class Pace(Base):
         self.log(t, "a", records + [reply(80)])
         p = t.project()
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
-        self.assertEqual((s["tool_requests"], s["lone"]), (25, 25))
-        self.assertTrue(any(f.startswith("100% of 25 requests that called a tool called one — alone: Bash tool 100% —")
-                            for f in spry.pace_flags(p, s)), "CH-92: the flag names what went alone")
-        s["lone"] = 20
-        self.assertFalse(any("called one" in f for f in spry.pace_flags(p, s)), "80% is under lone_share")
+        self.assertEqual((s["tool_requests"], s["lone"], s["batchable"]), (25, 25, 24), "the first read follows nothing")
+        self.assertTrue(any(f.startswith("96% of 25 requests that called a tool were one read right after another — "
+                                         "alone: Bash read 100% —") for f in spry.pace_flags(p, s)), "the flag names what went alone")
+        t = self.tree()
+        records = [said(0, "go")]
+        for n in range(25):
+            given = {"command": "sed -n 1,5p a"} if n % 2 else {"command": "sed -i s/a/b/ a"}
+            records += [used(tool(10 + 2 * n, f"c{n}", **given), f"r{n}", input_tokens=10), result(11 + 2 * n, f"c{n}")]
+        self.log(t, "a", records + [reply(80)])
+        p = t.project()
+        s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
+        self.assertEqual((s["lone"], s["batchable"]), (25, 0))
+        self.assertFalse(any("one read right after another" in f for f in spry.pace_flags(p, s)),
+                         "every request one call, but each read follows an edit: nothing to batch")
+        del s["batchable"]
+        self.assertFalse(any("one read" in f for f in spry.pace_flags(p, s)), "a summary from before the count: no flag")
+
+    def test_a_shell_line_that_only_reads(self):
+        for command in ("cat a | grep x", "sed -n 1,5p a; wc -l b", "git log --oneline -3", "git -C x diff --stat",
+                        "find . -name '*.py' 2>/dev/null | head", "git branch --show-current", "rg x src 2>&1 | tail"):
+            self.assertTrue(spry.pace_bash_reads(command), command)
+        for command in ("sed -i s/a/b/ a", "cat > a <<EOF\nx\nEOF", "echo x > a", "git commit -m x", "git branch new",
+                        "find . -delete", "python3 x.py", "grep x a | tee b", "npm test", ""):
+            self.assertFalse(spry.pace_bash_reads(command), command)
 
     def test_lone_calls_are_split_by_kind(self):
         """CH-92: a file tool by its name, a shell line by its kind — the largest is the one to batch."""
@@ -4848,8 +4868,8 @@ class Pace(Base):
         self.log(t, "a", records + [reply(80)])
         p = t.project()
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
-        self.assertEqual(s["lone_kinds"], {"Read": 3, "Bash git": 2, "Grep": 1})
-        self.assertEqual(spry.pace_lone_line(s), "alone: Read 50%, Bash git 33%, Grep 17%")
+        self.assertEqual(s["lone_kinds"], {"Read": 3, "Bash read": 2, "Grep": 1}, "#94: a shell line that only reads is named so")
+        self.assertEqual(spry.pace_lone_line(s), "alone: Read 50%, Bash read 33%, Grep 17%")
 
     def test_a_subagent_away_is_not_its_own_work(self):
         """CH-92: a subagent resumed hours later did not work in between — the session's `away` rule holds."""

@@ -125,6 +125,17 @@ Format:
 - **Migrate:** nothing — a Blocker line with an arrow already counts as a change; one without is
   left out of the count.
 
+### CH-138 · The one-call flag counts only reads that could have gone together
+
+- **Touches:** `tool/spry.py`, `templates/spry.config.json` (`pace.flags.lone_share`)
+- **Why:** "one tool call a request" was on 94% of slices: nearly every request calls one tool,
+  since an edit after a read, or a read of what a run printed, waits on the call before it. Only
+  one read right after another could have gone in one call — 3–4% of requests in both projects. The
+  flag now reads that share, and a shell line that only reads is named `Bash read`.
+- **Adapt:** `pace.flags.lone_share` now compares the narrower share; its default goes from 0.9 to
+  0.15. A project that set it sets it again, or drops it for the default.
+- **Migrate:** nothing — summaries from before have no count, and get no flag.
+
 ### Taken with the tool
 
 - CH-131 · `gate --fast` runs each `fix` first — every `fix` in `checks.fast` runs on the changed
