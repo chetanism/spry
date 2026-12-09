@@ -10167,17 +10167,56 @@ def pace_branch_map(project: Project) -> dict:
     return out
 
 
+def file_kinds(project: Project):
+    """`kind(path)` → `generated`, `test`, `document` or `source`: one reading of what a changed file is,
+    for every count that splits a diff. `checks.generated` first, then `tests.match`, then
+    `checks.docs` (by default `spry/**` and `**/*.md` — a slice's own files, and any falsify file
+    beside it, among them); the rest is source."""
+    generated, tests = generated_globs(project), project._test_globs()
+    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    seen = {}
+
+    def kind(path: str) -> str:
+        if path not in seen:
+            seen[path] = ("generated" if any(g.match(path) for g in generated) else
+                          "test" if any(g.match(path) for g in tests) else
+                          "document" if any(g.match(path) for g in docs) else "source")
+        return seen[path]
+    return kind
+
+
+def numstat_kinds(text: str, kind) -> dict:
+    """{kind: lines changed} from `git --numstat` output."""
+    out = {}
+    for row in text.split("\n"):
+        parts = row.split("\t")
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            k = kind(parts[2])
+            out[k] = out.get(k, 0) + int(parts[0]) + int(parts[1])
+    return out
+
+
 def pace_lines(project: Project) -> dict:
-    """{slice ID: (lines changed, generated lines)}, from the `Slice:` trailer of each squash commit on
-    the main branch. Files under `checks.generated` are counted apart."""
+    """{slice ID: (lines changed, generated lines, {kind: lines})}, from the `Slice:` trailer of each
+    squash commit on the main branch. Files under `checks.generated` are counted apart; the split
+    is by `file_kinds`."""
     done = git(project.root, "log", main_branch(project), "--format=%x1e%B", "--numstat", "--no-renames", "--relative")
-    out, generated = {}, generated_globs(project)
+    out, generated, kind = {}, generated_globs(project), file_kinds(project)
     for chunk in done.stdout.split("\x1e") if done.returncode == 0 else []:
         named = re.search(r"^Slice:\s*(\S+)\s*$", chunk, re.M)
         lines, made = numstat_lines(chunk, generated)
         if named and (lines or made):
-            out[named.group(1)] = (lines, made)
+            out[named.group(1)] = (lines, made, numstat_kinds(chunk, kind))
     return out
+
+
+def pace_written(s: dict) -> dict:
+    """What a slice wrote, from its split: document lines per 100 lines of code (tests and source), and
+    test lines per source line. Each None where its count is missing or would divide by nothing."""
+    split = s.get("split") or {}
+    code = split.get("test", 0) + split.get("source", 0)
+    return {"document lines per 100 code lines": split.get("document", 0) * 100 / code if split and code else None,
+            "test lines per source line": split.get("test", 0) / split["source"] if split.get("source") else None}
 
 
 def pace_bugs(project: Project) -> dict | None:
@@ -10318,7 +10357,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             s["gates"] = [{"fast": g["fast"], "ok": g["ok"], "tests": g["tests"], "retried": g["retried"],
                            "steps": [[n, v, True] for n, v in g["steps"].items()], "at": g["at"]} for g in s["log_gates"]]
         del s["log_gates"]
-        s["lines"], s["generated"] = lines.get(slice_id) or (None, None)
+        s["lines"], s["generated"], s["split"] = lines.get(slice_id) or (None, None, None)
     kept = glob.glob(os.path.join(glob.escape(folder), "*.json"))
     for path in kept:
         slice_id = os.path.basename(path)[:-5]
@@ -10330,7 +10369,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             continue
         if slice_id not in slices or pace_active(stored) > pace_active(slices[slice_id]):
             if slice_id in lines:
-                stored["lines"], stored["generated"] = lines[slice_id]
+                stored["lines"], stored["generated"], stored["split"] = lines[slice_id]
             slices[slice_id] = stored
     bugs = pace_bugs(project)
     for slice_id, s in slices.items():
@@ -10785,6 +10824,7 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
     out["design-review Blockers that changed the plan"] = (s.get("design") or {}).get("changed")
     out["choices taken without asking"] = s.get("choices")
     out["bugs filed later"] = None if s.get("bugs") is None else len(s["bugs"])
+    out.update(pace_written(s))
     return out
 
 
@@ -10906,7 +10946,9 @@ def pace_check_lines(s: dict, conf: dict) -> list:
                         "of them called one" + (f" — {pace_lone_line(s)}" if s.get("lone_kinds") else "")
                         + (f"; {pace_share(s['batchable'], s['tool_requests'])} one read right after another" if "batchable" in s else ""))
     if s.get("lines"):
-        rows.append(f"- size: {pace_bucket(s['lines'], conf['buckets'])} lines; {pace_time(pace_active(s) / s['lines'] * 100)} active per 100 lines")
+        written = pace_written(s)
+        rows.append(f"- size: {pace_bucket(s['lines'], conf['buckets'])} lines; {pace_time(pace_active(s) / s['lines'] * 100)} active per 100 lines"
+                    + "".join(f"; {value:.{0 if key.startswith('document') else 2}f} {key}" for key, value in written.items() if value is not None))
     subs = pace_subs(s, conf["weights"])
     if subs:
         rows.append(f"- subagents: {sum(n for _k, n, _t, _c in subs)}, {pace_time(sum(t for _k, _n, t, _c in subs))} of their own work — "
