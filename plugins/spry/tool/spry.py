@@ -10635,6 +10635,10 @@ def pace_guards(project: Project, chosen: list, numbers: dict) -> list:
     return ["## Limits loosened or off", "", "Each is this project's choice, set beside what its slices did.", ""] + out + [""]
 
 
+PACE_UPDATE = "spry update"
+PACE_CHANGES_SHOWN = 5   # the newest change points on the page; every spry update is shown besides
+
+
 def pace_changes(project: Project) -> list:
     """[(time, what)] — each dated change to how the project runs spry: a process-changes row, a
     commit that changed the config (a new `spry_baseline` among them)."""
@@ -10651,10 +10655,13 @@ def pace_changes(project: Project) -> list:
             out.append((datetime.strptime(cells[0].strip(), "%Y-%m-%d").timestamp(), f"process change: {cells[1].strip()}"))
     config = os.path.relpath(os.path.join(project.spry, "spry.config.json"), project.root)
     done = git(project.root, "log", "--format=%ct%x09%h %s", "--", config)
+    # A commit that changed the `spry` version is an update: the page always lists it (`pace_page`).
+    updates = git(project.root, "log", "--format=%h", "-G", '"spry"[[:space:]]*:', "--", config)
+    updated = set(updates.stdout.split()) if updates.returncode == 0 else set()
     for line in done.stdout.split("\n") if done.returncode == 0 else []:
         if "\t" in line:
             stamp, what = line.split("\t", 1)
-            out.append((float(stamp), f"config: {what}"))
+            out.append((float(stamp), f"{PACE_UPDATE if what.split(' ', 1)[0] in updated else 'config'}: {what}"))
     return sorted(out)
 
 
@@ -10968,7 +10975,9 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                     if kinds.get(k, 0) >= 1:
                         rows.append(f"| {PACE_LABEL[k]} | {pace_time(kinds[k])} | {pace_share(kinds[k], total)} |")
     rows += pace_returned(chosen, conf["weights"])
-    changes = [compare] if compare else pace_merged(chosen, [c for c in pace_changes(project) if chosen[0]["first"] < c[0] < chosen[-1]["last"]])[-5:]
+    changes = [compare] if compare else pace_merged(chosen, [c for c in pace_changes(project) if chosen[0]["first"] < c[0] < chosen[-1]["last"]])
+    if not compare:   # the newest few, and every spry update however busy the day around it
+        changes = [c for n, c in enumerate(changes) if n >= len(changes) - PACE_CHANGES_SHOWN or PACE_UPDATE + ":" in c[1]]
     rows += ["", "## Before and after each change", ""]
     if not changes:
         rows += ["- no dated change in this range: a process-changes row or a config commit marks one", ""]
