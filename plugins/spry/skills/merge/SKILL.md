@@ -7,9 +7,9 @@ argument-hint: "[PR number or slice ID]"
 # spry — merge
 
 1. **Pull request:** `$ARGUMENTS`, or the current branch's. Never guess between two.
-2. **Read, then start, in one call:**
+2. **Read, then start, in one call, in the background** (`merge-ready` may run the gate):
    `python3 spry/tool/spry.py proc --for merge; python3 spry/tool/spry.py merge-ready <n>`.
-   Checks pending → `merge-ready <n> --wait` in the background, never a polling loop. A
+   Checks pending → `merge-ready <n> --wait`, also in the background, never a polling loop. A
    `… this session carries` line → stop before the ask: `[Run] /clear`, then `/spry:merge <n>`.
 3. **Follow the procedure it printed** — `merging.md` → *Merge* — every step, in order, every
    time. `merge-ready` runs steps 1–5 and prints the ask; on the yes, `spry.py merge-finish <n>`

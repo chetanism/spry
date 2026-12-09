@@ -451,7 +451,7 @@ that started no step never ran, and then the gate on the PR's head stands in for
 there is a team, and whether the main branch moved under the PR's files. Exits 1 if anything blocks
 the merge. It ends with the ask and the exact <code>merge-finish</code> command to run on a yes.</p>
 <pre><code>spry merge-ready [--wait [MINUTES]] [pr | slice]</code></pre>
-<p>With no target, the current branch's slice. Run it on the PR's branch.</p>
+<p>With no target, the current branch's slice. Run it on the PR's branch, in the background: when CI did not run it runs the gate.</p>
 <p><code>--wait</code> — when checks are still pending, wait for them on this machine (up to 30 minutes,
 or <code>MINUTES</code>), then report. Run in the background, it costs the agent one call where polling
 <code>gh pr checks</code> cost one a look.</p>

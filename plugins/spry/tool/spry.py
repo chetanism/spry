@@ -12632,21 +12632,23 @@ FOLDS = re.compile(r"\s--(?:fixup(?!=(?:amend|reword):)|amend)\b")
 COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-include|-only)(?=\s|$)|\s--(?:\s|$)|\bgit\s+add\b")
 
 
-# A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`.
-LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step)\b([^;&|\n]*)")
+# A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`,
+# and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait`.
+LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready)(?![\w-])([^;&|\n]*)")
 
 
 def long_check(command: str) -> str | None:
     """The spry command in `command` that runs tests and can outlast a tool call's 10 minutes, or None."""
     for m in LONG_CHECK.finditer(command):
         verb, rest = m.group(1), m.group(2)
-        if (verb == "gate" and "--fast" not in rest) or verb.startswith("falsify") or (verb == "step" and "--commit" in rest):
+        if ((verb == "gate" and "--fast" not in rest) or verb.startswith("falsify") or verb == "merge-ready"
+                or (verb == "step" and "--commit" in rest)):
             return re.sub(r"\s+", " ", f"{verb}{rest}").strip()
     return None
 
 
 def hook_long_checks(project: Project, payload: dict) -> dict | None:
-    """A gate, a falsify run or a step's commit run in the foreground can pass the agent's 10-minute
+    """A gate, a falsify run, a step's commit or `merge-ready` run in the foreground can pass the agent's 10-minute
     limit on one call — waiting on the check lock, or on the affected tests — and the agent starts it
     again or polls. In the background, it is told when the run ends. A session `run` started is let
     through: it has no one to come back to, so it waits in the foreground."""
@@ -12656,7 +12658,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
     found = long_check(str(given.get("command") or ""))
     if not found:
         return None
-    return deny(f"`spry.py {found}` runs the tests and can pass the 10-minute limit on a tool call: run the same "
+    return deny(f"`spry.py {found}` can run the tests and pass the 10-minute limit on a tool call: run the same "
                 "command with `run_in_background: true` — you are told when it ends, so never poll it. "
                 "`gate --fast` needs no background. (`hooks.long_checks: false` turns this off.)")
 
