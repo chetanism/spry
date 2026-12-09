@@ -9557,7 +9557,7 @@ def review_check(payload, diff: str, own: bool = False) -> list:
 
 # ---------------------------------------------------------------- pace (§17)
 
-PACE_VERSION = 5
+PACE_VERSION = 6
 # Every second of active time gets one of these; `away` is left out of every total.
 PACE_KINDS = (("agent", "the agent, thinking and writing"), ("gate", "gate"), ("falsify", "falsify"),
               ("tests", "tests outside the gate"), ("fast", "fast checks outside the gate"),
@@ -9575,8 +9575,8 @@ PACE_GROUPS = (("agent", ("agent",)), ("checks", ("gate", "falsify", "tests", "f
                ("waits", ("background", "session", "lock", "wake")))
 PACE_PHASES = ("open", "build", "close", "review", "fixes", "merge", "other")
 PACE_FLAGS = {"falsify_share": 0.2, "session_share": 0.2, "lock_share": 0.15, "merge_wait_share": 0.5, "review_agents": 3,
-              "lone_share": 0.9}
-PACE_LONE_MIN = 20   # requests that called a tool, before the share that called one is worth a flag
+              "lone_share": 0.15}
+PACE_LONE_MIN = 20   # requests that called a tool, before the share of reads in a row is worth a flag
 PACE_LIMIT = 590       # a tool call this long ran into the agent's 10-minute limit
 PACE_OTHER = re.compile(r'^\{"type":\s*"(?!(?:user|assistant|system)")')  # a record pace never reads, by its first key
 PACE_GATE_STEP = re.compile(r"^([✓✗]) (.+?) · ([\d.]+)s", re.M)
@@ -9705,13 +9705,46 @@ def pace_tool_kind(block: dict) -> str:
     return "tool"
 
 
+PACE_READS = {"cat", "head", "tail", "grep", "egrep", "rg", "ls", "find", "wc", "jq", "sed", "awk", "tree", "stat",
+              "file", "less", "diff", "sort", "uniq", "cut", "tr", "column", "nl", "echo", "printf", "pwd", "which", "true"}
+PACE_GIT_READS = {"log", "show", "diff", "status", "grep", "blame", "ls-files", "ls-tree", "rev-parse", "branch",
+                  "merge-base", "cat-file", "describe", "shortlog", "reflog"}
+
+
+def pace_bash_reads(command: str) -> bool:
+    """Does the shell line only read — `cat`, `grep`, `sed -n`, `git log` and the like, writing no file?
+    Unsure is no: the count it feeds errs low, never high."""
+    if re.search(r"(?<![0-9&])>(?!&|\s*/dev/null)|\btee\b|<<", command):
+        return False   # output into a file, or a heredoc (a script, often one that writes)
+    found = False
+    for words in pace_segments(command):
+        head = words[0].split("/")[-1]
+        if head == "git":
+            rest = words[1:]
+            while rest[:1] == ["-C"] or (rest and rest[0].startswith("-")):
+                rest = rest[2:] if rest[0] == "-C" else rest[1:]
+            sub, args = (rest[0], rest[1:]) if rest else ("", [])
+            if sub not in PACE_GIT_READS or (sub == "branch" and any(not a.startswith("-") for a in args)):
+                return False   # `git branch <name>` makes one
+        elif head not in PACE_READS or (head == "sed" and any(w.startswith("-i") for w in words)) \
+                or (head == "find" and any(w in ("-delete", "-exec", "-execdir") for w in words)):
+            return False
+        found = True
+    return found
+
+
 def pace_lone_kind(block: dict) -> str:
     """What a tool call is, finer than its kind: a file tool by its name (Read, Edit, Grep), a shell
-    line by the kind of command in it — so the lone calls that most need batching can be named."""
+    line by the kind of command in it, or `Bash read` when it only reads — so the lone calls that most
+    need batching can be named."""
     name = str(block.get("name", "") or "tool")
     if name == "Bash":
-        return "Bash " + pace_bash_kind(str((block.get("input") or {}).get("command", "")))
+        command = str((block.get("input") or {}).get("command", ""))
+        return "Bash read" if pace_bash_reads(command) else "Bash " + pace_bash_kind(command)
     return name
+
+
+PACE_READ_KINDS = {"Read", "Grep", "Glob", "Bash read", "WebFetch", "WebSearch"}
 
 
 def pace_is_review(block: dict) -> bool:
@@ -9778,7 +9811,7 @@ def pace_branch_entry() -> dict:
     return {"kinds": {}, "phases": {}, "first": None, "last": None, "prompts": 0, "questions": 0,
             "compactions": 0, "gates": [], "limit": 0, "slowest": [], "suite": 0,
             "tokens": {}, "phase_tokens": {}, "requests": 0, "peak": 0, "close": None, "tool_requests": 0, "lone": 0,
-            "lone_kinds": {}}
+            "lone_kinds": {}, "batchable": 0}
 
 
 def pace_usage(record: dict, seen: set) -> dict | None:
@@ -9986,11 +10019,17 @@ def pace_read_log(path: str, away: float, suite: list) -> dict:
         if not timeline or timeline[-1][1] != phase:
             timeline.append([t, phase])
         prev = t if prev is None else max(prev, t)  # a record a few ms out of order is not counted twice
+    last_read = {}   # branch → the request before was one call that only read
     for name, made, kind in calls.values():
         entry(name)["tool_requests"] += 1
         entry(name)["lone"] += made == 1
         if made == 1:
             entry(name)["lone_kinds"][kind] = entry(name)["lone_kinds"].get(kind, 0) + 1
+        # One read right after another: the two could have gone in one request. A read after an edit or
+        # a run may need what it did, so only reads in a row count.
+        reads = made == 1 and kind in PACE_READ_KINDS
+        entry(name)["batchable"] = entry(name).get("batchable", 0) + (reads and last_read.get(name, False))
+        last_read[name] = reads
     import bisect
     starts = [at for at, _ in timeline]
     phases = {a[5]: timeline[bisect.bisect_right(starts, a[7]) - 1][1] if a[7] is not None and starts and a[7] >= starts[0]
@@ -10194,7 +10233,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
                                             "sessions": 0, "prompts": 0, "questions": 0, "compactions": 0,
                                             "reviews": [], "limit": 0, "slowest": [], "suite": 0, "gates": [],
                                             "log_gates": [], "tokens": {}, "phase_tokens": {}, "sub_phase_tokens": {}, "sub_tokens": {},
-                                            "tool_requests": 0, "lone": 0, "lone_kinds": {}, "requests": 0,
+                                            "tool_requests": 0, "lone": 0, "lone_kinds": {}, "batchable": 0, "requests": 0,
                                             "peak": 0, "close": None, "agents": 0, "falsify": [], "subs": {}})
     steps = pace_steps(project)
     waits = {}   # (slice ID, command) → [[at, seconds waited for the lock, matched]]
@@ -10217,7 +10256,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             s["first"] = d["first"] if s["first"] is None else min(s["first"], d["first"])
             s["last"] = d["last"] if s["last"] is None else max(s["last"], d["last"])
             s["sessions"] += 1
-            for key in ("prompts", "questions", "compactions", "limit", "suite", "tool_requests", "lone"):
+            for key in ("prompts", "questions", "compactions", "limit", "suite", "tool_requests", "lone", "batchable"):
                 s[key] += d.get(key, 0)
             pace_add(s["lone_kinds"], d.get("lone_kinds") or {})
             s["slowest"] = sorted(s["slowest"] + d["slowest"], reverse=True)[:5]
@@ -10504,10 +10543,12 @@ def pace_flag_pairs(project: Project, s: dict) -> list:
     if s.get("limit"):
         add("calls ran to the 10-minute limit", f"{s['limit']} call{'s' if s['limit'] != 1 else ''} ran to the agent's 10-minute limit — a wait that belonged in the background, or a hung test")
     asked = s.get("tool_requests", 0)
-    if asked >= PACE_LONE_MIN and s.get("lone", 0) / asked > conf["lone_share"]:
-        add("one tool call a request", f"{pace_share(s['lone'], asked)} of {asked} requests that called a tool called one — "
-                   + pace_lone_line(s) + " — each re-reads the whole session: independent reads and commands go in one call "
-                   "(slicing.md *While building*)")
+    # Only one read right after another could have gone in one request: an edit after a read, or a
+    # read of what a run printed, waits on the call before it. A summary from before 0.112.0 has no count.
+    if asked >= PACE_LONE_MIN and "batchable" in s and s["batchable"] / asked > conf["lone_share"]:
+        add("one tool call a request", f"{pace_share(s['batchable'], asked)} of {asked} requests that called a tool were one read "
+                   "right after another — " + pace_lone_line(s) + " — each re-reads the whole session: independent reads "
+                   "go in one call (slicing.md *While building*)")
     session = s["kinds"].get("session", 0)
     if session / active > conf["session_share"]:
         add("waiting on another session", f"waiting on another session took {pace_share(session, active)} ({pace_time(session)})")
@@ -10852,7 +10893,8 @@ def pace_check_lines(s: dict, conf: dict) -> list:
                 for p, m, u in phases if m + u))
         if s.get("tool_requests"):
             rows.append(f"- requests that called a tool: {s['tool_requests']}, {pace_share(s.get('lone', 0), s['tool_requests'])} "
-                        "of them called one" + (f" — {pace_lone_line(s)}" if s.get("lone_kinds") else ""))
+                        "of them called one" + (f" — {pace_lone_line(s)}" if s.get("lone_kinds") else "")
+                        + (f"; {pace_share(s['batchable'], s['tool_requests'])} one read right after another" if "batchable" in s else ""))
     if s.get("lines"):
         rows.append(f"- size: {pace_bucket(s['lines'], conf['buckets'])} lines; {pace_time(pace_active(s) / s['lines'] * 100)} active per 100 lines")
     subs = pace_subs(s, conf["weights"])
