@@ -117,7 +117,7 @@ worktree and its own agent session:</p>
 <pre data-label="Terminal"><code><span class="p">$ </span>python3 spry/tool/spry.py claim SL-4 --no-switch
 <span class="p">$ </span>git worktree add ../shelf-sl-4 sl-4-due-date-in-library-time-zone</code></pre></li>
   <li><strong>Start a session there.</strong>
-    <p>Each worktree has its own gate stamp — its record of the last green run (<code>.spry/green</code>) — so one gate never vouches for the other.</p></li>
+    <p>A gate stamp is a record of the code that passed, by what the files hold: a gate in one worktree vouches only for the same code in another, never for different code.</p></li>
   <li><strong>Merge one at a time.</strong>
     <p>The second rebases if the first touched anything it touches — <code>/spry:merge</code> checks this.</p></li>
 </ol>

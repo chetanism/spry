@@ -125,3 +125,7 @@ Format:
   foreground, as it does the full gate: when CI did not run it runs the gate itself, and with
   `--wait` it waits on CI. One project saw it hold a call for up to 8m36s, and run into the 10-minute
   limit when chained after a `git checkout`. `/spry:merge` starts it in the background.
+- CH-133 · A green stamp counts in every worktree of the clone — the clone keeps its last 50 green
+  fingerprints in the main checkout's `.spry/greens.json`, so the merge's gate run from another
+  worktree, or on a branch checked out again, no longer reruns the tests on code that passed. Both
+  projects reran the affected tests this way on 4 and 7 slices of one batch; pace called it a spry bug.

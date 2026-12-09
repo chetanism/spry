@@ -53,7 +53,10 @@ and read how far it has got.</p>
 <h2>The stamp</h2>
 <p>When <code>gate</code> passes, it writes a stamp in <code>.spry/green</code> with a fingerprint of the code:
 every file outside <code>checks.docs</code> (by default <code>spry/**</code> and <code>**/*.md</code>). While the
-fingerprint still matches, the gate runs <code>check</code> alone.</p>
+fingerprint still matches, the gate runs <code>check</code> alone. The fingerprint hashes what the files
+hold, not where they are, so the clone also keeps its last 50 green fingerprints in the main checkout's
+<code>.spry/greens.json</code>: a pass in one worktree counts for the same code in another, as when the
+merge runs from a different worktree, or a branch is checked out again after another was gated.</p>
 <p><strong>Why:</strong> after the tests pass you still write the close summary, fix a typo in the work
 order, set the slice to closed. None of that can change a test result, so none of it re-runs the tests.
 The habit this teaches the agent: fix lint before tests run, and write documents after the gate, never
