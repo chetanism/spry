@@ -9749,6 +9749,7 @@ def pace_lone_kind(block: dict) -> str:
 
 
 PACE_READ_KINDS = {"Read", "Grep", "Glob", "Bash read", "WebFetch", "WebSearch"}
+PACE_KNOWLEDGE = re.compile(r"(?:^|[\s/'\"])spry/knowledge/")   # a read of the project's knowledge files
 
 
 def pace_is_review(block: dict) -> bool:
@@ -9815,7 +9816,7 @@ def pace_branch_entry() -> dict:
     return {"kinds": {}, "phases": {}, "first": None, "last": None, "prompts": 0, "questions": 0,
             "compactions": 0, "gates": [], "limit": 0, "slowest": [], "suite": 0,
             "tokens": {}, "phase_tokens": {}, "requests": 0, "peak": 0, "close": None, "tool_requests": 0, "lone": 0,
-            "lone_kinds": {}, "batchable": 0}
+            "lone_kinds": {}, "batchable": 0, "knowledge": 0}
 
 
 def pace_usage(record: dict, seen: set) -> dict | None:
@@ -9856,6 +9857,7 @@ def pace_read_log(path: str, away: float, suite: list) -> dict:
     turn = phase_turn = 0   # a phase set in this turn follows the agent to a new branch; an older one does not
     requests = set()
     calls = {}       # request → [branch, tool calls it made, the first call's kind]
+    knowledge = set()   # tool_use ids of reads of `spry/knowledge/`, until their results come
     timeline = []    # [time, phase] each time the phase changed — the phase a subagent started in
 
     def entry(name):
@@ -9942,6 +9944,9 @@ def pace_read_log(path: str, away: float, suite: list) -> dict:
                     background.add(block.get("id"))
                     kind = "tool"
                 head = pace_head(command) or block.get("name", "")
+                if PACE_KNOWLEDGE.search(str(given.get("file_path", "")) if block.get("name") == "Read" else
+                                         command if block.get("name") == "Bash" and pace_bash_reads(command) else ""):
+                    knowledge.add(block.get("id"))
                 gate_fast = ("--fast" in command or "--failed" in command) if kind == "gate" else None
                 pending[block.get("id")] = (t, kind, head, gate_fast, review and not given.get("run_in_background"),
                                             review if block.get("name") in ("Agent", "Task") else None)
@@ -9956,6 +9961,9 @@ def pace_read_log(path: str, away: float, suite: list) -> dict:
             ended = message.get("stop_reason") == "end_turn" and not pending
         elif kind_of_record == "user" and isinstance(content, list) and any(c.get("type") == "tool_result" for c in content if isinstance(c, dict)):
             for c in content:
+                if isinstance(c, dict) and c.get("tool_use_id") in knowledge:   # what the read gave back, in lines
+                    knowledge.discard(c["tool_use_id"])
+                    spot["knowledge"] += len(pace_text(c.get("content")).strip().split("\n"))
                 if not isinstance(c, dict) or c.get("type") != "tool_result" or c.get("tool_use_id") not in pending:
                     continue
                 start, kind, head, gate_fast, review, agent = pending.pop(c["tool_use_id"])
@@ -10276,7 +10284,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
                                             "sessions": 0, "prompts": 0, "questions": 0, "compactions": 0,
                                             "reviews": [], "limit": 0, "slowest": [], "suite": 0, "gates": [],
                                             "log_gates": [], "tokens": {}, "phase_tokens": {}, "sub_phase_tokens": {}, "sub_tokens": {},
-                                            "tool_requests": 0, "lone": 0, "lone_kinds": {}, "batchable": 0, "requests": 0,
+                                            "tool_requests": 0, "lone": 0, "lone_kinds": {}, "batchable": 0, "knowledge": 0, "requests": 0,
                                             "peak": 0, "close": None, "agents": 0, "falsify": [], "subs": {}})
     steps = pace_steps(project)
     waits = {}   # (slice ID, command) → [[at, seconds waited for the lock, matched]]
@@ -10299,7 +10307,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             s["first"] = d["first"] if s["first"] is None else min(s["first"], d["first"])
             s["last"] = d["last"] if s["last"] is None else max(s["last"], d["last"])
             s["sessions"] += 1
-            for key in ("prompts", "questions", "compactions", "limit", "suite", "tool_requests", "lone", "batchable"):
+            for key in ("prompts", "questions", "compactions", "limit", "suite", "tool_requests", "lone", "batchable", "knowledge"):
                 s[key] += d.get(key, 0)
             pace_add(s["lone_kinds"], d.get("lone_kinds") or {})
             s["slowest"] = sorted(s["slowest"] + d["slowest"], reverse=True)[:5]
@@ -10825,6 +10833,7 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
     out["choices taken without asking"] = s.get("choices")
     out["bugs filed later"] = None if s.get("bugs") is None else len(s["bugs"])
     out.update(pace_written(s))
+    out["knowledge lines read"] = s.get("knowledge")   # None in a summary from before 0.112.0
     return out
 
 
@@ -10954,6 +10963,8 @@ def pace_check_lines(s: dict, conf: dict) -> list:
         rows.append(f"- subagents: {sum(n for _k, n, _t, _c in subs)}, {pace_time(sum(t for _k, _n, t, _c in subs))} of their own work — "
                     + ", ".join(f"{kind} {n} ({pace_time(seconds)}" + (f", {pace_tokens(spend)}" if spend else "") + ")"
                                 for kind, n, seconds, spend in subs))
+    if s.get("knowledge"):
+        rows.append(f"- knowledge read: {s['knowledge']} lines of `spry/knowledge/`, by the slice's sessions")
     if s.get("rigor") == 0:
         rows.append("- rigor: light (level 0) — no design review, one reviewer at close")
     if s.get("design"):
