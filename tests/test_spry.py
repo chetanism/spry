@@ -4842,19 +4842,21 @@ class Pace(Base):
         self.assertEqual(spry.turned(old, old), old)
         table = ("\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + spry.turned(old, new) + "\n"
                  "| a | m | e | survived — a test double |\n| b | m | e | survived |\n"
-                 "| c | m | e | survived — caught at abc1234: this branch lost the test that noticed |\n| d | m | e | caught |\n")
+                 "| c | m | e | survived — caught at abc1234: this branch lost the test that noticed |\n| d | m | e | caught |\n"
+                 "| e | m | e | survived — caught at the API layer, not here |\n")
         self.assertEqual(spry.falsify_outcomes(slice_("SL-1") + table),
-                         {"controls": 5, "caught": 2, "turned": 1, "lost": 1, "skipped": 0, "unreliable": 0, "accepted": 1, "open": 1})
+                         {"controls": 6, "caught": 2, "turned": 1, "lost": 1, "skipped": 0, "unreliable": 0, "accepted": 2, "open": 1},
+                         "a reason that says `caught at` is accepted, not a lost test")
         self.assertIsNone(spry.falsify_outcomes(slice_("SL-1")))
         t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1") + table + "\n### Review\n\n- 1 Blocker, 2 Should, 3 Nit — 5 fixed\n"})
         self.log(t, "a", self.session())
         p = t.project()
         slices = spry.pace_slices(p, spry.pace_logs(p))
-        self.assertIn("- falsify returned: 1 survivor now caught by a test, 1 accepted, 1 with no reason yet, 1 lost a test — of 5 controls",
+        self.assertIn("- falsify returned: 1 survivor now caught by a test, 2 accepted, 1 with no reason yet, 1 lost a test — of 6 controls",
                       spry.pace_slice_lines(slices["SL-1"], [], spry.pace_config(p)))
         page = spry.pace_page(p, slices)
         self.assertIn("| review at close | 1 | – | 1 Blockers (in 1 slices), 2 Shoulds, 3 Nits; 5 fixed |", page)
-        self.assertIn("| falsify | 1 | – | 1 survivors now caught by a test (in 1 slices), 1 accepted, 1 tests lost — of 5 controls |", page)
+        self.assertIn("| falsify | 1 | – | 1 survivors now caught by a test (in 1 slices), 2 accepted, 1 tests lost — of 6 controls |", page)
         self.assertIn("## What each step returned", spry.pace_summary(page))
 
     def test_a_slice_shows_its_design_review(self):

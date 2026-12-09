@@ -7248,6 +7248,9 @@ def falsify_table_of(text: str) -> list:
     return [r for r in rows if r and r[0].lower() != "control"]
 
 
+LOST_TEST = re.compile(r"caught at \S+: this branch lost")
+
+
 def falsify_outcomes(text: str) -> dict | None:
     """What a slice's Falsify table returned (CH-122): survivors a test now notices, survivors accepted with
     a reason, tests the branch lost (`caught at <ref>`), and the rest. None when it has no table."""
@@ -7255,12 +7258,14 @@ def falsify_outcomes(text: str) -> dict | None:
     if not rows:
         return None
     results = [r[-1].strip() for r in rows]
+    # Only the tool's own row: a reason written by hand may say "caught at" of something else.
+    lost = [r for r in results if r.startswith("survived") and LOST_TEST.search(r)]
     out = {"controls": len(results), "caught": sum(1 for r in results if r.startswith("caught")),
            "turned": sum(1 for r in results if r.startswith("caught") and TURNED in r),
-           "lost": sum(1 for r in results if r.startswith("survived") and "caught at" in r),
+           "lost": len(lost),
            "skipped": sum(1 for r in results if r.startswith("skipped")),
            "unreliable": sum(1 for r in results if r.startswith("unreliable"))}
-    survived = [r for r in results if r.startswith("survived") and "caught at" not in r]
+    survived = [r for r in results if r.startswith("survived") and r not in lost]
     out["accepted"] = sum(1 for r in survived if re.match(r"survived\s*(?:—|–|--|-)\s*\S", r))
     out["open"] = len(survived) - out["accepted"]
     return out
