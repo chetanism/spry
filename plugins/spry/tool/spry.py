@@ -7364,10 +7364,16 @@ DESIGN_REVIEW = re.compile(r"(\d+)\s+Blockers?\s*,\s*(\d+)\s+Shoulds?\s*(?:—|�
 def design_review(text: str) -> dict | None:
     """What a slice's `### Design review` says: the findings that stood, and how many went to the person.
     None when the section or its count line is missing."""
-    for _i, line in section_lines(text, "Design review") or []:
+    lines = [line for _i, line in section_lines(text, "Design review") or []]
+    for line in lines:
         m = DESIGN_REVIEW.search(line)
         if m:
-            return {"blockers": int(m.group(1)), "shoulds": int(m.group(2)), "asked": int(m.group(3))}
+            found = {"blockers": int(m.group(1)), "shoulds": int(m.group(2)), "asked": int(m.group(3))}
+            # Each Blocker's line: `- Blocker: <it> → <what the plan does now>`, or `→ unchanged: <why>`.
+            answered = [l.split("→")[-1] for l in lines if re.match(r"^[-*]\s+Blocker\b", l, re.I) and "→" in l]
+            if answered:
+                found["changed"] = sum(1 for a in answered if not re.match(r"\s*unchanged\b", a, re.I))
+            return found
     return None
 
 
@@ -7385,8 +7391,14 @@ def close_review(text: str) -> dict | None:
             "fixed": sum(int(m.group(4)) for m in found)}
 
 
+def review_rejected(found: dict) -> int:
+    """Findings that stood at the close and were not fixed: the person turned them down."""
+    return max(0, found["blockers"] + found["shoulds"] + found["nits"] - found["fixed"])
+
+
 def close_review_said(found: dict) -> str:
-    return (f"{found['blockers']} Blocker, {found['shoulds']} Should, {found['nits']} Nit — {found['fixed']} fixed"
+    return (f"{found['blockers']} Blocker, {found['shoulds']} Should, {found['nits']} Nit — {found['fixed']} fixed, "
+            f"{review_rejected(found)} rejected"
             + (f", over {found['reviews']} reviews" if found["reviews"] > 1 else ""))
 
 
@@ -7398,7 +7410,8 @@ def choices_taken(text: str) -> int | None:
 
 
 def design_review_said(found: dict) -> str:
-    return f"{found['blockers']} Blocker, {found['shoulds']} Should — {found['asked']} asked"
+    return (f"{found['blockers']} Blocker, {found['shoulds']} Should — {found['asked']} asked"
+            + (f"; {found['changed']} Blocker{'s' if found['changed'] != 1 else ''} changed the plan" if "changed" in found else ""))
 
 
 def design_review_lines(project: Project, item: Item, base: str | None = None) -> list:
@@ -10677,7 +10690,8 @@ def pace_merged(slices: list, changes: list) -> list:
 PACE_COUNTED = ("full gates failed", "full gates failed in tests", "quiet retries", "time lost to quiet retries",
                 "full gates repeated on unchanged code",
                 "falsify controls", "falsify controls survived", "fast checks failed", "questions asked",
-                "design-review Blockers", "review Blockers", "review Shoulds",
+                "design-review Blockers", "design-review Blockers that changed the plan", "review Blockers", "review Shoulds",
+                "review findings rejected",
                 "choices taken without asking", "bugs filed later")   # a mean per slice that has the number; every other measure is a median
 # What a slice is set against slices of its own size by, each as p25 / median / p75.
 PACE_SIZED = ("spend per 100 lines", "active time per 100 lines", "context entering close")
@@ -10709,6 +10723,8 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
     out["design-review Blockers"] = s["design"]["blockers"] if s.get("design") else None
     out["review Blockers"] = s["review"]["blockers"] if s.get("review") else None
     out["review Shoulds"] = s["review"]["shoulds"] if s.get("review") else None
+    out["review findings rejected"] = review_rejected(s["review"]) if s.get("review") else None
+    out["design-review Blockers that changed the plan"] = (s.get("design") or {}).get("changed")
     out["choices taken without asking"] = s.get("choices")
     out["bugs filed later"] = None if s.get("bugs") is None else len(s["bugs"])
     return out
@@ -11129,12 +11145,16 @@ def pace_returned(chosen: list, weights: dict) -> list:
     if design:
         rows.append(f"| design review | {len(design)} | {subs('design review')} | {sum(d['blockers'] for d in design)} Blockers "
                     f"(in {some('design', 'blockers')} slices), {sum(d['shoulds'] for d in design)} Shoulds; "
-                    f"{sum(d['asked'] for d in design)} asked |")
+                    f"{sum(d['asked'] for d in design)} asked"
+                    + (f"; {sum(d['changed'] for d in design if 'changed' in d)} of the "
+                       f"{sum(d['blockers'] for d in design if 'changed' in d)} Blockers answered changed the plan"
+                       if any("changed" in d for d in design) else "") + " |")
     review = [s["review"] for s in chosen if s.get("review")]
     if review:
         rows.append(f"| review at close | {len(review)} | {subs('review')} | {sum(r['blockers'] for r in review)} Blockers "
                     f"(in {some('review', 'blockers')} slices), {sum(r['shoulds'] for r in review)} Shoulds, "
-                    f"{sum(r['nits'] for r in review)} Nits; {sum(r['fixed'] for r in review)} fixed |")
+                    f"{sum(r['nits'] for r in review)} Nits; {sum(r['fixed'] for r in review)} fixed, "
+                    f"{sum(review_rejected(r) for r in review)} rejected |")
     proof = [s["returned"] for s in chosen if s.get("returned")]
     if proof:
         ran = [pace_falsify(s) for s in chosen if s.get("returned")]
