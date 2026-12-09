@@ -116,6 +116,26 @@ class Base(unittest.TestCase):
         self.assertTrue(any(fragment in p for p in problems), f"no problem containing {fragment!r} in {problems}")
 
 
+class GhText(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "a stub `gh` on PATH needs a .exe on Windows")
+    def test_gh_reads_and_writes_utf8_whatever_the_locale(self):
+        """#90: in a Windows code page, a `→` sent on stdin stopped the writer and `gh` waited forever."""
+        import locale
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        stub = os.path.join(folder, "gh")
+        with open(stub, "w") as handle:
+            handle.write(f"#!{sys.executable}\nimport sys\nsys.stdout.buffer.write(sys.stdin.buffer.read())\n")
+        os.chmod(stub, 0o755)
+        project = unittest.mock.Mock(root=folder)
+        body = "fixed → green ✓"
+        with unittest.mock.patch.dict(os.environ, {"PATH": folder + os.pathsep + os.environ["PATH"]}), \
+                unittest.mock.patch.object(locale, "getpreferredencoding", lambda *_: "cp1252"), \
+                unittest.mock.patch.object(locale, "getencoding", lambda: "cp1252", create=True):
+            done = spry.gh_run(project, "pr", "edit", "1", "--body-file", "-", input=body)
+        self.assertEqual((done.returncode, done.stdout), (0, body), done.stderr)
+
+
 class FrontMatter(unittest.TestCase):
     def test_values_and_lists(self):
         fm, start, errors = spry.parse_front_matter("---\nid: S-1\ncovers: [AC-1, AC-2]\nempty: []\n---\nbody")
