@@ -495,6 +495,10 @@ Added 2026-12-09, from the other tools (§0 *Other tools*):
   `worktrees.stale_after` is in hours) shows as stale
   in the backlog; `claim --take-stale` takes it and says so in its commit (Beads' lease, with git's
   commit time as the heartbeat).
+- **A pace share** (release 7): an adopter sends spry a page of numbers from its `pace`, reviewed
+  before it goes. Every measure in §0 comes from two projects, both the author's; v2 is for a wider
+  audience, and this is the only way spry learns how it runs anywhere else. Content anonymous,
+  sender not (§3 *Trying and adopting*).
 
 ## 3. spry v2 — from scratch
 
@@ -1010,6 +1014,22 @@ knowledge files, AGENTS.md and CI. Release 7 adds a trial, from `proposals/trial
     `/spry:task` → `/spry:slice` → `/spry:slice-open` → `/spry:slice-close` → `/spry:merge`, with
     `/spry:status` at any time. The rest is there when
     a situation calls for it.
+- **A pace share, sent by choice:** `spry pace --share` writes `.spry/view/pace-share.md`, made of
+  numbers only — the spry version, the before-and-after table for the project's last spry update,
+  medians per slice by size bucket, the share of slices each flag fired on, and the value columns
+  (findings fixed or rejected, Blockers that changed the plan, survivors turned into tests). In a
+  trial, the report card's numbers instead.
+  - **What goes in is listed, not what is taken out:** no slice IDs, branches, file paths,
+    commands, rule names, dates or free text; counts rounded; a section of fewer than 10 slices
+    left out.
+  - **`/spry:contribute` gains a *pace* kind**, not a new skill: it shows the file exactly as it
+    will be sent and posts it as an issue only on a yes — or the person copies it and sends it as
+    they like.
+  - **The content is anonymous; the sender is not:** an issue posts from the person's own GitHub
+    account, and the preview says so.
+  - **What it can and cannot carry:** shares come from different spry versions and configs, so one
+    is a lead, never a finding; a finding needs several that agree, and spry still decides.
+    connect and pulse-v2 gain nothing from it — their `pace` is read directly.
 - **A code map is an experiment** (Aider's repo map): an outline of what the code defines, ranked by
   how often it is used, to about 1,000 tokens, built by the tool with no model call (`ast` for
   Python, a pattern a language for the rest, `git grep` counts). It ships behind a flag, and only
@@ -1106,6 +1126,9 @@ of every session. Line counts after release 8 are estimates.
 - **A size hint at slicing** (Taskmaster): deferred until `steps.max_lines` is set from pace.
 - **The process as a declarative schema** (OpenSpec): how `next` may be built inside, not a change
   anyone using spry sees.
+- **A server of spry's own to receive pace shares anonymously:** infrastructure, a privacy policy
+  and upkeep, against the one-file standard-library tool. A share goes as an issue from the
+  person's account, or by hand.
 
 ### Documents
 
@@ -1220,7 +1243,7 @@ of every session. Line counts after release 8 are estimates.
 | 5c | **Written once** | `knowledge/patterns/`, its offer a line of its own in the merge ask; the lean work order with tests shaped at the plan, `### Covers` and `### Follow-ups` gone from new slices; the test-file ceiling; `init`'s shared-code line, its migration writing one a package; conventions and patterns loaded by `applies_to`, after a migration that checks each glob matches the files it means; the size cap counting code only, with an *Adapt* line telling each project what to set in place of its raised cap (connect 2,500, pulse-v2 1,500), and pace's light/full split dated | document lines per 100 code lines; test lines per source line; patterns cited; knowledge lines a brief reads |
 | M | **Against plain Claude Code** — a measure, not a release | about 10 pulse-v2 tickets built twice in a clone pinned to one version, plan mode plus one review and spry, gotchas written first (§2); once, after 5c | cost, time, gotchas missed, defects a blind judge finds, per arm |
 | 6 | **Claims and backlog** | the remote branch as the claim (from the spike), with its going stale and open items off the claimed state, migrated — not declinable under `mint: main`; daily index, saying what happens under `ci.mode: full` or with `ci.mode` declined, and keeping pulse-v2's index push path or naming its replacement; `order:`, taken from connect's `catch-up-sort.md`, which stays; `absorbs:`; questions routed to the linked issue; the branch claim as an option under `mint: local`; the falsify lexer removed where coverage exists, and a stack naming a native mutation tool | bookkeeping commits per PR; claim races (none); stale claims taken; active time per 100 lines on tasks and bugs; falsify hours |
-| 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
+| 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
 | 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays and `proc --file` for readers outside spry — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
 | 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` | requests a slice; description tokens (~100) |
