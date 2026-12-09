@@ -132,3 +132,6 @@ Format:
 - CH-134 · `gh` is read and written as UTF-8 — as `git` already is. On Windows with Python 3.14 or
   earlier, a `→` in a PR body sent on stdin stopped the writer and `merge-ready` hung at the body
   refresh. A project that set `PYTHONUTF8=1` for this can drop it.
+- CH-135 · pace counts a lost test only by the tool's own row — `caught at <ref>: this branch
+  lost`, not any survivor whose reason says "caught at", which was counted as a lost test and not
+  as accepted.
