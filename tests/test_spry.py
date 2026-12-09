@@ -5749,7 +5749,20 @@ class Steps(Base):
         self.run_git("commit", "-qm", "feat: lend\n\nSlice: SL-1")
         self.write("src/client/api.ts", "y\n" * 40)
         self.run_git("commit", "-qam", "chore: client\n\nSlice: SL-2")
-        self.assertEqual(spry.pace_lines(self.t.project()), {"SL-1": (3, 40), "SL-2": (0, 80)})
+        self.write("src/lend.test.ts", "t\n" * 6)
+        self.write("spry/plan/notes.md", "d\n" * 2)
+        self.write("src/lend.ts", "a\nb\nc\nd\n")
+        self.run_git("add", "-A")
+        self.run_git("commit", "-qm", "feat: more\n\nSlice: SL-3")
+        self.assertEqual(spry.pace_lines(self.t.project()),
+                         {"SL-1": (3, 40, {"source": 3, "generated": 40}), "SL-2": (0, 80, {"generated": 80}),
+                          "SL-3": (9, 0, {"test": 6, "document": 2, "source": 1})})
+        self.assertEqual(spry.pace_written({"split": {"test": 6, "document": 2, "source": 1}}),
+                         {"document lines per 100 code lines": 2 * 100 / 7, "test lines per source line": 6.0})
+        self.assertEqual(spry.pace_written({"split": {"generated": 80}}),
+                         {"document lines per 100 code lines": None, "test lines per source line": None})
+        self.assertEqual(spry.pace_written({}), {"document lines per 100 code lines": None, "test lines per source line": None},
+                         "a summary from before the split")
         self.assertEqual(spry.pace_size({"lines": 0, "generated": 80}), ", 0 lines changed and 80 generated")
         self.assertEqual(spry.pace_size({"lines": 3, "generated": 0}), ", 3 lines changed")
         self.assertEqual(spry.pace_size({"lines": None}), "")

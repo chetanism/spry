@@ -163,3 +163,7 @@ Format:
   pace counts a full gate that ran after the main branch came in as *full gates after a rebase*,
   not as the slice's second full gate. The flag "tests ran through the full gate more than once"
   then counts only gates after the slice's own changes.
+- CH-140 · pace says what a slice wrote — document lines per 100 lines of code, and test lines per
+  source line, from each slice's squash commit, so a slice's paperwork and its tests can be read
+  beside its code. One reading of a file's kind — generated, test, document or source — serves
+  both, and later counts that split a diff.
