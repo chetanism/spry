@@ -92,7 +92,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.111.0"
+VERSION = "0.112.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -13261,6 +13261,10 @@ def main(argv=None) -> int:
     if args.command == "step":
         return step_command(project, args.slice, args.base, args.commit, args.ranges, args.squash, head=args.head)
     if args.command == "gate":
+        if args.fast and not args.failed:
+            # A fault a `fix` can mend never turns the fast gate red. The full gate stays read-only:
+            # it is the record that the code as committed passes.
+            step_fix_first(project, step_paths(project), print)
         return gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed)
     if args.command == "changed":
         print(f"code={'true' if code_changed_since(project, args.base) else 'false'}")

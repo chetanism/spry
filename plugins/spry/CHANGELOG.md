@@ -112,3 +112,12 @@ Format:
 
 - CH-129 · `owners --from-prs` goes — a one-time backfill of slice owners from pull request authors,
   run by both projects long ago; `link <slice> --owner <name>` sets a missing one.
+
+## 0.112.0 · 2026-12-10
+
+### Taken with the tool
+
+- CH-131 · `gate --fast` runs each `fix` first — every `fix` in `checks.fast` runs on the changed
+  files before the fast checks, as `step --commit` already does, and the files it changed are
+  named. In one project format went red 172 times across 99 slices with a `fix` set. The full
+  gate still changes no file.

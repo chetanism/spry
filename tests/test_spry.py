@@ -5507,6 +5507,29 @@ class Steps(Base):
         self.assertEqual(code, 0, out)
         self.assertTrue(out.split("\n")[0].endswith("files changed: src/lend.ts"), "only the files the formatter changed are named")
 
+    def test_gate_fast_runs_each_fix_first_and_the_full_gate_never_does(self):
+        """#96: `gate --fast` mends what a `fix` can on the changed files before its checks."""
+        self.on_branch()
+        self.fast_checks()
+        self.write("src/lend.ts", "export const limit = 4 UGLY\n")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = spry.main(["--root", self.t.root, "gate", "--fast"])
+        out = buffer.getvalue()
+        self.assertEqual(code, 0, out)
+        self.assertIn("– format: the `fix` ran before the checks — files changed: src/lend.ts", out)
+        self.assertNotIn("✗ format", out)
+        self.assertEqual(self.read("src/lend.ts"), "export const limit = 4\n")
+        config = json.loads(self.read("spry/spry.config.json"))
+        self.write("spry/spry.config.json", json.dumps({**config, "tests": {"affected": "true"}}))
+        self.write("src/lend.ts", "export const limit = 4 UGLY\n")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = spry.main(["--root", self.t.root, "gate"])
+        self.assertEqual(code, 1, buffer.getvalue())
+        self.assertIn("✗ format", buffer.getvalue())
+        self.assertEqual(self.read("src/lend.ts"), "export const limit = 4 UGLY\n", "the full gate changes no file")
+
     def test_without_a_fix_command_a_format_failure_refuses_the_step_as_before(self):
         self.on_branch()
         self.fast_checks(fix="")
