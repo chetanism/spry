@@ -3606,6 +3606,33 @@ class Falsify(unittest.TestCase):
         self.assertEqual(spry.gate_pointer(["affected tests"], list("abcde")),
                          "✗ affected tests — failing: a, b, c (+2 more) · full output .spry/gate/last.log")
 
+    def test_a_green_stamp_counts_in_every_worktree_of_the_clone(self):
+        """#92, #95: gated green at close in one worktree, the merge's gate in another ran every test
+        again on the same code."""
+        log = self.gate_config("echo f >> LOG")
+        self.commit("config")
+        self.assertEqual(self.gate()[0], 0)
+        self.assertEqual(self.ran(log), ["f", "t"])
+        other = os.path.join(tempfile.mkdtemp(), "merge")
+        self.addCleanup(shutil.rmtree, os.path.dirname(other))
+        self.git("worktree", "add", "-q", "--detach", other)
+        said = []
+        self.assertEqual(spry.gate(spry.Project(other), say=said.append), 0)
+        self.assertEqual(self.ran(log), ["f", "t"], "the same code, gated in another worktree: nothing runs again")
+        self.assertTrue(any("skipped: no code changed since it passed" in x for x in said), said)
+        with open(os.path.join(other, "src", "new.py"), "w") as handle:
+            handle.write("x = 1\n")
+        spry.gate(spry.Project(other), say=lambda *_: None)
+        self.assertEqual(self.ran(log), ["f", "t", "f", "t"], "different code there runs everything")
+        os.remove(os.path.join(other, "src", "new.py"))
+        self.write({"src/loans.py": LOANS_AFTER + "# moved on\n"})
+        self.gate()
+        self.assertEqual(self.ran(log)[4:], ["f", "t"])
+        os.remove(os.path.join(self.root, "src", "loans.py"))
+        self.git("checkout", "-q", "--", "src/loans.py")
+        self.gate()
+        self.assertEqual(self.ran(log)[6:], [], "back on code that passed before: the stamp of it still counts")
+
     def test_gate_fast_runs_no_tests_and_stamps_nothing(self):
         log = self.gate_config("echo f >> LOG")
         said = []

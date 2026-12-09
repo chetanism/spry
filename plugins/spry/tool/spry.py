@@ -9237,6 +9237,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         stamp = json.loads(read(stamp_path))
     except (OSError, ValueError):
         stamp = {}
+    if fingerprint and stamp.get("code") != fingerprint:
+        stamp = next((g for g in shared_greens(project) if g.get("code") == fingerprint), stamp)
     # A tests-only pass does not vouch for the affected tests `--full` asks for.
     if fingerprint and stamp.get("code") == fingerprint and not force and not (full and stamp.get("mode")):
         done = f"the {stamp['mode']} gate" if stamp.get("mode") else ", ".join(n for n, *_ in steps)
@@ -9334,10 +9336,40 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
     clear_gate_failure(project)
     if fingerprint:
         os.makedirs(native(os.path.dirname(stamp_path)), exist_ok=True)
-        write(stamp_path, json.dumps({"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"),
-                                      **({"mode": mode} if mode else {})}) + "\n")
+        green = {"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), **({"mode": mode} if mode else {})}
+        write(stamp_path, json.dumps(green) + "\n")
+        share_green(project, green)
         say(f"green{' (' + mode + ')' if mode else ''} — stamped; until the code changes, the gate runs only `spry check`")
     return 0
+
+
+SHARED_GREENS = 50
+
+
+def shared_greens_path(project: Project) -> str:
+    return os.path.join(pace_root(project), ".spry", "greens.json")
+
+
+def shared_greens(project: Project) -> list:
+    """The clone's last green stamps, newest last. The code fingerprint hashes file contents, not
+    where they sit, so a pass in one worktree vouches for the same code in another — the merge run
+    from a second worktree, or a branch checked out again after another was gated."""
+    try:
+        greens = json.loads(read(shared_greens_path(project)))
+    except (OSError, ValueError):
+        return []
+    return [g for g in greens if isinstance(g, dict) and g.get("code")] if isinstance(greens, list) else []
+
+
+def share_green(project: Project, green: dict) -> None:
+    """Add `green` to the clone's stamps, keeping the last `SHARED_GREENS`. Never fails the gate."""
+    try:
+        greens = [g for g in shared_greens(project) if g.get("code") != green["code"]] + [green]
+        path = shared_greens_path(project)
+        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+        write(path, json.dumps(greens[-SHARED_GREENS:]) + "\n")
+    except OSError:
+        pass
 
 
 def code_changed_since(project: Project, base: str) -> bool:
