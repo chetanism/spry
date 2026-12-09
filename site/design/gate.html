@@ -26,7 +26,7 @@ never thrown away by a lint error.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Command</th><th>Runs</th><th>When</th></tr></thead>
 <tbody>
-<tr><td><code>gate --fast</code></td><td><code>spry check</code> → fast checks (format, lint, types, cheapest first). No tests, and it stamps nothing.</td><td>After each change while building, and for review fixes at close</td></tr>
+<tr><td><code>gate --fast</code></td><td>Each <code>fix</code> in <code>checks.fast</code> (the formatter) on the changed files, then <code>spry check</code> → fast checks (format, lint, types, cheapest first). No tests, and it stamps nothing.</td><td>After each change while building, and for review fixes at close</td></tr>
 <tr><td><code>gate</code></td><td><code>spry check</code> → fast checks → <strong>affected</strong> tests. Every fast check runs even if one fails; the tests do not run after one, and a failing test step stops the gate</td><td>Once per slice, at close — or whenever a test's answer is what you need</td></tr>
 <tr><td>Full suite</td><td>Every test</td><td>CI on the main branch and nightly; <code>/spry:test-all</code> on request. Never by the agent as a routine step.</td></tr>
 </tbody></table></div>
