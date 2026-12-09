@@ -167,3 +167,6 @@ Format:
   source line, from each slice's squash commit, so a slice's paperwork and its tests can be read
   beside its code. One reading of a file's kind — generated, test, document or source — serves
   both, and later counts that split a diff.
+- CH-141 · pace counts the knowledge a slice read — the lines of `spry/knowledge/` its sessions
+  read, by `Read` or a shell line that only reads, as *knowledge lines read*: what loading
+  conventions by path is to be measured against.

@@ -4871,6 +4871,27 @@ class Pace(Base):
         del s["batchable"]
         self.assertFalse(any("one read" in f for f in spry.pace_flags(p, s)), "a summary from before the count: no flag")
 
+    def test_the_knowledge_a_slice_read_is_counted_in_lines(self):
+        """2a: the baseline for conventions loaded by path — what a slice's sessions read of `spry/knowledge/`."""
+        t = self.tree()
+        records = [said(0, "go"),
+                   tool(10, "k1", name="Read", file_path=os.path.join(t.root, "spry/knowledge/conventions/code.md")),
+                   result(11, "k1", "\n".join(f"{n}\trule {n}" for n in range(1, 13)) + "\n"),
+                   tool(12, "k2", command="cat spry/knowledge/decisions/index.md spry/knowledge/services.md"),
+                   result(13, "k2", "a\nb\nc"),
+                   tool(14, "src", name="Read", file_path=os.path.join(t.root, "src/lend.ts")),
+                   result(15, "src", "x\n" * 40),
+                   tool(16, "w", command="echo x >> spry/knowledge/conventions/code.md"),
+                   result(17, "w", ""), reply(20)]
+        self.log(t, "a", records)
+        p = t.project()
+        s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
+        self.assertEqual(s["knowledge"], 15, "12 lines and 3 lines; not a source file, not a write")
+        self.assertEqual(spry.pace_measures(s)["knowledge lines read"], 15)
+        self.assertIn("- knowledge read: 15 lines of `spry/knowledge/`, by the slice's sessions",
+                      spry.pace_slice_lines(s, [], spry.pace_config(p)))
+        self.assertIsNone(spry.pace_measures({**s, "knowledge": None})["knowledge lines read"])
+
     def test_a_shell_line_that_only_reads(self):
         for command in ("cat a | grep x", "sed -n 1,5p a; wc -l b", "git log --oneline -3", "git -C x diff --stat",
                         "find . -name '*.py' 2>/dev/null | head", "git branch --show-current", "rg x src 2>&1 | tail"):
