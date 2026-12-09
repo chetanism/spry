@@ -115,6 +115,16 @@ Format:
 
 ## 0.112.0 · 2026-12-10
 
+### CH-136 · Each design-review Blocker says whether it changed the plan
+
+- **Touches:** `process/slicing.md` (*Plan* step 4), `tool/spry.py`
+- **Why:** pace counted design-review Blockers but never whether one changed anything, so the step's
+  return could not be read. Each Blocker's line now ends `→ <what the plan does now>`, or
+  `→ unchanged: <why>`; pace counts the first kind. The review at close is shown as fixed and rejected.
+- **Adapt:** nothing. A project that rewrote *Plan* step 4 keeps its wording and adds the arrow.
+- **Migrate:** nothing — a Blocker line with an arrow already counts as a change; one without is
+  left out of the count.
+
 ### Taken with the tool
 
 - CH-131 · `gate --fast` runs each `fix` first — every `fix` in `checks.fast` runs on the changed

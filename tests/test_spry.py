@@ -4855,7 +4855,7 @@ class Pace(Base):
         self.assertIn("- falsify returned: 1 survivor now caught by a test, 2 accepted, 1 with no reason yet, 1 lost a test — of 6 controls",
                       spry.pace_slice_lines(slices["SL-1"], [], spry.pace_config(p)))
         page = spry.pace_page(p, slices)
-        self.assertIn("| review at close | 1 | – | 1 Blockers (in 1 slices), 2 Shoulds, 3 Nits; 5 fixed |", page)
+        self.assertIn("| review at close | 1 | – | 1 Blockers (in 1 slices), 2 Shoulds, 3 Nits; 5 fixed, 1 rejected |", page)
         self.assertIn("| falsify | 1 | – | 1 survivors now caught by a test (in 1 slices), 2 accepted, 1 tests lost — of 6 controls |", page)
         self.assertIn("## What each step returned", spry.pace_summary(page))
 
@@ -4865,7 +4865,12 @@ class Pace(Base):
         self.log(t, "a", self.session())
         p = t.project()
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
-        self.assertIn("- design review: 1 Blocker, 4 Should — 1 asked", spry.pace_slice_lines(s, [], spry.pace_config(p)))
+        self.assertIn("- design review: 1 Blocker, 4 Should — 1 asked", spry.pace_slice_lines(s, [], spry.pace_config(p)),
+                      "with no Blocker's answer, nothing is said of the plan")
+        found = spry.design_review(text + "- Blocker: PUT is no route → plan now POST, approved\n"
+                                          "- Blocker: one key per tenant → unchanged: the tenant is the key\n- Blocker: asked, no arrow\n")
+        self.assertEqual(found["changed"], 1, "an answer that left the plan as it was is not a change")
+        self.assertEqual(spry.design_review_said(found), "1 Blocker, 4 Should — 1 asked; 1 Blocker changed the plan")
         t = self.tree()
         self.log(t, "a", self.session())
         p = t.project()
@@ -4955,14 +4960,14 @@ class Pace(Base):
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
         self.assertEqual(s["review"], {"reviews": 2, "blockers": 1, "shoulds": 4, "nits": 2, "fixed": 5})
         lines = spry.pace_slice_lines(s, [], spry.pace_config(p))
-        self.assertIn("- review: 1 Blocker, 4 Should, 2 Nit — 5 fixed, over 2 reviews", lines)
+        self.assertIn("- review: 1 Blocker, 4 Should, 2 Nit — 5 fixed, 2 rejected, over 2 reviews", lines)
         self.assertIn("- choices taken without asking: 2", lines)
         self.assertIn("- red checks: lint 2× — oxc(no-map-spread) 7, TS1 1; format 1×", lines, "a failed test step is not a red check")
         page = spry.pace_page(p, {"SL-1": s})
         self.assertIn("| SL-1 | 1 | 4 | 1 | 1 | 4 | 2 | 5 | – | – | – | 0 | 2 |", page)
         self.assertIn("| lint | 2 | 1 |", page)
         self.assertIn("| lint | `oxc(no-map-spread)` | 2 | 7 | 1 |", page)
-        self.assertIn(("ok", "review: 1 Blocker, 4 Should, 2 Nit — 5 fixed, over 2 reviews"), spry.merge_check(p, "SL-1"))
+        self.assertIn(("ok", "review: 1 Blocker, 4 Should, 2 Nit — 5 fixed, 2 rejected, over 2 reviews"), spry.merge_check(p, "SL-1"))
         self.assertEqual(spry.pace_measures(s)["fast checks failed"], 3)
         plain = self.tree()
         self.log(plain, "a", self.session())

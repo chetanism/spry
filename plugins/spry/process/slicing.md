@@ -138,9 +138,9 @@ exception to `chat.md`'s single `(recommended)`.
    - **Verify each finding** against the plan and the code; drop what does not hold. A Blocker that
      stands becomes an ask in step 5, before any code. An accepted Should changes the work order now.
    - Record it as the work order's last section, `### Design review`: `- <n> Blocker, <n> Should —
-     <n> asked` — the findings that stood, and how many went to the person — then one line for
-     each Blocker and its answer. `merge-check` warns when the section is missing or a Blocker
-     went unasked; `spry pace` shows the counts.
+     <n> asked` — the findings that stood, and how many went to the person — then for each Blocker
+     `- Blocker: <it> → <what the plan does now>`, or `→ unchanged: <why>`. `merge-check` warns
+     when the section is missing or a Blocker went unasked; `spry pace` shows the counts.
 5. **Show the summary and the plan.** Ask to approve only when the plan does something hard to undo
    (*When to stop and ask*), departs from the story, or the design review left a Blocker; otherwise
    go on.
