@@ -4666,6 +4666,34 @@ class Pace(Base):
         few = spry.pace_page(t.project(), {k: v for k, v in slices.items() if int(k[3:]) > 5})
         self.assertIn("too few slices to tell: 5 before, 10 after", few)
 
+    def test_every_spry_update_is_a_change_point_however_many_changes_came_after(self):
+        """2a: connect's two update rows fell off a page that showed only the five newest changes."""
+        rows = "".join(f"| 2026-09-{d:02d} | Change {d} | local | x | y |\n" for d in range(3, 10))
+        t = self.tree(**{"spry__knowledge__process-changes.md": "| Date | Change | Kind | Files | Why |\n|---|---|---|---|---|\n" + rows})
+        subprocess.run(["git", "init", "-q", t.root], check=True)
+        config = os.path.join(t.root, "spry", "spry.config.json")
+        for n, (edit, when) in enumerate([(lambda c: {"spry": "0.200.0", **c}, "2026-09-02T12:00:00"),
+                                          (lambda c: {**c, "pace": {"away": 31}}, "2026-09-02T13:00:00")]):
+            with open(config) as handle:
+                data = json.load(handle)
+            with open(config, "w") as handle:
+                json.dump(edit(data), handle, indent=2)
+            env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+            subprocess.run(["git", "-C", t.root, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", t.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm",
+                            f"chore(spry): change {n}"], check=True, env=env)
+        changes = spry.pace_changes(t.project())
+        self.assertEqual([w.split(":")[0] for _t, w in changes][:2], ["spry update", "config"])
+        start = datetime.datetime(2026, 9, 1).timestamp()
+        slices = {f"SL-{n}": {"id": f"SL-{n}", "kinds": {"agent": 60}, "phases": {}, "first": start + n * 86400 - 50,
+                              "last": start + n * 86400 + 43200 + 3600 * (n == 1), "sessions": 1, "prompts": 1, "questions": 0,
+                              "compactions": 0, "reviews": [], "limit": 0, "slowest": [], "suite": 0, "gates": []}
+                  for n in range(1, 11)}
+        page = spry.pace_page(t.project(), slices)
+        self.assertIn("spry update: ", page, "an update older than the five newest changes is still listed")
+        self.assertNotIn("config: ", page, "an older config commit is not")
+        self.assertEqual(page.count("\n### 2026-09-0"), 6)
+
     def test_compare_takes_a_day_or_refuses_what_it_cannot_read(self):
         t = self.tree()
         self.assertEqual(spry.pace_point(t.project(), "2026-09-01")[1], "the day you named")

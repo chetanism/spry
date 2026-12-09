@@ -145,3 +145,6 @@ Format:
 - CH-135 · pace counts a lost test only by the tool's own row — `caught at <ref>: this branch
   lost`, not any survivor whose reason says "caught at", which was counted as a lost test and not
   as accepted.
+- CH-137 · Every spry update is a change point on the pace page — a config commit that changed the
+  `spry` version is listed as `spry update`, even when more than five newer changes came after
+  it. On a busy day connect's two update rows fell off the page.

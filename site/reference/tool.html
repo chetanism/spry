@@ -254,7 +254,7 @@ search is <code>find</code>; the <a href="#pace">pace</a> page is at <code>/-/pa
 <ul>
   <li>limits loosened or off: each config value that turns one of spry's limits off or sets it looser than spry ships it — <code>slices.fresh_context</code>, <code>slices.steps.max_lines</code>, <code>slices.steps.max</code>, a hook set <code>false</code> — beside what the slices did. Absent when every limit is as shipped</li>
   <li>each category's share of the time</li>
-  <li>before and after each dated change — and, under it, the slices of each size by themselves: p25 / median / p75 of the 20 before and of those after (a size needs 10 before), then the bugs filed later against them, per slice</li>
+  <li>before and after each dated change — the five newest, and every spry update however old — and, under it, the slices of each size by themselves: p25 / median / p75 of the 20 before and of those after (a size needs 10 before), then the bugs filed later against them, per slice</li>
   <li>flags, counted by kind — one on more than a third of the slices is in bold — and then listed by slice</li>
   <li>a row per slice, with its lines changed — and, apart from them, the lines in <code>checks.generated</code> files</li>
   <li>by size: the medians of active time and spend for slices of each size, each per 100 changed lines as p25 / median / p75, and the bugs filed later</li>
