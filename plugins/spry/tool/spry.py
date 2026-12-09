@@ -9148,6 +9148,10 @@ def gate(project: Project, force: bool = False, say=print, fast: bool = False, f
                  failed=True, **seen)
         claim_touch(project)
         return code
+    if not fast:   # the fork point, so pace can tell a gate after a rebase from one after the slice's own change
+        fork = git(project.root, "merge-base", f"{REMOTE}/{main_branch(project)}", "HEAD")
+        if fork.returncode == 0 and fork.stdout.strip():
+            seen["base"] = fork.stdout.strip()[:12]
     code = run_gate(project, force, say, fast, full, seen, step_tests, related)
     # A wait for the lock is another run's time: `waited` records it, `seconds` leaves it out.
     pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=fast, full=full,
@@ -10449,15 +10453,19 @@ def pace_reruns(s: dict) -> dict:
     """Gates run more than once: full gates that ran tests, how many of those ran on code a full
     gate had already tested, quiet retries and the time their first attempts took, and lock waits."""
     tested = sorted((g for g in pace_full_gates(s) if g.get("tests")), key=lambda g: g.get("at", 0))
-    codes, same = set(), 0
-    for g in tested:
+    codes, same, rebased = set(), 0, 0
+    for before, g in zip([None] + tested, tested):
         if g.get("code") in codes:
             same += 1
         if g.get("code"):
             codes.add(g["code"])
+        # The branch moved onto a newer main branch since the last full gate: the code changed under it,
+        # not by the slice's work. Only a gate that logs its fork point (0.112.0) can say so.
+        if before and before.get("base") and g.get("base") and g["base"] != before["base"]:
+            rebased += 1
     retried = [g for g in s.get("gates", []) if g.get("retried")]
-    return {"tested": len(tested), "repeats": max(0, len(tested) - 1), "same": same, "retries": len(retried),
-            "lost": sum(pace_retry_lost(g) for g in retried)}
+    return {"tested": len(tested), "repeats": max(0, len(tested) - 1 - rebased), "same": same, "rebased": rebased,
+            "retries": len(retried), "lost": sum(pace_retry_lost(g) for g in retried)}
 
 
 def pace_test_step(name: str) -> bool:
@@ -10523,9 +10531,10 @@ def pace_flag_pairs(project: Project, s: dict) -> list:
                 "fast checks while building catch most of that earlier")
         add("the full gate failed", f"the full gate failed {failed}×" + (": " + ", ".join(f"{k} {n}×" for n, k in named) if named else "")
                    + " — " + hint)
-    tested = [g for g in full if g.get("tests")]
-    if len(tested) > 1:
-        add("tests ran through the full gate more than once", f"tests ran through the full gate {len(tested)}× — §15 expects one full gate")
+    r = pace_reruns(s)
+    if r["repeats"]:
+        add("tests ran through the full gate more than once", f"tests ran through the full gate {r['repeats'] + 1}×"
+                   + (f", besides {r['rebased']} after a rebase" if r["rebased"] else "") + " — §15 expects one full gate")
     passed, again = set(), 0
     for g in sorted(full, key=lambda g: g.get("at", 0)):
         code = g.get("code")
@@ -10736,7 +10745,7 @@ def pace_merged(slices: list, changes: list) -> list:
 
 
 PACE_COUNTED = ("full gates failed", "full gates failed in tests", "quiet retries", "time lost to quiet retries",
-                "full gates repeated on unchanged code",
+                "full gates repeated on unchanged code", "full gates after a rebase",
                 "falsify controls", "falsify controls survived", "fast checks failed", "questions asked",
                 "design-review Blockers", "design-review Blockers that changed the plan", "review Blockers", "review Shoulds",
                 "review findings rejected",
@@ -10759,6 +10768,7 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
     out["quiet retries"] = reruns["retries"]
     out["time lost to quiet retries"] = reruns["lost"]
     out["full gates repeated on unchanged code"] = reruns["same"]
+    out["full gates after a rebase"] = reruns["rebased"] if any(g.get("base") for g in full) else None
     out["falsify controls"] = falsify.get("controls", 0)
     out["falsify controls survived"] = falsify.get("survived", 0)
     out["active time per 100 lines"] = active / s["lines"] * 100 if s.get("lines") else None
@@ -10933,8 +10943,9 @@ def pace_check_lines(s: dict, conf: dict) -> list:
         rows.append(f"- falsify returned: {falsify_outcomes_said(s['returned'])}")
     r = pace_reruns(s)
     parts = []
-    if r["repeats"]:
-        parts.append(f"{r['tested']} full gates ran tests, {r['same']} on code a full gate had already tested")
+    if r["tested"] > 1:
+        parts.append(f"{r['tested']} full gates ran tests, {r['same']} on code a full gate had already tested"
+                     + (f", {r['rebased']} after a rebase" if r["rebased"] else ""))
     if r["retries"]:
         parts.append(f"{r['retries']} quiet retr{'y' if r['retries'] == 1 else 'ies'} lost {pace_time(r['lost'])} to the first attempt")
     if parts:
