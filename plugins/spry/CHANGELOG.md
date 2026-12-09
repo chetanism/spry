@@ -159,3 +159,7 @@ Format:
 - CH-137 · Every spry update is a change point on the pace page — a config commit that changed the
   `spry` version is listed as `spry update`, even when more than five newer changes came after
   it. On a busy day connect's two update rows fell off the page.
+- CH-139 · A full gate after a rebase is counted apart — the gate logs the branch's fork point, so
+  pace counts a full gate that ran after the main branch came in as *full gates after a rebase*,
+  not as the slice's second full gate. The flag "tests ran through the full gate more than once"
+  then counts only gates after the slice's own changes.

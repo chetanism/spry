@@ -3741,6 +3741,9 @@ class Falsify(unittest.TestCase):
         self.assertTrue(any("tests-only: the branch changes only test files since origin/main" in x for x in said), said)
         with open(os.path.join(self.root, ".spry", "green")) as handle:
             self.assertEqual(json.load(handle)["mode"], "tests-only", "the stamp says what it vouches for")
+        fork = subprocess.run(["git", "-C", self.root, "merge-base", "origin/main", "HEAD"], capture_output=True, text=True).stdout
+        self.assertEqual(spry.pace_steps(spry.Project(self.root))[-1]["base"], fork.strip()[:12],
+                         "2a: the fork point, so pace tells a gate after a rebase apart")
         self.gate()
         self.assertEqual(self.ran(log), ["f", "c", "a"], "stamped: nothing runs again")
         said = []
@@ -4629,6 +4632,24 @@ class Pace(Base):
                       "falsify took 33%", "whole suite 1×"):
             self.assertIn(words, flags)
 
+    def test_a_full_gate_after_a_rebase_is_not_a_second_full_gate(self):
+        """2a: after the main branch was merged in, the gate runs again on code the slice did not change."""
+        t = self.tree()
+        gates = [{"at": 0, "ok": True, "tests": True, "code": "x", "base": "a1"},
+                 {"at": 1, "ok": True, "tests": True, "code": "y", "base": "b2"}]
+        s = {"id": "SL-1", "kinds": {"agent": 100}, "phases": {}, "gates": gates}
+        self.assertEqual(spry.pace_reruns(s)["rebased"], 1)
+        self.assertFalse(any("through the full gate" in f for f in spry.pace_flags(t.project(), s)))
+        self.assertEqual(spry.pace_measures(s)["full gates after a rebase"], 1)
+        gates.append({"at": 2, "ok": True, "tests": True, "code": "z", "base": "b2"})
+        self.assertIn("tests ran through the full gate 2×, besides 1 after a rebase — §15 expects one full gate",
+                      spry.pace_flags(t.project(), s))
+        for g in gates:
+            del g["base"]
+        self.assertIn("tests ran through the full gate 3× — §15 expects one full gate", spry.pace_flags(t.project(), s),
+                      "a gate from before the fork point was logged counts as before")
+        self.assertIsNone(spry.pace_measures(s)["full gates after a rebase"])
+
     def test_a_failed_full_gate_names_the_step_that_went_red(self):
         t = self.tree()
 
@@ -5128,7 +5149,7 @@ class Pace(Base):
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
         f = spry.pace_falsify(s)
         self.assertEqual((f["runs"], f["controls"], f["caught"], f["survived"], f["unreliable"], f["each"]), (2, 26, 18, 6, 2, 400 / 26))
-        self.assertEqual(spry.pace_reruns(s), {"tested": 3, "repeats": 2, "same": 1, "retries": 2, "lost": 118 + 40},
+        self.assertEqual(spry.pace_reruns(s), {"tested": 3, "repeats": 2, "same": 1, "rebased": 0, "retries": 2, "lost": 118 + 40},
                          "a line with no retry_lost falls back to the gate's seconds less its steps'")
         lines = "\n".join(spry.pace_slice_lines(s, spry.pace_flags(p, s), spry.pace_config(p)))
         self.assertIn("- falsify: 2 runs, 26 controls — 18 caught, 6 survived, 2 unreliable; 6m40, 15.4s a control; "
