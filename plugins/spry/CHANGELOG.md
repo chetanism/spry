@@ -121,3 +121,7 @@ Format:
   files before the fast checks, as `step --commit` already does, and the files it changed are
   named. In one project format went red 172 times across 99 slices with a `fix` set. The full
   gate still changes no file.
+- CH-132 · `merge-ready` runs in the background — the `long_checks` hook refuses it in the
+  foreground, as it does the full gate: when CI did not run it runs the gate itself, and with
+  `--wait` it waits on CI. One project saw it hold a call for up to 8m36s, and run into the 10-minute
+  limit when chained after a `git checkout`. `/spry:merge` starts it in the background.
