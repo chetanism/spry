@@ -2054,6 +2054,10 @@ class Kit(unittest.TestCase):
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
+    def test_every_command_is_listed_once(self):
+        self.assertEqual(sorted(spry.COMMAND_ORDER), sorted(spry.COMMANDS))
+        self.assertEqual(len(spry.COMMAND_ORDER), len(set(spry.COMMAND_ORDER)))
+
     def test_versions_and_baseline_agree(self):
         plugin = os.path.join(REPO, "plugins", "spry")
         with open(os.path.join(plugin, ".claude-plugin", "plugin.json")) as handle:

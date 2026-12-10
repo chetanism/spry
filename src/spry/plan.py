@@ -1347,3 +1347,196 @@ def brief_close(project: Project, base: str) -> str:
     return "## Before the close\n\n" + "\n".join(rows) + "\n"
 
 
+# ---------------------------------------------------------------- commands
+
+def args_status(p):
+    p.add_argument("id", nargs="?", help="only this item's branch")
+    p.add_argument("--level", help="stop at this level, e.g. feature")
+    p.add_argument("--all", action="store_true", help="every level, however long")
+
+
+def cmd_status(project, args) -> int:
+    if not args.id:
+        print(upkeep_line(project) + "\n")
+    print(status(project, args.level, args.id, args.all))
+    return 0
+
+
+command("status", "done vs total at every level", args_status, cmd_status)
+
+
+def args_work(p):
+    p.add_argument("owner", help="a slice owner: a team.members name or GitHub login")
+    p.add_argument("--since", required=True, help="first day, YYYY-MM-DD")
+    p.add_argument("--until", help="last day, YYYY-MM-DD (default: today)")
+    p.add_argument("--json", action="store_true", help="for /spry:work-report: with each file's path")
+
+
+def cmd_work(project, args) -> int:
+    report = work(project, args.owner, args.since, args.until or date.today().isoformat())
+    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else work_text(report))
+    return 0
+
+
+command("work", "what one person built in a date range: their closed slices under each story, task or bug",
+        args_work, cmd_work)
+
+
+def args_related(p):
+    p.add_argument("file")
+
+
+def cmd_related(project, args) -> int:
+    print(related(project, args.file), end="")
+    return 0
+
+
+command("related", "conflict-check candidates for a document", args_related, cmd_related)
+
+
+def args_link(p):
+    p.add_argument("slice", metavar="item")
+    p.add_argument("--branch")
+    p.add_argument("--pr")
+    p.add_argument("--issue", help="a plan item only: the GitHub issue it came from, added to `issues:`")
+    p.add_argument("--owner", nargs="?", const="", help="who is building it: a team.members name or login; "
+                                                        "bare, the person git says is at this clone")
+
+
+def cmd_link(project, args) -> int:
+    target = project.items.get(args.slice)
+    if target is not None and target.type != "slice":
+        if args.branch is not None or args.pr is not None or args.owner is not None or args.issue is None:
+            print(f"{args.slice} is a {target.type}: only --issue N links one", file=sys.stderr)
+            return 2
+        print(project.rel(link_issue(project, args.slice, args.issue)))
+        return 0
+    fields = {k: getattr(args, k) for k in ("branch", "pr", "issue") if getattr(args, k) is not None}
+    if args.owner is not None:
+        fields["owner"] = resolve_owner(project, args.owner)
+    print(project.rel(link_slice(project, args.slice, fields)))
+    return 0
+
+
+command("link", "set a slice's branch, pr or owner, or add a GitHub issue to a plan item's `issues:`",
+        args_link, cmd_link)
+
+
+def args_claim(p):
+    p.add_argument("slice")
+    p.add_argument("--owner", help="who will build it, when known: a team.members name or login (the claim names you as its planner)")
+    p.add_argument("--no-switch", action="store_true", help="make the branch without switching to it (for a worktree)")
+
+
+def cmd_claim(project, args) -> int:
+    # Only `mint: main` writes the claim. It names who plans (§27) — resolve_owner refuses, before
+    # anything is written, when no one resolves — and the builder only when `--owner` names one.
+    shared = mint_mode(project) == "main"
+    planner = resolve_owner(project, "") if shared else None
+    owner = resolve_owner(project, args.owner) if shared and args.owner else None
+    branch = claim(project, args.slice, owner, switch=not args.no_switch, planner=planner)
+    print(f"{args.slice} claimed" + (f" by {planner}" if planner else "") + (f" for {owner} to build" if owner else "")
+          + (f" on {main_branch(project)}" if mint_mode(project) == "main" else "")
+          + f"; branch `{branch}`" + ("" if args.no_switch else ", checked out"))
+    return 0
+
+
+command("claim", "take a slice before opening it: on the main branch with `mint: main`, then cut its branch",
+        args_claim, cmd_claim, needs="light")
+
+
+def args_release(p):
+    p.add_argument("slice")
+
+
+def cmd_release(project, args) -> int:
+    was = release(project, args.slice)
+    print(f"{args.slice} released from `{was}` — planned again" + (
+        f" on {main_branch(project)}; the branch is left for its owner to delete" if mint_mode(project) == "main"
+        else "; commit it"))
+    return 0
+
+
+command("release", "give back a claimed slice nobody is building: planned again, branch cleared",
+        args_release, cmd_release, needs="light")
+
+
+def args_next(p):
+    p.add_argument("type")
+
+
+def cmd_next(project, args) -> int:
+    print(next_id(project, args.type))
+    return 0
+
+
+command("next", "next free ID for a type", args_next, cmd_next)
+
+
+def args_new(p):
+    p.add_argument("type", nargs="?")
+    p.add_argument("--parent")
+    p.add_argument("--title", action="append", help="repeat for several items of one type under one parent")
+    p.add_argument("--batch", metavar="FILE", help="a JSON list of {type, title, parent, owner, key}, or - for stdin; "
+                                                   "a parent may be the key of an earlier entry")
+    p.add_argument("--owner")
+    p.add_argument("--dependency", help="external: the service the behaviour belongs to")
+
+
+def cmd_new(project, args) -> int:
+    if args.batch:
+        if args.type or args.title or args.parent or args.owner:
+            print("--batch carries the type, title, parent and owner of each item — give nothing else", file=sys.stderr)
+            return 2
+        try:
+            raw = json.loads(sys.stdin.read() if args.batch == "-" else read(args.batch))
+        except (OSError, ValueError) as e:
+            print(f"cannot read {args.batch}: {e}", file=sys.stderr)
+            return 2
+        paths = mint_batch(project, batch_entries(raw))
+    elif not args.type or not args.title:
+        print("new needs a type and --title, or --batch", file=sys.stderr)
+        return 2
+    elif args.type in DOCUMENT_KINDS:
+        if len(args.title) > 1:
+            print(f"a {args.type} is made one at a time — one --title", file=sys.stderr)
+            return 2
+        paths = [mint(project, args.type, args.parent, args.title[0], args.owner, dependency=args.dependency)]
+    else:
+        paths = mint_batch(project, [{"type": args.type, "title": t, "parent": args.parent, "owner": args.owner,
+                                      "key": None} for t in args.title])
+    print("\n".join(project.rel(p) for p in paths))
+    return 0
+
+
+command("new", "create items from their templates, with the next IDs, in the right folders",
+        args_new, cmd_new, needs=lambda args: "plan" if args.type in DOCUMENT_KINDS else "light")
+
+
+def args_brief(p):
+    p.add_argument("slice")
+    p.add_argument("--diff", action="store_true", help="for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)")
+    p.add_argument("--as", dest="skill", choices=BRIEF_SKILLS, help="the skill this session runs: the context check names it, and the brief ends with what it reads "
+                   "before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure")
+
+
+def cmd_brief(project, args) -> int:
+    print(brief(project, args.slice, args.diff, args.skill), end="")
+    return 0
+
+
+command("brief", "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer",
+        args_brief, cmd_brief)
+
+
+def args_pr_body(p):
+    p.add_argument("slice")
+    p.add_argument("--base", help="git ref the PR merges into, to show criteria the branch changed")
+
+
+def cmd_pr_body(project, args) -> int:
+    print(pr_body(project, args.slice, args.base), end="")
+    return 0
+
+
+command("pr-body", "a slice's work order and close summary, for its pull request", args_pr_body, cmd_pr_body)

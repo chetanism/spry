@@ -1054,3 +1054,93 @@ def loosened_warnings(project: Project, base: str):
                         "warning")
 
 
+# ---------------------------------------------------------------- commands
+
+def args_check(p):
+    p.add_argument("--base", help="git ref the branch merges into: warns on cited criteria that changed, "
+                                  "refuses generated blocks the branch changed")
+
+
+def cmd_check(project, args) -> int:
+    started = time.time()
+    if args.base:
+        changed_criteria(project, args.base)
+        changed_blocks(project, args.base)
+        id_collisions(project, args.base)
+        step_warnings(project, args.base)
+        loosened_warnings(project, args.base)
+        tidy_warnings(project, args.base)
+    problems = check(project)
+    for p in problems:
+        print(p)
+    errors = sum(1 for p in problems if p.level == "error")
+    print(f"{errors} error{'s' if errors != 1 else ''}, {len(problems) - errors} warning{'s' if len(problems) - errors != 1 else ''}")
+    pace_log(project, "check", time.time() - started, errors=errors)
+    return 1 if errors else 0
+
+
+command("check", "consistency of the plan, knowledge and links", args_check, cmd_check)
+
+
+def cmd_coverage(project, args) -> int:
+    print(coverage_block(project, os.path.join(project.spry, "COVERAGE.md")))
+    return 0
+
+
+command("coverage", "defined vs done for the whole plan, and what is built but not proven", None, cmd_coverage)
+
+
+def args_backlog(p):
+    p.add_argument("--section", action="append", metavar="NAME", help="only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone); repeatable")
+    p.add_argument("--rows", type=int, metavar="N", help="at most N rows of each table")
+    p.add_argument("--plain", action="store_true", help="links as their text alone, without the paths — for an agent choosing a slice")
+
+
+def cmd_backlog(project, args) -> int:
+    ready = any("ready to build".startswith(w.lower()) for w in args.section or [])
+    page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready)
+    if args.section or args.rows is not None or args.plain:
+        page = page_trim(page, args.section, args.rows, args.plain)
+        if not page.strip():
+            raise SystemExit("no such section — the backlog's: In progress, Slices (or Ready to build: the ready ones "
+                             "alone), Needs slicing, Needs planning")
+    print(page)
+    return 0
+
+
+command("backlog", "what is being built, what to build next, and what stands in the way", args_backlog, cmd_backlog)
+
+
+def cmd_done(project, args) -> int:
+    print(done_block(project, os.path.join(project.spry, "DONE.md")))
+    return 0
+
+
+command("done", "finished stories, tasks and bugs, newest first, with the day each closed", None, cmd_done)
+
+
+def args_index(p):
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--check", action="store_true", help="change nothing; exit 1 if anything is stale")
+    g.add_argument("--restore", metavar="BASE", help="on a branch: put back BASE's copy of every generated block it changed")
+
+
+def cmd_index(project, args) -> int:
+    if args.restore:
+        for path in restore_blocks(project, args.restore):
+            print("restored: " + path)
+        return 0
+    changed = index(project, dry=args.check)
+    for p in project.problems:
+        if p.level == "warning":
+            print(p)
+    for path in changed:
+        print(("stale: " if args.check else "updated: ") + path)
+    if args.check and changed:
+        return 1
+    if not changed:
+        print("up to date")
+    return 0
+
+
+command("index", "regenerate marker blocks and INDEX.md files", args_index, cmd_index)

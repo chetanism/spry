@@ -401,3 +401,164 @@ def scrub(project: Project, path: str) -> list:
     return hits
 
 
+# ---------------------------------------------------------------- commands
+
+def args_vendor(p):
+    p.add_argument("--force", action="store_true", help="overwrite an existing spry/process/")
+    p.add_argument("--root", dest="vendor_root", help="the project to copy into (default: current folder)")
+    p.add_argument("--diff", action="store_true", help="change nothing; list what differs from the plugin")
+
+
+def cmd_vendor(project, args) -> int:
+    if args.diff:
+        lines = vendor_diff(args.vendor_root or args.root or os.getcwd())
+        print("\n".join(lines) or "same as the plugin")
+        return 0
+    for path in vendor(args.vendor_root or args.root or os.getcwd(), args.force):
+        print("wrote: " + path)
+    return 0
+
+
+command("vendor", "copy process/ and the tool into a project (run the plugin's copy)",
+        args_vendor, cmd_vendor, needs="none")
+
+
+def args_scrub(p):
+    p.add_argument("file")
+
+
+def cmd_scrub(project, args) -> int:
+    hits = scrub(project, args.file)
+    for n, word in hits:
+        print(f"{args.file}:{n}: {word}")
+    print(f"{len(hits)} private word{'s' if len(hits) != 1 else ''}")
+    return 1 if hits else 0
+
+
+command("scrub", "private words still in a file meant to leave the project", args_scrub, cmd_scrub)
+
+
+def args_proc(p):
+    p.add_argument("file", help="e.g. slicing (spry/process/slicing.md)")
+    p.add_argument("section", nargs="*", help="`##` headings to print, by their first words; none prints the whole file")
+    p.add_argument("--list", action="store_true", help="the headings and their sizes")
+    p.add_argument("--for", dest="skill", action="store_true",
+                   help="`file` is a skill: everything it reads before it starts, in one call (" + ", ".join(PROC_FOR) + ")")
+
+
+def cmd_proc(project, args) -> int:
+    print(proc_for(project, args.file) if args.skill else proc(project, args.file, args.section, args.list), end="")
+    return 0
+
+
+command("proc", "a process file, or only the sections a skill needs", args_proc, cmd_proc, needs="light")
+
+
+def args_find(p):
+    p.add_argument("query", nargs="+")
+    p.add_argument("--limit", type=int, default=10)
+    p.add_argument("--rebuild", action="store_true", help="rebuild the local index from scratch")
+
+
+def cmd_find(project, args) -> int:
+    hits = find(project, " ".join(args.query), args.limit, args.rebuild)
+    for path, line, heading, snippet in hits:
+        print(f"{path}:{line} · {heading}\n    {snippet}")
+    if not hits:
+        print("nothing found")
+    return 0
+
+
+command("find", "search spry/ and AGENTS.md", args_find, cmd_find)
+
+
+def args_install(p):
+    p.add_argument("--agent", default="generic", choices=AGENTS)
+    p.add_argument("--root", dest="install_root", help="the project (default: current folder)")
+
+
+def cmd_install(project, args) -> int:
+    for path in install(args.install_root or args.root or os.getcwd(), args.agent):
+        print("wrote: " + path)
+    return 0
+
+
+command("install", "put the skills in spry/skills/ and list them in AGENTS.md, for another agent (run the plugin's copy)",
+        args_install, cmd_install, needs="none")
+
+
+def args_codeowners(p):
+    p.add_argument("--check", action="store_true", help="change nothing; exit 1 if it is stale")
+
+
+def cmd_codeowners(project, args) -> int:
+    text = codeowners(project)
+    for p in project.problems:
+        print(p)
+    path = os.path.join(project.root, ".github", "CODEOWNERS")
+    current = read(path) if os.path.isfile(native(path)) else None
+    if args.check:
+        print("up to date" if current == text else "stale: .github/CODEOWNERS")
+        return 0 if current == text else 1
+    if current != text:
+        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+        write(path, text)
+        print("wrote: .github/CODEOWNERS")
+    else:
+        print("up to date")
+    return 0
+
+
+command("codeowners", "write .github/CODEOWNERS from team.review", args_codeowners, cmd_codeowners)
+
+
+def args_tests(p):
+    p.add_argument("--slowest", action="store_true", help="the slowest tests and files")
+    p.add_argument("--record", nargs="+", metavar="PART=SECONDS", help="/spry:test-all: the whole suite's time, "
+                   "each part's (and total= when the parts overlap), into the step log for the upkeep line")
+    p.add_argument("--junit", help="report file, folder or glob (default: tests.junit)")
+    p.add_argument("--limit", type=int, default=10)
+
+
+def cmd_tests(project, args) -> int:
+    if args.record:
+        print(test_all_record(project, args.record))
+        return 0
+    if not args.slowest:
+        raise SystemExit("tests --slowest, or tests --record part=seconds …")
+    print(slowest(project, args.junit, args.limit))
+    return 0
+
+
+command("tests", "test-suite reports", args_tests, cmd_tests)
+
+
+def args_draw(p):
+    p.add_argument("seed", nargs="?")
+    p.add_argument("counter", nargs="?", help="the step number; add 1 on every draw")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--seed", dest="new_seed", action="store_true", help="print a fresh seed")
+    g.add_argument("--pick", action="store_true", help="one line from stdin")
+    g.add_argument("--sample", type=int, metavar="K", help="K distinct lines from stdin")
+    g.add_argument("--shuffle", action="store_true", help="every line from stdin, reordered")
+    g.add_argument("--int", type=int, metavar="N", help="a number from 0 to N-1")
+
+
+def cmd_draw(project, args) -> int:
+    if args.new_seed:
+        print(new_seed())
+        return 0
+    if args.seed is None or args.counter is None:
+        print("draw needs <seed> <counter>", file=sys.stderr)
+        return 2
+    if args.int is not None:
+        print("\n".join(draw(args.seed, args.counter, [], "int", args.int)))
+        return 0
+    choices = [line.strip() for line in sys.stdin.read().split("\n")
+               if line.strip() and not line.strip().startswith("#")]
+    mode = "pick" if args.pick else "shuffle" if args.shuffle else "sample"
+    print("\n".join(draw(args.seed, args.counter, choices, mode, args.sample or 1)))
+    return 0
+
+
+command("draw", "a replayable choice for an exploratory walk", args_draw, cmd_draw, needs="none")
