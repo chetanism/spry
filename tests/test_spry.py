@@ -2899,9 +2899,17 @@ class Falsify(unittest.TestCase):
                          [("if count >= 3:", ["tests/test_limit.py"], ["tests/test_limit.py"]),
                           ("if overdue:", ["tests/test_limit.py"], ["tests/test_limit.py"])])
         self.assertIn("whole: 1 source files imported by 2 changed test files", notes[0])
-        spry.pace_log(p, "falsify", 100, controls=4)
+        spry.pace_log(p, "falsify", 100, controls=4, whole=True)
+        spry.pace_log(p, "falsify", 9, controls=9)
         self.assertEqual(spry.falsify_estimate(p, plan),
-                         "2 controls · 2 test-file runs · about 50s at 25s a control, as the last runs took")
+                         "2 controls · 2 test-file runs · about 50s at 25s a control, as the last runs took",
+                         "CH-146: from the `--whole` runs only")
+        self.assertIn("about 2s at 1s a control", spry.falsify_estimate(p, [dict(e, whole=False) for e in plan]),
+                      "a plan of the slice's own guards, from the other runs")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            spry.main(["--root", self.root, "falsify", "run", self.plan(plan[:1]), "--jobs", "1"])
+        logged = [r for r in spry.pace_steps(spry.Project(self.root)) if r.get("command") == "falsify"]
+        self.assertTrue(logged[-1].get("whole"), "a `--whole` run is logged as one")
         results = self.run_plan(plan)
         self.assertEqual([r for _, r, _ in results], ["survived", "survived"])
         results = spry.falsify_before(spry.Project(self.root), results, "sl-1", say=lambda *_: None)

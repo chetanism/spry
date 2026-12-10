@@ -4292,12 +4292,18 @@ def jobs_for(project: Project, wanted, controls: int) -> int:
 WIDE_CONTROL = 20
 
 
-def falsify_per_control(project: Project):
-    """The median seconds a control took over the last five recorded runs, or None."""
+def plan_whole(plan: list) -> bool:
+    """A plan from `suggest --whole`: its controls run whole test files, so they take far longer each."""
+    return any(e.get("whole") or e.get("names") for e in plan)
+
+
+def falsify_per_control(project: Project, whole: bool = False):
+    """The median seconds a control took over the last five recorded runs of the same kind — `--whole`
+    or not — or None. One median for both printed 9s a control for a `--whole` run that took 70–150s."""
     per = []
     for row in reversed(pace_steps(project)):
         if row.get("command") == "falsify" and isinstance(row.get("seconds"), (int, float)) \
-                and isinstance(row.get("controls"), int) and row["controls"] > 0:
+                and isinstance(row.get("controls"), int) and row["controls"] > 0 and bool(row.get("whole")) == whole:
             per.append(row["seconds"] / row["controls"])
             if len(per) == 5:
                 break
@@ -4310,7 +4316,7 @@ def falsify_estimate(project: Project, plan: list) -> str:
     about how long. A plan of days is stopped before it holds every other session's `gate`."""
     runs = sum(len(e["_tests"] if "_tests" in e else e.get("files") or []) for e in plan)
     out = f"{len(plan)} control{'s' if len(plan) != 1 else ''} · {runs} test-file run{'s' if runs != 1 else ''}"
-    each = falsify_per_control(project)
+    each = falsify_per_control(project, plan_whole(plan))
     if each is not None and plan:
         out += f" · about {duration(each * len(plan))} at {duration(each)} a control, as the last runs took"
     return out
@@ -4318,7 +4324,7 @@ def falsify_estimate(project: Project, plan: list) -> str:
 
 def falsify_seconds(project: Project, plan: list):
     """About how long a plan takes, for the lock's slots; None when no run was recorded."""
-    each = falsify_per_control(project)
+    each = falsify_per_control(project, plan_whole(plan))
     return None if each is None else each * len(plan)
 
 
@@ -4374,7 +4380,8 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         try:
             # The wait is before the first command starts, so it never counts against `falsify.timeout`.
             with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
-                run_note(step="controls", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
+                run_note(step="controls", k=0, n=len(plan), jobs=jobs,
+                         each=falsify_per_control(project, plan_whole(plan)))
                 if jobs > 1:
                     results = falsify_parallel(project, plan, table, timeout, groups, jobs, say, stop=stop)
                 else:
@@ -4489,7 +4496,8 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
     try:
         with term_as_interrupt(), heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
             jobs = jobs_for(project, jobs, len(plan))
-            run_note(step="survivors again", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
+            run_note(step="survivors again", k=0, n=len(plan), jobs=jobs,
+                         each=falsify_per_control(project, plan_whole(plan)))
             try:
                 ran = falsify_parallel(project, plan, table, timeout, groups, jobs, say, commit=fork, stop=stop)
             except Interrupted as e:
@@ -4500,7 +4508,7 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
                 heads = [dict(results[n][0], names=None, _names_only=False) for n, _r in whole]
                 say(f"whole · {len(heads)} noticed at {ref}: their whole files here")
                 jobs = jobs_for(project, jobs, len(heads))
-                run_note(step="whole files", k=0, n=len(heads), each=falsify_per_control(project), jobs=jobs)
+                run_note(step="whole files", k=0, n=len(heads), each=falsify_per_control(project, True), jobs=jobs)
                 try:
                     ran = falsify_parallel(project, heads, table, timeout,
                                            group_files(project, [f for e in heads for f in e["_tests"]]), jobs, say, stop=stop)
@@ -5559,7 +5567,7 @@ def falsify_estimate_tests(project: Project, wanted: list, say=print) -> list:
         total = sum(seconds[t] for r in rows for t in r) + (known if rows else 0)
         out += f" · about {duration(total)}, from each file's usual time and a baseline run of each"
     else:
-        each = falsify_per_control(project)
+        each = falsify_per_control(project, True)
         if each is not None and rows:
             total = each * len(rows)
             out += f" · about {duration(total)} at {duration(each)} a control, as the last runs took"
@@ -5669,7 +5677,8 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
     def entry(path, source, with_, label):
         out = {"control": " ".join(source.split())[:70], "file": path, "find": source,
                "with": with_, "mutation": label, "expect": list(expect)}
-        if whole:  # only the changed tests that import this file can notice it, so only they are expected
+        if whole:
+            out["whole"] = True  # only the changed tests that import this file can notice it, so only they are expected
             out["expect"] = out["files"] = [t for t in changed if source_name(path) in imports[t]]
             names = set().union(*(names_now.get(t) or set() for t in out["files"])) if out["files"] else set()
             if names:  # the changed tests by name first, where a runner has `named`; the whole files after
@@ -13951,7 +13960,8 @@ def main(argv=None) -> int:
                 waited = round(LOCK_WAITED[0], 1)
                 counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
                 pace_log(project, "falsify", time.time() - started - waited, controls=len(results),
-                         **({"waited": waited} if waited >= 0.1 else {}), **counts)
+                         **({"waited": waited} if waited >= 0.1 else {}),
+                         **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
                 claim_touch(project)
         except PlanError as e:
             print("plan refused: " + str(e), file=sys.stderr)
