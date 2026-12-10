@@ -4059,6 +4059,10 @@ NAMES_ONLY = "by name only, the whole files not yet run"
 # whatever the untouched tests do. `merge-check` passes it.
 NOTHING_LOST = "missed by the changed tests at {ref} too: nothing they noticed was lost"
 NOTHING_LOST_ROW = re.compile(r"missed by the changed tests at \S+ too: nothing they noticed was lost")
+# A survivor the time ran out on before `--before` checked it: a row, so the piece's work is kept, that
+# `merge-check` blocks and the next piece runs again (`falsify_pending_keys`).
+PENDING = "pending: not yet checked at {ref} — the same command again checks it"
+PENDING_ROW = re.compile(r"^survived\s*(?:—|–|--|-|:)\s*pending:")
 
 
 def likely_first(project: Project, entry: dict) -> list:
@@ -4441,8 +4445,8 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
         ran = falsify_parallel(project, plan, table, timeout, groups, jobs, say, commit=fork, stop=stop)
         for (n, _e), got in zip(again, ran):
             entry, by_name = results[n][0], results[n][2] == NAMES_ONLY
-            if got is None:  # the time was up: no row, so the next piece runs it whole
-                out[n] = None
+            if got is None:  # the time was up: a row that blocks, which the next piece checks again
+                out[n] = (entry, "survived", PENDING.format(ref=ref))
             elif got[1] == "survived" and got[2] == NAMES_ONLY:  # what the changed tests missed there, no test lost
                 out[n] = (entry, "survived", NOTHING_LOST.format(ref=ref))
             elif got[1] == "survived":
@@ -4461,15 +4465,16 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
             for (n, there), got in zip(whole, ran):
                 entry = results[n][0]
                 if got is None:
-                    out[n] = None
+                    out[n] = (entry, "survived", PENDING.format(ref=ref))
                 elif got[1] == "survived":
                     out[n] = (entry, "survived", lost if there == "caught" else "")
                 else:
                     out[n] = (entry, got[1], got[2])
-    cut = sum(1 for r in out if r is None)
+    cut = sum(1 for _e, r, n in out if r == "survived" and n.startswith("pending:"))
     if cut:
-        say(f"time is up: {cut} survivor{'s' if cut != 1 else ''} not yet run at {ref} — left unrecorded, for the next piece")
-    return [r for r in out if r is not None]
+        say(f"time is up: {cut} survivor{'s' if cut != 1 else ''} not yet checked at {ref} — recorded as pending, "
+            "which blocks the merge; the same command again checks only those")
+    return out
 
 
 def slot_env(slot: int, slots: int) -> dict:
@@ -4758,7 +4763,8 @@ def turned(old: str, new: str) -> str:
     line — is the same, so only the tests changed: the one return of falsify a slice file can show."""
     cell = lambda row: re.split(r"(?<!\\)\|", row.strip().strip("|"))[-1].strip()
     before, after = cell(old), cell(new)
-    if not after.startswith("caught") or TURNED in after or not (before.startswith("survived") or TURNED in before):
+    if not after.startswith("caught") or TURNED in after or PENDING_ROW.match(before) \
+            or not (before.startswith("survived") or TURNED in before):
         return new
     note = after[len("caught"):].lstrip(" —-–")
     return new[:new.rstrip().rstrip("|").rstrip().rindex(after)] + f"caught — {TURNED}" + (f"; {note}" if note else "") + " |"
@@ -7595,7 +7601,7 @@ def falsify_outcomes(text: str) -> dict | None:
            "skipped": sum(1 for r in results if r.startswith("skipped")),
            "unreliable": sum(1 for r in results if r.startswith("unreliable"))}
     survived = [r for r in results if r.startswith("survived") and r not in lost and not NOTHING_LOST_ROW.search(r)]
-    out["accepted"] = sum(1 for r in survived if re.match(r"survived\s*(?:—|–|--|-)\s*\S", r))
+    out["accepted"] = sum(1 for r in survived if re.match(r"survived\s*(?:—|–|--|-)\s*\S", r) and not PENDING_ROW.match(r))
     out["open"] = len(survived) - out["accepted"]
     return out
 
@@ -7608,6 +7614,16 @@ def falsify_outcomes_said(f: dict) -> str:
 
 def falsify_keys(item: Item) -> set:
     return {m.group(1) for _i, line in section_lines(item.text, "Falsify") or [] for m in ROW_KEY.finditer(line)}
+
+
+def falsify_pending_keys(item: Item) -> set:
+    """The keys of rows a cut run left pending: the next piece runs them again."""
+    out = set()
+    for _i, line in section_lines(item.text, "Falsify") or []:
+        cells = re.split(r"(?<!\\)\|", line.strip().strip("|"))
+        if len(cells) >= 4 and PENDING_ROW.match(cells[-1].strip()):
+            out |= {m.group(1) for m in ROW_KEY.finditer(line)}
+    return out
 
 
 def merge_check(project: Project, slice_id: str, base: str | None = None) -> list:
@@ -7643,6 +7659,8 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         if result.lower().startswith("survived — no test names"):
             out.append(("block", f"falsify: `{control}` was not run — {reason}: write a test that does and re-run, "
                                  "or remove `files` from the control to run every test citing its `expect`"))
+        elif PENDING_ROW.match(result):
+            out.append(("block", f"falsify: `{control}` is not finished — {reason}"))
         elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):
             out.append(("ok", f"falsify: `{control}` — {reason}"))
         elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):
@@ -13858,8 +13876,8 @@ def main(argv=None) -> int:
                 # the time waited for the lock is not the run's: other sessions ran in it
                 stop = lambda: time.time() - started - LOCK_WAITED[0] >= span  # noqa: E731
                 item = project.items.get(args.record)
-                if item is not None and not args.again:
-                    done = falsify_keys(item)
+                if item is not None and not args.again:  # a pending row is checked again, never skipped
+                    done = falsify_keys(item) - falsify_pending_keys(item)
             results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs, stop=stop, done=done,
                                   before=args.before)
             if args.before and not args.dry_run:

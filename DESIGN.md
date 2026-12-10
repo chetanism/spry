@@ -679,8 +679,10 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   time is up — the time waited for the lock aside — records what it ran (`--record`, which it
   needs; never `--replace`, which would drop the earlier pieces' rows), lets go of the lock and
   stops. The next run with `--for` skips every control that already has a row, matched by its
-  `<!-- f:… -->` key, unless `--again`; a survivor not yet run at `--before`'s ref gets no row, so
-  the next piece runs it whole. A run of hours becomes pieces across sessions, and other
+  `<!-- f:… -->` key, unless `--again`. A survivor the time ran out on before `--before` checked it
+  is recorded `survived — pending: not yet checked at <ref>…` (CH-144): `merge-check` blocks it, and
+  the next piece runs it again, the only row it does not skip. Before, it got no row, so each piece
+  ran it from the start and was cut the same way (#101: 66 survivors, twice). A run of hours becomes pieces across sessions, and other
   sessions' gates take the lock between them. Each piece pays its own baseline. `merge-check`
   still wants a row for every control, so nothing is skipped, only spread out. A run without
   `--for` runs every control, as before: after a new test, the survivors are run again.
