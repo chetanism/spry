@@ -1,0 +1,412 @@
+# ---------------------------------------------------------------- agent hooks
+
+# Claude Code runs these from the plugin's hooks/hooks.json, each filtered so that no process starts
+# for a tool call it cannot be about. Each acts only when its key under `hooks` in the config is true;
+# `SPRY_HOOKS=off` turns all of them off. A hook's own failure lets the call through: `check`, CI and
+# `merge-check` stay the authority, and a hook only says it sooner.
+AGENT_HOOKS = ("session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit",
+               "session_end", "long_checks")
+HOOKS_SINCE = (0, 34, 0)
+LINK_FIELDS = ("branch", "pr", "owner")
+IN_PLACE = re.compile(r"\b(?:g?sed|perl)\b[^|;&\n]*\s-[a-zA-Z]*i")
+LINK_KEY = re.compile(r"\b(?:branch|pr|owner):")
+GH_VALUE_FLAGS = {"-t", "--subject", "-b", "--body", "-F", "--body-file", "-A", "--author-email",
+                  "--match-head-commit", "-R", "--repo"}
+
+
+def version_tuple(text: str) -> tuple:
+    return tuple(int(n) for n in re.findall(r"\d+", text)[:3])
+
+
+def vendored_version(path: str) -> tuple | None:
+    """The `VERSION` of a copy of this tool, read from its head without running it."""
+    try:
+        with open(native(path), encoding="utf-8") as handle:
+            m = re.search(r'^VERSION = "([^"]+)"', handle.read(32768), re.M)
+    except OSError:
+        return None
+    return version_tuple(m.group(1)) if m else None
+
+
+def edited_text(payload: dict, before: str | None) -> str | None:
+    """The file as an Edit or Write in the payload would leave it — None when it cannot be known."""
+    given = payload.get("tool_input") or {}
+    if payload.get("tool_name") == "Write":
+        return given.get("content")
+    old, new = given.get("old_string"), given.get("new_string")
+    if before is None or not isinstance(old, str) or not isinstance(new, str) or old not in before:
+        return None
+    return before.replace(old, new) if given.get("replace_all") else before.replace(old, new, 1)
+
+
+def hook_file(project: Project, payload: dict) -> tuple:
+    """(absolute path, path from the root, current text or None) of the file an Edit or Write names."""
+    path = (payload.get("tool_input") or {}).get("file_path") or ""
+    if not path:
+        return "", "", None
+    path = os.path.abspath(os.path.join(payload.get("cwd") or project.root, path))
+    text = read(path) if os.path.isfile(native(path)) else None
+    return path, project.rel(path), text
+
+
+def deny(reason: str) -> dict:
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": reason}}
+
+
+def current_branch(project: Project) -> str:
+    done = git(project.root, "rev-parse", "--abbrev-ref", "HEAD")
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def hook_session(project: Project, payload: dict) -> dict | None:
+    """What a new or compacted session would otherwise look for: the config, the tool, this branch's slice."""
+    lines = ["spry project: the config is spry/spry.config.json; run the tool as "
+             "`python3 spry/tool/spry.py <command>`; the rules are in spry/process/."]
+    branch, main = current_branch(project), main_branch(project)
+    if branch and branch not in (main, "HEAD"):
+        names = Names(project)
+        named = branch_slices(names, branch)
+        if named:
+            ident, doc = named[0]
+            fm = parse_front_matter(names.read(doc) or "")[0] or {}
+            who = unset_if_template(fm.get("owner"))
+            owner = f", owner {who}" if who else ""
+            lines.append(f"This branch builds {ident} {fm.get('title', '')} — {fm.get('state', '?')}{owner}: "
+                         f"{doc}. Its work order is the plan; spry/process/slicing.md says what comes next.")
+            steps = [st for st in slice_steps(names.read(doc) or "") if st["n"]]
+            if steps:
+                lines.append(f"{ident} is built in {len(steps)} steps, one commit each: `python3 spry/tool/spry.py "
+                             f"step {ident}` names the next one, and `step {ident} --commit` commits it "
+                             f"(slicing.md *Build* step 3).")
+        else:
+            lines.append(f"This branch, `{branch}`, is no slice's branch.")
+    elif branch and branch != "HEAD":
+        lines.append(f"On `{main}`, the main branch.")
+    try:
+        lines += hook_worktree_lines(project, payload)
+    except (OSError, ValueError, SystemExit, subprocess.SubprocessError):
+        pass
+    tone = os.path.join(project.root, ".spry", "tone")
+    if os.path.isfile(native(tone)) and read(tone).strip():
+        lines.append(f"The person set their tone to {read(tone).strip()} (spry/process/chat.md *Audience*).")
+    on = [n for n in AGENT_HOOKS if (project.config.get("hooks") or {}).get(n)]
+    lines.append("spry hooks on: " + ", ".join(on) + " (`hooks` in the config; SPRY_HOOKS=off turns them off).")
+    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
+
+
+def branch_slices(names: "Names", branch: str) -> list:
+    """[(ID, file)] of the slices a branch builds, from file names alone — no plan loaded. By file name
+    first, as slice-open names branches; only then each slice's `branch:`."""
+    docs = sorted((ident, d) for ident, places in names.located().items() for kind, d, _ in places if kind == "slice")
+    return [(i, d) for i, d in docs if os.path.basename(d)[:-3].lower() == branch.lower()] or \
+        [(i, d) for i, d in docs if (parse_front_matter(names.read(d) or "")[0] or {}).get("branch") == branch]
+
+
+def hook_link_fields(project: Project, payload: dict) -> dict | None:
+    """A slice's `branch`, `pr` and `owner` are set by `link`, which checks them, not by hand."""
+    given = payload.get("tool_input") or {}
+    if payload.get("tool_name") == "Bash":
+        command = given.get("command") or ""
+        slice_doc = re.search(r"\b" + re.escape(project.ids["slice"]) + r"-\d+[\w-]*\.md\b", command)
+        if IN_PLACE.search(command) and slice_doc and LINK_KEY.search(command):
+            return deny("A slice's `branch`, `pr` and `owner` are set with `python3 spry/tool/spry.py "
+                        "link SL-<n> --branch <b> --pr <n> --owner [<name>]`, which checks each one — "
+                        "not with an in-place edit.")
+        return None
+    path, rel, before = hook_file(project, payload)
+    if before is None or not rel.startswith("spry/plan/") or not project.slice_file.match(os.path.basename(path)):
+        return None
+    after = edited_text(payload, before)
+    old, new = parse_front_matter(before)[0], parse_front_matter(after or "")[0]
+    if old is None or new is None:
+        return None  # `check` names a broken front-matter
+    changed = [k for k in LINK_FIELDS if str(old.get(k) or "") != str(new.get(k) or "")]
+    if not changed:
+        return None
+    flags = " ".join(f"--{k} {shlex.quote(str(new[k]))}" if new.get(k) else "--owner" if k == "owner" else f"--{k} <{k}>"
+                     for k in changed)
+    return deny(f"`{'`, `'.join(changed)}` in {old.get('id', rel)} {'is' if len(changed) == 1 else 'are'} set by the "
+                f"tool, which checks {'it' if len(changed) == 1 else 'them'}: `python3 spry/tool/spry.py link "
+                f"{old.get('id', 'SL-<n>')} {flags}`. Make the rest of the edit without changing "
+                f"{'that line' if len(changed) == 1 else 'those lines'}.")
+
+
+def hook_cited_criteria(project: Project, payload: dict) -> dict | None:
+    """Changing a criterion that tests already cite is the story owner's call: ask the person now,
+    not at `merge-check`."""
+    path, rel, before = hook_file(project, payload)
+    if before is None or not rel.startswith("spry/plan/") or os.path.basename(path) != "README.md":
+        return None
+    fm = parse_front_matter(before)[0] or {}
+    story = str(fm.get("id", ""))
+    if not story.startswith(project.ids["story"] + "-"):
+        return None
+    old, new = ac_texts(before, struck=True), ac_texts(edited_text(payload, before) or before, struck=True)
+    cited = {}
+    for ac in [a for a in old if new.get(a) != old[a]]:
+        done = git(project.root, "grep", "-l", "-E", "--untracked", "-e", f"{re.escape(story)}/{ac}([^0-9]|$)", "--", ".",
+                   ":(exclude)spry", ":(exclude)*.md")
+        if done.returncode == 0 and done.stdout.strip():
+            cited[ac] = done.stdout.split()
+    if not cited:
+        return None
+    where = "; ".join(f"{story}/{ac} by {', '.join(files[:3])}{' …' if len(files) > 3 else ''}"
+                      for ac, files in cited.items())
+    who = unset_if_template(fm.get("owner"))
+    owner = f" ({who})" if who else ""
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "ask",
+        "permissionDecisionReason": f"This changes criteria that tests already cite — {where}. The story's owner{owner} "
+                                    f"decides a criterion: with code changed on the same branch, the slice needs "
+                                    f"`criteria_approved_by:` them before merge-check passes."}}
+
+
+def check_file(project: Project, path: str, text: str) -> list:
+    """`check` of one document by its text: front-matter, budget, guides and placeholders, links, glossary."""
+    gloss = os.path.join(project.root, project.config.get("glossary", "spry/knowledge/glossary.md"))
+    terms = glossary_terms(read(gloss)) if os.path.isfile(native(gloss)) else []
+    project.problems = []
+    fm = {}
+    if project.rel(path) != "AGENTS.md":
+        fm, _start, errors = parse_front_matter(text)
+        for line, message in errors:
+            project.problem(path, line, message)
+    check_text(project, path, text, fm or {}, banned_patterns(terms), budget_patterns(project), gloss)
+    return project.problems
+
+
+def hook_check_edit(project: Project, payload: dict) -> dict | None:
+    """After an edit to a document `check` reads, the errors in that one file — not the whole plan."""
+    path, rel, text = hook_file(project, payload)
+    skipped = ("spry/process/", "spry/tool/", "spry/skills/", "spry/history/")
+    if text is None or not rel.endswith(".md") or rel.startswith(skipped) or \
+            not (rel.startswith("spry/") or rel == "AGENTS.md"):
+        return None
+    errors = [p for p in check_file(project, path, text) if p.level == "error"]
+    if not errors:
+        return None
+    return {"decision": "block", "reason": f"spry check of {rel}: {len(errors)} error{'s' if len(errors) != 1 else ''} "
+                                           f"— fix {'it' if len(errors) == 1 else 'them'} now:\n" +
+                                           "\n".join(str(p) for p in errors[:15])}
+
+
+def merge_target(command: str):
+    """What a `gh pr merge` in the command names — a PR number, a branch, or "" for the current
+    branch; False when the command merges no pull request."""
+    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return False
+    parts, part = [], []
+    for token in tokens:
+        if token and set(token) <= set(";&|"):
+            parts.append(part)
+            part = []
+        else:
+            part.append(token)
+    for words in parts + [part]:
+        if words[:3] != ["gh", "pr", "merge"]:
+            continue
+        rest, i, found = words[3:], 0, ""
+        while i < len(rest):
+            word = rest[i]
+            if word in ("-R", "--repo") or word.startswith("--repo="):
+                return False  # another repository's pull request
+            if word in GH_VALUE_FLAGS:
+                i += 2
+                continue
+            if not word.startswith("-") and not found:
+                m = re.search(r"/pull/(\d+)", word)
+                found = m.group(1) if m else word.lstrip("#")
+            i += 1
+        return found
+    return False
+
+
+def hook_merge(project: Project, payload: dict) -> dict | None:
+    """`merge-check` before `gh pr merge` of a slice's pull request — it holds even when CI never ran."""
+    target = merge_target((payload.get("tool_input") or {}).get("command") or "")
+    if target is False:
+        return None
+    if os.environ.get(RUN_ENV):
+        return deny(RUN_NO_MERGE)
+    full = Project(project.root)
+    slices = full.of_type("slice")
+    if target.isdigit():
+        found = [s for s in slices if str(s.fm.get("pr", "")).lstrip("#") == target]
+    else:
+        branch = target or current_branch(full)
+        found = [s for s in slices if branch and branch in (branch_of(s), slice_branch(s))]
+    if len(found) != 1:
+        return None  # not a slice's pull request: a plan PR, or one spry does not track
+    if current_branch(full) not in (branch_of(found[0]), slice_branch(found[0])):
+        return None  # this tree holds another branch's copy of the slice; merging.md runs merge-check on the PR's
+    lines = merge_check(full, found[0].id, f"origin/{main_branch(full)}")
+    blocks = [text for level, text in lines if level == "block"]
+    if not blocks:
+        return None
+    return deny(f"merge-check {found[0].id}: {len(blocks)} thing{'s block' if len(blocks) != 1 else ' blocks'} the "
+                f"merge —\n" + "\n".join("✗ " + b for b in blocks) + "\n/spry:merge says what to do with each.")
+
+
+GIT_COMMIT = re.compile(r"(?:^|[;&|(]\s*|\s)git\s+(?:-[cC]\s+\S+\s+)*commit\b")
+FOLDS = re.compile(r"\s--(?:fixup(?!=(?:amend|reword):)|amend)\b")
+# A commit that takes more than what is staged: `-a`/`--all` (also in a cluster such as `-am`),
+# `-i`/`--include`, `-o`/`--only`, a pathspec, or files staged by `git add` in the same command.
+COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-include|-only)(?=\s|$)|\s--(?:\s|$)|\bgit\s+add\b")
+
+
+# A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`,
+# and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait`.
+LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready)(?![\w-])([^;&|\n]*)")
+
+
+def long_check(command: str) -> str | None:
+    """The spry command in `command` that runs tests and can outlast a tool call's 10 minutes, or None."""
+    for m in LONG_CHECK.finditer(command):
+        verb, rest = m.group(1), m.group(2)
+        if ((verb == "gate" and "--fast" not in rest) or verb.startswith("falsify") or verb == "merge-ready"
+                or (verb == "step" and "--commit" in rest)):
+            return re.sub(r"\s+", " ", f"{verb}{rest}").strip()
+    return None
+
+
+def hook_long_checks(project: Project, payload: dict) -> dict | None:
+    """A gate, a falsify run, a step's commit or `merge-ready` run in the foreground can pass the agent's 10-minute
+    limit on one call — waiting on the check lock, or on the affected tests — and the agent starts it
+    again or polls. In the background, it is told when the run ends. A session `run` started is let
+    through: it has no one to come back to, so it waits in the foreground."""
+    given = payload.get("tool_input") or {}
+    if given.get("run_in_background") or os.environ.get(RUN_ENV):
+        return None
+    found = long_check(str(given.get("command") or ""))
+    if not found:
+        return None
+    return deny(f"`spry.py {found}` can run the tests and pass the 10-minute limit on a tool call: run the same "
+                "command with `run_in_background: true` — you are told when it ends, so never poll it; asked how it "
+                "is going, `spry.py runs` says. "
+                "`gate --fast` needs no background. (`hooks.long_checks: false` turns this off.)")
+
+
+def hook_step_commit(project: Project, payload: dict) -> dict | None:
+    """On a slice built in steps, code is committed by `spry.py step --commit`, so each step is one
+    commit that passed the fast checks and carries its trailer. A fixup, an amend and a commit of
+    documents alone go through."""
+    command = (payload.get("tool_input") or {}).get("command") or ""
+    if not GIT_COMMIT.search(command) or FOLDS.search(command):
+        return None
+    branch = current_branch(project)
+    if not branch or branch in ("HEAD", main_branch(project)):
+        return None
+    names = Names(project)  # file names only: this runs on every commit, so it never loads the plan
+    named = branch_slices(names, branch)
+    if len(named) != 1 or not slice_steps(names.read(named[0][1]) or ""):
+        return None
+    ident = named[0][0]
+    if COMMIT_TAKES_MORE.search(command):  # unsure what it takes: everything changed, untracked included
+        tracked = git(project.root, "diff", "--relative", "--name-only", "--no-renames", "HEAD", "--", ".")
+        untracked = git(project.root, "ls-files", "-o", "--exclude-standard", "--", ".").stdout
+    else:  # it commits what is staged, and only that
+        tracked = git(project.root, "diff", "--cached", "--relative", "--name-only", "--no-renames", "--", ".")
+        untracked = ""
+    if tracked.returncode != 0:
+        return None
+    paths = sorted(set(filter(None, (tracked.stdout + "\n" + untracked).split("\n"))))
+    if documents_only(project, paths):
+        return None  # the work order, the close summary — or nothing to commit, which git says itself
+    return deny(f"{ident} is built in steps: commit code with `python3 spry/tool/spry.py step {ident} --commit` "
+                f"— it runs the fast checks and gives the commit its `Step:` trailer. A review fix or a test for a "
+                f"survivor is `git commit --fixup=<its step's commit>` (`step {ident} --ranges` lists them).")
+
+
+def hook_check_stop(project: Project, payload: dict) -> dict | None:
+    """Before the agent stops with documents changed, `check` — once for each state of them."""
+    if payload.get("stop_hook_active"):
+        return None  # it already went back once this turn: let the person see what is left
+    status = git(project.root, "status", "--porcelain", "-z", "--untracked-files=all", "--", "spry", "AGENTS.md")
+    if status.returncode != 0:
+        return None
+    main = main_branch(project)
+    fork = git(project.root, "merge-base", f"origin/{main}", "HEAD").stdout.strip() or \
+        git(project.root, "merge-base", main, "HEAD").stdout.strip()
+    branch = git(project.root, "diff", "--name-only", f"{fork}..HEAD", "--", "spry", "AGENTS.md").stdout if fork else ""
+    if not status.stdout.strip() and not branch.strip():
+        return None
+    top = git(project.root, "rev-parse", "--show-toplevel").stdout.strip() or project.root
+    seen = [git(project.root, "rev-parse", "HEAD").stdout.strip(), status.stdout]
+    entries = status.stdout.split("\0")
+    for i, entry in enumerate(entries):
+        if len(entry) < 4 or (i and entries[i - 1][:1] in ("R", "C")):
+            continue  # the old name of a rename or copy
+        path = os.path.join(top, entry[3:])
+        if os.path.isfile(native(path)):
+            info = os.stat(native(path))
+            seen.append(f"{entry[3:]}:{info.st_size}:{info.st_mtime_ns}")
+    mark = hashlib.sha1("\n".join(seen).encode()).hexdigest()
+    stamp = os.path.join(project.root, ".spry", "hooks", "check-stop")
+    if os.path.isfile(native(stamp)) and read(stamp).strip() == mark:
+        return None
+    errors = [p for p in check(Project(project.root)) if p.level == "error"]
+    os.makedirs(native(os.path.dirname(stamp)), exist_ok=True)
+    write(stamp, mark + "\n")  # failing too: the agent goes back once for this state, not at every turn
+    if not errors:
+        return None
+    return {"decision": "block", "reason": f"spry check: {len(errors)} error{'s' if len(errors) != 1 else ''} in the "
+                                           f"documents — fix them before you finish, or say why they stay:\n" +
+                                           "\n".join(str(p) for p in errors[:15])}
+
+
+AGENT_HOOK_RUN = {"session": hook_session, "link_fields": hook_link_fields, "cited_criteria": hook_cited_criteria,
+                  "check_edit": hook_check_edit, "merge": hook_merge, "check_stop": hook_check_stop,
+                  "step_commit": hook_step_commit, "session_end": hook_session_end, "long_checks": hook_long_checks}
+
+
+def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
+    """(exit code, JSON to print or None) for one hook call. The project's own copy of the tool runs
+    it when that copy is another version, so a hook follows the rules the project took."""
+    if os.environ.get("SPRY_HOOKS", "").lower() in ("off", "0", "false", "no"):
+        return 0, None
+    try:
+        payload = json.loads(stdin or "{}")
+    except ValueError:
+        return 0, None
+    root = root or find_root(payload.get("cwd") or os.getcwd())
+    if not root:
+        return 0, None
+    try:
+        config = json.loads(read(os.path.join(root, "spry", "spry.config.json")))
+    except (OSError, ValueError):
+        return 0, None
+    if not isinstance(config, dict) or not (config.get("hooks") or {}).get(name):
+        return 0, None
+    own = os.path.join(root, "spry", "tool", "spry.py")
+    if os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__):
+        version = vendored_version(own)
+        if version != version_tuple(VERSION):
+            if version is None or version < HOOKS_SINCE:
+                return 0, None
+            done = subprocess.run([sys.executable, own, "agent-hook", name], input=stdin.encode("utf-8"),
+                                  capture_output=True, cwd=root)
+            out = done.stdout.decode("utf-8", "replace").strip()
+            return 0, (json.loads(out) if out.startswith("{") else None)
+    try:
+        return 0, AGENT_HOOK_RUN[name](Project(root, load=False, config=config), payload)
+    except (Exception, SystemExit) as e:  # noqa: BLE001 — a hook's own failure lets the call through
+        print(f"spry hook {name}: {e}", file=sys.stderr)
+        return 0, None
+
+
+def find_root(start: str):
+    here = os.path.abspath(start)
+    while True:
+        if os.path.isfile(native(os.path.join(here, "spry", "spry.config.json"))):
+            return here
+        parent = os.path.dirname(here)
+        if parent == here:
+            return None
+        here = parent
+
+

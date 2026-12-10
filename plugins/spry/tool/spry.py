@@ -138,6 +138,7 @@ NOT_RUN = re.compile(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b|\bx(?:it|
 COMMENT_LINE = re.compile(r"^\s*(#|//|/\*|\*|--|;|<!--)")
 
 
+# module: text.py
 # ---------------------------------------------------------------- text helpers
 
 def scenario_key(name: str) -> str:
@@ -375,6 +376,7 @@ def tokens(text: str):
     return [w for w in re.findall(r"[a-z][a-z'-]{3,}", text.lower()) if w not in STOPWORDS]
 
 
+# module: model.py
 # ---------------------------------------------------------------- model
 
 @dataclass
@@ -870,6 +872,7 @@ class Project:
         return f"{sum(map(self.done, kids))} of {len(kids)} {PLURAL[kind]} done{self.work_note(item)}{bug_note}"
 
 
+# module: check.py
 # ---------------------------------------------------------------- check
 
 def history_files(project: Project) -> list:
@@ -1646,6 +1649,7 @@ def done_block(project: Project, doc: str) -> str:
     return "\n".join(out)
 
 
+# module: plan.py
 # ---------------------------------------------------------------- owners and work
 
 def unset_if_template(owner) -> str:
@@ -2995,6 +2999,7 @@ def brief_close(project: Project, base: str) -> str:
     return "## Before the close\n\n" + "\n".join(rows) + "\n"
 
 
+# module: issues.py
 # ---------------------------------------------------------------- GitHub issues: requests from outside the repository
 
 # Anyone may ask for work in a GitHub issue; once it is agreed there, a plan item is written from it and
@@ -3297,6 +3302,7 @@ def reviewer_page(project: Project, item: Item, base: str | None) -> str:
     return "## For the reviewer\n\n" + "\n".join(out) + "\n\n" if out else ""
 
 
+# module: vendor.py
 # ---------------------------------------------------------------- vendor
 
 def vendor(root: str, force: bool = False) -> list:
@@ -3371,6 +3377,7 @@ def scrub(project: Project, path: str) -> list:
     return hits
 
 
+# module: falsify.py
 # ---------------------------------------------------------------- falsify
 
 PACKAGE_MARKERS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "pom.xml",
@@ -5875,6 +5882,7 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
     return plan
 
 
+# module: kit.py
 # ---------------------------------------------------------------- proc
 
 def proc_heading(line: str):
@@ -6204,6 +6212,7 @@ def slowest(project: Project, junit: str | None = None, limit: int = 10) -> str:
     return "\n".join(out)
 
 
+# module: criteria.py
 # ---------------------------------------------------------------- changed criteria
 
 def ac_texts(text: str, struck: bool = False) -> dict:
@@ -6391,6 +6400,7 @@ def loosened_warnings(project: Project, base: str):
                         "warning")
 
 
+# module: tidy.py
 # ---------------------------------------------------------------- tidy (§28)
 
 TIDY_KINDS = ("code", "tests", "split")
@@ -6793,6 +6803,7 @@ def upkeep_line(project: Project) -> str:
     return "Upkeep: " + " · ".join(parts)
 
 
+# module: blocks.py
 # ---------------------------------------------------------------- generated blocks on a branch
 
 BLOCK = re.compile(r"<!-- spry:(\w+) -->\n(.*?)<!-- /spry:\1 -->", re.S)
@@ -6889,6 +6900,7 @@ def restore_blocks(project: Project, base: str) -> list:
     return sorted(project.rel(p) for p in changed)
 
 
+# module: serve.py
 # ---------------------------------------------------------------- view / hooks
 
 VIEWS = (("BACKLOG.md", "backlog", backlog_block), ("COVERAGE.md", "coverage", coverage_block),
@@ -7773,6 +7785,7 @@ def serve(root: str, port: int | None = None, open_browser: bool = True, say=pri
         server.server_close()
 
 
+# module: merge.py
 # ---------------------------------------------------------------- merge-check / merge-message
 
 def falsify_table(item: Item) -> list:
@@ -8479,6 +8492,7 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
     return code
 
 
+# module: slice.py
 # ---------------------------------------------------------------- publish (slicing.md → Open step 6, Close steps 5 and 8)
 
 PR_URL = re.compile(r"/pull/(\d+)")
@@ -9416,6 +9430,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     return 0
 
 
+# module: gate.py
 # ---------------------------------------------------------------- gate
 
 def code_fingerprint(project: Project, base: str | None = None):
@@ -10113,6 +10128,7 @@ def review_check(payload, diff: str, own: bool = False) -> list:
     return problems
 
 
+# module: pace.py
 # ---------------------------------------------------------------- main
 
 # ---------------------------------------------------------------- pace (§17)
@@ -11900,6 +11916,7 @@ def pace_on_merge_check(project: Project, slice_id: str) -> None:
         pass
 
 
+# module: memory.py
 # ---------------------------------------------------------------- memory-check
 
 # Claude Code's auto-memory lives outside the repository, one folder per checkout that all its
@@ -12347,6 +12364,7 @@ def memory_text(report: dict) -> str:
     return "\n".join(out)
 
 
+# module: worktree.py
 # ---------------------------------------------------------------- worktrees and progress (§24)
 
 # A person running several agent sessions gives each its own git worktree. `worktrees` in the config
@@ -13102,6 +13120,7 @@ def hook_session_end(project: Project, payload: dict) -> dict | None:
     return None
 
 
+# module: hooks.py
 # ---------------------------------------------------------------- agent hooks
 
 # Claude Code runs these from the plugin's hooks/hooks.json, each filtered so that no process starts
@@ -13514,6 +13533,7 @@ def find_root(start: str):
         here = parent
 
 
+# module: main.py
 def main(argv=None) -> int:
     # a cp1252 console (Windows PowerShell) cannot print ✓ and ✗: speak UTF-8 whatever the console says.
     # Line by line even into a pipe, so a gate run in the background shows each step as it happens.

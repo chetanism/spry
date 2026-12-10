@@ -2049,6 +2049,11 @@ class LongPaths(Base):
 class Kit(unittest.TestCase):
     """Versions and the changelog agree, so /spry:update has something true to compare against."""
 
+    def test_the_tool_is_what_its_modules_build(self):
+        out = subprocess.run([sys.executable, os.path.join(REPO, "src", "build.py"), "--check"],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
     def test_versions_and_baseline_agree(self):
         plugin = os.path.join(REPO, "plugins", "spry")
         with open(os.path.join(plugin, ".claude-plugin", "plugin.json")) as handle:

@@ -1,0 +1,1349 @@
+# ---------------------------------------------------------------- owners and work
+
+def unset_if_template(owner) -> str:
+    """An `owner:` value — empty while it is still the template's `<name>`."""
+    owner = str(owner or "").strip()
+    return "" if owner.startswith("<") else owner
+
+
+def owner_of(item: Item) -> str:
+    """An item's `owner:` — empty while it is still the template's `<name>`. A slice's is who built it."""
+    return unset_if_template(item.fm.get("owner"))
+
+
+def members(project: Project) -> list:
+    return [m for m in project.config.get("team", {}).get("members", []) if isinstance(m, dict) and m.get("name")]
+
+
+def member_named(project: Project, who: str) -> dict | None:
+    """The team member a name or a GitHub login stands for, ignoring case."""
+    who = who.strip().lower()
+    return next((m for m in members(project) if who in (m["name"].lower(), str(m.get("github") or "").lower())), None)
+
+
+def whoami(project: Project) -> str | None:
+    """The person at this clone, as `owner:` names them: their `team.members` name, found by git's
+    user.name or the start of user.email; solo, git's user.name. None when neither says."""
+    said = [git(project.root, "config", key).stdout.strip() for key in ("user.name", "user.email")]
+    if not members(project):
+        return said[0] or None
+    for word in (said[0], said[1].split("@")[0]):
+        found = member_named(project, word) if word else None
+        if found:
+            return found["name"]
+    return None
+
+
+def resolve_owner(project: Project, given: str) -> str:
+    """`--owner NAME` as `owner:` writes it — a member's name, given by name or login — or, bare, `whoami`."""
+    names = ", ".join(m["name"] for m in members(project))
+    if not given:
+        me = whoami(project)
+        if me is None:
+            raise SystemExit("who is building this? git's user.name and user.email match no one in team.members "
+                             f"— pass --owner <name>, one of: {names}" if names else
+                             "who is building this? git has no user.name — pass --owner <name>")
+        return me
+    if not members(project):
+        return given.strip()
+    found = member_named(project, given)
+    if found is None:
+        raise SystemExit(f"{given} is not in team.members — one of: {names}")
+    return found["name"]
+
+
+def work(project: Project, who: str, since: str, until: str) -> dict:
+    """What one person built between two days: their slices closed in the range, under the story, task
+    or bug each builds — newest first, by the last of their slices to close — and their slices being
+    built now. Read from the slice files alone (`owner:`, `closed:`), never from git."""
+    for day in (since, until):
+        try:
+            date.fromisoformat(day if DATE.match(day) else "")
+        except ValueError:
+            raise SystemExit(f"{day!r} is not a date — YYYY-MM-DD")
+    if since > until:
+        raise SystemExit(f"--since {since} is after --until {until}")
+    found = member_named(project, who)
+    name = found["name"] if found else who.strip()
+    aliases = {name.lower()} | ({str(found.get("github") or "").lower()} - {""} if found else set())
+
+    def theirs(s):
+        return owner_of(s).lower() in aliases
+
+    def rel(item):
+        return project.rel(item.doc)
+
+    # A slice under something dropped later was still built, so only a dropped slice is left out.
+    slices = sorted((s for s in project.of_type("slice") if s.state != "dropped"), key=lambda s: natural_key(s.id))
+    closed = [s for s in slices if s.state == "closed"]
+    in_range = [s for s in closed if since <= closed_on(s) <= until]
+    groups = {}
+    for s in in_range:
+        if theirs(s) and s.parent is not None:
+            groups.setdefault(s.parent.id, (s.parent, []))[1].append(s)
+    items = []
+    for parent, mine in groups.values():
+        others = {}
+        for s in project.counted(parent, "slice"):
+            if s.state == "closed" and not theirs(s):
+                found = member_named(project, owner_of(s)) if owner_of(s) else None
+                key = found["name"] if found else owner_of(s)
+                others[key] = others.get(key, 0) + 1
+        items.append({"id": parent.id, "title": parent.title, "type": parent.type, "doc": rel(parent),
+                      "part_of": [a.label for a in reversed(parent.ancestors())],
+                      "progress": project.progress(parent),
+                      "slices": [{"id": s.id, "title": s.title, "closed": closed_on(s), "doc": rel(s)} for s in mine],
+                      "others": dict(sorted(others.items()))})
+    items.sort(key=lambda i: max(s["closed"] for s in i["slices"]), reverse=True)
+    return {
+        "owner": name, "since": since, "until": until, "items": items,
+        "in_progress": [{"id": s.id, "title": s.title, "state": s.state if s.state == "open" else "claimed",
+                         "parent": s.parent.label if s.parent else "", "doc": rel(s)}
+                        for s in slices if theirs(s) and claimed(s)],
+        # §27: planning and closing someone else's build, apart — *built* is still counted by `owner:`
+        "planned": [{"id": s.id, "title": s.title, "closed": closed_on(s), "doc": rel(s)} for s in in_range
+                    if unset_if_template(s.fm.get("planned_by")).lower() in aliases and not theirs(s)],
+        "closed_for": [{"id": s.id, "title": s.title, "closed": closed_on(s), "doc": rel(s), "builder": owner_of(s)}
+                       for s in in_range if unset_if_template(s.fm.get("closed_by")).lower() in aliases],
+        "unowned": [s.id for s in in_range if not owner_of(s)],
+        "undated": [s.id for s in closed if theirs(s) and not closed_on(s)],
+        "owners": sorted({owner_of(s) for s in slices if owner_of(s)}, key=str.lower),
+    }
+
+
+def work_text(report: dict) -> str:
+    """`work` for a person to read: one heading per story, task or bug, its slices under it."""
+    who = report["owner"]
+    count = sum(len(i["slices"]) for i in report["items"])
+    out = [f"# Work by {who} · {report['since']} to {report['until']}", ""]
+    if not report["items"] and not report["in_progress"] and not report.get("planned") and not report.get("closed_for") \
+            and who.lower() not in (o.lower() for o in report["owners"]):
+        out.append(f"No slice names {who} as its owner. Owners: {', '.join(report['owners']) or 'none yet'}.")
+    else:
+        out.append(f"{count} slice{'s' if count != 1 else ''} closed, under {len(report['items'])} "
+                   f"item{'s' if len(report['items']) != 1 else ''}." if count else "Nothing closed in this range.")
+    for i in report["items"]:
+        out += ["", f"## {i['id']} {i['title']}", "", f"{i['type']} · {i['progress']} · {' › '.join(i['part_of']) or '—'}", ""]
+        out += [f"- {s['id']} {s['title']} — closed {s['closed']}" for s in i["slices"]]
+        if i["others"]:
+            out.append("- also closed here: " + ", ".join(f"{n} by {o}" if o else f"{n} with no owner"
+                                                          for o, n in i["others"].items()))
+    if report.get("planned"):
+        out += ["", "## Planned for others to build", ""]
+        out += [f"- {s['id']} {s['title']} — closed {s['closed']}" for s in report["planned"]]
+    if report.get("closed_for"):
+        out += ["", "## Closed for others", ""]
+        out += [f"- {s['id']} {s['title']} — built by {s['builder'] or 'no one named'}, closed {s['closed']}"
+                for s in report["closed_for"]]
+    if report["in_progress"]:
+        out += ["", "## In progress now", ""]
+        out += [f"- {s['id']} {s['title']} — {s['state']} · {s['parent']}" for s in report["in_progress"]]
+    notes = []
+    if report["unowned"]:
+        notes.append(f"{len(report['unowned'])} slice{'s' if len(report['unowned']) != 1 else ''} closed in this range "
+                     f"name{'s' if len(report['unowned']) == 1 else ''} no owner, so may be missing here: "
+                     f"{', '.join(report['unowned'])} — `link <slice> --owner <name>` sets one")
+    if report["undated"]:
+        one = len(report["undated"]) == 1
+        notes.append(f"{len(report['undated'])} of {who}'s closed slices {'has' if one else 'have'} no `closed:` date "
+                     f"and {'is' if one else 'are'} left out: "
+                     + ", ".join(report["undated"]))
+    if notes:
+        out += ["", "## Not counted", ""] + [f"- {n}" for n in notes]
+    return "\n".join(out)
+
+
+def index_block(project: Project, index_path: str) -> str:
+    folder = os.path.dirname(index_path)
+    lines = []
+    for name in sorted(os.listdir(native(folder)), key=natural_key):
+        path = os.path.join(folder, name)
+        target = None
+        if name.endswith(".md") and name != "INDEX.md":
+            target = path
+        elif os.path.isdir(native(path)) and os.path.isfile(native(os.path.join(path, "INDEX.md"))):
+            target = os.path.join(path, "INDEX.md")
+        if not target:
+            continue
+        fm, _, _ = parse_front_matter(read(target))
+        fm = fm or {}
+        title = fm.get("title") or name
+        if fm.get("id") and not title.startswith(fm["id"]):
+            title = f"{fm['id']} {title}"
+        summary = fm.get("summary", "")
+        if not summary and target != path:
+            # A folder's own index: its count says enough, and setup writes these by the dozen.
+            count = sum(1 for n in os.listdir(native(path)) if n != "INDEX.md" and (n.endswith(".md") or os.path.isdir(native(os.path.join(path, n)))))
+            summary = f"{count} entr{'y' if count == 1 else 'ies'}"
+        if not summary:
+            project.problem(target, 1, "no `summary` in front-matter — the index line needs one", "warning")
+        rel = os.path.relpath(target, folder).replace(os.sep, "/")
+        lines.append(f"- [{title}]({rel})" + (f" — {summary}" if summary else ""))
+    return "\n".join(lines) or "_Nothing here yet._"
+
+
+def block_makers(project: Project) -> dict:
+    """{absolute path: [(block, make, required)]} — every generated block and what fills it.
+    `make()` builds the content, so `serve` builds only the blocks of the page it shows."""
+    out = {}
+
+    def add(path: str, name: str, make, required: bool):
+        out.setdefault(path, []).append((name, make, required))
+
+    for item in project.items.values():
+        if item.folder:
+            add(item.doc, "children", lambda i=item: children_block(project, i), True)
+        if item.type == "story":
+            add(item.doc, "proof", lambda i=item: proof_block(project, i), True)
+    roadmap = os.path.join(project.plan_dir, "README.md")
+    add(roadmap, "children", lambda: top_block(project, roadmap, False), True)
+    front = os.path.join(project.spry, "README.md")
+    add(front, "children", lambda: top_block(project, front, True), False)
+    cover = os.path.join(project.spry, "COVERAGE.md")
+    add(cover, "coverage", lambda: coverage_block(project, cover), True)
+    queue = os.path.join(project.spry, "BACKLOG.md")
+    add(queue, "backlog", lambda: backlog_block(project, queue), True)
+    finish = os.path.join(project.spry, "DONE.md")
+    add(finish, "done", lambda: done_block(project, finish), True)
+    for dirpath, dirnames, filenames in walk_dir(os.path.join(project.spry, "knowledge")):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        if "INDEX.md" in filenames:
+            path = os.path.join(dirpath, "INDEX.md")
+            add(path, "index", lambda p=path: index_block(project, p), True)
+    return out
+
+
+def index(project: Project, dry: bool):
+    """Regenerate every marker block. Returns the files that changed (or would)."""
+    changed = []
+    for path, blocks in block_makers(project).items():
+        for name, make, required in blocks:
+            if not os.path.isfile(native(path)):
+                continue
+            text = read(path)
+            new = replace_block(text, name, make())
+            if new is None:
+                if required:
+                    project.problem(path, 1, f"no `<!-- spry:{name} -->` block to fill", "warning")
+                continue
+            if new != text:
+                changed.append(project.rel(path))
+                if not dry:
+                    write(path, new)
+    return sorted(changed)
+
+
+# ---------------------------------------------------------------- status
+
+STATUS_LINES = 100
+
+
+def status(project: Project, level: str | None, item_id: str | None = None, everything: bool = False):
+    """The tree with done/total. With no level, as deep as fits in STATUS_LINES — a big plan is read
+    top down, one branch at a time — unless `everything`."""
+    if level and level not in project.levels:
+        raise SystemExit(f"unknown level `{level}` — one of {', '.join(project.levels)}")
+    if item_id and item_id not in project.items:
+        raise SystemExit(f"no item {item_id}")
+    roots = [project.items[item_id]] if item_id else project.top
+    if level or everything:
+        return status_tree(project, roots, project.levels.index(level) if level else None)
+    full = status_tree(project, roots, None)
+    if full.count("\n") < STATUS_LINES:
+        return full
+    for stop in range(len(project.levels) - 1, -1, -1):
+        cut = status_tree(project, roots, stop)
+        if cut.count("\n") < STATUS_LINES or stop == 0:
+            deeper = project.levels[stop + 1] if stop + 1 < len(project.levels) else "slices"
+            return (cut + f"\n\n(down to {project.levels[stop]}s, to fit {STATUS_LINES} lines; deeper: "
+                    f"`status <ID>` for one branch, `--level {deeper}`, or `--all` for all "
+                    f"{full.count(chr(10)) + 1} lines)")
+    return full
+
+
+def status_tree(project: Project, roots: list, stop: int | None) -> str:
+    out = []
+
+    def show(item: Item, depth: int):
+        if stop is not None and item.type in project.levels and project.levels.index(item.type) > stop:
+            return
+        if stop is not None and item.type == "slice":
+            return
+        name = item.label if item.type in project.levels else f"{item.type} {item.label}"
+        out.append(f"{'  ' * depth}{name[:60]:<{max(8, 62 - 2 * depth)}}{project.progress(item)}")
+        order = {"task": 1, "bug": 2}
+        for child in sorted(item.children, key=lambda c: order.get(c.type, 0)):
+            show(child, depth + 1)
+
+    for item in roots:
+        show(item, 0)
+    return "\n".join(out) or "No plan yet — spry/plan/ is empty."
+
+
+# ---------------------------------------------------------------- related
+
+def plan_paths(text: str):
+    body = (section_lines(text, "Plan") or []) + (section_lines(text, "Steps") or [])
+    return {p for _, line in body for p in re.findall(r"`([^`\s]+[/.][^`\s]*)`", line.split(" — ")[0])}
+
+
+def related(project: Project, target_path: str, limit: int = 8):
+    target_path = os.path.abspath(target_path)
+    if not os.path.isfile(native(target_path)):
+        raise SystemExit(f"no such file: {target_path}")
+    item = next((i for i in project.items.values() if i.doc == target_path), None)
+    text = read(target_path)
+    out, listed = [], set()
+
+    def section(title, rows):
+        out.append(f"## {title}")
+        out.extend(rows or ["- none"])
+        out.append("")
+
+    if item:
+        chain = item.ancestors()
+        section("Parents", [f"- {p.label} — {project.rel(p.doc)}" for p in chain])
+        listed.update(p.id for p in chain)
+        siblings = [c for c in (item.parent.children if item.parent else project.top)
+                    if c is not item and c.type == item.type]
+        section("Siblings", [f"- {s.label} ({s.state}) — {project.rel(s.doc)}" for s in siblings])
+        listed.update(s.id for s in siblings)
+        listed.add(item.id)
+
+    docs = [i for i in project.items.values() if i.id not in listed]
+    corpus = {i.id: tokens(strip_blocks(i.text)) for i in project.items.values()}
+    df: dict[str, int] = {}
+    for words in corpus.values():
+        for w in set(words):
+            df[w] = df.get(w, 0) + 1
+    n = max(1, len(corpus))
+
+    def vector(words):
+        v: dict[str, float] = {}
+        for w in words:
+            v[w] = v.get(w, 0) + 1
+        return {w: c * math.log(1 + n / df.get(w, 1)) for w, c in v.items()}
+
+    mine = vector(tokens(strip_blocks(text)))
+    norm = math.sqrt(sum(x * x for x in mine.values())) or 1
+    scored = []
+    for d in docs:
+        theirs = vector(corpus[d.id])
+        dot = sum(mine.get(w, 0) * x for w, x in theirs.items())
+        score = dot / (norm * (math.sqrt(sum(x * x for x in theirs.values())) or 1))
+        if score > 0.05:
+            scored.append((score, d))
+    scored.sort(key=lambda p: -p[0])
+    section("Similar text", [f"- {d.label} ({d.state}) — {project.rel(d.doc)} · {s:.2f}" for s, d in scored[:limit]])
+
+    _, banned = glossary(project)
+    terms = sorted({t for _, t in banned})
+    used = [t for t in terms if re.search(r"(?<!\w)" + re.escape(t) + r"(?!\w)", text, re.I)]
+    section("Glossary terms used", [f"- {t}" for t in used])
+
+    always = project.config.get("always_check", [])
+    section("Always check", [f"- {p}" + ("" if os.path.exists(native(os.path.join(project.root, p))) else " (missing)") for p in always])
+
+    ids = {item.id, *(p.id for p in item.ancestors())} if item else set()
+    hits = []
+    for d_id, path in project.decisions.items():
+        fm, _, _ = parse_front_matter(read(path))
+        affects = (fm or {}).get("affects") or []
+        if ids & set(affects if isinstance(affects, list) else []):
+            hits.append(f"- {d_id} {(fm or {}).get('title', '')} — {project.rel(path)}")
+    section("Decisions affecting this", hits)
+
+    if item and item.type == "slice":
+        mine_paths = plan_paths(text)
+        rows = []
+        for s in project.of_type("slice"):
+            if s is item or not claimed(s):
+                continue
+            shared = sorted(mine_paths & plan_paths(s.text))
+            rows.append(f"- {s.label}" + ("" if s.state == "open" else " (claimed, no work order yet)")
+                        + f" — {project.rel(s.doc)}" + (f" · same files: {', '.join(shared)}" if shared else ""))
+        section("Open slices", rows)
+    return "\n".join(out).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------- next
+
+def next_id(project: Project, kind: str) -> str:
+    if kind not in project.ids:
+        raise SystemExit(f"unknown type `{kind}` — one of {', '.join(project.ids)}")
+    prefix = project.ids[kind]
+    if kind == "decision":
+        nums = [int(d.split("-")[1]) for d in project.decisions]
+    else:
+        nums = [i.num for i in project.items.values() if i.type == kind]
+        # Folders and files that failed to load still hold their number.
+        taken = re.compile(r"^" + re.escape(prefix) + r"-(\d+)(?:-|\.md$|$)")
+        for _dir, dirnames, filenames in walk_dir(project.plan_dir):
+            nums += [int(m.group(1)) for n in dirnames + filenames if (m := taken.match(n))]
+    return f"{prefix}-{max(nums, default=0) + 1}"
+
+
+# ---------------------------------------------------------------- new
+
+def link_slice(project: Project, slice_id: str, fields: dict) -> str:
+    """Set front-matter fields on a slice — `branch`, `pr`, `owner` — in place. Returns the file."""
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    if "issue" in fields:
+        raise SystemExit("a slice gets no GitHub issue — link the issue to the story, bug or task it asked "
+                         f"for: `link {item.parent.id if item.parent else '<item>'} --issue N`")
+    if not fields:
+        raise SystemExit("nothing to set — give --branch, --pr or --owner")
+    if "pr" in fields:
+        fields["pr"] = str(fields["pr"]).lstrip("#")
+        if not fields["pr"].isdigit():
+            raise SystemExit(f"`pr` is a number, not {fields['pr']!r}")
+    write(item.doc, set_fields(item.text, fields))
+    return item.doc
+
+
+def link_issue(project: Project, item_id: str, issue: str) -> str:
+    """Add a GitHub issue to a plan item's `issues:` — the request it came from. Returns the file."""
+    item = project.items.get(item_id)
+    if item is None:
+        raise SystemExit(f"no item {item_id}")
+    if item.type == "slice":
+        return link_slice(project, item_id, {"issue": issue})
+    number = str(issue).lstrip("#")
+    if not number.isdigit():
+        raise SystemExit(f"an issue is a number, not {issue!r}")
+    value = item.fm.get("issues")
+    have = [str(v).lstrip("#") for v in value] if isinstance(value, list) else []
+    if number not in have:
+        have.append(number)
+    write(item.doc, set_fields(item.text, {"issues": "[" + ", ".join(have) + "]"}))
+    return item.doc
+
+
+def set_fields(text: str, fields: dict) -> str:
+    """The document with these front-matter fields set — replaced where present, added at the end."""
+    lines = text.split("\n")
+    end = next(i for i in range(1, len(lines)) if lines[i].strip() == "---")
+    for key, value in fields.items():
+        at = next((i for i in range(1, end) if lines[i].split(":", 1)[0] == key), None)
+        if at is None:
+            lines.insert(end, f"{key}: {value}".rstrip())
+            end += 1
+        else:
+            lines[at] = f"{key}: {value}".rstrip()
+    return "\n".join(lines)
+
+
+def slugify(title: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    if len(slug) > 20:  # a bug's slice six slugs deep, three-digit IDs, stays under `LONG_PATH`
+        slug = slug[:20].rsplit("-", 1)[0]
+    return slug or "untitled"
+
+
+def fill_template(template: str, kind: str, ident: str, title: str, owner: str | None, today: str) -> str:
+    lines = template.split("\n")
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() == "---":
+                break
+            key = lines[i].split(":", 1)[0]
+            value = {"id": ident, "title": title, "state": "planned" if kind == "slice" else "draft",
+                     "covers": "[]", "breaks": "[]", "introduced_by": "", "branch": "", "pr": "", "closed": "", "date": today}.get(key)
+            if key == "owner" and owner:
+                value = owner
+            if value is not None:
+                lines[i] = f"{key}: {value}".rstrip()
+    for i, line in enumerate(lines):
+        if line.startswith("# "):
+            lines[i] = f"# {ident} · {title}"
+            break
+    return "\n".join(lines)
+
+
+DOCUMENT_KINDS = ("checks", "convention", "external", "audit")
+
+
+def ensure_index(project: Project, folder: str, name: str):
+    """An INDEX.md for a knowledge folder, from the template, when there is none yet."""
+    path = os.path.join(folder, "INDEX.md")
+    if not os.path.exists(native(path)):
+        template = read(os.path.join(project.spry, "process", "templates", "index.md"))
+        write(path, template.replace("<folder> index", f"{name} index").replace("# <folder>", f"# {name}"))
+
+
+def new_document(project: Project, kind: str, parent_id: str | None, title: str,
+                 dependency: str | None, today: str) -> str:
+    """Create a knowledge or QA document — no ID of its own — from its template."""
+    template = read(os.path.join(project.spry, "process", "templates", f"{kind}.md"))
+    knowledge = os.path.join(project.spry, "knowledge")
+    if kind == "checks":
+        story = project.items.get(parent_id or "")
+        if story is None or story.type != "story":
+            raise SystemExit("checks need --parent: a story")
+        path = os.path.join(story.folder, "checks.md")
+        text = template.replace("S-<n>", story.id).replace("<story title>", story.title)
+    elif kind == "convention":
+        folder = os.path.join(knowledge, "conventions")
+        os.makedirs(native(folder), exist_ok=True)
+        ensure_index(project, folder, "Conventions")
+        path = os.path.join(folder, f"{slugify(title)}.md")
+        text = template.replace("<area>", title)
+    elif kind == "external":
+        if not dependency:
+            raise SystemExit("an external behaviour needs --dependency: the service it is about")
+        folder = os.path.join(knowledge, "external", slugify(dependency))
+        os.makedirs(native(folder), exist_ok=True)
+        ensure_index(project, folder, dependency)
+        path = os.path.join(folder, f"{slugify(title)}.md")
+        text = (template.replace("<dependency>", dependency).replace("<behaviour, as a statement>", title)
+                .replace("<behaviour>", title).replace("observed: <YYYY-MM-DD>", f"observed: {today}")
+                .replace("dependency: <name>", f"dependency: {dependency}").replace("affects: [<item IDs>]", "affects: []"))
+    else:
+        folder = os.path.join(knowledge, "audits")
+        os.makedirs(native(folder), exist_ok=True)
+        ensure_index(project, folder, "Audits")
+        path = os.path.join(folder, f"{today}-{slugify(title)}.md")
+        text = re.sub(r"(?m)^title: .*$", f"title: {title}", template, count=1)
+        text = text.replace("date: <YYYY-MM-DD>", f"date: {today}").replace("# <title>", f"# {title}")
+    if os.path.exists(native(path)):
+        raise SystemExit(f"{project.rel(path)} already exists — edit it instead")
+    write(path, text)
+    return path
+
+
+def new_item(project: Project, kind: str, parent_id: str | None, title: str,
+             owner: str | None = None, today: str | None = None, dependency: str | None = None) -> str:
+    """Create an item from its template at the right place with the next ID. Returns the path."""
+    if kind in DOCUMENT_KINDS:
+        return new_document(project, kind, parent_id, title, dependency, today or date.today().isoformat())
+    if kind not in project.ids:
+        raise SystemExit(f"unknown type `{kind}` — one of {', '.join([*project.ids, *DOCUMENT_KINDS])}")
+    template = os.path.join(project.spry, "process", "templates", f"{kind}.md")
+    if not os.path.isfile(native(template)):
+        raise SystemExit(f"no template {project.rel(template)} — bring the process in with `vendor`")
+    ident, slug = next_id(project, kind), slugify(title)
+    parent = None
+    if parent_id:
+        parent = project.items.get(parent_id)
+        if parent is None:
+            raise SystemExit(f"no item {parent_id} in the plan")
+    if kind == "decision":
+        folder = os.path.join(project.spry, "knowledge", "decisions")
+        os.makedirs(native(folder), exist_ok=True)
+        path = os.path.join(folder, f"{ident}-{slug}.md")
+    elif kind == "slice":
+        if parent is None or parent.type not in ("story", "task", "bug"):
+            raise SystemExit("a slice needs --parent: a story, task or bug")
+        path = os.path.join(parent.folder, f"{ident}-{slug}.md")
+    else:
+        container = {"task": "tasks", "bug": "bugs"}.get(kind)
+        if not project._placed_well(kind, parent, container):
+            where = f"{parent.type} {parent.id}" if parent else "the top of the plan (pass --parent)"
+            raise SystemExit(f"a {kind} cannot sit under {where}")
+        base = parent.folder if parent else project.plan_dir
+        folder = os.path.join(base, container, f"{ident}-{slug}") if container else os.path.join(base, f"{ident}-{slug}")
+        os.makedirs(native(folder))
+        path = os.path.join(folder, "README.md")
+    if os.path.exists(native(path)):
+        raise SystemExit(f"{project.rel(path)} already exists")
+    write(path, fill_template(read(template), kind, ident, title, owner, today or date.today().isoformat()))
+    return path
+
+
+# ---------------------------------------------------------------- mint and claim on the main branch
+
+# With `"mint": "main"` the main branch on the remote is the counter and the push is the lock: an ID
+# is taken, and a slice claimed, by a commit pushed straight to it. Two sessions racing both build on
+# the same tip; one push is refused as behind, and that one fetches, recomputes and tries again.
+# `"mint": "local"` (the default) takes the next number in this tree.
+#
+# Neither way loads the plan: the next number, the parent and the slice come from the plan's file
+# names (`Names`), and only the files written are opened. On the main branch the commit is made with
+# git's plumbing from the fetched tip — nothing is checked out — so where a virus scanner reads every
+# file opened, `new` costs the network and little else (Pulse: a minute before, mostly file opens).
+
+REMOTE = "origin"
+MAIN_TRIES = 5
+
+
+def mint_mode(project: Project) -> str:
+    mode = project.config.get("mint", "local")
+    if mode not in ("main", "local"):
+        raise SystemExit(f"`mint` is `{mode}` in spry/spry.config.json — one of main, local")
+    return mode
+
+
+def main_branch(project: Project) -> str:
+    return project.config.get("main_branch", "main")
+
+
+def remote_tip(project: Project, main: str) -> str | None:
+    """The main branch's commit on the remote now, or None when the remote cannot be read."""
+    done = git(project.root, "ls-remote", REMOTE, f"refs/heads/{main}")
+    return done.stdout.split()[0] if done.returncode == 0 and done.stdout.strip() else None
+
+
+def last_line(done: subprocess.CompletedProcess) -> str:
+    lines = [l.strip() for l in (done.stderr or done.stdout).splitlines() if l.strip()]
+    return lines[-1] if lines else f"exit {done.returncode}"
+
+
+class Names:
+    """The plan and the decisions by file name alone — from `git ls-tree` at a commit, or from the
+    folders of this tree — plus `read` for the few files `new`, `claim` and `release` open."""
+
+    def __init__(self, project: Project, commit: str | None = None):
+        self.project, self.commit = project, commit
+        self.cache: dict = {}
+        if commit:
+            self.top = git(project.root, "rev-parse", "--show-toplevel").stdout.strip()
+            self.prefix = git_prefix(project.root)
+            done = git(self.top, "ls-tree", "-r", "-z", "--name-only", f"{commit}:{self.prefix}spry")
+            self.files = {"spry/" + n for n in done.stdout.split("\0") if n}
+            self.dirs = {d for f in self.files for d in parents(f)}
+        else:
+            self.files, self.dirs = set(), set()
+            for top in (project.plan_dir, os.path.join(project.spry, "knowledge", "decisions")):
+                for dirpath, dirnames, filenames in walk_dir(top):
+                    self.files |= {project.rel(os.path.join(dirpath, f)) for f in filenames}
+                    self.dirs |= {project.rel(os.path.join(dirpath, d)) for d in dirnames}
+            self.dirs |= {d for f in self.files for d in parents(f)}
+
+    def read(self, rel: str) -> str | None:
+        if rel not in self.cache:
+            if self.commit:
+                done = git(self.top, "cat-file", "blob", f"{self.commit}:{self.prefix}{rel}")
+                self.cache[rel] = done.stdout if done.returncode == 0 else None
+            else:
+                path = os.path.join(self.project.root, rel)
+                self.cache[rel] = read(path) if os.path.isfile(native(path)) else None
+        return self.cache[rel]
+
+    def exists(self, rel: str) -> bool:
+        if rel in self.files or rel in self.dirs:
+            return True
+        if rel.startswith(("spry/",) if self.commit else ("spry/plan/", "spry/knowledge/decisions/")):
+            return False  # listed in full above
+        if self.commit:
+            return git(self.top, "cat-file", "-e", f"{self.commit}:{self.prefix}{rel}").returncode == 0
+        return os.path.exists(native(os.path.join(self.project.root, rel)))
+
+    def located(self) -> dict:
+        """{ID: [(type, document, folder or None)]}, paths from the project root."""
+        p, out = self.project, {}
+        for rel in sorted(self.files):
+            if not rel.startswith("spry/plan/") or any(n.startswith(".") for n in rel.split("/")):
+                continue  # as the plan loads: hidden folders are not part of it
+            head, name = rel.rsplit("/", 1)
+            if name == "README.md":
+                m = p.item_dir.match(head.rsplit("/", 1)[-1])
+                kind = p.type_of_prefix.get(m.group(1)) if m else None
+                if kind not in (None, "slice", "decision"):
+                    out.setdefault(f"{m.group(1)}-{m.group(2)}", []).append((kind, rel, head))
+            elif m := p.slice_file.match(name):
+                out.setdefault(f"{p.ids['slice']}-{m.group(1)}", []).append(("slice", rel, None))
+        return out
+
+    def numbers(self, kind: str) -> set:
+        """Every number of this type a name holds — an item that fails to load still holds its own."""
+        prefix = re.escape(self.project.ids[kind])
+        if kind == "decision":
+            taken = re.compile(r"^" + prefix + r"-(\d+)\b.*\.md$")
+            names = [f.rsplit("/", 1)[1] for f in self.files if f.startswith("spry/knowledge/decisions/")]
+        else:
+            taken = re.compile(r"^" + prefix + r"-(\d+)(?:-|\.md$|$)")
+            names = {n for f in self.files | self.dirs if f.startswith("spry/plan/") for n in f.split("/")[2:]}
+        return {int(m.group(1)) for n in names if (m := taken.match(n))}
+
+
+def parents(rel: str):
+    while "/" in rel:
+        rel = rel.rsplit("/", 1)[0]
+        yield rel
+
+
+def batch_entries(raw) -> list:
+    """`new --batch`: a JSON list of {type, title, parent?, owner?, key?}. `parent` names an item in
+    the plan or the `key` of an earlier entry."""
+    if not isinstance(raw, list) or not raw:
+        raise SystemExit("--batch takes a JSON list of {type, title, parent, owner, key}")
+    keys, out = set(), []
+    for n, entry in enumerate(raw, 1):
+        if not isinstance(entry, dict) or set(entry) - {"type", "title", "parent", "owner", "key"}:
+            raise SystemExit(f"--batch entry {n}: an object with type, title and optionally parent, owner, key")
+        if not all(isinstance(entry.get(k), str) and entry[k].strip() for k in ("type", "title")) \
+                or not all(isinstance(entry.get(k), (str, type(None))) for k in ("parent", "owner")):
+            raise SystemExit(f"--batch entry {n}: `type` and `title` are needed, and every value is a string")
+        key = entry.get("key")
+        if key is not None:
+            if not isinstance(key, str) or re.fullmatch(r"[A-Z]+-\d+", key) or key in keys:
+                raise SystemExit(f"--batch entry {n}: `key` {key!r} must be unique and not look like an ID")
+            keys.add(key)
+        out.append({k: entry.get(k) for k in ("type", "title", "parent", "owner", "key")})
+    for n, entry in enumerate(out, 1):
+        later = {e["key"] for e in out[n:]}
+        if entry["parent"] and entry["parent"] in later and entry["parent"] not in {e["key"] for e in out[:n - 1]}:
+            raise SystemExit(f"--batch entry {n}: its parent `{entry['parent']}` comes later — put parents first")
+    return out
+
+
+def plan_new(project: Project, names: Names, entries: list, missing) -> list:
+    """[(ID, title, path from the root, text)] for each entry, numbered on from `names` in order —
+    nothing written. `missing(parent)` is the refusal for a parent the plan does not have."""
+    today, made, keyed, numbers, templates = date.today().isoformat(), [], {}, {}, {}
+    located = names.located()
+    for entry in entries:
+        kind, title, parent_id, owner = entry["type"], entry["title"].strip(), entry["parent"], entry["owner"]
+        if kind in DOCUMENT_KINDS:
+            raise SystemExit(f"a {kind} has no ID of its own — `new {kind}` makes one at a time")
+        if kind not in project.ids:
+            raise SystemExit(f"unknown type `{kind}` — one of {', '.join([*project.ids, *DOCUMENT_KINDS])}")
+        if kind not in templates:
+            templates[kind] = names.read(f"spry/process/templates/{kind}.md")
+            if templates[kind] is None:
+                raise SystemExit(f"no template spry/process/templates/{kind}.md — bring the process in with `vendor`")
+            numbers[kind] = names.numbers(kind)
+        parent = None
+        if parent_id:
+            if parent_id in keyed:
+                parent = keyed[parent_id]
+            else:
+                found = [Item(t, parent_id, 0, doc, folder, {}, "", 0) for t, doc, folder in located.get(parent_id, [])]
+                if not found:
+                    raise SystemExit(missing(parent_id))
+                if len(found) > 1:
+                    raise SystemExit(f"{parent_id} is {' and '.join(i.doc for i in found)} — `check` names the "
+                                     f"one to rename; fix that first")
+                parent = found[0]
+        num = max(numbers[kind], default=0) + 1
+        numbers[kind].add(num)
+        ident, slug = f"{project.ids[kind]}-{num}", slugify(title)
+        if kind == "decision":
+            path = f"spry/knowledge/decisions/{ident}-{slug}.md"
+        elif kind == "slice":
+            if parent is None or parent.type not in ("story", "task", "bug"):
+                raise SystemExit("a slice needs --parent: a story, task or bug")
+            path = f"{parent.folder}/{ident}-{slug}.md"
+        else:
+            container = {"task": "tasks", "bug": "bugs"}.get(kind)
+            if not project._placed_well(kind, parent, container):
+                where = f"{parent.type} {parent.id}" if parent else "the top of the plan (pass --parent)"
+                raise SystemExit(f"a {kind} cannot sit under {where}")
+            folder = "/".join(filter(None, (parent.folder if parent else "spry/plan", container, f"{ident}-{slug}")))
+            path = f"{folder}/README.md"
+        folder = os.path.dirname(path) if path.endswith("/README.md") else None
+        if names.exists(folder or path):
+            raise SystemExit(f"{folder or path} already exists")
+        if entry["key"]:
+            keyed[entry["key"]] = Item(kind, ident, num, path, folder, {}, "", 0)
+        made.append((ident, title, path, fill_template(templates[kind], kind, ident, title, owner, today)))
+    return made
+
+
+def check_new(project: Project, names: Names, files: dict):
+    """`check` of the files about to be written, by their text, before anything is written: the rest
+    of the plan is not loaded, and a template, title or glossary that fails stops here."""
+    gloss = project.config.get("glossary", "spry/knowledge/glossary.md")
+    text = names.read(gloss)
+    banned_res = banned_patterns(glossary_terms(text) if text else [])
+    budgets = budget_patterns(project)
+
+    def exists(path: str) -> bool:
+        rel = project.rel(path)
+        return rel in files or any(f.startswith(rel + "/") for f in files) or names.exists(rel)
+
+    project.problems = []
+    for rel, text in files.items():
+        path = os.path.join(project.root, rel)
+        fm, _start, errors = parse_front_matter(text)
+        for line, message in errors:
+            project.problem(path, line, message)
+        for key in ("id", "title", "state"):
+            if not (fm or {}).get(key):
+                project.problem(path, 1, f"front-matter has no `{key}`")
+        check_text(project, path, text, fm or {}, banned_res, budgets, os.path.join(project.root, gloss), exists)
+    mine = [p for p in project.problems if p.level == "error"]
+    if mine:
+        raise SystemExit("the new item fails `check` — nothing written:\n" + "\n".join(map(str, mine)))
+
+
+def mid_operation(project: Project) -> str | None:
+    """Why a merge into this tree would fail now — checked before anything is pushed."""
+    for name, what in (("MERGE_HEAD", "a merge"), ("rebase-merge", "a rebase"), ("rebase-apply", "a rebase"),
+                       ("CHERRY_PICK_HEAD", "a cherry-pick")):
+        path = git(project.root, "rev-parse", "--git-path", name).stdout.strip()
+        if path and os.path.exists(native(os.path.join(project.root, path))):
+            return f"{what} is in progress — finish it first"
+    if git(project.root, "diff", "--cached", "--quiet").returncode != 0:
+        return "files are staged — commit or unstage them first"
+    return None
+
+
+NO_HOOKS = ("-c", f"core.hooksPath={os.devnull}")
+
+
+def commit_on(names: Names, files: dict, message: str) -> subprocess.CompletedProcess:
+    """A commit on `names.commit` with `files` (paths from the project root) written — by plumbing,
+    in an index of its own: no worktree, no checkout, no hook, and nothing here changes."""
+    folder = tempfile.mkdtemp(prefix="spry-index-")
+    try:
+        env = {**os.environ, "GIT_INDEX_FILE": os.path.join(folder, "index")}
+        done = git(names.top, "read-tree", names.commit, env=env)
+        entries = []
+        for rel, text in files.items():
+            if done.returncode != 0:
+                return done
+            done = git(names.top, "hash-object", "-w", "--stdin", input=text)
+            entries.append(f"100644 {done.stdout.strip()}\t{names.prefix}{rel}")
+        for args, given in ((("update-index", "--add", "--index-info"), "\n".join(entries) + "\n"),
+                            (("write-tree",), None)):
+            if done.returncode != 0:
+                return done
+            done = git(names.top, *args, input=given, env=env)
+        if done.returncode != 0:
+            return done
+        subject, _, body = message.partition("\n\n")
+        return git(names.top, "commit-tree", done.stdout.strip(), "-p", names.commit, "-m", subject,
+                   *(("-m", body) if body else ()))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def pushed(done: subprocess.CompletedProcess, main: str) -> bool:
+    """Did `push --porcelain` update the main branch? Its line starts with a flag: ` ` fast-forward,
+    `*` new, `=` up to date; `!` is refused."""
+    lines = [l.split("\t") for l in done.stdout.splitlines()]
+    return done.returncode == 0 and any(len(l) >= 2 and l[0] in (" ", "*", "+", "=")
+                                        and l[1].endswith(f":refs/heads/{main}") for l in lines)
+
+
+def push_said(done: subprocess.CompletedProcess) -> str:
+    refused = [l.split("\t")[2] for l in done.stdout.splitlines() if l.startswith("!\t") and l.count("\t") >= 2]
+    return refused[0] if refused else last_line(done)
+
+
+def on_main(project: Project, step, ready=None) -> tuple:
+    """Run `step(names of the remote main branch)`, which returns (result, commit message, {path:
+    text}), commit those files on that tip and push it to the main branch — again from a fresh fetch
+    when the remote moved under the push. `ready(tip)` runs after each fetch and may refuse before
+    anything is written. `names.project` carries the main branch's config. Returns (step's result,
+    the pushed commit, tries). Nothing is written to this tree, and no shared ref is written: two
+    worktrees of one clone can mint at once."""
+    main = main_branch(project)
+    if git(project.root, "rev-parse", "--show-toplevel").returncode != 0:
+        raise SystemExit("`mint: main` needs a git repository — set `mint` to local in spry/spry.config.json")
+    url = git(project.root, "remote", "get-url", REMOTE).stdout.strip()
+    if not url:
+        raise SystemExit(f"no remote `{REMOTE}` — nothing written. `mint: main` takes IDs from {REMOTE}/{main}")
+    for attempt in range(1, MAIN_TRIES + 1):
+        # By URL, into FETCH_HEAD alone: FETCH_HEAD is per worktree, while a fetch from the named remote
+        # also updates refs/remotes/…, shared by every worktree, which fails to lock when two fetch at once.
+        done = git(project.root, "fetch", "-q", url, f"refs/heads/{main}")
+        tip = git(project.root, "rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}").stdout.strip()
+        if done.returncode != 0 or not tip:
+            raise SystemExit(f"cannot fetch `{main}` from {REMOTE} ({last_line(done)}) — nothing written. "
+                             f"The ID comes from {REMOTE}/{main}; never from this tree alone while `mint` is main")
+        if ready:
+            ready(tip)
+        names = Names(project, tip)
+        config = names.read("spry/spry.config.json")
+        if config is None:
+            raise SystemExit(f"spry is not on {REMOTE}/{main} yet — nothing written. Keep `mint` local "
+                             f"until the setup is merged; IDs are taken on {main} after that")
+        try:
+            config = json.loads(config)
+        except json.JSONDecodeError as e:
+            raise SystemExit(f"spry/spry.config.json on {REMOTE}/{main} is not valid JSON: {e} — nothing written")
+        if not isinstance(config, dict):
+            raise SystemExit(f"spry/spry.config.json on {REMOTE}/{main} is not a JSON object — nothing written")
+        names.project = Project(project.root, load=False, config=config)
+        result, message, files = step(names)
+        done = commit_on(names, files, message)
+        if done.returncode != 0:
+            raise SystemExit(f"cannot commit on {main}: {last_line(done)} — nothing written")
+        commit = done.stdout.strip()
+        done = git(project.root, *NO_HOOKS, "push", "--porcelain", "--no-verify", url, f"{commit}:refs/heads/{main}")
+        if pushed(done, main):
+            return result, commit, attempt
+        # Judge a failure by where the remote stands, not by the message: a race reads "fetch first",
+        # "non-fast-forward" or "cannot lock ref" depending on timing and host.
+        now = remote_tip(project, main)
+        if now == commit:
+            return result, commit, attempt
+        if now is None:
+            raise SystemExit(f"cannot reach {REMOTE} to push `{main}` ({push_said(done)}) — nothing written")
+        if now == tip:
+            raise SystemExit(f"{REMOTE} refused the push to `{main}` ({push_said(done)}) — nothing written. "
+                             f"A project that never commits to {main} directly sets `mint` to local")
+        print(f"{main} moved while writing — fetching and trying again ({attempt}/{MAIN_TRIES})", file=sys.stderr)
+    raise SystemExit(f"`{main}` moved under every one of {MAIN_TRIES} pushes — nothing written; try again")
+
+
+def can_bring_in(project: Project):
+    """A check for `on_main(ready=…)`: refuse before pushing when the pushed commit could not be merged here."""
+    main = main_branch(project)
+
+    def ready(tip: str):
+        why = mid_operation(project)
+        here = git(project.root, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
+        if not why and here == main and git(project.root, "merge-base", "--is-ancestor", "HEAD", tip).returncode != 0:
+            why = f"your `{main}` has commits {REMOTE}/{main} does not — push them, or `git pull --rebase`, first"
+        if why:
+            raise SystemExit(f"nothing written: {why}. The new item is merged in here after it is pushed")
+    return ready
+
+
+def bring_in(project: Project, commit: str, what: str):
+    """Merge the pushed commit into this branch, so the file is here to edit and a later edit of it
+    never meets the main branch's copy as a second, different addition."""
+    main = main_branch(project)
+    here = git(project.root, "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
+    args = ["merge", "-q", "--ff-only", commit] if here == main else ["merge", "-q", "--no-edit", "--no-verify", commit]
+    done = git(project.root, *args)
+    if done.returncode != 0:
+        if git(project.root, "rev-parse", "-q", "--verify", "MERGE_HEAD").returncode == 0:
+            git(project.root, "merge", "--abort")
+        raise SystemExit(f"{what} is on {REMOTE}/{main} ({commit[:7]}) — do not create it again — but bringing it "
+                         f"into `{here or 'HEAD'}` failed: {last_line(done)}. Commit or stash, then `git merge {commit[:12]}`")
+
+
+def mint(project: Project, kind: str, parent_id: str | None, title: str, owner: str | None = None,
+         dependency: str | None = None) -> str:
+    """`new` of one item or document. Returns its path."""
+    if kind in DOCUMENT_KINDS:
+        return new_item(project, kind, parent_id, title, owner, dependency=dependency)
+    return mint_batch(project, [{"type": kind, "title": title, "parent": parent_id, "owner": owner, "key": None}])[0]
+
+
+def mint_batch(project: Project, entries: list) -> list:
+    """`new`: items numbered on in order, checked, and written all together or not at all — with
+    `mint: main` as one commit pushed to the remote main branch, then brought here. Returns the paths."""
+    if mint_mode(project) == "local":
+        names = Names(project)
+        made = plan_new(project, names, entries, lambda parent: f"no item {parent} in the plan")
+        check_new(project, names, {path: text for _, _, path, text in made})
+        for _, _, path, text in made:
+            os.makedirs(native(os.path.dirname(os.path.join(project.root, path))), exist_ok=True)
+            write(os.path.join(project.root, path), text)
+        return [os.path.join(project.root, path) for _, _, path, _ in made]
+    main = main_branch(project)
+
+    def step(names: Names):
+        made = plan_new(names.project, names, entries,
+                        lambda parent: f"{parent} is not on {REMOTE}/{main} yet — nothing written. Merge it first: "
+                                       f"a new item takes its ID on {main}, so its parent must be there")
+        files = {path: text for _, _, path, text in made}
+        check_new(names.project, names, files)
+        if len(made) == 1:
+            message = f"docs(plan): new {made[0][0]} {made[0][1]}"
+        else:
+            message = (f"docs(plan): new {', '.join(i for i, _, _, _ in made)}\n\n"
+                       + "\n".join(f"- {i} {t}" for i, t, _, _ in made))
+        return made, message, files
+
+    made, commit, _ = on_main(project, step, can_bring_in(project))
+    bring_in(project, commit, ", ".join(i for i, _, _, _ in made))
+    return [os.path.join(project.root, path) for _, _, path, _ in made]
+
+
+def branch_of(item: Item) -> str:
+    """A slice's `branch:` — empty while it is still the template's `<sl-n-slug>`."""
+    branch = str(item.fm.get("branch") or "")
+    return "" if branch.startswith("<") else branch
+
+
+def holder(item: Item) -> str | None:
+    """Who holds a slice, in words — None when it is free to open."""
+    branch = branch_of(item)
+    who = owner_of(item) or unset_if_template(item.fm.get("planned_by"))
+    owner = f" by {who}" if who else ""
+    if item.state == "open":
+        return f"open on `{branch}`{owner}" if branch else "open"
+    if item.state in ("closed", "dropped"):
+        return item.state
+    if branch:
+        return f"claimed on `{branch}`{owner} — `release {item.id}` frees it"
+    return None
+
+
+def claimed(item: Item) -> bool:
+    return item.type == "slice" and (item.state == "open" or (item.state == "planned" and bool(branch_of(item))))
+
+
+def slice_branch(item: Item) -> str:
+    return os.path.basename(item.doc)[:-3].lower()
+
+
+STAGES = ("needs a builder", "planning", "building", "closing", "ready to merge")   # the backlog's order (§27)
+
+
+def close_written(text: str) -> bool:
+    """Whether the close summary says anything yet: past its guides, headings and the empty falsify table."""
+    at = text.find("\n## Close summary")
+    if at < 0:
+        return False
+    body = re.sub(r"<!--.*?-->", "", text[at + 1:], flags=re.S)
+    return any(line.strip() and not line.startswith("#") and not re.match(r"^\|\s*(Control\s*\||-)", line)
+               for line in body.split("\n"))
+
+
+def slice_stage(fm: dict, text: str) -> tuple:
+    """(stage, who holds it) for a slice being worked on, from its file alone — never from commits,
+    which a CI checkout of the branch's tip does not have (§27)."""
+    owner, planner = unset_if_template(fm.get("owner")), unset_if_template(fm.get("planned_by"))
+    closer = unset_if_template(fm.get("closed_by"))
+    if fm.get("state") == "closed":
+        return "ready to merge", closer or owner
+    if fm.get("state") != "open" or "## Work order" not in text:
+        return "planning", planner or owner
+    if not owner:
+        return "needs a builder", planner
+    if closer or close_written(text):
+        return "closing", closer or owner
+    return "building", owner
+
+
+def stage_text(project: Project, item: Item, ref: str) -> str:
+    """A slice file as its branch has it: this tree's when the tree is on that branch, else the tip of
+    `ref` — the remote's copy when there is one — else the file on this branch."""
+    name = ref.split("/", 1)[1] if ref.startswith(REMOTE + "/") else ref
+    if not ref or current_branch(project) == name:
+        return item.text
+    for candidate in (f"{REMOTE}/{name}", name):
+        done = git(project.root, "show", f"{candidate}:./{project.rel(item.doc)}")
+        if done.returncode == 0:
+            return done.stdout
+    return item.text
+
+
+def stage_of(project: Project, item: Item, ref: str = "") -> tuple:
+    text = stage_text(project, item, ref or branch_of(item))
+    fm, _, _ = parse_front_matter(text)
+    return slice_stage(fm or item.fm, text)
+
+
+def slice_named(names: Names, slice_id: str) -> Item | None:
+    """The slice, read from its one file — None when the plan has no slice by that ID."""
+    found = [doc for kind, doc, _ in names.located().get(slice_id, []) if kind == "slice"]
+    if len(found) > 1:
+        raise SystemExit(f"{slice_id} is {' and '.join(found)} — `check` names the one to rename; fix that first")
+    text = names.read(found[0]) if found else None
+    if text is None:
+        return None
+    fm, start, _ = parse_front_matter(text)
+    return Item("slice", slice_id, int(slice_id.rsplit("-", 1)[1]), os.path.join(names.project.root, found[0]),
+                None, fm or {}, text, start)
+
+
+def claim(project: Project, slice_id: str, owner: str | None = None, switch: bool = True, planner: str | None = None) -> str:
+    """`slice-open`'s first step: with `mint: main`, set `branch:` on the slice on the remote main branch —
+    refused when someone holds it — then cut the branch from that commit. Returns the branch."""
+    main = main_branch(project)
+    shared = mint_mode(project) == "main"
+
+    def refuse(s: Item | None, where: str):
+        if s is None:
+            raise SystemExit(f"no slice {slice_id}{where}")
+        taken = holder(s)
+        if taken:
+            raise SystemExit(f"{slice_id} is taken: {taken}")
+        branch = slice_branch(s)
+        if git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").returncode == 0:
+            raise SystemExit(f"{slice_id} is taken: a branch `{branch}` exists here — someone opened it before "
+                             f"claims, or a release left it. Delete it, or `link {slice_id} --branch {branch}`")
+        if shared and git(project.root, "ls-remote", "--exit-code", "--heads", REMOTE, branch).returncode == 0:
+            raise SystemExit(f"{slice_id} is taken: `{REMOTE}/{branch}` exists — someone is building it")
+        return branch
+
+    if shared and switch and git(project.root, "diff", "--quiet", "HEAD").returncode != 0:
+        raise SystemExit("nothing written: this tree has uncommitted changes, and claim switches to a branch "
+                         f"cut from {REMOTE}/{main} — commit or stash them, or pass --no-switch")
+    if shared:
+        def step(names: Names):
+            s = slice_named(names, slice_id)
+            branch = refuse(s, f" on {REMOTE}/{main} — merge the slices first")
+            text = set_fields(s.text, {"branch": branch, **({"planned_by": planner} if planner else {}),
+                                       **({"owner": owner} if owner else {})})
+            return branch, f"docs(slice): claim {slice_id} for {branch}", {names.project.rel(s.doc): text}
+
+        branch, start, _ = on_main(project, step)
+    else:
+        branch = refuse(slice_named(Names(project), slice_id), "")
+        start = main if git(project.root, "rev-parse", "-q", "--verify", main).returncode == 0 else f"{REMOTE}/{main}"
+    make = ["switch", "-q", "--no-track", "-c", branch, start] if switch else ["branch", "--no-track", branch, start]
+    done = git(project.root, *make)
+    if done.returncode != 0:
+        raise SystemExit((f"{slice_id} is yours on {main} — do not claim it again — but " if shared else "")
+                         + f"making `{branch}` failed: {last_line(done)}. Then: `git {' '.join(make[:1] + make[2:])}`")
+    return branch
+
+
+def release(project: Project, slice_id: str) -> str:
+    """Give back a slice nobody is building: `planned` again, `branch:` empty — on the remote main
+    branch with `mint: main`, in this tree otherwise. The branch itself is left for its owner."""
+    main = main_branch(project)
+
+    def free(names: Names):
+        s = slice_named(names, slice_id)
+        if s is None:
+            raise SystemExit(f"no slice {slice_id}" + (f" on {REMOTE}/{main}" if names.commit else ""))
+        if not claimed(s):
+            raise SystemExit(f"{slice_id} is not held — " + (holder(s) or "planned, with no branch"))
+        was = branch_of(s) or "no branch"
+        text = set_fields(s.text, {"state": "planned", "branch": "", **({"planned_by": ""} if "planned_by" in s.fm else {})})
+        return was, f"docs(slice): release {slice_id} from {was}", {names.project.rel(s.doc): text}
+
+    if mint_mode(project) == "main":
+        return on_main(project, free)[0]
+    was, _, files = free(Names(project))
+    for rel, text in files.items():
+        write(os.path.join(project.root, rel), text)
+    return was
+
+
+# ---------------------------------------------------------------- pr-body
+
+def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    lines = item.text.split("\n")
+    start = next((i for i in range(item.body_start, len(lines)) if lines[i].strip() == "## Work order"), None)
+    if start is None:
+        raise SystemExit(f"{project.rel(item.doc)} has no `## Work order` section")
+    body = re.sub(r"<!-- guide:.*?-->\n?", "", "\n".join(lines[start:]), flags=re.S)
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    parent = f" · {item.parent.label}" if item.parent else ""
+    review = reviewer_page(project, item, base)
+    return f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n{review}{body}\n"
+
+
+FRESH_CONTEXT = 150_000   # `slices.fresh_context`: tokens of context above which a skill, or a slice's next step, starts in a fresh session
+
+
+def fresh_context(project: Project) -> int:
+    value = (project.config.get("slices") or {}).get("fresh_context", FRESH_CONTEXT)
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else 0
+
+
+def session_context(project: Project) -> int | None:
+    """Tokens of context this checkout's agent session carries, from its newest log — the session that
+    made this call spoke last. None when no log is found."""
+    try:
+        transcript = session_log({"path": tree_top(project.root)}, project, time.time())
+    except (OSError, ValueError):
+        return None
+    return transcript.context if transcript and transcript.context else None
+
+
+def context_stop(project: Project, then: str) -> str | None:
+    """The line that stops a session too big to go on in (`slices.fresh_context`), naming what to run
+    after `/clear`; None when it is small enough, unmeasured, or the check is off."""
+    limit = fresh_context(project)
+    context = session_context(project) if limit else None
+    if not context or context <= limit:
+        return None
+    return (f"this session carries {pace_tokens(context)} tokens of context, over `slices.fresh_context` "
+            f"({pace_tokens(limit)}), and every request reads all of it again — stop here: [Run] `/clear`, "
+            f"then `{then}`; the slice file holds everything it needs")
+
+
+# ---------------------------------------------------------------- rigor (§25): level 0, light
+
+RIGOR_LEVELS = (0, 1)   # 1 is spry as it was; 0 is light; 2–5 are a draft
+LIGHT_DEFAULTS = {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]}
+
+
+def rigor_of(project: Project, item: Item) -> int:
+    """The level an item works at: its own `rigor:`, else the nearest one above it, else `rigor` in the
+    config, else 1."""
+    for node in [item] + item.ancestors():
+        level = str(node.fm.get("rigor", "")).strip()
+        if level in ("0", "1"):
+            return int(level)
+    level = project.config.get("rigor")
+    return 0 if level == 0 and not isinstance(level, bool) else 1
+
+
+def light_config(project: Project) -> dict:
+    given = (project.config.get("slices") or {}).get("light")
+    conf = {**LIGHT_DEFAULTS, "never": list(LIGHT_DEFAULTS["never"])}
+    if isinstance(given, dict):
+        lines = given.get("max_lines")
+        if isinstance(lines, int) and not isinstance(lines, bool) and lines > 0:
+            conf["max_lines"] = lines
+        if isinstance(given.get("never"), list):
+            conf["never"] = [str(g) for g in given["never"]]
+    return conf
+
+
+def light(project: Project, item: Item, base: str | None = None, head: str | None = None) -> tuple | None:
+    """None for a slice at level 1. At level 0, (True, why) while it fits the light limits and
+    (False, why) once it does not: a file its plan names or its branch changed is under
+    `slices.light.never`, or the branch changed more code than `slices.light.max_lines`. The tool
+    decides this, never the agent — light skips a reading, so its limits are not a judgement call."""
+    if item.type != "slice" or rigor_of(project, item) != 0:
+        return None
+    conf = light_config(project)
+    never = [glob_regex(g) for g in conf["never"]]
+    paths, lines = set(plan_paths(item.text)), None
+    if base and head and item.state != "planned":
+        fork = git(project.root, "merge-base", base, head).stdout.strip()
+        if fork:
+            done = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..{head}")
+            paths |= {p for p in done.stdout.split("\n") if p.strip()}
+            lines = span_lines(project, f"{fork}..{head}")[0]
+    kept = sorted(p for p in paths if any(g.match(p) for g in never))
+    if kept:
+        return False, f"`{kept[0]}`" + (f" and {len(kept) - 1} more" if len(kept) > 1 else "") + " is under `slices.light.never`"
+    if lines is not None and lines > conf["max_lines"]:
+        return False, f"{lines} lines of code changed, over `slices.light.max_lines` ({conf['max_lines']})"
+    return True, (f"{lines} lines of code changed, " if lines is not None else "") + f"`slices.light.max_lines` is {conf['max_lines']}"
+
+
+def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head: str | None) -> str:
+    """What level 0 changes for the skill about to start — printed only for a slice at level 0."""
+    state = light(project, item, base, head)
+    if state is None:
+        return ""
+    fits, why = state
+    conf = light_config(project)
+    limits = (f"at most {conf['max_lines']} lines of code changed (`slices.light.max_lines`)"
+              + (", and no file under `slices.light.never` (" + ", ".join(f"`{g}`" for g in conf["never"]) + ")" if conf["never"] else ""))
+    if skill in ("slice-plan", "slice-open", "slice-build"):
+        rows = ([f"- **Light (level 0):** no design review — skip *Plan* step 4 and write no `### Design review`. "
+                 f"Everything else in the procedure holds, *When to stop and ask* first.",
+                 f"- It stays light with {limits}. The tool measures both; past either, the close reviews it in full. "
+                 f"A plan that needs more is not light: say so in the summary, and run step 4."]
+                if fits else
+                [f"- **Level 0 asked, not light:** {why}. The design review runs (*Plan* step 4), and the close reviews it in full."])
+    else:
+        rows = ([f"- **Light (level 0):** {why}. One reviewer reads the whole diff at step 5 — `spry.py step {item.id} "
+                 f"--ranges` prints the one diff — not one for each step and one for the seams."]
+                if fits else
+                [f"- **No longer light:** {why}. Step 5 reviews it in full, one reviewer for each step and one for the seams. "
+                 f"No design review was done: tell the seams reviewer, who also runs the four checks of *Plan* step 4."])
+    return "## Rigor\n\n" + "\n".join(rows) + "\n"
+
+
+BRIEF_SKILLS = ("slice-open", "slice-plan", "slice-build", "slice-close")
+
+
+def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None = None) -> str:
+    """What a session or a reviewer needs of a slice, in one call: its work order with the criteria in
+    words, and what the branch changed — the whole diff with `diff`. Without it, a session about to start
+    `skill` is told when its context is better left behind (`slices.fresh_context`); with no skill named,
+    the one the slice's state calls for."""
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    base = f"{REMOTE}/{main_branch(project)}"
+    branch = str(item.fm.get("branch") or "")
+    head = "HEAD" if not branch or current_branch(project) == branch else f"{REMOTE}/{branch}"
+    known = git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode == 0
+    out, named, stop = [], None if diff else skill, None
+    if not diff:
+        skill = skill or ("slice-close" if item.state in ("open", "closed") else "slice-open")
+        stop = context_stop(project, f"/spry:{skill} {item.id}")
+        if stop:
+            out.append(f"! {stop}\n")
+    if "## Work order" in item.text:
+        out.append(pr_body(project, item.id, base if known else None))
+    else:   # planned, its work order not written yet: the slice as /spry:slice left it, and what it covers
+        page = reviewer_page(project, item, None)
+        out.append(f"**{item.label}** — `{project.rel(item.doc)}`\n\n{page}" + "\n".join(item.text.split("\n")[item.body_start:]).strip() + "\n")
+    if known:
+        stat = git(project.root, "diff", "--stat", f"{base}...{head}").stdout.rstrip()
+        out.append(f"## Changed since {base}\n\n" + (f"```\n{stat}\n```" if stat else "nothing yet") + "\n")
+        if diff and stat:
+            text = git(project.root, "diff", f"{base}...{head}", *generated_pathspec(project)).stdout.rstrip()
+            left = generated_left_out(project, f"{base}...{head}")
+            out.append(f"## Diff\n\n```diff\n{text}\n```\n" + (f"\n{left}\n" if left else ""))
+    else:
+        out.append(f"## Changed\n\n{base} is not known here — `git fetch`\n")
+    if diff:   # a reviewer: the checks it runs, in the call that gave it the diff
+        out.append("## Procedure\n\n" + proc_for(project, "review-slice", item))
+    if named and not stop:
+        rigor = brief_rigor(project, item, named, base if known else None, head)
+        if rigor:
+            out.append(rigor)
+        if named in ("slice-plan", "slice-open"):
+            out.append(brief_plan(project, item))
+        if named == "slice-close" and known:
+            out.append(brief_close(project, base))
+        if named in ("slice-build", "slice-open"):
+            out.append(brief_red_rules(project))
+        out.append("## Procedure\n\n" + proc_for(project, named, item))
+    return "\n".join(out)
+
+
+def brief_plan(project: Project, item: Item) -> str:
+    """What a session about to write a work order reads next, so it asks for none of it one file at a
+    time: the slice's parent and that parent's feature, whole but for their generated blocks, and
+    what the conflict check starts from (`related`)."""
+    out, seen = [], set()
+    feature = next((p for p in item.ancestors() if p.type == "feature"), None)
+    for doc in (item.parent, feature):
+        if doc is None or doc.id in seen:
+            continue
+        seen.add(doc.id)
+        body = "\n".join(doc.text.split("\n")[doc.body_start:])
+        body = re.sub(r"\n{3,}", "\n\n", strip_blocks(body)).strip()
+        out.append(f"## {doc.type.capitalize()} — `{project.rel(doc.doc)}`\n\n````markdown\n{body}\n````\n")
+    found = related(project, item.doc)
+    out.append("## Related — the conflict check starts here\n\n" + re.sub(r"^## ", "### ", found, flags=re.M))
+    return "\n".join(out)
+
+
+RED_RULE_GATES, RED_RULE_RUNS, RED_RULE_ROWS = 400, 3, 6
+
+
+def brief_red_rules(project: Project) -> str:
+    """The rules that turned this project's checks red most often, from the newest gates in the step
+    log — shown before any code is written, so the step's checks pass the first time. Empty until a
+    rule has failed `RED_RULE_RUNS` gates: one failure teaches nothing."""
+    try:
+        lines = read(os.path.join(pace_home(project), "steps.jsonl")).split("\n")
+    except OSError:
+        return ""
+    gates = []
+    for line in reversed(lines):
+        if '"gate"' not in line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if row.get("command") == "gate":
+            gates.append(row)
+            if len(gates) == RED_RULE_GATES:
+                break
+    runs: dict = {}
+    for row in gates:
+        for check, rules in (row.get("red") or {}).items():
+            for rule in rules if isinstance(rules, dict) else {}:
+                runs[(check, rule)] = runs.get((check, rule), 0) + 1
+    top = sorted(((n, check, rule) for (check, rule), n in runs.items() if n >= RED_RULE_RUNS), reverse=True)[:RED_RULE_ROWS]
+    if not top:
+        return ""
+    rows = [f"- {check} `{rule}` — {n} red gates" for n, check, rule in top]
+    return (f"## Rules that failed the checks most\n\nIn this project's last {len(gates)} gates. Write to them, so the "
+            "checks pass the first time:\n\n" + "\n".join(rows) + "\n")
+
+
+def brief_close(project: Project, base: str) -> str:
+    """The first facts of a close, so step 1 costs no call of its own: whether the tree is committed,
+    and how far the main branch has moved since the branch left it (after a fetch; quiet offline)."""
+    main = base.split("/", 1)[1]
+    git(project.root, "fetch", "-q", REMOTE, main)
+    dirty = [line for line in git(project.root, "status", "--porcelain").stdout.split("\n") if line.strip()]
+    behind = git(project.root, "rev-list", "--count", f"HEAD..{base}").stdout.strip()
+    rows = [f"- working tree: {len(dirty)} uncommitted file{'s' if len(dirty) != 1 else ''} — commit first" if dirty
+            else "- working tree: committed",
+            f"- `{base}` has {behind} commit{'s' if behind != '1' else ''} this branch lacks — `git rebase {base}`"
+            if behind.isdigit() and int(behind) else f"- `{base}` has not moved: no rebase"]
+    return "## Before the close\n\n" + "\n".join(rows) + "\n"
+
+

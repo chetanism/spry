@@ -256,3 +256,6 @@ Format:
   be deleted whole counted brackets inside a quoted string with spaces (`throw new Error("bad (x)")`),
   because a later pattern of the same name replaced the one meant for it; such lines were dropped
   from the draft as if a deletion would not parse.
+- CH-153 · The tool is built from modules — `spry/tool/spry.py` is still one file, standard library
+  only, but spry now writes it from its source in modules, and each part starts with a line
+  `# module: <name>.py`, so a line of the tool says which part it is from. Nothing runs differently.

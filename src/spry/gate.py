@@ -1,0 +1,697 @@
+# ---------------------------------------------------------------- gate
+
+def code_fingerprint(project: Project, base: str | None = None):
+    """A hash of every file a test result can depend on — tracked and untracked, minus `checks.docs`.
+    None outside git, so the gate always runs there."""
+    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    staged = git(project.root, "ls-files", "-s", "--", ".")
+    dirty = git(project.root, "ls-files", "-m", "-o", "--exclude-standard", "--", ".")
+    if staged.returncode != 0 or dirty.returncode != 0:
+        return None
+    changed = {line for line in dirty.stdout.split("\n") if line}
+    entries = {}
+    for line in staged.stdout.split("\n"):
+        meta, _, path = line.partition("\t")
+        if path and path not in changed:
+            entries[path] = meta.split()[1]
+    for path in changed:
+        full = os.path.join(project.root, path)
+        try:
+            with open(native(full), "rb") as handle:
+                entries[path] = hashlib.sha1(handle.read()).hexdigest()
+        except OSError:
+            entries[path] = "deleted"
+    digest = hashlib.sha256()
+    for path in sorted(entries):
+        # Untracked output a run leaves behind (`__pycache__`, `coverage`, `.spry/green` itself) is not code.
+        if path in changed and SKIP_DIRS.intersection(path.split("/")[:-1]):
+            continue
+        if not any(g.match(path) for g in docs):
+            digest.update(f"{path} {entries[path]}\n".encode())
+    return digest.hexdigest()
+
+
+def named_commands(entries, key: str, prefix: str = "") -> list:
+    """[(name, command, key)] from a config list of commands, each a string or {"name", "run"}."""
+    out = []
+    for n, entry in enumerate(entries or [], 1):
+        name, command = (entry.get("name"), entry.get("run")) if isinstance(entry, dict) else (None, entry)
+        command = str(command or "")
+        out.append((prefix + (name or (command.split()[0] if command.split() else f"check {n}")), command, key))
+    return out
+
+
+STEP_TESTS = "step tests"
+STEP_RELATED = "related tests"
+# The test steps whose files the runner chooses, not spry: their files go in the step log (CH-103).
+PICKED_STEPS = ("affected tests", STEP_RELATED)
+
+
+def step_estimates(project: Project, names: list) -> dict:
+    """{step name: seconds} — the median of the last five green runs of each of `names` in the step
+    log (§17). Steps that run given files (the changed tests, a step's tests) vary with the files, so
+    they get none; nor does a step never timed green."""
+    wanted = {n for n in names if not n.startswith(("changed tests", STEP_TESTS, STEP_RELATED))}
+    times = {}
+    for row in reversed(pace_steps(project)):
+        if row.get("command") != "gate" or not isinstance(row.get("steps"), list):
+            continue
+        for step in row["steps"]:
+            if (isinstance(step, list) and len(step) == 3 and step[0] in wanted and step[2] is True
+                    and isinstance(step[1], (int, float)) and len(times.setdefault(step[0], [])) < 5):
+                times[step[0]].append(float(step[1]))
+        if wanted and all(len(times.get(n, [])) == 5 for n in wanted):
+            break
+    def median(values):
+        v, m = sorted(values), len(values) // 2
+        return v[m] if len(v) % 2 else (v[m - 1] + v[m]) / 2
+    return {n: median(t) for n, t in times.items() if t}
+
+
+def parse_span(text: str) -> float:
+    """Seconds in `30m`, `1h`, `1h30m`, `90s`; a bare number is minutes."""
+    found = re.fullmatch(r"\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?\s*", text or "")
+    if text and text.strip().isdigit():
+        return int(text) * 60.0
+    if not found or not any(found.groups()):
+        raise PlanError(f"--for {text}: a time such as 30m, 1h or 1h30m")
+    h, m, sec = (int(g or 0) for g in found.groups())
+    return h * 3600.0 + m * 60 + sec
+
+
+def duration(seconds: float) -> str:
+    """`42s`, `3m40s`, `1h05m` — a duration as a person reads it."""
+    s = max(0, round(seconds))
+    return f"{s}s" if s < 60 else f"{s // 60}m{s % 60:02d}s" if s < 3600 else f"{s // 3600}h{s % 3600 // 60:02d}m"
+
+
+def gate_steps(project: Project, fast: bool = False, changed_tests: list | None = None,
+               label: str = "changed tests", related: str | None = None) -> list:
+    """[(name, command, cwd)] — fast checks cheapest first, then, unless `fast`, the affected tests —
+    or, given `changed_tests`, those files through their falsify runners — then `tests.always`.
+    `fast` with `changed_tests` is a step's commit (§15): the fast checks, then the step's own tests,
+    then, given `related`, the tests the project's runner relates to the step's source files."""
+    tests = project.config.get("tests", {})
+    steps = named_commands(project.config.get("checks", {}).get("fast"), "checks.fast")
+    if not fast and changed_tests is None:
+        steps.append(("affected tests", str(tests.get("affected") or ""), "tests.affected"))
+    if not fast:
+        steps += named_commands(tests.get("always"), "tests.always", "always: ")
+    for name, command, key in steps:
+        if not command.strip() or re.search(r"<[a-z][a-z ,/-]*>", command):
+            raise SystemExit(f"spry.config.json: `{name}` has no command yet — set {key}")
+    steps = [(name, command, project.root) for name, command, _key in steps]
+    if changed_tests:
+        at = len(steps) - (0 if fast else len(tests.get("always") or []))
+        table = runners(project)
+        steps[at:at] = [(f"{label}{'' if cwd == project.root else ' in ' + os.path.relpath(cwd, project.root).replace(os.sep, '/')}",
+                         runner_command(project, table[index], cwd, files), cwd)
+                        for (index, cwd), files in group_files(project, changed_tests).items()]
+    if related:
+        steps.append((STEP_RELATED, related, project.root))
+    return steps
+
+
+DEFAULT_RETRY_WHEN = r"timed? ?out|timeout|ETIMEDOUT"
+# Output of a run that broke from the machine, not the code: a rerun is what it needs.
+LOAD_FAILURE = r"Failed to start forks worker|EADDRINUSE|EMFILE|ENOMEM|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|command not found"
+GATE_LOG = ".spry/gate/last.log"
+GATE_KEEP_GOING = ("fast", "all", "off")
+# A failed test's file, as the runner prints it: vitest and jest (`FAIL [project|\|project\|] path`), pytest (`FAILED path::test`, `ERROR path` for one that would not load).
+# A path that names no test file is dropped when `gate --failed` looks for it in the project.
+FAILING_FILE = (re.compile(r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)"),
+                re.compile(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)"))
+
+
+# A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed
+# them: vitest (`✓ path (3 tests) 120ms`, `❯ path (3 tests | 1 failed) 1.2s`), jest (`PASS path (5.1 s)`,
+# the time only when slow), pytest (`path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`).
+# A line that names a test, not a file (`FAIL path > test`), is not a file run.
+RAN_FILE = (re.compile(r"[✓✔❯×✗↓]\s+(?:\|[^|\s]+\|\s+)?([^\s:>|]+\.[A-Za-z]{1,5})\s+\(\d+ tests?[^)]*\)"
+                       r"(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b)?"),
+            re.compile(r"\b(?:PASS|FAIL)\s+(?:[\w@./-]+\s+)??([^\s:>|]+\.[A-Za-z]{1,5})"
+                       r"(?:\s+\((\d+(?:\.\d+)?)\s*(ms|s)\))?\s*$"),
+            re.compile(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)"),
+            re.compile(r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"))
+PICKED_KEPT = 30   # a step-log line stays short: the slowest files a test step ran
+
+
+def ran_files(output: str) -> dict:
+    """{test file: seconds, or None when the runner printed none} — every file a runner's output
+    says it ran. What `pace` counts as the files the affected tests picked (§17)."""
+    found = {}
+    for line in ANSI.sub("", output).split("\n"):
+        for pattern in RAN_FILE:
+            m = pattern.search(line)
+            if not m:
+                continue
+            name = m.group(1).replace("\\", "/")
+            seconds = None
+            if m.lastindex and m.lastindex >= 3 and m.group(2):
+                seconds = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1)
+            if found.get(name) is None or seconds is not None:
+                found[name] = seconds if seconds is None else round(max(seconds, found.get(name) or 0), 1)
+            break
+    return found
+
+
+def picked(output: str) -> dict:
+    """What a gate's step-log line keeps of the files a test step ran: how many, and the
+    `PICKED_KEPT` slowest as [path, seconds or None]."""
+    files = ran_files(output)
+    top = sorted(files.items(), key=lambda kv: (kv[1] is None, -(kv[1] or 0), kv[0]))[:PICKED_KEPT]
+    return {"n": len(files), "top": [[name, seconds] for name, seconds in top]}
+
+
+def failing_files(output: str) -> list:
+    """The test files a runner's output names as failed, as it printed them, in order."""
+    found = []
+    for line in ANSI.sub("", output).split("\n"):
+        for pattern in FAILING_FILE:
+            m = pattern.search(line)
+            name = m.group(1).replace("\\", "/") if m else None
+            if name and name not in found:
+                found.append(name)
+    return found
+
+
+# The rule a failed check names on a line of its output — what `pace` counts red gates by (§17). The
+# first pattern a line matches is its rule: oxlint (`error unicorn(no-array-sort):`, `× eslint(no-var):`),
+# tsc (`error TS2741`), eslint's own report (`3:7  error  …  no-var`), ruff and flake8 (`a.py:1:1: F401`,
+# `F401 [*] …`), mypy (`error: … [arg-type]`), biome (`lint/style/noVar`).
+GATE_RULES = (re.compile(r"(?:\berror|[×✖])\s+([a-z][\w-]*\([\w@/.-]+\))\s*:"),
+              re.compile(r"\berror\s+(TS\d+)\b"),
+              re.compile(r"^\s*\d+:\d+\s+error\s+.*?\s{2,}(@?[a-z][\w@/.-]*)\s*$"),
+              re.compile(r":\d+:\d+:\s+([A-Z]{1,4}\d{2,4})\b"),
+              re.compile(r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S"),
+              re.compile(r"\berror:.*\[([a-z][a-z0-9-]+)\]\s*$"),
+              re.compile(r"\b(lint/[a-z0-9]+/\w+)\b"))
+GATE_RULES_KEPT = 12   # a step-log line stays short: the rules a red check named most
+
+
+def gate_rules(output: str) -> dict:
+    """{rule: times} a failed check's output names, the most frequent first. Empty when its lines name
+    none — a formatter lists files, not rules."""
+    found = {}
+    for line in ANSI.sub("", output).split("\n"):
+        for pattern in GATE_RULES:
+            m = pattern.search(line)
+            if m:
+                found[m.group(1)] = found.get(m.group(1), 0) + 1
+                break
+    return dict(sorted(found.items(), key=lambda kv: (-kv[1], kv[0]))[:GATE_RULES_KEPT])
+
+
+def gate_pointer(steps: list, files: list) -> str:
+    """The last line of a red gate, so that even `| tail -1` says where the cause is."""
+    named = f" — failing: {', '.join(files[:3])}{f' (+{len(files) - 3} more)' if len(files) > 3 else ''}" if files else ""
+    return f"✗ {', '.join(steps)}{named} · full output {GATE_LOG}"
+
+
+def gate_dir(project: Project) -> str:
+    return os.path.join(project.root, ".spry", "gate")
+
+
+def gate_failure(project: Project):
+    """What the last red gate left in this checkout, or None."""
+    try:
+        record = json.loads(read(os.path.join(gate_dir(project), "last.json")))
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: bool, load: re.Pattern,
+                        keep_files: list | None = None) -> None:
+    """The full output of every failed step in `.spry/gate/last.log`, and what a rerun needs in `last.json`.
+    Never fails the gate."""
+    output = "\n".join(o for _n, _c, o in failed)
+    files = failing_files(output) or keep_files or []
+    try:
+        os.makedirs(native(gate_dir(project)), exist_ok=True)
+        write(os.path.join(gate_dir(project), "last.log"),
+              "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed))
+        write(os.path.join(gate_dir(project), "last.json"),
+              json.dumps({"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), "fast": fast,
+                          "steps": [n for n, _c, _o in failed], "commands": [c for _n, c, _o in failed], "files": files,
+                          "load": bool(load.search(ANSI.sub("", output)))}) + "\n")
+    except OSError:
+        pass
+
+
+def clear_gate_failure(project: Project, ran: set | None = None) -> None:
+    """A pass forgets the red it follows — all of it, or, for a fast pass, only the steps it ran."""
+    last = gate_failure(project)
+    if last is None or (ran is not None and not set(last.get("steps") or ()) <= ran):
+        return
+    for name in ("last.json", "last.log"):
+        try:
+            os.remove(native(os.path.join(gate_dir(project), name)))
+        except OSError:
+            pass
+
+
+def gate_load(project: Project) -> re.Pattern:
+    """Output that says the machine, not the code, broke a run: `tests.retry_when` (timeouts) and
+    `tests.load_when`, which replaces the built-in list of other signs."""
+    tests = project.config.get("tests", {})
+    return re.compile((tests.get("retry_when") or DEFAULT_RETRY_WHEN) + "|" + (tests.get("load_when") or LOAD_FAILURE), re.I)
+
+
+def red_steps(last: dict) -> list:
+    """[(step, command)] a red gate left that nothing has since cleared."""
+    commands = list(last.get("commands") or [])
+    commands += [None] * (len(last.get("steps") or []) - len(commands))
+    return [(n, c) for n, c in zip(last.get("steps") or [], commands) if n not in (last.get("cleared") or [])]
+
+
+def gate_keep_going(project: Project) -> str:
+    keep = str((project.config.get("gate") or {}).get("keep_going") or "fast")
+    if keep not in GATE_KEEP_GOING:
+        raise SystemExit(f"spry.config.json: gate.keep_going is `{keep}` — use one of {', '.join(GATE_KEEP_GOING)}")
+    return keep
+
+
+def gate(project: Project, force: bool = False, say=print, fast: bool = False, full: bool = False,
+         failed: bool = False, step_tests: list | None = None, related: str | None = None) -> int:
+    """The gate, timed into the step log (§17)."""
+    started, seen = time.time(), {"steps": []}
+    if failed:
+        code = rerun_failed(project, say, seen)
+        pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=True,
+                 failed=True, **seen)
+        claim_touch(project)
+        return code
+    if not fast:   # the fork point, so pace can tell a gate after a rebase from one after the slice's own change
+        fork = git(project.root, "merge-base", f"{REMOTE}/{main_branch(project)}", "HEAD")
+        if fork.returncode == 0 and fork.stdout.strip():
+            seen["base"] = fork.stdout.strip()[:12]
+    code = run_gate(project, force, say, fast, full, seen, step_tests, related)
+    # A wait for the lock is another run's time: `waited` records it, `seconds` leaves it out.
+    pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=fast, full=full,
+             force=force, **seen)
+    claim_touch(project)
+    return code
+
+
+def rerun_failed(project: Project, say, seen: dict) -> int:
+    """`gate --failed`: only the test files the last red gate named, through their falsify runners. It
+    stamps nothing, so the full gate stays the proof. When every named file passes it marks the test
+    steps cleared — the full gate may run on the same code — but a red check stays red, and a file it
+    could not find or name keeps the whole thing from counting as a pass."""
+    last = gate_failure(project)
+    if last is None:
+        say("no red gate to rerun here — `spry.py gate` runs it")
+        return 1
+    wanted = last.get("files") or []
+    if not wanted:
+        say(f"the gate failed at {', '.join(last.get('steps') or ['?'])} and named no test file — "
+            f"read {GATE_LOG}, then `spry.py gate --fast` or `spry.py gate`")
+        return 1
+    tracked = git(project.root, "ls-files", "--", ".").stdout.split("\n")
+    tracked += git(project.root, "ls-files", "-o", "--exclude-standard", "--", ".").stdout.split("\n")
+    known = sorted({p for p in tracked if p and any(g.match(p) for g in project._test_globs())})
+    files, missing = [], []
+    for name in wanted:
+        hits = [p for p in known if p == name or p.endswith("/" + name)]
+        files += hits
+        if not hits:
+            missing.append(name)
+    if missing:
+        say(f"– no such test file in the project: {', '.join(missing)}")
+    if not files:
+        return 1
+    try:
+        groups = group_files(project, files)
+    except PlanError as e:
+        say(str(e))
+        return 1
+    table, failed = runners(project), []
+    with heavy_lock(project, "gate --failed", say) as waited:
+        if waited >= 0.1:
+            seen["waited"] = round(waited, 1)
+        for (index, cwd), group in groups.items():
+            command = runner_command(project, table[index], cwd, group)
+            label = f"failed files{'' if cwd == project.root else ' in ' + os.path.relpath(cwd, project.root).replace(os.sep, '/')}"
+            started = time.time()
+            done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True)
+            say(f"{'✓' if done.returncode == 0 else '✗'} {label} · {time.time() - started:.1f}s")
+            seen["steps"].append([label, round(time.time() - started, 1), done.returncode == 0])
+            if done.returncode != 0:
+                output = done.stdout + done.stderr
+                say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
+                failed.append((label, command, output))
+    if failed:
+        # The record keeps the code and steps of the gate that went red: this run did not check the rest.
+        output = "\n".join(o for _n, _c, o in failed)
+        try:
+            write(os.path.join(gate_dir(project), "last.log"),
+                  "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed))
+            write(os.path.join(gate_dir(project), "last.json"),
+                  json.dumps({**last, "files": failing_files(output) or wanted}) + "\n")
+        except OSError:
+            pass
+        say(gate_pointer([n for n, _c in red_steps(last)] or last.get("steps") or [], failing_files(output) or wanted))
+        return 1
+    if missing:
+        say("– not cleared: a file the gate named is not in the project, so this run did not check all of it")
+        return 1
+    checks = {n for n, _c, _k in named_commands(project.config.get("checks", {}).get("fast"), "checks.fast")}
+    last["cleared"] = sorted(set(last.get("cleared") or []) | {n for n in last.get("steps") or [] if n not in checks})
+    last["files"] = []
+    try:
+        write(os.path.join(gate_dir(project), "last.json"), json.dumps(last) + "\n")
+    except OSError:
+        pass
+    left = [n for n, _c in red_steps(last)]
+    if left:
+        say(f"the failing tests pass — but {', '.join(left)} is still red; `spry.py gate --fast` checks it")
+        return 1
+    say("the failing tests pass — nothing stamped; `spry.py gate` is still the proof")
+    return 0
+
+
+def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: dict,
+             step_tests: list | None = None, related: str | None = None) -> int:
+    """`spry check`, then the fast checks, then the affected tests, then `tests.always`. A failed fast
+    check does not stop the other fast checks (`gate.keep_going`), and the tests do not run after one;
+    a failed test step stops the gate. A red gate leaves its output in `.spry/gate/last.log` and does
+    not run again on the same code. A branch that changed only test files runs those files instead of
+    the affected tests, unless `full`: a test file breaks no other package's tests. A pass is stamped
+    with the code's fingerprint; while the code is unchanged, only `check` runs again.
+    `fast` leaves out the tests, for each change while building, and stamps nothing; with `step_tests`
+    it runs those files after the checks, as a step's commit does when `slices.steps.tests` is on."""
+    started = time.time()
+    errors = [p for p in check(project) if p.level == "error"]
+    say(f"{'✗' if errors else '✓'} spry check · {time.time() - started:.1f}s")
+    seen["steps"].append(["spry check", round(time.time() - started, 1), not errors])
+    if errors:
+        for p in errors[:10]:
+            say(f"  {p}")
+        return 1
+    steps = gate_steps(project, fast, changed_tests=step_tests or None, label=STEP_TESTS, related=related if fast else None)
+    stamp_path = os.path.join(project.root, ".spry", "green")
+    fingerprint = code_fingerprint(project)
+    try:
+        stamp = json.loads(read(stamp_path))
+    except (OSError, ValueError):
+        stamp = {}
+    if fingerprint and stamp.get("code") != fingerprint:
+        stamp = next((g for g in shared_greens(project) if g.get("code") == fingerprint), stamp)
+    # A tests-only pass does not vouch for the affected tests `--full` asks for.
+    if fingerprint and stamp.get("code") == fingerprint and not force and not (full and stamp.get("mode")):
+        done = f"the {stamp['mode']} gate" if stamp.get("mode") else ", ".join(n for n, *_ in steps)
+        say(f"– {done} skipped: no code changed since it passed at {stamp.get('at', '?')}")
+        seen["skipped"] = "stamp"
+        return 0
+    changes = branch_changes(project)
+    if changes and documents_only(project, changes[1]) and not force:
+        say(f"– {', '.join(n for n, *_ in steps)} skipped: only documents changed since {changes[0]}")
+        seen["skipped"] = "documents"
+        return 0
+    mode = None
+    if changes and not fast and not full:
+        files, why_not = tests_only(project, changes[1])
+        if files is not None and why_not:
+            say(f"– the branch changes only test files, but {why_not} — running the affected tests")
+        elif files is not None:
+            mode = "tests-only"
+            steps = gate_steps(project, fast, changed_tests=files)
+            say(f"– tests-only: the branch changes only test files since {changes[0]} — "
+                + (f"running {len(files)} of them" if files else "it only removed them, so none to run")
+                + ", not the affected tests (`gate --full` runs those)")
+    tests = project.config.get("tests", {})
+    retry = str(tests.get("retry") or "").strip()
+    retry_when = re.compile(tests.get("retry_when") or DEFAULT_RETRY_WHEN, re.I)
+    load = gate_load(project)
+    keep = gate_keep_going(project)
+    seen.update({"code": fingerprint, "tests": False, **({"mode": mode} if mode else {})})
+    names = {n for n, *_ in steps}
+    last = None if force else gate_failure(project)
+    red = red_steps(last) if last else []
+    if (red and fingerprint and last.get("code") == fingerprint and not last.get("load")
+            and {n for n, _c in red} <= names and {c for _n, c in red} <= {c for _n, c, _d in steps}):
+        # The same code, the same red. A rerun that cannot differ is minutes for the same answer.
+        say(f"– not run again: the code has not changed since the gate failed at {last.get('at', '?')}")
+        say("  `gate --failed` reruns the failing tests; `gate --force` runs it all again — if the cause was "
+            "outside the code (a service that was down, an install), or a flaky test")
+        say(gate_pointer([n for n, _c in red], last.get("files") or []))
+        seen["skipped"] = "failed"
+        return 1
+    fast_count = len(project.config.get("checks", {}).get("fast") or [])
+    failed, left_out = [], False
+    usual = step_estimates(project, [name for name, *_ in steps])
+    timed = [name for name, *_ in steps if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
+    known = sum(usual.values()) if all(name in usual for name in timed) else None
+    seen.update({"expected": round(known)} if known else {})
+    with heavy_lock(project, "gate --fast" if fast else "gate", say, known) as waited:
+        if waited >= 0.1:
+            seen["waited"] = round(waited, 1)
+        if usual:
+            untimed = [name for name, *_ in steps if name not in usual]
+            say(f"– about {duration(sum(usual.values()))} by the last green runs"
+                + (f", {', '.join(untimed)} not counted" if untimed else ""))
+        for n, (name, command, cwd) in enumerate(steps):
+            if failed and keep != "all" and (keep == "off" or n >= fast_count):
+                left_out = keep == "fast" and any(f[0] in {s[0] for s in steps[:fast_count]} for f in failed)
+                break
+            seen["tests"] = seen["tests"] or "test" in name
+            later = [usual.get(s) for s, *_ in steps[n + 1:]]
+            run_note(step=name, k=n + 1, n=len(steps), after=None if None in later else sum(later),
+                     left=None if name not in usual or None in later else usual[name] + sum(later))
+            say(f"→ {name}" + (f" · usually {duration(usual[name])}" if name in usual else ""))
+            started = time.time()
+            done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True)
+            say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
+            if done.returncode != 0 and name == "affected tests" and retry and retry_when.search(done.stdout + done.stderr):
+                # A test that times out under load and passes on a quiet machine is load, not code.
+                # A real failure fails both runs, so the retry never turns red into green.
+                say(f"  timed out under load — once more, quietly: {retry}")
+                seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
+                started = time.time()
+                done = subprocess.run(retry, shell=True, cwd=project.root, capture_output=True, text=True)
+                say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
+                seen["retried"] = True
+            seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
+            if name in PICKED_STEPS:   # the files the runner chose: what `pace` ranks by picks and time
+                files = picked(done.stdout + done.stderr)
+                if files["n"]:
+                    seen.setdefault("picked", {})[name] = files
+            if done.returncode != 0:
+                output = done.stdout + done.stderr
+                say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
+                failed.append((name, command, output))
+    if failed:
+        record_gate_failure(project, failed, fingerprint, fast, load)
+        checks = {name for name, *_ in steps[:fast_count]}
+        red = {name: gate_rules(output) for name, _command, output in failed if name in checks}
+        if any(red.values()):
+            seen["red"] = {name: rules for name, rules in red.items() if rules}
+        if left_out:
+            say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
+        say(gate_pointer([n for n, _c, _o in failed], failing_files("\n".join(o for _n, _c, o in failed))))
+        return 1
+    if fast:
+        clear_gate_failure(project, names)
+        say("fast checks and the step's tests green — the affected tests not run; `spry.py gate` runs them"
+            if step_tests or related else "fast checks green — tests not run; `spry.py gate` runs them")
+        return 0
+    clear_gate_failure(project)
+    if fingerprint:
+        os.makedirs(native(os.path.dirname(stamp_path)), exist_ok=True)
+        green = {"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), **({"mode": mode} if mode else {})}
+        write(stamp_path, json.dumps(green) + "\n")
+        share_green(project, green)
+        say(f"green{' (' + mode + ')' if mode else ''} — stamped; until the code changes, the gate runs only `spry check`")
+    return 0
+
+
+SHARED_GREENS = 50
+
+
+def shared_greens_path(project: Project) -> str:
+    return os.path.join(pace_root(project), ".spry", "greens.json")
+
+
+def shared_greens(project: Project) -> list:
+    """The clone's last green stamps, newest last. The code fingerprint hashes file contents, not
+    where they sit, so a pass in one worktree vouches for the same code in another — the merge run
+    from a second worktree, or a branch checked out again after another was gated."""
+    try:
+        greens = json.loads(read(shared_greens_path(project)))
+    except (OSError, ValueError):
+        return []
+    return [g for g in greens if isinstance(g, dict) and g.get("code")] if isinstance(greens, list) else []
+
+
+def share_green(project: Project, green: dict) -> None:
+    """Add `green` to the clone's stamps, keeping the last `SHARED_GREENS`. Never fails the gate."""
+    try:
+        greens = [g for g in shared_greens(project) if g.get("code") != green["code"]] + [green]
+        path = shared_greens_path(project)
+        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+        write(path, json.dumps(greens[-SHARED_GREENS:]) + "\n")
+    except OSError:
+        pass
+
+
+def code_changed_since(project: Project, base: str) -> bool:
+    """Did anything outside `checks.docs` change between `base` and the working tree? True when unsure."""
+    if git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        return True
+    done = git(project.root, "diff", "--relative", "--name-only", "--no-renames", base, "--", ".")
+    if done.returncode != 0:
+        return True
+    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    return any(not any(g.match(path) for g in docs) for path in done.stdout.split("\n") if path)
+
+
+def branch_changes(project: Project):
+    """(`origin/<main>`, [paths]) — every file the branch changed since it left the main branch, working
+    tree, deletions and untracked files included; None when unsure. From the fork point, so what a
+    rebase brought in, or what the main branch did since, is not the branch's."""
+    main = f"{REMOTE}/{main_branch(project)}"
+    fork = git(project.root, "merge-base", main, "HEAD")
+    if fork.returncode != 0 or not fork.stdout.strip():
+        return None
+    done = git(project.root, "diff", "--relative", "--name-only", "--no-renames", fork.stdout.strip(), "--", ".")
+    new = git(project.root, "ls-files", "-o", "--exclude-standard", "--", ".")
+    if done.returncode != 0 or new.returncode != 0:
+        return None
+    paths = set(filter(None, done.stdout.split("\n")))
+    paths |= {p for p in filter(None, new.stdout.split("\n")) if not SKIP_DIRS.intersection(p.split("/")[:-1])}
+    return main, sorted(paths)
+
+
+def documents_only(project: Project, paths: list) -> bool:
+    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    return all(any(g.match(path) for g in docs) for path in paths)
+
+
+def tests_only(project: Project, paths: list):
+    """([test files to run], why not) — the branch changed test files and nothing else outside
+    `checks.docs`. `why not` names what sends it to the affected tests after all: a test file another
+    file mentions (a shared helper its importers would need), or one no falsify runner takes.
+    (None, None) when the branch changed anything else."""
+    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    code = [p for p in paths if not any(g.match(p) for g in docs)]
+    tests = project._test_globs()
+    if not code or not all(any(g.match(p) for g in tests) for p in code):
+        return None, None
+    for path in code:
+        if not TEST_FILE_NAME.match(os.path.basename(path)):
+            return code, f"{path} is not named as a test file, so tests that never name it may use it"
+        # A mention is enough: it may be an import. Wrong only in sending the gate the long way.
+        stem = os.path.splitext(os.path.basename(path))[0]
+        done = git(project.root, "grep", "-l", "-F", "--untracked", "-e", stem, "--", ".")
+        if done.returncode not in (0, 1):
+            return code, f"`git grep` failed on {path}"
+        for other in filter(None, done.stdout.split("\n")):
+            if other not in code and not any(g.match(other) for g in docs):
+                return code, f"{other} mentions {path}"
+    present = [p for p in code if os.path.isfile(native(os.path.join(project.root, p)))]
+    try:
+        group_files(project, present)
+    except PlanError as e:
+        return code, str(e)
+    return present, None
+
+
+# ---------------------------------------------------------------- review-check
+
+REVIEW_EVENTS = ("COMMENT", "REQUEST_CHANGES", "APPROVE")
+SUGGESTION = re.compile(r"^(`{3,})suggestion[ \t]*\n(.*?)^\1[ \t]*$", re.S | re.M)
+
+
+def diff_lines(diff: str) -> dict:
+    """{path: {side: {line: (hunk, text)}}} — the lines of a unified diff GitHub lets a comment sit on."""
+    files, old_path, current, hunk, left, right = {}, None, None, 0, 0, 0
+    for raw in diff.split("\n"):
+        if raw.startswith("diff --git "):
+            current = None
+        elif raw.startswith("--- "):
+            old_path = raw[6:] if raw.startswith("--- a/") else None
+        elif raw.startswith("+++ "):
+            path = raw[6:] if raw.startswith("+++ b/") else old_path
+            current = files.setdefault(path, {"LEFT": {}, "RIGHT": {}}) if path else None
+        elif raw.startswith("@@ ") and current is not None:
+            m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", raw)
+            if m:
+                hunk, left, right = hunk + 1, int(m.group(1)), int(m.group(2))
+        elif current is not None and hunk and raw[:1] in (" ", "+", "-"):
+            if raw[0] in " -":
+                current["LEFT"][left] = (hunk, raw[1:])
+                left += 1
+            if raw[0] in " +":
+                current["RIGHT"][right] = (hunk, raw[1:])
+                right += 1
+    return files
+
+
+def review_check(payload, diff: str, own: bool = False) -> list:
+    """What GitHub would refuse, or a reader would trip on, in a review payload — before it is posted."""
+    if not isinstance(payload, dict):
+        return ["the payload is not a JSON object"]
+    problems = []
+    if not isinstance(payload.get("commit_id"), str) or not payload["commit_id"].strip():
+        problems.append("commit_id: missing — use the pull request's headRefOid")
+    event = payload.get("event")
+    if event not in REVIEW_EVENTS:
+        problems.append(f"event: {event!r} is not one of {', '.join(REVIEW_EVENTS)}")
+    elif own and event != "COMMENT":
+        problems.append(f"event: GitHub refuses {event} on your own pull request — use COMMENT")
+    if not isinstance(payload.get("body"), str) or not payload["body"].strip():
+        problems.append("body: empty — one line saying what the review found")
+    comments = payload.get("comments", [])
+    if not isinstance(comments, list):
+        return problems + ["comments: not a list"]
+    files, spans = diff_lines(diff), []
+    for n, c in enumerate(comments, 1):
+        if not isinstance(c, dict):
+            problems.append(f"comment {n}: not a JSON object")
+            continue
+        path, line, start = c.get("path"), c.get("line"), c.get("start_line", c.get("line"))
+        where = f"comment {n} ({path}:{line})"
+        if not isinstance(c.get("body"), str) or not c["body"].strip():
+            problems.append(f"{where}: empty body")
+        if not isinstance(path, str) or type(line) is not int or type(start) is not int:
+            problems.append(f"{where}: needs path, and line (and start_line) as numbers")
+            continue
+        side = c.get("side", "RIGHT")
+        if side not in ("LEFT", "RIGHT") or c.get("start_side", side) != side:
+            problems.append(f"{where}: side and start_side must both be RIGHT, or both LEFT")
+            continue
+        if start >= line and "start_line" in c:
+            problems.append(f"{where}: start_line {start} must be above line {line} — leave it out for one line")
+            continue
+        if path not in files:
+            problems.append(f"{where}: {path} is not in the pull request's diff")
+            continue
+        lines = files[path][side]
+        outside = [k for k in range(start, line + 1) if k not in lines]
+        if outside:
+            problems.append(f"{where}: line {outside[0]} is outside the diff — a comment sits only on lines the diff shows")
+            continue
+        if len({lines[k][0] for k in range(start, line + 1)}) > 1:
+            problems.append(f"{where}: lines {start}–{line} span two parts of the diff — split the comment")
+            continue
+        body = c.get("body") or ""
+        found = SUGGESTION.findall(body)
+        if len(found) != len(re.findall(r"^`{3,}suggestion", body, re.M)):
+            problems.append(f"{where}: a suggestion block is not closed")
+            continue
+        if not found:
+            continue
+        if side == "LEFT":
+            problems.append(f"{where}: a suggestion replaces new lines — anchor it on the RIGHT side")
+        elif len(found) > 1:
+            problems.append(f"{where}: {len(found)} suggestions in one comment — one per comment, on exactly the lines it replaces")
+        elif found[0][1].rstrip("\n") == "\n".join(lines[k][1] for k in range(start, line + 1)) and found[0][1]:
+            problems.append(f"{where}: the suggestion is the same as the lines it replaces")
+        for other, (p, a, b) in spans:
+            if p == path and a <= line and start <= b:
+                problems.append(f"{where}: its suggestion overlaps comment {other}'s — fold one into the other")
+        spans.append((n, (path, start, line)))
+    return problems
+
+
