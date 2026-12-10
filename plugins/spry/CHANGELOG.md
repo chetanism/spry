@@ -228,6 +228,17 @@ Format:
 
 ## 0.116.0 · 2026-12-10
 
+### CH-151 · `/spry:retro` is cut
+
+- **Touches:** `skills/retro` (removed), `process/chat.md` (*Audience*)
+- **Why:** never run in either project in the five weeks since it was built; `/spry:pace` and
+  `/spry:memory-check` were each run alone. Its one join, a memory beside a pace finding, is a
+  reading the person makes from the two reports.
+- **Adapt:** nothing.
+- **Migrate:** in `spry/process/chat.md`, *Audience*: "7 in `pace`, `retro` and `memory-check`"
+  becomes "7 in `pace` and `memory-check`". With another agent, run `install` again, then delete
+  `spry/skills/retro.md` if it is still there.
+
 ### Taken with the tool
 
 - CH-150 · Nine reports and settings start only when you type them — `pace`, `tidy`,

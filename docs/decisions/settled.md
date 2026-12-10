@@ -183,3 +183,7 @@ records why, and what was weighed. Section numbers (§n) are `DESIGN.md`'s.
   planning skills were wanted — a request in words, a `1a` answer, 89 subagents running slices —
   against about 50 not asked for, and the descriptions are cached, under 1% of a slice. `test-all`
   stays model-started: both projects' catch-up mode starts it before merging shared code.
+- 2026-12-10 — `/spry:retro` is cut (CH-151), reversing 2026-10-31. It was never run in either
+  project in the five weeks since it was built; `/spry:pace` and `/spry:memory-check` were each
+  run alone. Its one join, a memory beside a pace finding, is a reading
+  the person makes from the two reports.
