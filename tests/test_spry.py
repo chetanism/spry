@@ -7516,5 +7516,23 @@ class Proc(Base):
         self.assertNotIn("## Close —", review)
 
 
+
+class Snapshot(unittest.TestCase):
+    """What the tool shows the world stays as `tests/snapshots/cli.json` records it: every command's
+    arguments, and what the read-only commands print for the worked example. A change meant to show
+    differently rewrites it: `python3 tests/snapshot.py --update`."""
+
+    def test_the_commands_and_their_output_are_as_recorded(self):
+        sys.path.insert(0, HERE)
+        import snapshot
+        with open(snapshot.SNAPSHOT, encoding="utf-8") as f:
+            recorded = json.load(f)
+        now = json.loads(json.dumps(snapshot.current(), sort_keys=True))
+        self.assertEqual(recorded["cli"], now["cli"], "a command's arguments changed")
+        for argv, out in recorded["example"].items():
+            self.assertEqual(out, now["example"].get(argv), f"`{argv}` prints something else")
+        self.assertEqual(sorted(recorded["example"]), sorted(now["example"]))
+
+
 if __name__ == "__main__":
     unittest.main()
