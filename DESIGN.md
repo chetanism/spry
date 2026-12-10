@@ -1064,6 +1064,12 @@ file is checked in; `build.py --check` fails a hand edit. Each command registers
 code — its arguments, its handler, and whether it needs no project, only the files it touches, or
 the plan — and `main` is the table.
 
+**Config:** every key of `spry.config.json` is in one table, `CONFIG` (`src/spry/config.py`): its
+kind, its default — the only place a default is written — and what it means; the site's
+configuration page lists the same keys. `check` refuses a key that is not in it, naming the keys
+of its block, and warns on a value of the wrong kind; a key a release retired keeps its own warning
+until it is removed.
+
 | Command | Does |
 |---|---|
 | `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides; with `--base`, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, and IDs the branch and the base both took |

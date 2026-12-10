@@ -17,8 +17,7 @@ PACE_GROUPS = (("agent", ("agent",)), ("checks", ("gate", "falsify", "tests", "f
                ("you", ("you", "question")), ("you elsewhere", ("elsewhere",)),
                ("waits", ("background", "session", "lock", "wake")))
 PACE_PHASES = ("open", "build", "close", "review", "fixes", "merge", "other")
-PACE_FLAGS = {"falsify_share": 0.2, "session_share": 0.2, "lock_share": 0.15, "merge_wait_share": 0.5, "review_agents": 3,
-              "lone_share": 0.15}
+PACE_FLAGS = default("pace.flags")
 PACE_LONE_MIN = 20   # requests that called a tool, before the share of reads in a row is worth a flag
 PACE_LIMIT = 590       # a tool call this long ran into the agent's 10-minute limit
 PACE_OTHER = re.compile(r'^\{"type":\s*"(?!(?:user|assistant|system)")')  # a record pace never reads, by its first key
@@ -27,8 +26,8 @@ PACE_RUNNERS = {"pytest", "vitest", "jest", "playwright", "mocha", "ava"}
 PACE_ORDER = ("gate", "falsify", "tests", "fast", "polling", "spry", "stack", "gh", "git")
 # Spend is in input-token equivalents: what each kind of token costs against one fresh input token.
 # These are the usual price ratios, not looked-up prices — `pace.token_weights` replaces any of them.
-PACE_WEIGHTS = {"input": 1.0, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2.0, "output": 5.0}
-PACE_BUCKETS = (300, 700, 1300, 2500)   # changed lines: where one size bucket ends and the next starts
+PACE_WEIGHTS = default("pace.token_weights")
+PACE_BUCKETS = tuple(default("pace.buckets"))   # changed lines: where one size bucket ends and the next starts
 PACE_AGENTS = ("build", "design review", "review", "fix", "tests", "other")   # what a subagent was for
 PACE_LAUNCHED = re.compile(r"async agent launched.*?\bagentId:\s*([\w-]+)", re.I | re.S)
 PACE_HAND_BACK = "[Subagent hand-back]"
@@ -43,7 +42,7 @@ def pace_config(project: Project) -> dict:
     except (TypeError, ValueError, AttributeError):
         raise SystemExit("spry.config.json: pace.token_weights takes a number for each kind of token, "
                          "and pace.buckets a list of line counts")
-    return {"away": float(conf.get("away", 30)) * 60, "logs": list(conf.get("logs") or []), "flags": flags,
+    return {"away": float(conf.get("away", default("pace.away"))) * 60, "logs": list(conf.get("logs") or []), "flags": flags,
             "weights": weights, "buckets": buckets or list(PACE_BUCKETS)}
 
 

@@ -164,7 +164,7 @@ def hook_cited_criteria(project: Project, payload: dict) -> dict | None:
 
 def check_file(project: Project, path: str, text: str) -> list:
     """`check` of one document by its text: front-matter, budget, guides and placeholders, links, glossary."""
-    gloss = os.path.join(project.root, project.config.get("glossary", "spry/knowledge/glossary.md"))
+    gloss = os.path.join(project.root, project.config.get("glossary", default("glossary")))
     terms = glossary_terms(read(gloss)) if os.path.isfile(native(gloss)) else []
     project.problems = []
     fm = {}

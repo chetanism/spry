@@ -238,13 +238,13 @@ def lock_config(project: Project) -> dict | None:
     """`checks.lock` as {"slots": n, "long": minutes or None}, or None when off. `true` is one slot;
     `{"slots": 2, "long": 5}` is two, and a run of five minutes or more — or of no known time — takes
     only the first, so one long run never holds up a short one and two long ones never run together."""
-    on = (project.config.get("checks") or {}).get("lock", False)
+    on = (project.config.get("checks") or {}).get("lock", default("checks.lock"))
     if on is False:
         return None
     if on is True:
         return {"slots": 1, "long": None}
     if isinstance(on, dict) and set(on) <= {"slots", "long"}:
-        slots, long = on.get("slots", 2), on.get("long")
+        slots, long = on.get("slots", default("checks.lock.slots")), on.get("long")
         if (isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1
                 and (long is None or isinstance(long, (int, float)) and not isinstance(long, bool) and long > 0)):
             return {"slots": slots, "long": float(long) if long is not None else None}
@@ -903,7 +903,7 @@ def parallel_blocker(project: Project, plan: list):
 
 
 def jobs_for(project: Project, wanted, controls: int) -> int:
-    setting = wanted if wanted is not None else project.config.get("falsify", {}).get("parallel", False)
+    setting = wanted if wanted is not None else project.config.get("falsify", {}).get("parallel", default("falsify.parallel"))
     if setting is True:
         setting = max(2, (os.cpu_count() or 2) // 2)
     try:
@@ -971,7 +971,7 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         whole = left
     plan = [e for e in whole if not e["_unnamed"]]
     table = runners(project)
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
     unnamed = {id(e): (e, "survived", f"no test names {source_name(e['file'])}") for e in whole if e["_unnamed"]}
     for entry, _result, note in unnamed.values():
@@ -1087,7 +1087,7 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
         return out
     say(f"before · {len(again)} survivor{'s' if len(again) != 1 else ''} again at {ref} ({fork[:9]})")
     table = runners(project)
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
     plan = [e for _n, e in again]
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
     whole, resolved, stopped = [], set(), False
@@ -1311,7 +1311,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     import queue
 
     commit = commit or git(project.root, "rev-parse", "HEAD").stdout.strip()
-    home = falsify_home(project) if project.config.get("falsify", {}).get("keep_worktrees", True) is not False else None
+    home = falsify_home(project) if project.config.get("falsify", {}).get("keep_worktrees", default("falsify.keep_worktrees")) is not False else None
     held = take_home(home) if home else None
     if home and not held:
         say("another run holds the kept worktrees — fresh ones for this run")
@@ -1721,7 +1721,7 @@ FALLBACK_CONTROLS = 5
 
 
 def control_rule(project: Project) -> str:
-    rule = project.config.get("falsify", {}).get("controls", "guards")
+    rule = project.config.get("falsify", {}).get("controls", default("falsify.controls"))
     if rule not in CONTROL_RULES:
         raise PlanError(f"falsify.controls must be one of {', '.join(CONTROL_RULES)}, not {rule!r}")
     return rule
@@ -2166,7 +2166,7 @@ def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = N
     whole — reading the lcov file each run writes there."""
     cover = coverage_config(project) or {}
     table = runners(project)
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
     reached: dict = {}
     notes = []
     for (index, cwd), files in group_files(project, list(tests)).items():
@@ -2231,7 +2231,7 @@ def scratch_tree(project: Project, commit: str, say=print):
             if not os.path.exists(native(link)):
                 os.makedirs(native(os.path.dirname(link)), exist_ok=True)
                 borrow(os.path.join(project.root, rel), link, rel, pnpm)
-        prepare_slot(project, inner, env, int(project.config.get("falsify", {}).get("timeout", 600)), say)
+        prepare_slot(project, inner, env, int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout"))), say)
         yield inner, env
     finally:
         if all(unborrow(os.path.join(inner, rel)) for rel in share):
@@ -2545,7 +2545,7 @@ def cmd_falsify(project, args) -> int:
             print("\n".join(falsify_estimate_tests(project, args.tests)))
             return 0
         if args.action == "suggest":
-            base = args.base or project.config.get("main_branch", "main")
+            base = args.base or project.config.get("main_branch", default("main_branch"))
             notes: list = []
             plan = falsify_suggest(project, args.slice, base, notes=notes, whole=args.whole)
             out = args.out or os.path.join(project.root, ".spry", "falsify", f"{args.slice}.json")

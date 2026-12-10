@@ -423,6 +423,55 @@ class Check(Base):
             self.assertFalse([p for p in problems(fine) if "introduced_by" in p], fine)
 
 
+class ConfigSchema(Base):
+    """Every key of spry.config.json is in one table (`CONFIG`): check refuses one spry never had."""
+
+    def problems(self, config):
+        t = self.tree_files({**base(), "spry/spry.config.json": json.dumps({**CONFIG, **config})})
+        return [(p.level, p.message) for p in spry.check(t.project()) if "spry.config.json" in p.path]
+
+    def test_a_key_spry_never_had_is_an_error_naming_its_neighbours(self):
+        found = self.problems({"falsify": {"timout": 60}, "colour": "red"})
+        self.assertIn(("error", "`colour` is not a spry setting"), found)
+        self.assertTrue(any(level == "error" and m.startswith("`falsify.timout` is not a spry setting — under "
+                                                              "`falsify`:") and "`timeout`" in m for level, m in found))
+
+    def test_a_value_of_the_wrong_kind_warns(self):
+        found = self.problems({"falsify": {"timeout": "ten"}, "hooks": {"session": 1}})
+        self.assertIn(("warning", '`falsify.timeout` is "ten" — it takes number'), found)
+        self.assertIn(("warning", "`hooks.session` is 1 — it takes bool"), found)
+        self.assertFalse(any(level == "error" for level, _ in found))
+
+    def test_a_map_takes_any_key_and_a_retired_key_says_only_what_replaced_it(self):
+        self.assertEqual(self.problems({"budgets": {"docs/**": 40}, "team": {"review": {"src/**": ["dev"]}}}), [])
+        found = self.problems({"slices": {"pick": "first"}, "planning": {"review": True}})
+        self.assertFalse(any("not a spry setting" in m for _, m in found), found)
+        self.assertTrue(any("`slices.pick` is gone" in m for _, m in found))
+
+    def test_the_defaults_the_tool_uses_are_the_table_s(self):
+        self.assertEqual(spry.STEP_DEFAULTS, {"max": 5, "max_lines": 800, "step_lines": 0})
+        self.assertEqual(spry.DEFAULT_DOCS, ["spry/**", "**/*.md"])
+        spry.DEFAULT_DOCS.append("x")
+        self.addCleanup(spry.DEFAULT_DOCS.pop)
+        self.assertEqual(spry.default("checks.docs"), ["spry/**", "**/*.md"], "a default is a copy of its own")
+
+    def test_the_config_reference_lists_every_key(self):
+        with open(os.path.join(REPO, "site", "reference", "config.html"), encoding="utf-8") as f:
+            page = f.read()
+        listed = {re.sub(r"<[^>]+>", "", cells[0]).strip()
+                  for cells in (re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)
+                                for row in re.findall(r"<tr>(.*?)</tr>", page, re.S)) if cells} - {"Key"}
+        self.assertEqual(sorted(listed - set(spry.CONFIG_KEYS)), [], "the page lists a key the table lacks")
+        unlisted = [k for k, (kind, _, _) in spry.CONFIG_KEYS.items()
+                    if kind != "object" and k not in listed and k.rsplit(".", 1)[0] not in listed]
+        self.assertEqual(unlisted, [], "a key neither the page nor its block's row describes")
+
+    def test_both_templates_and_the_example_are_clean(self):
+        for path in ("plugins/spry/process/templates/spry.config.json", "docs/example/spry/spry.config.json"):
+            with open(os.path.join(REPO, path), encoding="utf-8") as f:
+                self.assertEqual(spry.config_problems(json.load(f)), [], path)
+
+
 class Status(Base):
     def done(self, t, ident):
         p = t.project()

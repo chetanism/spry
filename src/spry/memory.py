@@ -5,7 +5,7 @@
 # an index (MEMORY.md, loaded into every session) and one file per fact. `memory-check` finds what
 # can be told for certain — the index against the files, dates gone by, and the IDs, pull requests,
 # commits and paths the memories name — and leaves what a claim means to `/spry:memory-check`.
-MEMORY_DEFAULTS = {"index_lines": 60, "index_bytes": 8000, "line_chars": 200, "stale_days": 30}
+MEMORY_DEFAULTS = defaults("memory", "index_lines", "index_bytes", "line_chars", "stale_days")
 # Claude Code loads the index's first 200 lines or 25 KB, whichever comes first; a session never sees the rest.
 MEMORY_LOADED, MEMORY_LOADED_BYTES = 200, 25_000
 MEMORY_TYPES = ("user", "feedback", "project", "reference")

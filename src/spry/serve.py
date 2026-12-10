@@ -685,7 +685,7 @@ def serve_page(project: Project, title: str, main: str, current: Item | None = N
     nav = [("Home", os.path.join(s, "README.md")), ("Roadmap", os.path.join(project.plan_dir, "README.md")),
            ("Backlog", os.path.join(s, "BACKLOG.md")), ("Coverage", os.path.join(s, "COVERAGE.md")),
            ("Done", os.path.join(s, "DONE.md")), ("Knowledge", os.path.join(s, "knowledge")),
-           ("Glossary", os.path.join(project.root, project.config.get("glossary", "spry/knowledge/glossary.md"))),
+           ("Glossary", os.path.join(project.root, project.config.get("glossary", default("glossary")))),
            ("AGENTS.md", os.path.join(project.root, "AGENTS.md"))]
     links = "".join(f'<a href="{serve_href(project, p)}{"/" if os.path.isdir(native(p)) else ""}">{label}</a>'
                     for label, p in nav if os.path.exists(native(p)))

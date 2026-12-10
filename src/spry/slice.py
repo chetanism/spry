@@ -191,7 +191,7 @@ def take(project: Project, slice_id: str, part: str = "build", force: bool = Fal
 
 RUN_ENV = "SPRY_RUN"   # set for every session `run` starts; the merge hook and `merge-finish` refuse under it
 RUN_NO_MERGE = "this session was started by `spry.py run`, with nobody at the keyboard: the merge is the person's — they run /spry:merge"
-RUN_DEFAULTS = {"command": ["claude"], "args": [], "models": {}, "review": "ask", "timeout": 90, "max_sessions": 12}
+RUN_DEFAULTS = defaults("run", "command", "args", "models", "review", "timeout", "max_sessions")
 RUN_SKILL = {"plan": "slice-plan", "build": "slice-build", "close": "slice-close"}
 RUN_ASKS = re.compile(r"^\W*(ASK|BLOCKED)\W*$", re.M)
 RUN_NOTE = ("This session was started by `spry.py run`: nobody is at the keyboard, and each skill runs in a session of "
@@ -345,7 +345,7 @@ def run_slice(project: Project, slice_id: str, answer: str | None = None, dry_ru
 
 STEP_HEAD = re.compile(r"^Step\s+(\d+)\s*(?:·|—|–|-|:)\s*(\S.*)$")
 STEP_COVERS = re.compile(r"^\s*(?:-\s*)?Covers:\s*(.*)$", re.I)
-STEP_DEFAULTS = {"max": 5, "max_lines": 800, "step_lines": 0}
+STEP_DEFAULTS = defaults("slices.steps", "max", "max_lines", "step_lines")
 # Only `fixup!`: a `squash!` fold keeps its own message after the step's, so `Step:` is no longer
 # the last paragraph and git stops reading it as a trailer.
 FIXUP_SUBJECT = ("fixup! ",)

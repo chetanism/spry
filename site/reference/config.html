@@ -24,6 +24,12 @@ code. <code>/spry:init</code> or <code>/spry:adopt</code> writes it from your an
 it by hand.</p>
 
 <div class="callout note">
+  <span class="callout-title"><code>check</code> knows every key</span>
+  <p>A key spry never had — a typo, usually — is an error, naming the keys its block takes. A value of
+  the wrong kind, a word where a number goes, is a warning. Every key and its default is on this page.</p>
+</div>
+
+<div class="callout note">
   <span class="callout-title">It lives inside <code>spry/</code></span>
   <p>Not at the repository root. The tool finds the project by looking for
   <code>spry/spry.config.json</code> in the current folder and its parents.</p>
