@@ -1138,6 +1138,16 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 
+**Who starts a skill.** Fourteen carry `disable-model-invocation`, so only a person starts them and
+their descriptions stay out of every session: `init`, `adopt`, `update`, `contribute` and
+`prelaunch`, which set up, change the whole project or send something out; and the reports and
+settings a person wants when they want them — `pace`, `tidy`, `test-review`,
+`memory-check`, `work-report`, `explore`, `test-scenarios`, `security-audit` and `tone`. The
+others the model may start too: a person names them in words, answers an ask with `1a`, or a
+subagent runs a slice; `test-all` stays with them because a project's catch-up mode starts it
+before merging shared code. Counted 2026-12-10 in both projects' transcripts, those were about 340
+wanted starts of the slice and planning skills, against about 50 not asked for.
+
 Every review — at close, of a work order, of a plan item — is done by the plugin's `spry:reviewer`
 agent (`agents/reviewer.md`): its tools are Bash, Read, Grep and Glob, so it cannot edit, and
 its prompt holds the one call that gives it its checks and its target.

@@ -1,6 +1,7 @@
 ---
 name: security-audit
 description: Review the product, a milestone, an area or a branch against the project's security rules. Report only; never fixes.
+disable-model-invocation: true
 argument-hint: "[scope: product | milestone ID | area | branch]"
 ---
 

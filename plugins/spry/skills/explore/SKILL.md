@@ -1,6 +1,7 @@
 ---
 name: explore
 description: Exploratory manual testing: a seeded, replayable walk over a real instance. Report only. Use when asked to manually test or smoke-test.
+disable-model-invocation: true
 argument-hint: "[area] [sanity | regular | deep | adversarial] [seed to replay]"
 ---
 

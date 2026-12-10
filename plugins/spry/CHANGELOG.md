@@ -225,3 +225,14 @@ Format:
   name for their runner (`coverage_named`, or `falsify.coverage.named`), `--whole`'s note counted the
   changed tests as run "by name" while their whole files ran, reaching more than they do. The note
   now names those files, and `check` warns about a runner that runs tests by name but not coverage.
+
+## 0.116.0 · 2026-12-10
+
+### Taken with the tool
+
+- CH-150 · Nine reports and settings start only when you type them — `pace`, `tidy`,
+  `test-review`, `memory-check`, `work-report`, `explore`, `test-scenarios`, `security-audit` and
+  `tone` carry `disable-model-invocation`, so their descriptions leave every session (about 1,030
+  tokens of descriptions to about 640). The model started them 8 times in both projects' transcripts.
+  The slice and planning skills stay model-started: about 340 of their starts were wanted — a
+  request in words, an answer to an ask, a subagent running a slice — against about 50 not asked for.

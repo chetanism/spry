@@ -1,6 +1,7 @@
 ---
 name: tidy
 description: Find the mess agents leave — the same code written again, tests that retest or cost more than they prove — since the last tidy or in one area; each chosen finding becomes a task that moves code or tests, never both. Report only. Use when asked to tidy or clean up code or tests.
+disable-model-invocation: true
 argument-hint: "[package, folder or feature — default: what changed since the last tidy]"
 ---
 

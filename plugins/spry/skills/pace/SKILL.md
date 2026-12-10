@@ -1,6 +1,7 @@
 ---
 name: pace
 description: Read where slices' time and tokens went and propose what to change, each with its evidence. Report only. Use when slices feel slow.
+disable-model-invocation: true
 argument-hint: "[SL-n | --since YYYY-MM-DD | --last N | --compare POINT, optional]"
 ---
 

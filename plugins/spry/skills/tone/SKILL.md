@@ -1,6 +1,7 @@
 ---
 name: tone
 description: Set how technical the agent's replies are for you, from 1 to 10, or reset to each document's default.
+disable-model-invocation: true
 argument-hint: "<1-10 | reset>"
 ---
 
