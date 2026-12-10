@@ -21,6 +21,9 @@
 <p class="lead"><code>spry.py</code> is one Python file — standard library only, Python 3.10 or
 newer — copied into every project at <code>spry/tool/spry.py</code>. The skills call it; CI calls it;
 you can call it too. This page lists every command.</p>
+<p>spry builds that file from its source in modules. Each part of the file starts with a line
+<code># module: &lt;name&gt;.py</code>, which says where a line comes from; nothing else about it
+differs from a file written whole.</p>
 
 <div class="callout tip">
   <span class="callout-title">You rarely type these yourself</span>

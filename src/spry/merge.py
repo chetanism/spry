@@ -1,0 +1,706 @@
+# ---------------------------------------------------------------- merge-check / merge-message
+
+def falsify_table(item: Item) -> list:
+    """Cells of each result row in the slice's Falsify table, row keys left out."""
+    return falsify_table_of(item.text)
+
+
+def falsify_table_of(text: str) -> list:
+    lines = section_lines(text, "Falsify") or []
+    rows = [[ROW_KEY.sub("", c) for c in cells] for _i, cells in table_rows(lines)]
+    return [r for r in rows if r and r[0].lower() != "control"]
+
+
+LOST_TEST = re.compile(r"caught at \S+: this branch lost")
+
+
+def falsify_outcomes(text: str) -> dict | None:
+    """What a slice's Falsify table returned (CH-122): survivors a test now notices, survivors accepted with
+    a reason, tests the branch lost (`caught at <ref>`), and the rest. None when it has no table."""
+    rows = [r for r in falsify_table_of(text) if len(r) >= 4]
+    if not rows:
+        return None
+    results = [r[-1].strip() for r in rows]
+    # Only the tool's own row: a reason written by hand may say "caught at" of something else.
+    lost = [r for r in results if r.startswith("survived") and LOST_TEST.search(r)]
+    out = {"controls": len(results), "caught": sum(1 for r in results if r.startswith("caught")),
+           "turned": sum(1 for r in results if r.startswith("caught") and TURNED in r),
+           "lost": len(lost),
+           "skipped": sum(1 for r in results if r.startswith("skipped")),
+           "unreliable": sum(1 for r in results if r.startswith("unreliable"))}
+    survived = [r for r in results if r.startswith("survived") and r not in lost and not NOTHING_LOST_ROW.search(r)]
+    out["accepted"] = sum(1 for r in survived if re.match(r"survived\s*(?:—|–|--|-)\s*\S", r) and not PENDING_ROW.match(r))
+    out["open"] = len(survived) - out["accepted"]
+    return out
+
+
+def falsify_outcomes_said(f: dict) -> str:
+    return (f"{f['turned']} survivor{'s' if f['turned'] != 1 else ''} now caught by a test, {f['accepted']} accepted"
+            + (f", {f['open']} with no reason yet" if f["open"] else "") + (f", {f['lost']} lost a test" if f["lost"] else "")
+            + f" — of {f['controls']} controls")
+
+
+def falsify_keys(item: Item) -> set:
+    return {m.group(1) for _i, line in section_lines(item.text, "Falsify") or [] for m in ROW_KEY.finditer(line)}
+
+
+def falsify_pending_keys(item: Item) -> set:
+    """The keys of rows a cut run left pending: the next piece runs them again."""
+    out = set()
+    for _i, line in section_lines(item.text, "Falsify") or []:
+        cells = re.split(r"(?<!\\)\|", line.strip().strip("|"))
+        if len(cells) >= 4 and PENDING_ROW.match(cells[-1].strip()):
+            out |= {m.group(1) for m in ROW_KEY.finditer(line)}
+    return out
+
+
+def merge_check(project: Project, slice_id: str, base: str | None = None) -> list:
+    """[(status, line)] — status `ok`, `warn` (merge may go ahead, someone must act) or `block`."""
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    out = []
+    out.append(("ok", "state is closed") if item.state == "closed"
+               else ("block", f"state is `{item.state}` — run /spry:slice-close first"))
+    out.append(("ok", f"closed {closed_on(item)}") if closed_on(item)
+               else ("block", "no `closed:` date — set it to the day the slice closed (YYYY-MM-DD)"))
+    out.append(("ok", f"built by {owner_of(item)}") if owner_of(item)
+               else ("block", f"no `owner:` — who built it: `link {item.id} --owner`"))
+    out.append(("ok", f"PR #{item.fm['pr']}") if str(item.fm.get("pr", "")).isdigit()
+               else ("block", "no `pr:` number in the slice"))
+    out += design_review_lines(project, item, base)
+    if close_review(item.text):
+        out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
+    rows = falsify_table(item)
+    if not rows and base and not added_or_none(project, base) and loosened_tests(project, base):
+        out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove they notice what "
+                             f"they did: `falsify suggest {item.id} --whole`, then `falsify run … --before {base} "
+                             f"--record {item.id}`"))
+    elif not rows and base and not added_or_none(project, base):
+        out.append(("ok", "falsify: the branch adds no source lines — nothing to falsify"))
+    elif not rows:
+        out.append(("block", "no falsify results — run `falsify run … --record` at close"))
+    for cells in rows:
+        result = cells[-1].strip()
+        control = cells[0].replace("\\|", "|")
+        reason = re.sub(r"^\w+\s*(—|--|-|:)?\s*", "", result)
+        if result.lower().startswith("survived — no test names"):
+            out.append(("block", f"falsify: `{control}` was not run — {reason}: write a test that does and re-run, "
+                                 "or remove `files` from the control to run every test citing its `expect`"))
+        elif PENDING_ROW.match(result):
+            out.append(("block", f"falsify: `{control}` is not finished — {reason}"))
+        elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):
+            out.append(("ok", f"falsify: `{control}` — {reason}"))
+        elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):
+            out.append(("block", f"falsify: `{control}` survived — {reason}; put back what noticed it"))
+        elif result.lower() == "survived":
+            out.append(("block", f"falsify: `{control}` survived — add a test and re-run, or write the reason after `survived`"))
+        elif result.lower().startswith("survived"):
+            out.append(("warn", f"falsify: `{control}` survived, because \"{reason}\" — a person accepts this at the merge, or it gets a test"))
+        elif result.lower().startswith("skipped"):
+            out.append(("warn", f"falsify: `{control}` was not run, because \"{reason}\" — a person accepts this at the merge, or it is run"))
+        elif result.lower().startswith("unreliable"):
+            out.append(("warn", f"falsify: `{control}` unreliable — its tests never ran green; say why or re-run"))
+    if base:
+        out += required_controls(project, item, rows, base)
+        out += criteria_and_code(project, item, base)
+        out += loosened_lines(project, base)
+        if slice_steps(item.text):
+            out += step_merge_lines(project, item, base)
+    else:
+        out.append(("warn", "no --base: the controls the diff requires and any criteria it changes were not checked"))
+    story = item.parent if item.parent and item.parent.type == "story" else None
+    for ac in (item.fm.get("covers") or []) if story else []:
+        ref = f"{story.id}/{ac}"
+        tests = len(project.tests.get(ref, []))
+        manual = project.manual.get(story.id, {}).get(ac)
+        said = [f"{tests} test{'s' if tests != 1 else ''}"] if tests else []
+        if manual:
+            said.append(f"manual {manual[3]} {manual[0]}")
+        if project.proof(story, ac)[0]:
+            out.append(("ok", f"{ref} proven — {', '.join(said)}"))
+        elif manual and manual[3] == "fail":
+            out.append(("warn", f"{ref} — the latest manual check failed ({manual[0]}, {manual[2]}); is there a bug for it?"))
+        else:
+            out.append(("warn", f"{ref} — no test cites it; QA must check it by hand after the merge"))
+    if base:
+        changed_criteria(project, base)
+        id_collisions(project, base)
+    errors = [p for p in check(project) if p.level == "error"]
+    out.append(("ok", "spry check clean") if not errors
+               else ("block", f"spry check: {len(errors)} error{'s' if len(errors) != 1 else ''} — first: {errors[0]}"))
+    for p in project.problems:
+        if p.level == "warning" and "changed since" in p.message:
+            out.append(("warn", p.message))
+    return out
+
+
+DESIGN_REVIEW = re.compile(r"(\d+)\s+Blockers?\s*,\s*(\d+)\s+Shoulds?\s*(?:—|–|--|-)\s*(\d+)\s+asked", re.I)
+
+
+def design_review(text: str) -> dict | None:
+    """What a slice's `### Design review` says: the findings that stood, and how many went to the person.
+    None when the section or its count line is missing."""
+    lines = [line for _i, line in section_lines(text, "Design review") or []]
+    for line in lines:
+        m = DESIGN_REVIEW.search(line)
+        if m:
+            found = {"blockers": int(m.group(1)), "shoulds": int(m.group(2)), "asked": int(m.group(3))}
+            # Each Blocker's line: `- Blocker: <it> → <what the plan does now>`, or `→ unchanged: <why>`.
+            answered = [l.split("→")[-1] for l in lines if re.match(r"^[-*]\s+Blocker\b", l, re.I) and "→" in l]
+            if answered:
+                found["changed"] = sum(1 for a in answered if not re.match(r"\s*unchanged\b", a, re.I))
+            return found
+    return None
+
+
+CLOSE_REVIEW = re.compile(r"(\d+)\s+Blockers?\s*,\s*(\d+)\s+Shoulds?\s*(?:,\s*(\d+)\s+Nits?)?\s*(?:—|–|--|-)\s*(\d+)\s+fixed", re.I)
+
+
+def close_review(text: str) -> dict | None:
+    """What a slice's `### Review` says: the findings that stood at the close, and how many were fixed.
+    One count line per review, summed. None when the section or a count line is missing."""
+    found = [m for m in (CLOSE_REVIEW.search(line) for _i, line in section_lines(text, "Review") or []) if m]
+    if not found:
+        return None
+    return {"reviews": len(found), "blockers": sum(int(m.group(1)) for m in found),
+            "shoulds": sum(int(m.group(2)) for m in found), "nits": sum(int(m.group(3) or 0) for m in found),
+            "fixed": sum(int(m.group(4)) for m in found)}
+
+
+def review_rejected(found: dict) -> int:
+    """Findings that stood at the close and were not fixed: the person turned them down."""
+    return max(0, found["blockers"] + found["shoulds"] + found["nits"] - found["fixed"])
+
+
+def close_review_said(found: dict) -> str:
+    return (f"{found['blockers']} Blocker, {found['shoulds']} Should, {found['nits']} Nit — {found['fixed']} fixed, "
+            f"{review_rejected(found)} rejected"
+            + (f", over {found['reviews']} reviews" if found["reviews"] > 1 else ""))
+
+
+def choices_taken(text: str) -> int | None:
+    """How many choices a slice lists under `### Choices taken` — a section a project's own process
+    may ask for; spry's does not. None when the slice has no such section."""
+    found = section_lines(text, "Choices taken")
+    return None if found is None else sum(1 for _i, line in found if re.match(r"^[-*] ", line))
+
+
+def design_review_said(found: dict) -> str:
+    return (f"{found['blockers']} Blocker, {found['shoulds']} Should — {found['asked']} asked"
+            + (f"; {found['changed']} Blocker{'s' if found['changed'] != 1 else ''} changed the plan" if "changed" in found else ""))
+
+
+def design_review_lines(project: Project, item: Item, base: str | None = None) -> list:
+    """With `slices.design_review` on, a work order nobody read before the code is a warning, and so is
+    a Blocker that was not asked. Never a block: the review is a reading, and the merge is the person's.
+    A light slice (level 0) is not read before the code; one that outgrew light with no design review
+    is a warning whatever the config says."""
+    found = design_review(item.text)
+    state = light(project, item, base, step_head(project, item, None) if base else None)
+    if state is not None and found is None:
+        fits, why = state
+        return [("ok", f"design review: not asked — light (level 0): {why}") if fits else
+                ("warn", f"design review: none — planned light (level 0), and it is not: {why}. Nobody read its "
+                         "design before the code; the review at close is in full and reads the design too")]
+    if not (project.config.get("slices") or {}).get("design_review"):
+        return []
+    if found is None:
+        return [("warn", "design review: none recorded — `slices.design_review` is on and the work order has no "
+                         "`### Design review` with `<n> Blocker, <n> Should — <n> asked` (slicing.md *Open* step 4); "
+                         "the plan was built unread")]
+    if found["asked"] < found["blockers"]:
+        return [("warn", f"design review: {design_review_said(found)} — every Blocker is an ask before any code; "
+                         f"{found['blockers'] - found['asked']} went unasked")]
+    return [("ok", f"design review: {design_review_said(found)}")]
+
+
+def added_or_none(project: Project, base: str) -> bool:
+    """Did the branch add any source line? True when unsure, so an unreadable base never waives falsify."""
+    try:
+        return any(line.strip() for _path, line in added_source(project, base))
+    except PlanError:
+        return True
+
+
+def required_controls(project: Project, item: Item, rows: list, base: str) -> list:
+    """Every control `falsify suggest` finds in the diff must have a row: the agent adds, never drops.
+    It follows `suggest`, so a line that only builds a value, or that the branch only moved, needs none."""
+    try:
+        wanted = falsify_suggest(project, item.id, base, fallback=False)
+    except PlanError as e:
+        return [("block", f"falsify: cannot list the controls the diff requires — {e}")]
+    have = {" ".join(cells[0].replace("\\|", "|").split()) for cells in rows}
+    keys = falsify_keys(item)
+    missing = [e for e in wanted if control_key(e["file"], e["find"]) not in keys
+               and " ".join(e["control"].split()) not in have]
+    if not missing:
+        return [("ok", f"falsify: all {len(wanted)} control{'s' if len(wanted) != 1 else ''} the diff adds were run")] if wanted else []
+    return [("block", f"falsify: `{e['control']}` ({e['file']}) was not run — run it, or record it as "
+                      f"`skipped — <reason>` for a person to accept") for e in missing]
+
+
+def criteria_and_code(project: Project, item: Item, base: str) -> list:
+    """Criteria changed in a branch that also changes code need the story owner's approval in the slice."""
+    edits = criteria_edits(project, base)
+    if not edits or not code_changed(project, base):
+        return []
+    approved = str(item.fm.get("criteria_approved_by") or "").strip()
+    owners = {owner_of(story) for story, *_ in edits} - {""}
+    said = "; ".join(f"{story.id}/{ac}: \"{old}\" → " + (f"\"{new}\"" if new is not None else "removed")
+                     for story, ac, old, new in edits)
+    if approved and (not owners or approved in owners):
+        return [("ok", f"criteria changed with the code, approved by {approved}: {said}")]
+    who = " or ".join(sorted(owners)) or "the story's owner"
+    return [("block", f"criteria changed in the same branch as the code — {said}. Only {who} approves this: "
+                      f"after reading it, they add `criteria_approved_by: <name>` to {item.id}")]
+
+
+def merge_message(project: Project, slice_id: str, ci_local: str | None = None) -> str:
+    """Subject, blank line, body: the slice summary, then the trailers. For `gh pr merge --squash`.
+    `ci_local`: why CI never ran — the trailer says the gate stood in for it, at which commit."""
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    pr = f" (#{item.fm['pr']})" if str(item.fm.get("pr", "")).isdigit() else ""
+    summary = [line.rstrip() for _i, line in (section_lines(item.text, "Summary") or [])
+               if line.strip() and not line.strip().startswith("<!--")]
+    trailers = [f"Slice: {item.id}"]
+    if item.parent:
+        trailers.append(f"Parent: {item.parent.id}")
+    if item.parent and item.parent.type == "story" and item.fm.get("covers"):
+        trailers.append("Covers: " + ", ".join(f"{item.parent.id}/{ac}" for ac in item.fm["covers"]))
+    if ci_local:
+        head = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip() or "?"
+        trailers.append(f"CI: did not run ({' '.join(ci_local.split())}); gate green locally at {head}")
+    steps = [f"{s['n']}. {s['title']}" for s in slice_steps(item.text) if s["n"]]
+    steps = ["Steps:"] + steps if len(steps) > 1 else []
+    return (f"{item.id} {item.title}{pr}\n\n" + ("\n".join(summary) + "\n\n" if summary else "") +
+            ("\n".join(steps) + "\n\n" if steps else "") + "\n".join(trailers) + "\n")
+
+
+# ---------------------------------------------------------------- merge-ready / merge-finish (merging.md → Merge)
+
+RUN_IN_LINK = re.compile(r"/actions/runs/(\d+)")
+
+
+def gh_json(project: Project, *args: str):
+    """`gh … --json` parsed — None when gh cannot answer."""
+    done = gh_run(project, *args)
+    try:
+        return json.loads(done.stdout) if done.stdout.strip() else None
+    except ValueError:
+        return None
+
+
+def merge_slice_pr(project: Project, given: str | None) -> tuple:
+    """(the slice, its PR number) from a PR number, `#n`, a slice ID, or — with none — the current branch."""
+    slices = project.of_type("slice")
+    given = (given or "").strip().lstrip("#")
+    if given.isdigit():
+        found = [s for s in slices if str(s.fm.get("pr", "")).lstrip("#") == given]
+        if not found:
+            raise SystemExit(f"no slice names PR #{given} in `pr:` — not a slice's pull request; merge it by "
+                             "merging.md alone, or `link <slice> --pr` first")
+    elif given:
+        found = [s for s in slices if s.id == given]
+        if not found:
+            raise SystemExit(f"no slice {given}")
+    else:
+        here = current_branch(project)
+        found = [s for s in slices if here and here in (branch_of(s), slice_branch(s))]
+        if not found:
+            raise SystemExit(f"the branch `{here or 'HEAD'}` is no slice's — name the PR or the slice")
+    if len(found) != 1:
+        raise SystemExit("more than one slice matches: " + ", ".join(s.id for s in found) + " — name one")
+    item = found[0]
+    pr = str(item.fm.get("pr", "")).lstrip("#")
+    if not pr.isdigit():
+        raise SystemExit(f"{item.id} has no `pr:` — `link {item.id} --pr <n>`")
+    return item, pr
+
+
+def has_ci(project: Project) -> bool:
+    top = tree_top(project.root) or project.root
+    flows = os.path.join(top, ".github", "workflows")
+    return os.path.isdir(native(flows)) and any(n.endswith((".yml", ".yaml")) for n in os.listdir(native(flows)))
+
+
+def ci_state(project: Project, pr: str) -> tuple:
+    """(`green` | `red` | `pending` | `not-run` | `unknown`, what it rests on) for the PR's checks. A check
+    whose run started no step never ran — a billing lock, minutes used up, an outage — and is not red."""
+    done = gh_run(project, "pr", "checks", pr, "--json", "name,bucket,link")
+    try:
+        checks = json.loads(done.stdout) if done.stdout.strip() else []
+    except ValueError:
+        checks = None
+    if checks is None or (done.returncode != 0 and not checks and "no checks" not in (done.stderr or "")):
+        return "unknown", f"gh could not read the checks: {last_line(done)}"
+    if not checks:
+        return "not-run", ("the PR has no checks though the repository has CI" if has_ci(project)
+                           else "the repository has no CI")
+    pending = [c["name"] for c in checks if c.get("bucket") == "pending"]
+    failed = [c for c in checks if c.get("bucket") in ("fail", "cancel")]
+    if failed:
+        ran = []
+        for run in sorted({m.group(1) for c in failed for m in [RUN_IN_LINK.search(c.get("link") or "")] if m}):
+            jobs = (gh_json(project, "run", "view", run, "--json", "jobs") or {}).get("jobs")
+            if not isinstance(jobs, list) or any(j.get("steps") for j in jobs):
+                ran.append(run)
+        unlinked = [c for c in failed if not RUN_IN_LINK.search(c.get("link") or "")]
+        if ran or unlinked:
+            return "red", "red: " + ", ".join(c["name"] for c in failed)
+        if not pending:
+            return "not-run", "CI could not start — " + ", ".join(c["name"] for c in failed) + " ran no step"
+    if pending:
+        return "pending", "pending: " + ", ".join(pending)
+    return "green", f"{len(checks)} check{'s' if len(checks) != 1 else ''} green"
+
+
+def base_check_errors(root: str, base: str) -> list:
+    """`check --base`'s errors, on a fresh read of the plan."""
+    project = Project(root)
+    changed_criteria(project, base)
+    changed_blocks(project, base)
+    id_collisions(project, base)
+    step_warnings(project, base)
+    return [str(p) for p in check(project) if p.level == "error"]
+
+
+MERGE_WAIT_POLL = 20   # seconds between two looks at a PR's pending checks, under `merge-ready --wait`
+
+
+def ci_wait(project: Project, pr: str, minutes: float, say=print) -> tuple:
+    """`ci_state`, after waiting up to `minutes` for pending checks to finish — on this machine, so the
+    wait costs the agent one call, not a call a look."""
+    start = time.monotonic()
+    state, said = ci_state(project, pr)
+    if state != "pending":
+        return state, said
+    say(f"… checks {said} — waiting up to {minutes:g} min")
+    while state == "pending" and time.monotonic() - start < minutes * 60:
+        time.sleep(MERGE_WAIT_POLL)
+        state, said = ci_state(project, pr)
+    say(f"… waited {pace_time(time.monotonic() - start)} for the checks")
+    return state, said
+
+
+def merge_ready(project: Project, given: str | None, say=print, wait: float | None = None) -> int:
+    """merging.md → Merge, steps 1–5: every check the merge needs, then the one ask and the command
+    that merges. Changes nothing but a stale PR body. Exit 0 ready, 1 not. With `wait`, pending checks
+    are waited for, up to that many minutes."""
+    item, pr = merge_slice_pr(project, given)
+    main = main_branch(project)
+    base = f"{REMOTE}/{main}"
+    lines: list = []
+    view = gh_json(project, "pr", "view", pr, "--json", "state,isDraft,headRefName,headRefOid,body,reviewDecision,author")
+    if not isinstance(view, dict):
+        say(f"✗ gh could not read PR #{pr} — `gh auth status`")
+        return 1
+    if view.get("state") != "OPEN":
+        say(f"✗ PR #{pr} is {str(view.get('state', '?')).lower()}, not open")
+        return 1
+    git(project.root, "fetch", "-q", REMOTE)
+    here = current_branch(project)
+    on_branch = here == view.get("headRefName")
+    head_here = git(project.root, "rev-parse", "HEAD").stdout.strip()
+    if not on_branch:
+        lines.append(("block", f"this tree is on `{here or 'HEAD'}` — `git checkout {view.get('headRefName')}`: "
+                               "merge-check reads the PR's copy of the slice"))
+    if view.get("isDraft"):
+        lines.append(("block", f"PR #{pr} is a draft — /spry:slice-close marks it ready"))
+
+    # 1. checks
+    state, said = ci_wait(project, pr, wait, say) if wait else ci_state(project, pr)
+    ci_local = None
+    if state == "green":
+        lines.append(("ok", f"checks: {said}"))
+    elif state == "pending":
+        lines.append(("block", f"checks {said} — `spry.py merge-ready {pr} --wait` waits for them, in the background"))
+    elif state in ("red", "unknown"):
+        lines.append(("block", f"checks {said} — never merge a red PR"))
+    else:
+        ci_local = said
+        dirty = git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+        if not on_branch or dirty or head_here != view.get("headRefOid"):
+            lines.append(("block", f"CI did not run ({said}); the gate stands in for it on the PR's head — "
+                                   f"check out `{view.get('headRefName')}` at {str(view.get('headRefOid'))[:7]}, "
+                                   "working tree clean, and run this again"))
+        else:
+            errors = base_check_errors(project.root, base)
+            if errors:
+                lines += [("block", f"check --base {base}: {e}") for e in errors]
+            elif gate(project, say=lambda text: say("  " + text)) != 0:
+                lines.append(("block", "CI did not run, and the gate on the PR's head is red — fix it as for red CI"))
+            else:
+                lines.append(("warn", f"CI did not run ({said}); gate green locally — the person accepts this, "
+                                      "and the commit says so"))
+
+    stop = context_stop(project, f"/spry:merge {pr}")
+    if stop:
+        say(f"… {stop} — before the ask")
+
+    # 2. the slice
+    if on_branch:
+        project = Project(project.root)
+        checked = merge_check(project, item.id, base)
+        item = project.items[item.id]
+        lines += [(level, f"merge-check: {text}") for level, text in checked]
+        if not any(level == "block" for level, _ in checked):
+            pace_on_merge_check(project, item.id)
+
+    # 3. the PR body
+    if on_branch:
+        body = pr_body(project, item.id, base)
+        if (view.get("body") or "").strip() == body.strip():
+            lines.append(("ok", "PR body is the slice file's"))
+        else:
+            done = gh_run(project, "pr", "edit", pr, "--body-file", "-", input=body)
+            lines.append(("ok", "PR body refreshed from the slice file") if done.returncode == 0
+                         else ("block", f"PR body is stale and `gh pr edit` failed: {last_line(done)}"))
+
+    # 4. approval
+    if members(project):
+        lines.append(approval_line(project, view))
+
+    # 5. the base
+    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip() if on_branch else ""
+    if fork:
+        theirs = set(git(project.root, "diff", "--name-only", fork, base).stdout.split())
+        mine = set(git(project.root, "diff", "--name-only", fork, "HEAD").stdout.split())
+        moved = git(project.root, "rev-list", "--count", f"{fork}..{base}").stdout.strip() or "0"
+        both = sorted(theirs & mine)
+        if both:
+            lines.append(("block", f"{main} gained {moved} commit{'s' if moved != '1' else ''} touching this PR's files "
+                                   f"({', '.join(both[:5])}{', …' if len(both) > 5 else ''}) — the checks are against an old "
+                                   f"base: rebase, push, and run this again"))
+        else:
+            lines.append(("ok", f"base: {main} has not moved" if moved == "0"
+                          else f"base: {main} gained {moved} commit{'s' if moved != '1' else ''}, none on this PR's files"))
+        if not ci_local:  # with CI not run, step 1 ran it already
+            lines += [("block", f"check --base {base}: {e}") for e in base_check_errors(project.root, base)]
+
+    mark = {"ok": "✓", "warn": "!", "block": "✗"}
+    for level, text in lines:
+        say(f"{mark[level]} {text}")
+    blocks = [t for level, t in lines if level == "block"]
+    claim_touch(project)
+    if blocks:
+        say(f"{len(blocks)} thing{'s block' if len(blocks) != 1 else ' blocks'} the merge")
+        return 1
+    accept = [t for level, t in lines if level == "warn"]
+    say(f"ready — ask: squash PR #{pr} `{item.id} {item.title}` into {main} with `Slice: {item.id}`"
+        + (f", the person accepting the {len(accept)} `!` above" if accept else ""))
+    say(f"then: spry.py merge-finish {pr}" + (f' --ci-local "{ci_local}"' if ci_local else ""))
+    return 0
+
+
+def approval(project: Project) -> dict:
+    """`team.approval`: what a team PR with no approval does (`missing`: block or warn), and the GitHub
+    logins whose own PRs merge without one (`exempt`) — a lead whose approvals nobody else gives."""
+    conf = (project.config.get("team") or {}).get("approval") or {}
+    return {"missing": conf.get("missing", "block"),
+            "exempt": {str(login).lstrip("@").lower() for login in conf.get("exempt") or []}}
+
+
+def approval_line(project: Project, view: dict) -> tuple:
+    """merging.md step 4 on a team: approved, or why it may merge without, or what blocks it."""
+    decision = view.get("reviewDecision") or "none"
+    if decision == "APPROVED":
+        return ("ok", "approved")
+    said = decision.lower().replace("_", " ")
+    if decision == "CHANGES_REQUESTED":  # someone objected: neither setting below waives that
+        return ("block", f"review decision is {said} — answer the review first")
+    conf, author = approval(project), str((view.get("author") or {}).get("login") or "")
+    if author.lower() in conf["exempt"]:
+        return ("ok", f"review decision is {said} — @{author} merges without an approval (`team.approval.exempt`)")
+    if conf["missing"] == "warn":
+        return ("warn", f"review decision is {said} — the person merges without an approval "
+                        "(`team.approval.missing` is `warn`)")
+    return ("block", f"review decision is {said} — a team PR merges approved")
+
+
+def merge_update_main(project: Project, conf: dict | None, say) -> bool:
+    """This tree on the main branch's head: a spry worktree goes home, the main checkout fast-forwards."""
+    main = main_branch(project)
+    row = here_row(project, worktree_rows(project, conf)) if conf else None
+    if row and not row.get("main"):
+        return worktree_home(project, conf, None, say=lambda text: say("  " + text)) == 0
+    git(project.root, "fetch", "-q", REMOTE, main)
+    for args in (("checkout", "-q", main), ("merge", "-q", "--ff-only", f"{REMOTE}/{main}")):
+        done = git(project.root, *args)
+        if done.returncode != 0:
+            say(f"✗ `git {' '.join(args)}` failed: {last_line(done)}")
+            return False
+    return True
+
+
+def watch_run(project: Project, run: str) -> bool:
+    """Wait for a CI run; True when it ends green."""
+    try:
+        done = subprocess.run(["gh", "run", "watch", run, "--exit-status", "-i", "20"], cwd=project.root,
+                              capture_output=True, text=True)
+    except OSError:
+        return False
+    return done.returncode == 0
+
+
+def main_runs(project: Project, *filters: str) -> list:
+    runs = gh_json(project, "run", "list", "--branch", main_branch(project), *filters, "--json", "databaseId,status")
+    return [str(r["databaseId"]) for r in runs or [] if isinstance(r, dict) and r.get("databaseId")]
+
+
+def merge_tables(project: Project, pr: str, conf: dict | None, say) -> bool:
+    """merging.md step 8: the progress tables fresh on the main branch — CI writes them; when it left them
+    stale, write them here and push, three tries when someone merged meanwhile."""
+    main = main_branch(project)
+    for _ in range(3):
+        stale = index(Project(project.root), dry=True)
+        if not stale:
+            say("✓ progress tables up to date")
+            return True
+        going = main_runs(project, "--status", "in_progress")
+        if going:
+            say(f"  waiting for CI on {main} ({len(going)} run{'s' if len(going) != 1 else ''}) — it writes the tables")
+            for run in going:
+                watch_run(project, run)
+            merge_update_main(project, conf, say)
+            continue
+        written = index(Project(project.root), dry=False)
+        rels = list(written)
+        git(project.root, "add", "--", *rels)
+        done = git(project.root, "commit", "-q", "-m", f"chore(spry): refresh progress after #{pr} [skip ci]", "--", *rels)
+        if done.returncode != 0:
+            say(f"✗ committing the progress tables failed: {last_line(done)}")
+            return False
+        before = git(project.root, "rev-parse", "HEAD~1").stdout.strip()
+        done = git(project.root, "push", "-q", REMOTE, f"HEAD:{main}")
+        if done.returncode == 0:
+            say(f"✓ progress tables written and pushed ({len(rels)} file{'s' if len(rels) != 1 else ''})")
+            return True
+        tip = remote_tip(project, main)
+        git(project.root, "fetch", "-q", REMOTE, main)
+        git(project.root, "reset", "-q", "--keep", f"{REMOTE}/{main}")
+        if tip is None or tip == before:
+            say(f"✗ {REMOTE} refused the push to {main} ({last_line(done)}) — the tables stay stale until CI runs")
+            return False
+        say(f"  {main} moved while writing — again")
+    say(f"✗ {main} moved under three pushes — run `spry.py index` there later")
+    return False
+
+
+def unblocked_by(project: Project, slice_id: str) -> list:
+    """What this slice's merge set free: items whose `blocked_by` named it or its parent, with nothing
+    else in the way, then the next planned slice under its parent."""
+    item = project.items.get(slice_id)
+    if item is None:
+        return []
+    named = {slice_id} | ({item.parent.id} if item.parent and project.done(item.parent) else set())
+    out = []
+    for other in project.items.values():
+        refs = other.fm.get("blocked_by") if isinstance(other.fm.get("blocked_by"), list) else []
+        if named & set(refs) and not project.done(other) and not blockers(project, other):
+            out.append(f"{other.id} {other.title} — nothing blocks it now")
+    if item.parent:
+        nxt = next((s for s in sorted(project.of_type("slice"), key=lambda s: s.num)
+                    if s.parent is item.parent and s.state == "planned" and not claimed(s)
+                    and not blockers(project, s)), None)
+        if nxt:
+            out.append(f"{nxt.id} {nxt.title} — the next planned slice of {item.parent.id}")
+    return out
+
+
+def merge_finish(project: Project, given: str | None, ci_local: str | None, say=print) -> int:
+    """merging.md → Merge, steps 7–8, on the person's yes: squash with the slice's commit, bring this tree
+    to the main branch, wait for CI there when the main branch moved under the PR, the progress tables,
+    the request issues, and what is unblocked. Refuses what `merge-ready` would."""
+    if os.environ.get(RUN_ENV):
+        say(f"✗ {RUN_NO_MERGE}")
+        return 1
+    item, pr = merge_slice_pr(project, given)
+    main = main_branch(project)
+    view = gh_json(project, "pr", "view", pr, "--json", "state,isDraft,headRefName,headRefOid")
+    if not isinstance(view, dict) or view.get("state") != "OPEN":
+        say(f"✗ PR #{pr} is not open" if isinstance(view, dict) else f"✗ gh could not read PR #{pr}")
+        return 1
+    branch = view.get("headRefName") or ""
+    head = view.get("headRefOid") or ""
+    if current_branch(project) != branch:
+        say(f"✗ this tree is on `{current_branch(project) or 'HEAD'}` — `git checkout {branch}` and run merge-ready first")
+        return 1
+    state, said = ci_state(project, pr)
+    if ci_local and state != "not-run":
+        say(f"✗ --ci-local, but CI {'ran: ' + said if state != 'unknown' else 'cannot be read: ' + said} — run merge-ready again")
+        return 1
+    if not ci_local and state != "green":
+        say(f"✗ checks {said} — never merge a red or pending PR; merge-ready says what to do")
+        return 1
+    if ci_local and git(project.root, "rev-parse", "HEAD").stdout.strip() != head:
+        say(f"✗ the gate stood in on this tree's HEAD, which is not the PR's head {head[:7]} — run merge-ready again")
+        return 1
+    checked = merge_check(project, item.id, f"{REMOTE}/{main}")
+    blocks = [t for level, t in checked if level == "block"]
+    if blocks:
+        say("\n".join("✗ merge-check: " + t for t in blocks))
+        return 1
+    message = merge_message(project, item.id, ci_local)
+    subject, _, body = message.partition("\n\n")
+    done = gh_run(project, "pr", "merge", pr, "--squash", "--subject", subject.strip(), "--body", body.strip(),
+                  "--match-head-commit", head)
+    if done.returncode != 0:
+        say(f"✗ gh pr merge failed: {last_line(done)} — nothing merged")
+        return 1
+    say(f"✓ merged PR #{pr} — {subject.strip()}")
+    claim_touch(project)
+    git(project.root, "push", "-q", REMOTE, "--delete", branch)  # gone already when GitHub deletes head branches
+
+    conf = worktrees_config(project)
+    if not merge_update_main(project, conf, say):
+        say(f"✗ this tree is not on {main} — bring it there, then `spry.py index --check` and `issues --sync`")
+        return 1
+    git(project.root, "fetch", "-q", "--prune", REMOTE)
+    if git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").returncode == 0:
+        git(project.root, "branch", "-q", "-D", branch)
+    say(f"✓ on {main} at {git(project.root, 'rev-parse', '--short', 'HEAD').stdout.strip()}; `{branch}` deleted")
+
+    project = Project(project.root)
+    code = 0
+    if not code_changed_since(project, head):
+        say(f"✓ {main} gained no code the PR's checks did not see — nothing to run")
+    else:
+        sha = git(project.root, "rev-parse", "HEAD").stdout.strip()
+        runs: list = []
+        for _ in range(6):  # a push takes a moment to start its run
+            runs = main_runs(project, "--commit", sha)
+            if runs:
+                break
+            time.sleep(5)
+        if not runs or ci_local:
+            say(f"! {main} gained code the PR's checks never saw, and no CI runs on it here — "
+                "run the full suite once: /spry:test-all")
+        else:
+            say(f"  {main} gained code the PR's checks never saw — waiting for CI on {main} (run {runs[0]})")
+            if watch_run(project, runs[0]):
+                say(f"✓ CI on {main} green at {sha[:7]}")
+            else:
+                say(f"✗ CI on {main} is red at {sha[:7]} — `gh run view {runs[0]}`; offer a bug or a revert")
+                code = 1
+    if not merge_tables(project, pr, conf, say):
+        code = 1
+    project = Project(project.root)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        synced = issues_command(project, argparse.Namespace(legacy=False, sync=True, dry_run=False, offline=False,
+                                                            json=False, close=False))
+    for line in out.getvalue().splitlines():
+        say("  issues: " + line)
+    if synced != 0:
+        say("! issues --sync failed — run it again: `spry.py issues --sync`")
+    for line in unblocked_by(project, item.id):
+        say("→ unblocked: " + line)
+    for level, text in checked:
+        if level == "warn":
+            say("[Test] " + text)
+    return code
+
+

@@ -36,10 +36,11 @@ plugins/spry/                     # the process plugin
     merging.md  reviewing.md  qa.md  testing.md  recording.md  audits.md  changing.md
     compacting.md  updating.md  contributing.md
     templates/                    # every document type, one file each
-  tool/spry.py                    # single file, Python stdlib only, 3.10+
+  tool/spry.py                    # one file shipped, Python stdlib only, 3.10+ — built, never edited
   stacks/                         # per-stack setup profiles (ts-node, python, generic)
 plugins/spry-web/                 # later: design-system and other "how to do X" skills
-tests/                            # tool tests + template checks
+src/build.py  src/spry/*.py       # the tool's source: modules joined in order into tool/spry.py
+tests/                            # a test file per module, run in parallel by test_spry.py; site checks
 docs/                             # how to use spry; docs/example/ is a worked project
 ```
 
@@ -1054,6 +1055,14 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
   `/spry:process-change`. One every project would want goes to spry through `/spry:contribute`.
 
 ## 19. Tool — `spry.py`
+
+One file, standard library only, is what a project vendors and every hook runs. Its source is
+modules in `src/spry/` — parts of one namespace, none importing another — that `src/build.py` joins
+in a fixed order, each after a `# module: <name>.py` line, so a line of the built tool says which
+module it is from (what a patch a project carries is matched against, v2 release 3b). The built
+file is checked in; `build.py --check` fails a hand edit. Each command registers itself beside its
+code — its arguments, its handler, and whether it needs no project, only the files it touches, or
+the plan — and `main` is the table.
 
 | Command | Does |
 |---|---|

@@ -1,0 +1,329 @@
+# ---------------------------------------------------------------- proc
+
+def proc_heading(line: str):
+    """(level, name) of a markdown heading — the name without its `— /spry:…` tail — else None."""
+    found = re.match(r"^(#{2,6})\s+(.*\S)\s*$", line)
+    if not found:
+        return None
+    return len(found.group(1)), re.split(r"\s+[—–]\s+", found.group(2), maxsplit=1)[0].strip()
+
+
+def proc(project: Project, name: str, sections: list, listing: bool = False) -> str:
+    """A process file, or only the sections a skill needs: the file's opening, then each `##`
+    section named, with everything under it. A name matches a heading it starts, ignoring case."""
+    base = name if name.endswith(".md") else name + ".md"
+    here = os.path.join(project.spry, "process", base)
+    plugin = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "process", base)
+    path = here if os.path.isfile(native(here)) else plugin
+    if "/" in base or "\\" in base or not os.path.isfile(native(path)):
+        raise SystemExit(f"no process file {base} in spry/process/")
+    lines = read(path).split("\n")
+    _fm, start, _errors = parse_front_matter("\n".join(lines))
+    lines = lines[start:]
+    heads = [(i, *proc_heading(line)) for i, line in enumerate(lines) if proc_heading(line)]
+    if listing:
+        out = []
+        for k, (i, level, title) in enumerate(heads):
+            end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
+            out.append(f"{'  ' * (level - 2)}{title} · {end - i} lines")
+        return "\n".join(out) + "\n"
+    if not sections:
+        return "\n".join(lines).strip("\n") + "\n"
+    opening = lines[:heads[0][0]] if heads else lines
+    chunks = ["\n".join(opening).strip("\n")]
+    for want in sections:
+        hit = next(((k, h) for k, h in enumerate(heads) if h[2].lower() == want.lower()), None) or \
+            next(((k, h) for k, h in enumerate(heads) if h[2].lower().startswith(want.lower())), None)
+        if hit is None:
+            raise SystemExit(f"no section `{want}` in {base} — its sections: "
+                             + ", ".join(t for _, lv, t in heads if lv == 2))
+        k, (i, level, _title) = hit
+        end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
+        chunks.append("\n".join(lines[i:end]).strip("\n"))
+    return "\n\n".join(c for c in chunks if c) + "\n"
+
+
+# What each skill reads before it starts — `proc --for <skill>` prints it in one call, and
+# `brief <slice> --as <skill>` ends with it.
+PROC_FOR = {
+    "slice-open": [("slicing", ["When to stop", "What a slice", "Open", "Plan", "Build", "While building"]),
+                   ("conflicts", []), ("writing", []), ("chat", [])],
+    "slice-plan": [("slicing", ["When to stop", "What a slice", "Plan"]), ("conflicts", []), ("writing", []), ("chat", [])],
+    "slice-build": [("slicing", ["When to stop", "Build", "While building"]), ("chat", [])],
+    "slice-close": [("slicing", ["Close", "When to stop", "While building"]), ("writing", []), ("chat", [])],
+    "merge": [("merging", ["Merge"]), ("chat", [])],
+    # A reviewer is a new agent: its part of reviewing.md, and nothing the reviewing session needs.
+    "review-slice": [("reviewing", ["1. What", "a. Slice", "4. Findings", "6. How"])],
+    "review-plan": [("reviewing", ["1. What", "b. Plan", "4. Findings", "6. How"])],
+    "review-other": [("reviewing", ["1. What", "c. Other", "4. Findings", "6. How"])],
+}
+
+
+def proc_for(project: Project, skill: str, item: Item | None = None) -> str:
+    """Everything `skill` reads before it starts, in one call: the sections of its process file, then
+    the files it reads beside it, whole. A project whose `slicing.md` is from before CH-88 still has
+    a *Steps* section apart: it is added, as it was."""
+    if skill not in PROC_FOR:
+        raise SystemExit(f"no skill `{skill}` — proc --for takes: " + ", ".join(PROC_FOR))
+    steps = any(line.startswith("Steps · ") for line in proc(project, "slicing", [], listing=True).split("\n"))
+    out = []
+    for name, wanted in PROC_FOR[skill]:
+        wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
+        out.append(proc(project, name, wanted).rstrip("\n"))
+    return "\n\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------- find
+
+def searchable_files(project: Project) -> list:
+    out = markdown_files(project) + history_files(project)
+    process = os.path.join(project.spry, "process")
+    if os.path.isdir(native(process)):
+        for dirpath, _dirs, filenames in walk_dir(process):
+            out += [os.path.join(dirpath, f) for f in filenames if f.endswith(".md")]
+    return sorted(set(out))
+
+
+def split_sections(path: str, text: str):
+    """(document title, [(heading, first line, body)]) — one entry per heading, so a hit points at
+    the part that matters. Link targets are dropped: a file name is not what a section is about."""
+    fm, start, _ = parse_front_matter(text)
+    title = (fm or {}).get("title") or os.path.basename(path)
+    if (fm or {}).get("id") and not title.startswith(fm["id"]):
+        title = f"{fm['id']} {title}"
+    text = re.sub(r"\]\([^)]*\)", "]", strip_blocks(text))
+    chunks, heading, first, body, in_fence = [], title, start + 1, [], False
+    for n, line in enumerate(text.split("\n")[start:], start + 1):
+        if FENCE.match(line):
+            in_fence = not in_fence
+        m = None if in_fence else HEADING.match(line)
+        if m:
+            if any(b.strip() for b in body):
+                chunks.append((heading, first, "\n".join(body)))
+            heading, first, body = m.group(2).strip(), n, []
+        else:
+            body.append(line)
+    if any(b.strip() for b in body):
+        chunks.append((heading, first, "\n".join(body)))
+    return title, chunks
+
+
+def search_terms(query: str) -> list:
+    return [w for w in re.findall(r"[\w-]+", query.lower()) if w]
+
+
+def find(project: Project, query: str, limit: int = 10, rebuild: bool = False, marks=("[", "]")) -> list:
+    """[(rel path, line, heading, snippet)] best first, matches in the snippet between `marks`.
+    SQLite FTS5 when the stdlib has it."""
+    import sqlite3
+    terms = search_terms(query)
+    if not terms:
+        return []
+    files = searchable_files(project)
+    db_path = os.path.join(project.root, ".spry", "index.db")
+    os.makedirs(native(os.path.dirname(db_path)), exist_ok=True)
+    if rebuild and os.path.exists(native(db_path)):
+        os.remove(native(db_path))
+    con = sqlite3.connect(db_path)
+    columns = [r[1] for r in con.execute("PRAGMA table_info(sections)")]
+    if columns and "title" not in columns:
+        con.close()
+        os.remove(native(db_path))
+        con = sqlite3.connect(db_path)
+    try:
+        con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS sections USING "
+                    "fts5(path UNINDEXED, line UNINDEXED, title, heading, body, tokenize='porter unicode61')")
+    except sqlite3.OperationalError:
+        con.close()
+        return find_plain(project, files, terms, limit)
+    con.execute("CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, stamp TEXT)")
+    known = dict(con.execute("SELECT path, stamp FROM files"))
+    current = {}
+    for path in files:
+        st = os.stat(native(path))
+        current[project.rel(path)] = (path, f"{st.st_mtime_ns}:{st.st_size}")
+    for rel in set(known) - set(current):
+        con.execute("DELETE FROM sections WHERE path = ?", (rel,))
+        con.execute("DELETE FROM files WHERE path = ?", (rel,))
+    for rel, (path, stamp) in current.items():
+        if known.get(rel) == stamp:
+            continue
+        con.execute("DELETE FROM sections WHERE path = ?", (rel,))
+        title, chunks = split_sections(path, read(path))
+        con.executemany("INSERT INTO sections(path, line, title, heading, body) VALUES (?, ?, ?, ?, ?)",
+                        [(rel, line, title, heading, body) for heading, line, body in chunks])
+        con.execute("INSERT OR REPLACE INTO files(path, stamp) VALUES (?, ?)", (rel, stamp))
+    con.commit()
+    rows = []
+    for joiner in (" ", " OR "):
+        match = joiner.join('"' + t.replace('"', "") + '"*' for t in terms)
+        rows = con.execute("SELECT path, line, title || ' › ' || heading, snippet(sections, 4, ?, ?, '…', 12) "
+                           "FROM sections WHERE sections MATCH ? ORDER BY bm25(sections, 0, 0, 1.5, 2.0, 1.0) LIMIT ?",
+                           (*marks, match, limit * 3)).fetchall()
+        if rows:
+            break
+    con.close()
+    return history_last([(path, int(line), heading, " ".join(snippet.split())) for path, line, heading, snippet in rows], limit)
+
+
+def history_last(rows: list, limit: int) -> list:
+    """Current documents first; what an earlier process left in spry/history/<source>/ after them, marked."""
+    def old(row):
+        return row[0].startswith("spry/history/") and row[0].count("/") > 2
+    rows = [r for r in rows if not old(r)] + [(r[0], r[1], "history · " + r[2], r[3]) for r in rows if old(r)]
+    return rows[:limit]
+
+
+def find_plain(project: Project, files: list, terms: list, limit: int) -> list:
+    scored = []
+    for path in files:
+        title, chunks = split_sections(path, read(path))
+        for heading, line, body in chunks:
+            text = (title + " " + heading + " " + body).lower()
+            hits = sum(text.count(t) for t in terms)
+            if hits and all(t in text for t in terms):
+                at = text.find(terms[0])
+                snippet = " ".join((heading + " " + body)[max(0, at - 40):at + 80].split())
+                scored.append((hits, project.rel(path), line, f"{title} › {heading}", snippet))
+    scored.sort(key=lambda s: -s[0])
+    return history_last([s[1:] for s in scored], limit)
+
+
+# ---------------------------------------------------------------- install
+
+AGENTS = ("generic",)
+
+
+def install(root: str, agent: str = "generic") -> list:
+    """Copy the plugin's skills to `spry/skills/` and list them in `AGENTS.md`, which any agent reads.
+    Returns the paths written."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    plugin = os.path.dirname(here)
+    skills = os.path.join(plugin, "skills")
+    if not os.path.isdir(native(skills)):
+        raise SystemExit("run `install` with the plugin's spry.py, not a project's copy")
+    if agent not in AGENTS:
+        raise SystemExit(f"unknown agent `{agent}` — one of {', '.join(AGENTS)}")
+    root = os.path.abspath(root)
+    written, listing = [], []
+    for name in sorted(os.listdir(native(skills)), key=natural_key):
+        source = os.path.join(skills, name, "SKILL.md")
+        if not os.path.isfile(native(source)):
+            continue
+        text = read(source).replace("two folders above this file's folder (`…/plugins/spry`)",
+                                    f"`{plugin}` — a copy of spry's `plugins/spry`")
+        description = (parse_front_matter(text)[0] or {}).get("description", "")
+        path = os.path.join(root, "spry", "skills", f"{name}.md")
+        short = re.split(r" — |\. |, ", description)[0].rstrip(".")
+        if len(short) > 90:
+            short = short[:90].rsplit(" ", 1)[0] + "…"
+        listing.append(f"- `/spry:{name}` — {short} → `spry/skills/{name}.md`")
+        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+        write(path, text)
+        written.append(os.path.relpath(path, root).replace(os.sep, "/"))
+    agents_md = os.path.join(root, "AGENTS.md")
+    block = ("When the person types `/spry:<name>`, or asks for what a skill below does, read its file "
+             "and follow it. `$ARGUMENTS` in a skill means what they wrote after the command.\n\n"
+             + "\n".join(listing))
+    text = read(agents_md) if os.path.isfile(native(agents_md)) else "# AGENTS.md\n"
+    new = replace_block(text, "skills", block)
+    if new is None:
+        new = text.rstrip("\n") + "\n\n## spry skills\n\n<!-- spry:skills -->\n" + block + "\n<!-- /spry:skills -->\n"
+    write(agents_md, new)
+    written.append("AGENTS.md")
+    return written
+
+
+# ---------------------------------------------------------------- codeowners
+
+def codeowners(project: Project) -> str:
+    team = project.config.get("team", {})
+    members, review = team.get("members", []), team.get("review", {})
+    lines = ["# Generated by `spry.py codeowners` from team.review in spry/spry.config.json.",
+             "# Change that, not this file. Later lines win, as GitHub reads them."]
+    for pattern, roles in review.items():
+        owners = sorted({"@" + m["github"] for m in members
+                         if m.get("github") and set(m.get("roles", [])) & set(roles)})
+        if not owners:
+            project.problem(os.path.join(project.spry, "spry.config.json"), 1,
+                            f"team.review `{pattern}` names roles nobody has: {', '.join(roles)}", "warning")
+            continue
+        anchored = pattern if pattern.startswith(("/", "*")) else "/" + pattern
+        lines.append(f"{anchored} {' '.join(owners)}")
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- draw
+
+def _draw_hash(seed: str, counter: str, salt) -> int:
+    import hashlib
+    return int.from_bytes(hashlib.sha256(f"{seed}:{counter}:{salt}".encode()).digest()[:4], "big")
+
+
+def draw(seed: str, counter: str, choices: list, mode: str, k: int = 1) -> list:
+    """A choice that depends only on (seed, counter), so an exploratory walk can be replayed.
+
+    A hash, not a random stream: no state to carry between shells, and the same pair gives the
+    same answer on any machine, in any order."""
+    if mode == "int":
+        return [str(_draw_hash(seed, counter, "int") % k)]
+    if not choices:
+        raise SystemExit("nothing to draw from — pass one choice per line on stdin")
+    order = list(choices)
+    for i in range(len(order) - 1, 0, -1):
+        j = _draw_hash(seed, counter, i) % (i + 1)
+        order[i], order[j] = order[j], order[i]
+    return {"pick": order[:1], "sample": order[:k], "shuffle": order}[mode]
+
+
+def new_seed() -> str:
+    import hashlib
+    import random
+    return hashlib.sha256(f"{time.time_ns()}:{random.random()}".encode()).hexdigest()[:12]
+
+
+# ---------------------------------------------------------------- tests --slowest
+
+def junit_cases(project: Project, junit: str | None = None) -> list:
+    """[(seconds, file or class, test name)] from the JUnit report (`tests.junit`, or `junit`)."""
+    import glob as globber
+    import xml.etree.ElementTree as ElementTree
+    pattern = junit or project.config.get("tests", {}).get("junit", "")
+    if not pattern or pattern.startswith("<"):
+        raise SystemExit("no JUnit report — set tests.junit in spry.config.json, or pass --junit <path>")
+    base = os.path.join(project.root, pattern)
+    paths = sorted(globber.glob(os.path.join(base, "**", "*.xml"), recursive=True)) if os.path.isdir(native(base)) \
+        else sorted(globber.glob(base, recursive=True))
+    if not paths:
+        raise SystemExit(f"no report at {pattern} — run the full test suite first")
+    cases = []
+    for path in paths:
+        try:
+            tree = ElementTree.parse(path)
+        except ElementTree.ParseError as e:
+            raise SystemExit(f"{project.rel(path)} is not JUnit XML: {e}")
+        for case in tree.iter("testcase"):
+            try:
+                seconds = float(case.get("time") or 0)
+            except ValueError:
+                seconds = 0.0
+            where = case.get("file") or case.get("classname") or "?"
+            cases.append((seconds, where, case.get("name") or "?"))
+    return cases
+
+
+def slowest(project: Project, junit: str | None = None, limit: int = 10) -> str:
+    cases = junit_cases(project, junit)
+    if not cases:
+        return "no test cases in the report"
+    total = sum(c[0] for c in cases)
+    by_file: dict = {}
+    for seconds, where, _ in cases:
+        by_file[where] = by_file.get(where, 0) + seconds
+    out = [f"{len(cases)} tests, {total:.1f}s in total", "", "Slowest tests:"]
+    out += [f"  {s:7.2f}s  {w} — {n}" for s, w, n in sorted(cases, reverse=True)[:limit]]
+    out += ["", "Slowest files:"]
+    out += [f"  {s:7.2f}s  {w}" for w, s in sorted(by_file.items(), key=lambda p: -p[1])[:limit]]
+    return "\n".join(out)
+
+

@@ -12,7 +12,11 @@ is the source of truth for every decision; read the section you are changing fir
   touches only the tool or the plugin's skills. Each release bumps `plugin.json`, `tool/spry.py`
   (`VERSION`) and the config template (`spry`, `spry_baseline`); `tests/test_spry.py` (`Kit`) fails
   when they disagree. `changelog/0.x.md` (CH-1 to CH-120) is frozen.
-- **Tool:** Python standard library only, 3.10+. One file.
+- **Tool:** Python standard library only, 3.10+. **One file shipped**, built from its modules in
+  `src/spry/`: edit a module, then `python3 src/build.py`. Never edit `plugins/spry/tool/spry.py` by
+  hand — `src/build.py --check` fails on it. `tests/snapshots/cli.json` records every command's
+  arguments and the example's output; a change meant to show differently runs
+  `python3 tests/snapshot.py --update`.
 - **The worked example** (`docs/example/`) must pass `check` and `index --check` — it is what people
   read first.
 - **The site** (`site/`, published to GitHub Pages) explains spry to newcomers in full. A change to
@@ -25,6 +29,7 @@ is the source of truth for every decision; read the section you are changing fir
 ## Before committing
 
 ```bash
+python3 src/build.py --check
 python3 tests/test_spry.py
 python3 tests/test_site.py
 python3 plugins/spry/tool/spry.py --root docs/example check
