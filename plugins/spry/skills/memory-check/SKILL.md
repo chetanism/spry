@@ -1,6 +1,7 @@
 ---
 name: memory-check
 description: Audit the agent's auto-memory against the repository and the plan; propose keep, update or delete. Changes nothing without a yes.
+disable-model-invocation: true
 argument-hint: "[memory folder, optional — default: this checkout's]"
 ---
 

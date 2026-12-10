@@ -176,3 +176,10 @@ records why, and what was weighed. Section numbers (§n) are `DESIGN.md`'s.
   Rejected: running it on a schedule, a quota of slices, an *Upkeep* epic, documents in scope
   (`compact` has them), and one pull request per pass (§28 *Rejected*).
 
+- 2026-12-10 — a skill a person starts is user-invoked; one a request, an answer to an ask or a
+  subagent starts stays model-started (CH-150). Nine reports and settings joined the five that set
+  up or send something out. v2's plan made all but nine user-invoked; the count of the model's
+  Skill-tool starts in both projects' transcripts withdrew it: about 340 starts of the slice and
+  planning skills were wanted — a request in words, a `1a` answer, 89 subagents running slices —
+  against about 50 not asked for, and the descriptions are cached, under 1% of a slice. `test-all`
+  stays model-started: both projects' catch-up mode starts it before merging shared code.

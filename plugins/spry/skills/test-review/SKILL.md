@@ -1,6 +1,7 @@
 ---
 name: test-review
 description: Find tests that can be merged into fewer, or that retest what a lower layer proves, with nothing they notice lost; each becomes a task proven by falsify. Report only. Use when the suite feels too big or slow.
+disable-model-invocation: true
 argument-hint: "[package, folder, feature or test file]"
 ---
 

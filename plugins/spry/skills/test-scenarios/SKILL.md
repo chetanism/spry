@@ -1,6 +1,7 @@
 ---
 name: test-scenarios
 description: Write the steps QA follows by hand to check each acceptance criterion of a story, into its checks file.
+disable-model-invocation: true
 argument-hint: "<story ID>"
 ---
 

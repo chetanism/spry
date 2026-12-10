@@ -1,6 +1,7 @@
 ---
 name: work-report
 description: Report what one person built between two dates, from the slices' owners and closed dates. Report only.
+disable-model-invocation: true
 argument-hint: "<person> [from YYYY-MM-DD] [to YYYY-MM-DD]"
 ---
 
