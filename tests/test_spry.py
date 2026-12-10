@@ -2961,6 +2961,57 @@ class Falsify(unittest.TestCase):
         self.commit("one assertion fewer in test_ok")
         return spry.Project(self.root)
 
+    def whole_order(self, base_tests, branch_tests):
+        """`covered_repo` with `base_tests` where the branch began and `branch_tests` on it; the
+        `--whole` plan, run `--before` the fork: [(control, result, note)]."""
+        if not getattr(self, "covered", False):
+            self.covered_repo(coverage=False)
+            self.covered = True
+        self.git("checkout", "-q", "sl-1")
+        for tests, message in ((base_tests, "the tests where the branch began"), (branch_tests, "the branch's tests")):
+            self.write({"tests/test_lend.py": tests})
+            if self.git("status", "--porcelain").strip():
+                self.commit(message)
+            if tests is base_tests:
+                self.git("checkout", "-q", "-B", "merge-tests")
+        p = spry.Project(self.root)
+        plan = self.plan(spry.falsify_suggest(p, "SL-1", "sl-1", whole=True))
+        results = spry.falsify_run(p, plan, say=lambda *_: None, before="sl-1")
+        results = spry.falsify_before(spry.Project(self.root), results, "sl-1", say=lambda *_: None)
+        return [(e["find"].strip(), r, n) for e, r, n in results]
+
+    LIMIT_TEST = 'def test_limit():\n    assert lend(3, False) == "limit"\n\n\n'
+
+    def test_whole_runs_the_changed_tests_where_the_branch_began_before_any_whole_file(self):
+        """CH-143: a control the changed tests miss here runs by their names at the fork — a test the
+        branch deleted among them. Missed there too, nothing was lost and no whole file runs; noticed
+        there, the whole files here decide, and only when none notices is the test lost."""
+        changed = self.LEND_TESTS.replace(self.LIMIT_TEST, "").replace('    assert lend(0, False) == "ok"\n', "")
+        found = self.whole_order(self.LEND_TESTS, changed)
+        lost, kept = "caught at sl-1: this branch lost the test that noticed", \
+            "missed by the changed tests at sl-1 too: nothing they noticed was lost"
+        self.assertEqual(found, [("if count >= 3:", "survived", lost), ("if overdue:", "survived", kept),
+                                 ("if days > 30:", "survived", kept), ('raise ValueError("too long")', "survived", kept)],
+                         "test_renew, untouched, would catch renew's: the same on both sides, so not run")
+        rows = [r for r in spry.falsify_rows([({"control": c, "find": c, "file": "src/loans.py", "expect": ["t"], "with": "",
+                                                "mutation": "m"}, r, n) for c, r, n in found])]
+        lines = self.merge_lines("\n".join(rows) + "\n")
+        self.assertTrue(any(s == "block" and "`if count >= 3:` survived — caught at sl-1" in x for s, x in lines), lines)
+        self.assertTrue(any(s == "ok" and "`if days > 30:` — missed by the changed tests" in x for s, x in lines), lines)
+        self.assertEqual(spry.falsify_outcomes(open(self.slice_doc).read())["lost"], 1)
+
+    def test_a_removed_test_another_still_covers_stays_caught(self):
+        """CH-143: the test the branch removed noticed the control at the fork, but a kept test notices
+        it too — the whole files here catch it, so a merge of tests is never blocked for nothing. A
+        renamed test is found by its new name here."""
+        cap = 'def test_cap():\n    assert lend(4, False) == "limit"\n\n\n'
+        base = self.LEND_TESTS.replace(self.LIMIT_TEST, self.LIMIT_TEST + cap)
+        found = self.whole_order(base, base.replace(self.LIMIT_TEST, "").replace('    assert lend(0, False) == "ok"\n', ""))
+        self.assertEqual(found[0], ("if count >= 3:", "caught", ""))
+        renamed = self.LEND_TESTS.replace("def test_limit():", "def test_limit_reached():")
+        self.assertEqual(self.whole_order(self.LEND_TESTS, renamed)[0], ("if count >= 3:", "caught", ""),
+                         "caught by its new name, before anything runs at the fork")
+
     def test_a_test_is_found_by_the_declaration_its_line_sits_under(self):
         """CH-106: a changed line names its test by indentation; a line outside any test names none."""
         js = ["describe('orders', () => {", "  beforeEach(() => {", "    db = make()", "  })",

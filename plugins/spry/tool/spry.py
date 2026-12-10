@@ -92,7 +92,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.113.0"
+VERSION = "0.114.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -4051,6 +4051,16 @@ def naming_tests(project: Project, path: str, tests: list) -> list:
     return out
 
 
+# A survivor of its changed tests run by name, whose whole files have not run yet: never a row (`falsify_before`).
+NAMES_ONLY = "by name only, the whole files not yet run"
+
+
+# The changed tests missed a control at the fork as they do now: the branch lost nothing that noticed it,
+# whatever the untouched tests do. `merge-check` passes it.
+NOTHING_LOST = "missed by the changed tests at {ref} too: nothing they noticed was lost"
+NOTHING_LOST_ROW = re.compile(r"missed by the changed tests at \S+ too: nothing they noticed was lost")
+
+
 def likely_first(project: Project, entry: dict) -> list:
     """The control's tests in tiers: those that name its source file first, then the rest.
     One failure is enough, so a cheap tier that catches it saves running a criterion's every test."""
@@ -4066,12 +4076,19 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
     `caught` only when a test failed: a run that broke before any test did proves nothing."""
     outcomes, notes = [], []
     if entry.get("names"):  # the tests a change touched, by name: a catch there spares the whole files
+        named = []
         for key, files in group_files(project, entry.get("_tests") or []).items():
             if key not in red and table[key[0]].get("named"):
                 outcome, _tail = run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root,
                                            env, entry["names"])
                 if outcome == "fail":
                     return "caught", ""
+                named.append(outcome)
+            else:
+                named.append(None)
+        # `run --before`: the whole files wait until the same tests, as they were at the fork, are known to notice
+        if entry.get("_names_only") and named and all(o == "pass" for o in named):
+            return "survived", NAMES_ONLY
     for tier in likely_first(project, entry):
         for key, files in group_files(project, tier).items():
             if key in red:
@@ -4278,10 +4295,12 @@ def falsify_seconds(project: Project, plan: list):
 
 
 def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, jobs=None, stop=None,
-                done: set | frozenset = frozenset()) -> list:
+                done: set | frozenset = frozenset(), before: str | None = None) -> list:
     """Run a plan. Returns [(entry, result, note)], result caught | survived | unreliable.
     `stop()` true: no control starts after it — a run in pieces (`--for`); the controls it left are
-    not in the result. `done`: row keys already recorded — those controls are left out."""
+    not in the result. `done`: row keys already recorded — those controls are left out.
+    `before`: `falsify_before` runs next — a control with `names` whose changed tests are named at the
+    fork too runs only those here; its whole files run after, only if those tests noticed it there."""
     whole = load_plan(project, plan_path)
     if done:
         left = [e for e in whole if control_key(e["file"], e["find"]) not in done]
@@ -4310,6 +4329,8 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         if blocker:
             say(f"serial: {blocker}")
             jobs = 1
+    if before and not dry:
+        names_first(project, plan, fork_of(project, before))
     say("estimate · " + falsify_estimate(project, plan))
     if dry:
         say(f"{jobs} worktrees in parallel" if jobs > 1 else "serial, in this tree")
@@ -4348,47 +4369,103 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
     return [r for r in out if r is not None]
 
 
+def fork_of(project: Project, ref: str) -> str:
+    """Where this branch left `ref`."""
+    commit = git(project.root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").stdout.strip()
+    if not commit:
+        raise PlanError(f"--before {ref} is not a commit here")
+    return git(project.root, "merge-base", commit, "HEAD").stdout.strip() or commit
+
+
+def at_fork(project: Project, entry: dict, fork: str) -> list | None:
+    """The control's test files that are there at `fork`, when its line is there once too; else None."""
+    prefix = git_prefix(project.root)
+    there = [f for f in entry["_tests"] if git(project.root, "cat-file", "-e", f"{fork}:{prefix}{f}").returncode == 0]
+    shown = git(project.root, "show", f"{fork}:{prefix}{entry['file']}")
+    return there if there and shown.returncode == 0 and shown.stdout.count(entry["find"]) == 1 else None
+
+
+def names_first(project: Project, plan: list, fork: str) -> None:
+    """Mark each control with `names` that `falsify_before` can check by name: its changed tests, as
+    they were at `fork` — so a test the branch renamed or deleted is among them. A file whose change
+    sat outside any test (both None) has no names, so its control keeps the whole files."""
+    touched = None
+    for entry in plan:
+        if not entry.get("names") or at_fork(project, entry, fork) is None:
+            continue
+        if touched is None:
+            touched = touched_tests(project, fork)
+        were = [touched.get(t) for t in entry["_tests"] if t in touched]
+        if not were or any(w[0] is None for w in were):
+            continue
+        base = set().union(*(w[0] for w in were))
+        if base:
+            entry["_names_only"], entry["_base_names"] = True, sorted(base)
+
+
 def falsify_before(project: Project, results: list, ref: str, say=print, jobs=None, stop=None) -> list:
     """`run --before <ref>`: each bare survivor runs again on the code at `ref` — where the branch left the
     main branch — with the tests as they were there. Caught there, the branch lost the test that noticed:
     `survived — caught at <ref>`, which `merge-check` blocks. Survived there too, nothing was lost:
-    `survived — survived at <ref> too`, a person's to accept. Anything else stays a bare `survived`."""
-    commit = git(project.root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").stdout.strip()
-    if not commit:
-        raise PlanError(f"--before {ref} is not a commit here")
-    fork = git(project.root, "merge-base", commit, "HEAD").stdout.strip() or commit
-    prefix = git_prefix(project.root)
+    `survived — survived at <ref> too`, a person's to accept. Anything else stays a bare `survived`.
+
+    A survivor run by name only (`NAMES_ONLY`) runs by its names at the fork. Missed there too, nothing
+    was lost (`NOTHING_LOST`): the tests the branch did not touch are the same on both sides. Caught or
+    unsure there, its whole files run here: a test the branch kept may still notice — `caught` — and only
+    when none does was the test lost. Most controls stop before any whole file."""
+    fork = fork_of(project, ref)
     again = []
-    for n, (entry, result, _note) in enumerate(results):
+    for n, (entry, result, note) in enumerate(results):
         if result != "survived" or entry.get("_unnamed"):
             continue
-        there = [f for f in entry["_tests"] if git(project.root, "cat-file", "-e", f"{fork}:{prefix}{f}").returncode == 0]
-        shown = git(project.root, "show", f"{fork}:{prefix}{entry['file']}")
-        if there and shown.returncode == 0 and shown.stdout.count(entry["find"]) == 1:
-            again.append((n, dict(entry, _tests=there, names=None)))  # names are this branch's: the whole files there
+        there = at_fork(project, entry, fork)
+        if there is None:
+            continue
+        if note == NAMES_ONLY:
+            again.append((n, dict(entry, _tests=there, names=entry["_base_names"], _names_only=True)))
+        else:  # names are this branch's: the whole files there
+            again.append((n, dict(entry, _tests=there, names=None, _names_only=False)))
+    out = list(results)
     if not again:
-        return results
+        return out
     say(f"before · {len(again)} survivor{'s' if len(again) != 1 else ''} again at {ref} ({fork[:9]})")
     table = runners(project)
     timeout = int(project.config.get("falsify", {}).get("timeout", 600))
     plan = [e for _n, e in again]
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
+    whole = []
+    lost = f"caught at {ref}: this branch lost the test that noticed"
     with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
         jobs = jobs_for(project, jobs, len(plan))
         run_note(step="survivors again", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
-        ran = falsify_parallel(project, plan, table, timeout, groups, jobs, say, commit=fork,
-                               stop=stop)
-    out = list(results)
-    for (n, _e), got in zip(again, ran):
-        if got is None:  # the time was up: no row, so the next piece runs it whole
-            out[n] = None
-            continue
-        _entry, result, _note = got
-        entry = results[n][0]
-        if result == "caught":
-            out[n] = (entry, "survived", f"caught at {ref}: this branch lost the test that noticed")
-        elif result == "survived":
-            out[n] = (entry, "survived", f"survived at {ref} too")
+        ran = falsify_parallel(project, plan, table, timeout, groups, jobs, say, commit=fork, stop=stop)
+        for (n, _e), got in zip(again, ran):
+            entry, by_name = results[n][0], results[n][2] == NAMES_ONLY
+            if got is None:  # the time was up: no row, so the next piece runs it whole
+                out[n] = None
+            elif got[1] == "survived" and got[2] == NAMES_ONLY:  # what the changed tests missed there, no test lost
+                out[n] = (entry, "survived", NOTHING_LOST.format(ref=ref))
+            elif got[1] == "survived":
+                out[n] = (entry, "survived", f"survived at {ref} too")
+            elif by_name:  # noticed (or unsure) at the fork: the whole files here decide
+                whole.append((n, got[1]))
+            elif got[1] == "caught":
+                out[n] = (entry, "survived", lost)
+        if whole:
+            heads = [dict(results[n][0], names=None, _names_only=False) for n, _r in whole]
+            say(f"whole · {len(heads)} noticed at {ref}: their whole files here")
+            jobs = jobs_for(project, jobs, len(heads))
+            run_note(step="whole files", k=0, n=len(heads), each=falsify_per_control(project), jobs=jobs)
+            ran = falsify_parallel(project, heads, table, timeout, group_files(project, [f for e in heads for f in e["_tests"]]),
+                                   jobs, say, stop=stop)
+            for (n, there), got in zip(whole, ran):
+                entry = results[n][0]
+                if got is None:
+                    out[n] = None
+                elif got[1] == "survived":
+                    out[n] = (entry, "survived", lost if there == "caught" else "")
+                else:
+                    out[n] = (entry, got[1], got[2])
     cut = sum(1 for r in out if r is None)
     if cut:
         say(f"time is up: {cut} survivor{'s' if cut != 1 else ''} not yet run at {ref} — left unrecorded, for the next piece")
@@ -7517,7 +7594,7 @@ def falsify_outcomes(text: str) -> dict | None:
            "lost": len(lost),
            "skipped": sum(1 for r in results if r.startswith("skipped")),
            "unreliable": sum(1 for r in results if r.startswith("unreliable"))}
-    survived = [r for r in results if r.startswith("survived") and r not in lost]
+    survived = [r for r in results if r.startswith("survived") and r not in lost and not NOTHING_LOST_ROW.search(r)]
     out["accepted"] = sum(1 for r in survived if re.match(r"survived\s*(?:—|–|--|-)\s*\S", r))
     out["open"] = len(survived) - out["accepted"]
     return out
@@ -7566,6 +7643,8 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         if result.lower().startswith("survived — no test names"):
             out.append(("block", f"falsify: `{control}` was not run — {reason}: write a test that does and re-run, "
                                  "or remove `files` from the control to run every test citing its `expect`"))
+        elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):
+            out.append(("ok", f"falsify: `{control}` — {reason}"))
         elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):
             out.append(("block", f"falsify: `{control}` survived — {reason}; put back what noticed it"))
         elif result.lower() == "survived":
@@ -13781,7 +13860,8 @@ def main(argv=None) -> int:
                 item = project.items.get(args.record)
                 if item is not None and not args.again:
                     done = falsify_keys(item)
-            results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs, stop=stop, done=done)
+            results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs, stop=stop, done=done,
+                                  before=args.before)
             if args.before and not args.dry_run:
                 results = falsify_before(project, results, args.before, jobs=args.jobs, stop=stop)
             if not args.dry_run:

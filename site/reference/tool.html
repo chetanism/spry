@@ -556,7 +556,10 @@ median a control took over the last five recorded runs; <code>suggest</code> pri
   <li><code>--again</code> — with <code>--for</code>: run the controls that have a row too.</li>
   <li><code>--before REF</code> — run each survivor again on the code and tests where the branch left
   <code>REF</code>. Caught there, the branch lost the test that noticed: <code>survived — caught at REF</code>, which
-  <code>merge-check</code> blocks. Survived there too: <code>survived at REF too</code>, for a person to accept.</li>
+  <code>merge-check</code> blocks. Survived there too: <code>survived at REF too</code>, for a person to accept.
+  A control with <code>names</code> (<code>suggest --whole</code>) runs only those tests here, then the changed
+  tests by their names at the fork; missed there too, the row is <code>missed by the changed tests at REF
+  too</code>, which passes. Only one they noticed there runs its whole files here.</li>
   <li><code>--dry-run</code> — validate the plan and list what would run.</li>
   <li><code>--record SLICE</code> — write the results into the slice's Falsify table; rows for controls not run stay.</li>
   <li><code>--replace</code> — with <code>--record</code>: drop the rows this run did not write.</li>

@@ -185,3 +185,14 @@ Format:
   a status line already set runs first and is kept). `statusline --remove` takes it out. Or nothing:
   asked how a run is going, the agent runs `spry.py runs`.
 - **Migrate:** nothing.
+
+## 0.114.0 · 2026-12-10
+
+### Taken with the tool
+
+- CH-143 · `--before` runs the changed tests at the fork before any whole file — a control with
+  `names` runs only those tests here, then by the names its changed tests had at the fork (a test
+  the branch deleted or renamed among them). Missed there too, nothing was lost: `missed by the
+  changed tests at <ref> too`, which `merge-check` passes. Noticed there, the whole files run here,
+  and a kept test that still notices makes it `caught`. One slice's 301 controls, whole files for
+  most, could not finish in a working day (#101).

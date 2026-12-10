@@ -644,6 +644,15 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `survived — caught at <ref>: this branch lost the test that noticed`, which blocks; survived →
   `survived at <ref> too`, a person's to accept. A test file new since `<ref>` cannot be compared, so
   a survivor whose tests are all new stays a bare `survived`: a merge goes into a file that existed.
+- **`--before` runs the changed tests at the fork before any whole file** (CH-143). A control with
+  `names` runs only those tests here; a survivor runs at the fork by the names its changed tests had
+  there — a test the branch renamed or deleted among them. Missed there too, the branch lost
+  nothing that noticed it, whatever the untouched tests do (they are the same on both sides):
+  `survived — missed by the changed tests at <ref> too: nothing they noticed was lost`, which
+  `merge-check` passes. Noticed there, its whole files run here: a kept test that still notices
+  makes it `caught` — a removed test another covers never blocks — and only when none does is it
+  `caught at <ref>: this branch lost…`. A control without names, or none at the fork, runs as
+  before. From #101: 301 controls, whole files for most, could not finish in a working day.
 - **`--whole` narrowed to the tests that changed** (§28). A guard can lose the test
   that noticed it only if a test the branch removed or changed reached it. With
   `falsify.coverage` set — a command that runs test files with coverage, `named` the same for
