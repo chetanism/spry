@@ -661,7 +661,9 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   indentation — its name may be on the line after a bare `it(`, where a formatter wraps it (CH-147) —
   or the table test — `it.each([…])('name', …)` — whose rows or body hold it;
   a test's closing `});` → the declaration at its own indentation;
-  a line outside any test → the whole file), runs their versions at the fork once
+  a line outside any test → the whole file, unless no test can notice it: a comment alone, not a
+  pragma, or an ES import line that only adds or drops a name from a module imported on both sides
+  (CH-148)), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.
   Each control carries the changed tests' `names`; a runner with `named` runs them first, and
   the whole files only if they miss it. A runner may carry its own `coverage`, `coverage_named`

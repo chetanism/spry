@@ -5315,10 +5315,98 @@ def test_around(lines: list, n: int, tables=None):
     return None
 
 
+# A comment that changes how a file runs: `@vitest-environment jsdom`, `@jest-environment`, `@ts-…`.
+PRAGMA = re.compile(r"@[A-Za-z][\w-]*")
+HASH_COMMENTS = (".py", ".rb", ".sh", ".bash")
+
+
+def comment_lines(lines: list, path: str) -> set:
+    """The lines (from 0) that are a comment and nothing else: `#` in Python, Ruby and shell; elsewhere
+    `//`, or inside a `/* … */` that opens its line. Never a line a backtick or triple-quoted string
+    may span, nor one holding a pragma (`PRAGMA`), which can change how the file runs."""
+    hashed = path.endswith(HASH_COMMENTS)
+    out, block, open_string = set(), False, False
+    for n, line in enumerate(lines):
+        bare = line.strip()
+        if hashed:
+            comment = not open_string and bare.startswith("#")
+            if not comment:
+                open_string ^= (line.count('"""') + line.count("'''")) % 2 == 1
+        elif block:
+            comment, block = True, "*/" not in bare
+            comment = comment and (block or bare.endswith("*/"))
+        elif not open_string and bare.startswith("/*"):
+            block = "*/" not in bare[2:]
+            comment = block or bare.endswith("*/") and bare.count("*/") == 1
+        else:
+            comment = not open_string and bare.startswith("//")
+            if not comment:
+                open_string ^= len(re.findall(r"(?<!\\)`", line)) % 2 == 1
+        if comment and not PRAGMA.search(bare):
+            out.add(n)
+    return out
+
+
+ES_IMPORT = re.compile(r"^import\b(?!\s*[(.])")
+ES_MODULE = re.compile(r"""(?:\bfrom|^import)\s*(['"])([^'"\n]+)\1""")
+
+
+def es_imports(lines: list) -> tuple:
+    """({line from 0: module} for every line of an ES `import` statement at the left edge,
+    {local name: (module, name there)} for what they bind). A statement whose module cannot be read
+    is in neither."""
+    lines_of, binds = {}, {}
+    n = 0
+    while n < len(lines):
+        if not ES_IMPORT.match(lines[n]):
+            n += 1
+            continue
+        end = n
+        while end < min(len(lines), n + 200) - 1 and not ES_MODULE.search(lines[end]) and not lines[end].rstrip().endswith(";"):
+            end += 1
+        text = " ".join(lines[n:end + 1])
+        found = ES_MODULE.search(text)
+        if found:
+            module = found.group(2)
+            for k in range(n, end + 1):
+                lines_of[k] = module
+            head = re.sub(r"\btype\s+", "", text[len("import"):found.start()].replace("from", " "))
+            brace = re.search(r"\{([^}]*)\}", head)
+            for part in (brace.group(1).split(",") if brace else []):
+                words = part.split()
+                if words:
+                    binds[words[-1]] = (module, words[0])
+            rest = re.sub(r"\{[^}]*\}", " ", head)
+            star = re.search(r"\*\s*as\s+(\w+)", rest)
+            if star:
+                binds[star.group(1)] = (module, "*")
+            default = re.match(r"\s*([A-Za-z_$][\w$]*)", rest.replace(star.group(0), " ") if star else rest)
+            if default:
+                binds[default.group(1)] = (module, "default")
+        n = end + 1
+    return lines_of, binds
+
+
+def inert_lines(before: list, after: list, path: str) -> tuple:
+    """({lines of `before`}, {lines of `after`}), from 0, that no test can notice changing: a comment
+    alone (`comment_lines`), or a line of an ES import that only adds or drops names from a module the
+    file imports on both sides — what loads is the same, and a name no test used before is used only
+    by the tests that changed. A name bound to something else on the other side keeps them all."""
+    quiet = (comment_lines(before, path), comment_lines(after, path))
+    if path.endswith(HASH_COMMENTS):
+        return quiet
+    (was, bound), (now, binds) = es_imports(before), es_imports(after)
+    if any(bound[name] != binds[name] for name in bound.keys() & binds.keys()):
+        return quiet
+    both = set(was.values()) & set(now.values())
+    return (quiet[0] | {n for n, m in was.items() if m in both}, quiet[1] | {n for n, m in now.items() if m in both})
+
+
 def touched_tests(project: Project, fork: str) -> dict:
     """{test file: (names at `fork`, names now)} — the tests a branch changed since `fork`, by the
     declaration above each line it removed or added. Both None — the whole file — when a change sits
-    outside any test, or the file is new or gone. A test added since `fork` is not among the names
+    outside any test, or the file is new or gone; a line no test can notice (`inert_lines`) is not such
+    a change. A test added since `fork` is not among the names
     there; a test the branch removed is not among the names now."""
     done = git(project.root, "diff", "--relative", "--no-renames", "-U0", f"{fork}..HEAD", "--", ".", ":(exclude)spry")
     if done.returncode != 0:
@@ -5351,9 +5439,17 @@ def touched_tests(project: Project, fork: str) -> dict:
             continue
         before = git(project.root, "show", f"{fork}:{prefix}{f['old']}").stdout.split("\n")
         after = git(project.root, "show", f"HEAD:{prefix}{f['new']}").stdout.split("\n")
-        were, are = table_tests(before), table_tests(after)
-        gone = [test_around(before, n - 1, were) for n in f["removed"] if 0 < n <= len(before) and before[n - 1].strip()]
-        came = [test_around(after, n - 1, are) for n in f["added"] if 0 < n <= len(after) and after[n - 1].strip()]
+        quiet = inert_lines(before, after, f["new"])
+
+        def owners(lines, numbers, side):
+            tables, out = table_tests(lines), []
+            for n in numbers:
+                if 0 < n <= len(lines) and lines[n - 1].strip():
+                    name = test_around(lines, n - 1, tables)
+                    if name is not None or n - 1 not in quiet[side]:
+                        out.append(name)
+            return out
+        gone, came = owners(before, f["removed"], 0), owners(after, f["added"], 1)
         if None in gone or None in came:
             out[rel] = (None, None)
             continue
