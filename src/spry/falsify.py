@@ -434,20 +434,6 @@ def run_control_done() -> None:
     run_note(k=k, left=each * max(0, n - k) / jobs if each else None)
 
 
-def pid_alive(pid) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    if os.name == "nt":
-        return True  # no cheap check; `RUN_STALE` drops what died
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True  # another user's process: alive
-    return True
-
-
 def live_runs(project: Project) -> list:
     """The clone's heavy runs, oldest first. A file whose process is gone is removed."""
     folder, out, now = runs_dir(project), [], time.time()
@@ -1607,10 +1593,6 @@ def whole_statement(line: str, before: str, after: str) -> bool:
     if ENDS_OPEN.search(before) or BARE_BLOCK.match(before):
         return False  # the tail of an expression, or the only statement of an `if` without braces
     return not re.match(r"^\s*(?:[.?&|]|(?:and|or|AND|OR)\b)", after)
-
-
-def indent_of(line: str) -> int:
-    return len(line) - len(line.lstrip())
 
 
 def never_true(line: str):

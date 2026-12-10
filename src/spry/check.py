@@ -553,9 +553,6 @@ def work_type(item: Item) -> str:
     return item.parent.type if item.type == "slice" and item.parent is not None else item.type
 
 
-DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
 def closed_on(item: Item) -> str:
     """A slice's `closed:` date, or "" when it has none yet."""
     value = str(item.fm.get("closed") or "")
@@ -772,5 +769,288 @@ def done_block(project: Project, doc: str) -> str:
     out += [f"| {n} | {link(doc, i)} | {i.type} | {part_of(doc, i)} | {date or '—'} |"
             for n, (i, date) in enumerate(rows, 1)]
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- generated blocks on a branch
+
+BLOCK = re.compile(r"<!-- spry:(\w+) -->\n(.*?)<!-- /spry:\1 -->", re.S)
+
+
+def block_drift(project: Project, base: str) -> list:
+    """[(path, block name, line, the base's content)] for generated blocks this branch changed.
+
+    Only CI on the main branch writes them, so a branch that commits its own copy conflicts with the
+    next one CI writes. A block may match `base` as it is now or as it was where the branch forked —
+    merging the main branch in brings CI's newer copy, and that is not drift."""
+    if git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        return []
+    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip()
+    refs = [base] + ([fork] if fork else [])
+    touched = git(project.root, "diff", "--relative", "--name-only", fork or base, "--", "spry")
+    out = []
+    for rel in sorted(line for line in touched.stdout.split("\n") if line.endswith(".md")):
+        path = os.path.join(project.root, rel)
+        if not os.path.isfile(native(path)) or rel.startswith(("spry/process/", "spry/history/")):
+            continue
+        olds = [dict(BLOCK.findall(shown.stdout)) for shown in
+                (git(project.root, "show", f"{ref}:./{rel}") for ref in refs) if shown.returncode == 0]
+        if not olds:
+            continue  # new on this branch: nothing on the main branch to conflict with
+        text = read(path)
+        for m in BLOCK.finditer(text):
+            name, content = m.group(1), m.group(2)
+            known = [old[name] for old in olds if name in old]
+            if known and content not in known:
+                out.append((path, name, text[:m.start()].count("\n") + 1, known[0]))
+    return out
+
+
+def changed_blocks(project: Project, base: str):
+    for path, name, line, _ in block_drift(project, base):
+        project.problem(path, line, f"`spry:{name}` block differs from {base} — it is written only on the main "
+                                    f"branch; `spry index --restore {base}` puts it back, "
+                                    f"`spry view` shows a fresh copy")
+
+
+def ids_at(project: Project, ref: str) -> dict:
+    """{"T-5": "spry/plan/…/T-5-x/README.md"} — every plan item and decision as committed at `ref`."""
+    plan, decisions = project.rel(project.plan_dir), project.rel(os.path.join(project.spry, "knowledge", "decisions"))
+    done = git(project.root, "ls-tree", "-r", "--name-only", ref, "--", plan, decisions)
+    out = {}
+    for path in done.stdout.splitlines() if done.returncode == 0 else []:
+        name, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
+        if path.startswith(decisions + "/"):
+            m = re.match(r"^(" + re.escape(project.ids["decision"]) + r"-\d+)\b.*\.md$", name)
+            ident = m.group(1) if m else None
+        elif name == "README.md" and (m := project.item_dir.match(folder)) \
+                and project.type_of_prefix.get(m.group(1)) not in (None, "slice", "decision"):
+            ident = f"{m.group(1)}-{m.group(2)}"
+        else:
+            m = project.slice_file.match(name)
+            ident = f"{project.ids['slice']}-{m.group(1)}" if m else None
+        if ident:
+            out.setdefault(ident, path)
+    return out
+
+
+def id_collisions(project: Project, base: str):
+    """An ID this branch added that `base` also added since they forked, for something else — the
+    duplicate `check` would only see after the merge, when the number is in branch names and trailers."""
+    if git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        return
+    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip()
+    if not fork:
+        return  # a shallow clone or unrelated histories: every moved item would look new
+    theirs, before = ids_at(project, base), ids_at(project, fork)
+    here = {i.id: i.doc for i in project.items.values()} | dict(project.decisions)
+    for ident, doc in sorted(here.items(), key=lambda kv: natural_key(kv[0])):
+        there = theirs.get(ident)
+        if there is None or ident in before:
+            continue
+        mine = project.rel(doc)
+        if there == mine and git(project.root, "rev-parse", f"{base}:./{there}").stdout.strip() == \
+                git(project.root, "hash-object", doc).stdout.strip():
+            continue
+        kind = project.type_of_prefix.get(ident.rsplit("-", 1)[0], "item")
+        project.problem(doc, 1, f"{ident} is also {there} on {base} — both took the number. Merge {base} in, "
+                                f"rename this one to `next {kind}`, and every place it is cited "
+                                f"(`mint: main` takes numbers on the main branch, so this cannot happen)")
+
+
+def restore_blocks(project: Project, base: str) -> list:
+    """Put back the base's content in every generated block this branch changed. Returns the files."""
+    changed = {}
+    for path, name, _, content in block_drift(project, base):
+        changed[path] = replace_block(changed.get(path) or read(path), name, content)
+    for path, text in changed.items():
+        write(path, text)
+    return sorted(project.rel(p) for p in changed)
+
+
+# ---------------------------------------------------------------- changed criteria
+
+def ac_texts(text: str, struck: bool = False) -> dict:
+    """{"AC-1": "given | when | then"}; with `struck`, a dropped (~~struck~~) criterion is marked."""
+    out = {}
+    for _i, cells in table_rows(section_lines(text, "Acceptance criteria") or []):
+        m = re.fullmatch(r"(~~)?(AC-\d+)(~~)?", cells[0]) if cells else None
+        if m:
+            out[m.group(2)] = ("dropped: " if struck and m.group(1) else "") + " ".join(" | ".join(cells[1:]).split())
+    return out
+
+
+def fork_point(project: Project, base: str) -> str:
+    """Where this branch left `base`: what the main branch did since is not the branch's."""
+    return git(project.root, "merge-base", base, "HEAD").stdout.strip() or base
+
+
+def criteria_edits(project: Project, base: str) -> list:
+    """[(story, AC, text at the fork, text now or None)] for criteria that existed where the branch
+    left `base` and changed."""
+    out, fork = [], fork_point(project, base)
+    for story in project.of_type("story"):
+        before = git(project.root, "show", f"{fork}:./{project.rel(story.doc)}")
+        if before.returncode != 0:
+            continue
+        old, new = ac_texts(before.stdout, struck=True), ac_texts(story.text, struck=True)
+        out += [(story, ac, text, new.get(ac)) for ac, text in sorted(old.items()) if new.get(ac) != text]
+    return out
+
+
+def code_changed(project: Project, base: str) -> list:
+    """Files outside spry/ that this branch changed since `base` — code, tests and configuration."""
+    done = git(project.root, "diff", "--relative", "--name-only", f"{base}...HEAD", "--", ".", ":(exclude)spry")
+    return [line for line in done.stdout.split("\n") if line.strip()] if done.returncode == 0 else []
+
+
+def manual_reliance(text: str, ac: str) -> list:
+    """[(line, what)] in a checks.md that rely on `ac`: each scenario under `## Scenarios` whose
+    heading starts with it (`### AC-1 · …`, `### AC-1, AC-3 · …`), as its text with its
+    sub-headings up to the next scenario, and each dated check-log row that names it."""
+    lines, out = text.split("\n"), []
+    heads = sections(text)
+    scenarios = next(((at, end) for _l, title, at, end in heads if title.lower() == "scenarios"), None)
+    for n, (_level, title, at, end) in enumerate(heads):
+        m = SCENARIO_ACS.match(title)
+        if scenarios and scenarios[0] < at < scenarios[1] and m and ac in re.findall(r"AC-\d+", m.group(1)):
+            stop = next((h[2] for h in heads[n + 1:] if h[2] < end and SCENARIO_ACS.match(h[1])), end)
+            out.append((at + 1, "\n".join(line.rstrip() for line in lines[at:stop]).strip()))
+    for i, cells in table_rows(section_lines(text, "Check log") or []):
+        if len(cells) >= 5 and DATE.match(cells[0]) and cells[1] == ac:
+            out.append((i + 1, "log:" + lines[i].strip()))
+    return out
+
+
+def changed_criteria(project: Project, base: str):
+    """Warn for each acceptance criterion whose text changed since `base` while a test cites it, or
+    while its story's checks.md has scenarios or check-log rows for it that this branch left as they were.
+    Both are read where the branch left `base`, so what the main branch did since is not the branch's."""
+    if git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
+        project.problem(project.spry, 0, f"--base {base} is not a commit here — fetch it (a shallow CI "
+                                         f"clone needs `fetch-depth: 0`), or nothing was compared")
+        return
+    fork = fork_point(project, base)
+    forked_on = git(project.root, "log", "-1", "--format=%cs", fork).stdout.strip()
+    for story in project.of_type("story"):
+        rel = project.rel(story.doc)
+        before = git(project.root, "show", f"{fork}:./{rel}")
+        if before.returncode != 0:
+            continue
+        old, new = ac_texts(before.stdout), ac_texts(story.text)
+        checks, checks_then = os.path.join(story.folder, "checks.md"), None
+        for ac, text in new.items():
+            ref = f"{story.id}/{ac}"
+            if ac not in old or old[ac] == text:
+                continue
+            if project.tests.get(ref):
+                tests = ", ".join(sorted({p for p, _, _ in project.tests[ref]}))
+                project.problem(story.doc, story.acs[ac]["line"],
+                                f"{ref} changed since {base}, and {tests} cite it — check they still prove it",
+                                "warning")
+            if story.acs[ac]["dropped"] or not os.path.isfile(native(checks)):
+                continue
+            if checks_then is None:
+                checks_then = git(project.root, "show", f"{fork}:./{project.rel(checks)}").stdout
+            then, now = {w for _, w in manual_reliance(checks_then, ac)}, manual_reliance(read(checks), ac)
+            rerun = any(w.startswith("log:") and w not in then and w[4:].strip("| ")[:10] >= forked_on
+                        for _, w in now)
+            stale = [(n, w) for n, w in now if w in then]
+            if stale and not rerun:
+                at = ", ".join(str(n) for n, _ in stale)
+                todo = "log a new run" if all(w.startswith("log:") for _, w in stale) else \
+                    "re-read those scenarios and change them, or log a new run"
+                project.problem(story.doc, story.acs[ac]["line"],
+                                f"{ref} changed since {base}, and checks.md:{at} still check the old wording — "
+                                f"{todo}", "warning")
+
+
+# What a test asserts with — a line holding one, removed or changed, may have loosened the test.
+# A matcher on a line of its own (`.toBe(1)` under `expect(x)`) counts too.
+ASSERTION_LINE = re.compile(r"\bexpect\s*\(|\bassert\w*\b|\.should\b|^\s*\.(?:not\.|resolves\.|rejects\.)*to[A-Z]\w*\s*\("
+                            r"|\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail)\b|\brequire\.\w+\(")
+# A test switched off: a line added with one of these runs nothing.
+SKIP_LINE = re.compile(r"\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\bx(?:it|describe|test)\s*\(|@pytest\.mark\.(?:skip|xfail)"
+                       r"|@unittest\.skip|\bt\.Skip\w*\(|\bpytest\.skip\(")
+
+
+def loosened_tests(project: Project, base: str) -> list:
+    """[(test file, line where the branch left it, text, what)] — every assertion the branch removed or
+    changed in a test file, every test it switched off, and every criterion a test cited that no test
+    cites now. A test may gain, never lose: no field clears these, a person reads each at the merge.
+    A line the same diff adds back elsewhere, every space aside, only moved."""
+    diff = git(project.root, "diff", "--relative", "-U0", f"{base}...HEAD", "--", ".", ":(exclude)spry")
+    if diff.returncode != 0:
+        return []
+    tests = project._test_globs()
+    ref = re.compile(r"(?<![A-Za-z0-9])" + re.escape(project.ids["story"]) + r"-\d+/AC-\d+(?!\d)")
+    removed, added, current, old_at, body = [], collections.Counter(), None, 0, False
+    gone = []
+    for line in diff.stdout.split("\n"):
+        if line.startswith("diff --git "):
+            body, current = False, None
+        elif not body and line.startswith("--- "):
+            current = line[6:] if line.startswith("--- a/") else None
+        elif not body and line.startswith("+++ ") and current is None and line.startswith("+++ b/"):
+            current = line[6:]
+        elif line.startswith("@@"):
+            body = True
+            found = re.match(r"@@ -(\d+)", line)
+            old_at = int(found.group(1)) if found else 0
+        elif not body or current is None or not any(g.match(current) for g in tests):
+            continue
+        elif line.startswith("-"):
+            text = line[1:]
+            if not COMMENT_ONLY.match(text):
+                if ASSERTION_LINE.search(text):
+                    removed.append((current, old_at, text, "assertion removed or changed"))
+                gone += [(current, old_at, r) for r in ref.findall(text)]
+            old_at += 1
+        elif line.startswith("+"):
+            text = line[1:]
+            added[unspaced(text)] += 1
+            if SKIP_LINE.search(text) and not COMMENT_ONLY.match(text):
+                removed.append((current, old_at, text, "test switched off"))
+    out = []
+    for path, at, text, what in removed:
+        key = unspaced(text)
+        if what == "assertion removed or changed" and added[key] > 0:
+            added[key] -= 1  # moved: the same assertion is back elsewhere in the diff
+            continue
+        out.append((path, at, " ".join(text.split()), what))
+    seen = set()
+    for path, at, cited in gone:
+        if cited not in seen and not project.tests.get(cited):
+            seen.add(cited)
+            out.append((path, at, cited, "no test cites this criterion now"))
+    return out
+
+
+def loosened_lines(project: Project, base: str) -> list:
+    """merge-check: one `warn` for each test file the branch may have loosened. No field in the slice
+    clears it — not `criteria_approved_by:` either: a person reads the lines at the merge."""
+    by_file: dict = {}
+    for path, at, text, what in loosened_tests(project, base):
+        by_file.setdefault(path, []).append((at, text, what))
+    out = []
+    for path, found in sorted(by_file.items()):
+        said = "; ".join(f"{at}: {what} — `{text[:60]}`" for at, text, what in found[:3])
+        more = f" (and {len(found) - 3} more: `git diff {base}... -- {path}`)" if len(found) > 3 else ""
+        out.append(("warn", f"{path} — {len(found)} change{'s' if len(found) != 1 else ''} that may loosen a test: "
+                            f"{said}{more}. A person reads each at the merge"))
+    return out
+
+
+def loosened_warnings(project: Project, base: str):
+    """`check --base`: one warning for each test file whose assertions the branch removed or changed."""
+    by_file: dict = {}
+    for path, at, text, what in loosened_tests(project, base):
+        by_file.setdefault(path, []).append((at, text, what))
+    for path, found in sorted(by_file.items()):
+        first = "; ".join(f"line {at}: {what} — `{text[:60]}`" for at, text, what in found[:3])
+        more = f" (and {len(found) - 3} more)" if len(found) > 3 else ""
+        project.problem(os.path.join(project.root, path), found[0][0],
+                        f"{len(found)} change{'s' if len(found) != 1 else ''} that may loosen a test since {base} — "
+                        f"{first}{more}. A test may gain assertions, never lose one; a person reads each at the merge",
+                        "warning")
 
 
