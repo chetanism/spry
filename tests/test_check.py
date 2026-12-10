@@ -8,9 +8,9 @@ class GhText(unittest.TestCase):
         """#90: in a Windows code page, a `→` sent on stdin stopped the writer and `gh` waited forever."""
         import locale
         folder = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, folder)
+        self.addCleanup(rmtree, folder)
         stub = os.path.join(folder, "gh")
-        with open(stub, "w") as handle:
+        with open(stub, "w", encoding="utf-8") as handle:
             handle.write(f"#!{sys.executable}\nimport sys\nsys.stdout.buffer.write(sys.stdin.buffer.read())\n")
         os.chmod(stub, 0o755)
         project = unittest.mock.Mock(root=folder)

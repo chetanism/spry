@@ -7,7 +7,7 @@ class MemoryCheck(Base):
 
     def folder(self, files, index=None):
         path = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, path)
+        self.addCleanup(rmtree, path)
         for name, text in files.items():
             with open(os.path.join(path, name), "w") as handle:
                 handle.write(text)
@@ -148,7 +148,7 @@ class MemoryCheck(Base):
         t = self.tree()
         run = git_repo(t.root)
         home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, home)
+        self.addCleanup(rmtree, home)
         tree = os.path.join(t.root, ".claude", "worktrees", "one")
         run("worktree", "add", "-q", tree, "-b", "one")
         slug = re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(t.root))

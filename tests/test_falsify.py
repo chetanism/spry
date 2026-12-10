@@ -12,7 +12,7 @@ class Falsify(unittest.TestCase):
 
     def setUp(self):
         self.root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(rmtree, self.root)
         story = "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s"
         config = {"main_branch": "main", "tests": {"match": ["tests/test_*.py"]},
                   "falsify": {"runners": [{"match": ["tests/**"], "cwd": "root", "command": "python3 run.py {files}"}]}}
@@ -34,13 +34,13 @@ class Falsify(unittest.TestCase):
             "## Close summary\n\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n")})
         self.commit("slice")
         self.slice_doc = os.path.join(self.root, story, "SL-1-refuse.md")
-        self.addCleanup(shutil.rmtree, spry.falsify_home(spry.Project(self.root)), True)
+        self.addCleanup(rmtree, spry.falsify_home(spry.Project(self.root)), True)
 
     def write(self, files):
         for rel, text in files.items():
             path = os.path.join(self.root, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w") as handle:
+            with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text)
 
     def git(self, *args):
@@ -54,7 +54,7 @@ class Falsify(unittest.TestCase):
     def plan(self, entries):
         path = os.path.join(self.root, ".spry", "plan.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(entries, handle)
         return path
 
@@ -355,7 +355,7 @@ class Falsify(unittest.TestCase):
         path = os.path.join(self.root, "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md")
         with open(path) as handle:
             text = handle.read()
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| AC-1 | a | b | c |", "| AC-1 | a | b | something else |"))
         p = spry.Project(self.root)
         spry.changed_criteria(p, "main")
@@ -440,7 +440,7 @@ class Falsify(unittest.TestCase):
 
     def test_check_base_when_spry_sits_in_a_subfolder(self):
         outer = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, outer)
+        self.addCleanup(rmtree, outer)
         shutil.copytree(self.root, os.path.join(outer, "app"), ignore=shutil.ignore_patterns(".git"))
         run = lambda *a: subprocess.run(["git", "-C", outer, "-c", "user.name=t", "-c", "user.email=t@t", *a],
                                         capture_output=True, text=True, check=True)
@@ -450,7 +450,7 @@ class Falsify(unittest.TestCase):
         path = os.path.join(outer, "app", "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md")
         with open(path) as handle:
             text = handle.read()
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| AC-1 | a | b | c |", "| AC-1 | a | b | changed |"))
         p = spry.Project(os.path.join(outer, "app"))
         spry.changed_criteria(p, "main")
@@ -461,7 +461,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["falsify"].update(falsify)
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
 
     def both_guards(self):
@@ -491,7 +491,7 @@ class Falsify(unittest.TestCase):
         spry.falsify_run(spry.Project(self.root), self.plan(self.both_guards()), say=said.append, jobs=2)
         stray = os.path.join(spry.falsify_home(spry.Project(self.root)), "w1", "dist", "old.js")
         os.makedirs(os.path.dirname(stray))
-        with open(stray, "w") as handle:
+        with open(stray, "w", encoding="utf-8") as handle:
             handle.write("built from an older commit\n")
         self.write({"tests/test_limit.py": TEST_LIMIT + "# newer\n"})
         self.commit("a newer commit")
@@ -517,7 +517,7 @@ class Falsify(unittest.TestCase):
         spry.falsify_home = lambda _project: home
         self.addCleanup(setattr, spry, "falsify_home", original)
         self.run_plan(self.both_guards(), jobs=2)
-        shutil.rmtree(os.path.join(home, "w1"))
+        rmtree(os.path.join(home, "w1"))
         os.remove(os.path.join(home, "w2", ".git"))
         results = self.run_plan(self.both_guards(), jobs=2)
         self.assertEqual([r for _, r, _ in results], ["caught", "survived"])
@@ -538,7 +538,7 @@ class Falsify(unittest.TestCase):
                                "open('LOG', 'a').write(e['SPRY_FALSIFY_SLOT'] + '/' + e['SPRY_FALSIFY_SLOTS'] + ' ' "
                                "+ e.get('npm_config_verify_deps_before_run', '-') + '\\n')\"")
         for jobs, seen in ((1, ["1/1 -"]), (2, ["1/2 false", "2/2 false"])):
-            open(log, "w").close()
+            open(log, "w", encoding="utf-8").close()
             results = self.run_plan(self.both_guards(), jobs=jobs)
             self.assertEqual([r for _, r, _ in results], ["caught", "survived"], jobs)
             with open(log) as handle:
@@ -557,11 +557,11 @@ class Falsify(unittest.TestCase):
         config["worktrees"] = {"setup": "python3 -c \"import os; e = os.environ; open('.slot-' + e['SPRY_FALSIFY_SLOT'], 'w'); "
                                "open('LOG', 'a').write(e['SPRY_WORKTREE'] + '/' + e['SPRY_WORKTREE_NAME'] + '/' "
                                "+ e['SPRY_FALSIFY_SLOT'] + '\\n')\"".replace("LOG", log)}
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.commit("worktrees.setup")
         for jobs, seen in ((1, ["0/main/1"]), (2, ["0/main/1", "0/main/2"])):
-            open(log, "w").close()
+            open(log, "w", encoding="utf-8").close()
             results = self.run_plan(self.both_guards(), jobs=jobs)
             self.assertEqual([r for _, r, _ in results], ["caught", "survived"], jobs)
             with open(log) as handle:
@@ -690,7 +690,7 @@ class Falsify(unittest.TestCase):
     def merge_lines(self, rows):
         with open(self.slice_doc) as handle:
             text = handle.read()
-        with open(self.slice_doc, "w") as handle:
+        with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text + rows)
         return spry.merge_check(spry.Project(self.root), "SL-1", "main")
 
@@ -709,7 +709,7 @@ class Falsify(unittest.TestCase):
         path = os.path.join(self.root, "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md")
         with open(path) as handle:
             text = handle.read()
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace("state: draft\n", "state: draft\nowner: Asha\n")
                              .replace("| AC-2 | a | b | c |", "| AC-2 | a | b | anything |"))
         blocked = [x for s, x in self.merge_lines("") if s == "block" and "criteria changed" in x]
@@ -717,7 +717,7 @@ class Falsify(unittest.TestCase):
         self.assertIn('S-1/AC-2: "a | b | c" → "a | b | anything". Only Asha approves this', blocked[0])
         with open(self.slice_doc) as handle:
             text = handle.read()
-        with open(self.slice_doc, "w") as handle:
+        with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("covers:", "criteria_approved_by: Asha\ncovers:"))
         lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
         self.assertTrue(any(s == "ok" and "approved by Asha" in x for s, x in lines), lines)
@@ -742,7 +742,7 @@ class Falsify(unittest.TestCase):
                                  ("tests/test_overdue.py", "no test cites this criterion now")})
         with open(self.slice_doc) as handle:
             text = handle.read()
-        with open(self.slice_doc, "w") as handle:
+        with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("covers:", "criteria_approved_by: Asha\ncovers:"))
         lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
         warned = [x for s, x in lines if s == "warn" and "may loosen a test" in x]
@@ -1084,7 +1084,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         del config["falsify"]["coverage"]["named"]
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         p = spry.Project(self.root)
         notes = []
@@ -1184,7 +1184,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["tidy"] = {"falsify_cap": 5}
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         said = spry.falsify_estimate_tests(spry.Project(self.root), ["tests/test_lend.py::test_ok"], say=lambda *_: None)
         self.assertEqual(said[1], "over tidy.falsify_cap (5m00s): 100% of it is tests/test_lend.py's runs, 2m12s each, "
@@ -1306,17 +1306,17 @@ class Falsify(unittest.TestCase):
 
     def gate_config(self, fast, affected="python3 run.py tests/test_limit.py"):
         log = os.path.join(tempfile.mkdtemp(), "ran")
-        self.addCleanup(shutil.rmtree, os.path.dirname(log))
+        self.addCleanup(rmtree, os.path.dirname(log))
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path) as handle:
             config = json.load(handle)
         config["checks"] = {"fast": [{"name": "lint", "run": fast.replace("LOG", log)}]}
         config["tests"]["affected"] = f"{affected} && echo t >> {log}"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         with open(self.slice_doc) as handle:
             text = handle.read()
-        with open(self.slice_doc, "w") as handle:
+        with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("## Close summary", "## Work order\n\n### Conflict check\n\n"
                                       "- Checked 2026-10-01 against: S-1\n\n## Close summary"))
         return log
@@ -1347,19 +1347,19 @@ class Falsify(unittest.TestCase):
     def lock_on(self, value=True):
         """`checks.lock` on, with a lock file of the test's own. Returns its path."""
         lock = os.path.join(tempfile.mkdtemp(), "heavy.lock")
-        self.addCleanup(shutil.rmtree, os.path.dirname(lock))
+        self.addCleanup(rmtree, os.path.dirname(lock))
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path) as handle:
             config = json.load(handle)
         config.setdefault("checks", {}).update({"lock": value, "lock_path": lock})
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         return lock
 
     def hold(self, lock, seconds=None):
         """Another run holds the lock; it lets go after `seconds`, or when the test ends."""
         import fcntl
-        handle = open(lock, "w")
+        handle = open(lock, "w", encoding="utf-8")
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         handle.write(json.dumps({"pid": 4242, "what": "falsify run", "root": "/work/other", "at": time.time() - 125}))
         handle.flush()
@@ -1414,16 +1414,16 @@ class Falsify(unittest.TestCase):
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path) as handle:
             config = json.load(handle)
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump({**config, "checks": {"lock": True}}, handle)
         self.commit("lock")
         other = os.path.join(tempfile.mkdtemp(), "wt")
-        self.addCleanup(shutil.rmtree, os.path.dirname(other))
+        self.addCleanup(rmtree, os.path.dirname(other))
         self.git("worktree", "add", "-q", other, "-b", "sl-2")
         here, there = spry.lock_path(spry.Project(self.root)), spry.lock_path(spry.Project(other))
         self.assertEqual(here, there, "every worktree of a clone shares one lock")
         self.assertTrue(here.startswith(tempfile.gettempdir()), here)
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump({**config, "checks": {"lock": "yes"}}, handle)
         with self.assertRaises(SystemExit):
             spry.lock_path(spry.Project(self.root))
@@ -1484,11 +1484,11 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         for bad in [{"slots": 0}, {"slots": 2, "long": "5m"}, {"slots": True}, {"slots": 2, "short": 1}, 2]:
-            with open(path, "w") as handle:
+            with open(path, "w", encoding="utf-8") as handle:
                 json.dump({**config, "checks": {"lock": bad}}, handle)
             with self.assertRaises(SystemExit, msg=bad):
                 spry.lock_path(spry.Project(self.root))
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump({**config, "checks": {"lock": {"slots": 3}}}, handle)
         project = spry.Project(self.root)
         self.assertEqual(spry.lock_config(project), {"slots": 3, "long": None})
@@ -1501,7 +1501,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["tests"]["affected"] = f"echo r >> {log}; echo '{output}'; false"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
 
     def gate_state(self):
@@ -1556,7 +1556,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["tests"]["affected"] = f"echo t >> {log}"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.assertEqual(self.gate()[0], 0)
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "gate", "last.json")))
@@ -1570,7 +1570,7 @@ class Falsify(unittest.TestCase):
         config["checks"]["fast"].append({"name": "types", "run": f"echo y >> {log}; echo bad type; exit 2"})
         if keep:
             config["gate"] = {"keep_going": keep}
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         return log
 
@@ -1586,7 +1586,7 @@ class Falsify(unittest.TestCase):
         log = self.two_failing_fast_checks("off")
         self.assertEqual((self.gate()[0], self.ran(log)), (1, ["f"]))
         log = self.two_failing_fast_checks("all")
-        shutil.rmtree(os.path.join(self.root, ".spry", "gate"))
+        rmtree(os.path.join(self.root, ".spry", "gate"))
         self.assertEqual((self.gate()[0], self.ran(log)), (1, ["f", "y", "t"]))
         self.assertEqual(self.gate_state()["steps"], ["lint", "types"])
 
@@ -1624,7 +1624,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["falsify"]["runners"][0]["command"] = "echo 'FAILED {files}::t'; false"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         said = []
         self.assertEqual(spry.gate(spry.Project(self.root), say=said.append, failed=True), 1)
@@ -1661,7 +1661,7 @@ class Falsify(unittest.TestCase):
             config = json.load(handle)
         config["checks"]["fast"] = config["checks"]["fast"][:1]
         config["tests"]["affected"] = f"echo r >> {log}; echo 'FAILED tests/test_limit.py::t'; false"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.gate()
         self.assertEqual(self.gate_state()["steps"], ["lint", "affected tests"])
@@ -1682,7 +1682,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["falsify"]["runners"][0]["command"] = "echo 'FAILED {files}::t'; false"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.write({"src/loans.py": LOANS_AFTER + "# changed\n"})
         spry.gate(spry.Project(self.root), say=lambda *_: None, failed=True)
@@ -1700,9 +1700,9 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["tests"]["load_when"] = "my own worker message"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
-        shutil.rmtree(os.path.join(self.root, ".spry", "gate"))
+        rmtree(os.path.join(self.root, ".spry", "gate"))
         self.gate()
         self.assertFalse(self.gate_state()["load"], "load_when replaces the built-in list")
 
@@ -1732,7 +1732,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual(self.gate()[0], 0)
         self.assertEqual(self.ran(log), ["f", "t"])
         other = os.path.join(tempfile.mkdtemp(), "merge")
-        self.addCleanup(shutil.rmtree, os.path.dirname(other))
+        self.addCleanup(rmtree, os.path.dirname(other))
         self.git("worktree", "add", "-q", "--detach", other)
         said = []
         self.assertEqual(spry.gate(spry.Project(other), say=said.append), 0)
@@ -1772,7 +1772,7 @@ class Falsify(unittest.TestCase):
 
     def test_gate_skips_a_documents_only_branch_after_a_rebase(self):
         remote = os.path.join(tempfile.mkdtemp(), "remote.git")
-        self.addCleanup(shutil.rmtree, os.path.dirname(remote))
+        self.addCleanup(rmtree, os.path.dirname(remote))
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
         self.git("remote", "add", "origin", remote)
         self.git("push", "-q", "origin", "sl-1:main")
@@ -1811,7 +1811,7 @@ class Falsify(unittest.TestCase):
 
     def origin_main(self):
         remote = os.path.join(tempfile.mkdtemp(), "remote.git")
-        self.addCleanup(shutil.rmtree, os.path.dirname(remote))
+        self.addCleanup(rmtree, os.path.dirname(remote))
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
         self.git("remote", "add", "origin", remote)
         self.git("push", "-q", "origin", "HEAD:main")
@@ -1823,7 +1823,7 @@ class Falsify(unittest.TestCase):
             config = json.load(handle)
         config["tests"]["always"] = [{"name": "words", "run": f"echo a >> {log}"}]
         config["falsify"]["runners"][0]["command"] += f" && echo c >> {log}"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
 
     def test_gate_runs_only_the_changed_tests_when_the_branch_changed_only_tests(self):
@@ -1876,7 +1876,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["falsify"]["runners"][0]["match"] = ["other/**"]
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.commit("config")
         self.origin_main()
@@ -1893,7 +1893,7 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["tests"]["match"] = ["tests/**"]
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.commit("config")
         self.origin_main()
@@ -1919,11 +1919,11 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["tests"]["always"] = ["exit 4"]
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.assertEqual(self.gate()[0], 1, "a failing tests.always fails the gate")
         config["tests"]["always"] = ["<banned words>"]
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         with self.assertRaises(SystemExit):
             self.gate()
@@ -1956,9 +1956,9 @@ class Falsify(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["tests"]["retry"] = f"{retry} && echo r >> {log}"
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
-        open(flag, "w").close()
+        open(flag, "w", encoding="utf-8").close()
         code, said = self.gate()
         self.assertEqual(code, 0, said)
         self.assertEqual(self.ran(log), ["r"], "the quiet retry ran, once")
@@ -2171,7 +2171,7 @@ class Controls(unittest.TestCase):
 
     def test_pnpm_package_links_resolve_inside_the_worktree(self):
         root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(rmtree, root)
         main, tree = os.path.join(root, "main"), os.path.join(root, "tree")
         for folder in ("main/node_modules/.pnpm", "main/packages/dom", "main/apps/api/node_modules",
                        "tree/packages/dom", "tree/apps/api"):

@@ -103,7 +103,7 @@ class MergeFlow(unittest.TestCase):
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(rmtree, self.tmp, True)
         self.remote = os.path.join(self.tmp, "remote.git")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
         files = base()
@@ -111,7 +111,7 @@ class MergeFlow(unittest.TestCase):
         files[f"{S}/SL-2-b.md"] = slice_("SL-2", state="planned", check=False).replace("pr: 1\n", "")
         files[f"{S}/SL-1-a.md"] = files[f"{S}/SL-1-a.md"].replace("state: closed", "state: open")
         seed = Tree(files).root
-        self.addCleanup(shutil.rmtree, seed, True)
+        self.addCleanup(rmtree, seed, True)
         git_repo(seed)("push", "-q", self.remote, "main")
         self.root = os.path.join(self.tmp, "clone")
         subprocess.run(["git", "clone", "-q", self.remote, self.root], check=True)
@@ -132,7 +132,7 @@ class MergeFlow(unittest.TestCase):
         path = os.path.join(self.root, rel)
         with open(path) as handle:
             text = handle.read()
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace(old, new))
 
     def gh(self, _project, *args, input=None):
@@ -159,7 +159,7 @@ class MergeFlow(unittest.TestCase):
             subprocess.run(["git", "commit", "-qF", "-"], cwd=work, input=args[args.index("--subject") + 1] + "\n\n"
                            + args[args.index("--body") + 1], text=True, check=True)
             self.git("push", "-q", "origin", "main", root=work)
-            shutil.rmtree(work)
+            rmtree(work)
             return ok()
         return ok("[]")
 
@@ -283,7 +283,7 @@ class MergeFlow(unittest.TestCase):
         conf["team"] = {"members": [{"name": "A", "github": "lead"}, {"name": "B", "github": "dev"}]}
         if approval is not None:
             conf["team"]["approval"] = approval
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(conf, handle)
 
     def test_a_team_pr_merges_approved_unless_its_author_is_exempt_or_a_missing_approval_only_warns(self):

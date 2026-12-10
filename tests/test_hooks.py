@@ -61,7 +61,7 @@ class AgentHooks(Base):
         doc = os.path.join(self.t.root, F, "README.md")
         with open(doc) as handle:
             text = handle.read()
-        with open(doc, "w") as handle:
+        with open(doc, "w", encoding="utf-8") as handle:
             handle.write(text + "\nA patron borrows. See [x](nowhere.md).\n")
         reply = self.hook("check_edit", tool_name="Edit", tool_input={"file_path": doc})
         self.assertEqual(reply["decision"], "block")
@@ -73,7 +73,7 @@ class AgentHooks(Base):
         self.run_git("switch", "-qc", "sl-1-a")
         with open(self.slice) as handle:
             text = handle.read()
-        with open(self.slice, "w") as handle:
+        with open(self.slice, "w", encoding="utf-8") as handle:
             handle.write(text.replace("state: closed", "state: open"))
         reply = self.hook("merge", tool_name="Bash", tool_input={"command": "gh pr merge 1 --squash --subject 'x y'"})
         self.assertEqual(self.decision(reply), "deny")
@@ -117,14 +117,14 @@ class AgentHooks(Base):
         self.assertIn("nowhere.md", reply["reason"])
         self.assertIsNone(self.hook("check_stop", stop_hook_active=True), "it went back once already")
         self.assertIsNone(self.hook("check_stop"), "once for this state, not at every turn")
-        with open(doc, "w") as handle:
+        with open(doc, "w", encoding="utf-8") as handle:
             handle.write(item("F-1") + "\nFixed.\n")
         self.assertIsNone(self.hook("check_stop"))
         with unittest.mock.patch.object(spry, "check", side_effect=AssertionError("ran again")):
             self.assertIsNone(self.hook("check_stop"), "the same state passed already")
         new = os.path.join(self.t.root, F, "S-9-new", "README.md")
         os.makedirs(os.path.dirname(new))
-        with open(new, "w") as handle:
+        with open(new, "w", encoding="utf-8") as handle:
             handle.write(story("S-9"))
         self.assertIsNone(self.hook("check_stop"))
         with open(new, "a") as handle:
@@ -144,17 +144,17 @@ class AgentHooks(Base):
         self.run_git("switch", "-qc", "custom-name")
         with open(self.slice) as handle:
             text = handle.read()
-        with open(self.slice, "w") as handle:
+        with open(self.slice, "w", encoding="utf-8") as handle:
             handle.write(text.replace("pr: 1", "pr: 1\nbranch: custom-name"))
         self.assertIn("This branch builds SL-1", self.hook("session")["hookSpecificOutput"]["additionalContext"])
 
     def test_another_version_of_the_tool_runs_the_hook_itself(self):
         own = os.path.join(self.t.root, "spry", "tool", "spry.py")
         os.makedirs(os.path.dirname(own))
-        with open(own, "w") as handle:
+        with open(own, "w", encoding="utf-8") as handle:
             handle.write('VERSION = "0.33.0"\n')
         self.assertIsNone(self.edit("link_fields", self.slice, "pr: 1", "pr: 7"), "a copy from before hooks")
-        with open(own, "w") as handle:
+        with open(own, "w", encoding="utf-8") as handle:
             handle.write('import json, sys\nVERSION = "9.0.0"\nprint(json.dumps({"from": sys.argv[1:]}))\n')
         self.assertEqual(self.edit("link_fields", self.slice, "pr: 1", "pr: 7"), {"from": ["agent-hook", "link_fields"]})
 

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -79,6 +80,19 @@ def base():
 BACKLOG_PAGE = "---\ntitle: Backlog\naudience: 4\n---\n# Backlog\n\n<!-- spry:backlog -->\n<!-- /spry:backlog -->\n"
 
 
+
+def rmtree(path, ignore_errors=False):
+    """shutil.rmtree, read-only files too: git's objects are read-only, and Windows refuses to remove them."""
+    def unlock(func, failed, _info):
+        try:
+            os.chmod(failed, stat.S_IWRITE)
+            func(failed)
+        except OSError:
+            if not ignore_errors:
+                raise
+    shutil.rmtree(path, onerror=unlock)
+
+
 class Tree:
     def __init__(self, files):
         self.root = tempfile.mkdtemp()
@@ -87,7 +101,7 @@ class Tree:
                 continue
             path = os.path.join(self.root, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w") as handle:
+            with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text)
 
     def project(self):
@@ -97,7 +111,7 @@ class Tree:
         return [str(p) for p in spry.check(self.project()) if p.level == "error"]
 
     def close(self):
-        shutil.rmtree(self.root)
+        rmtree(self.root)
 
 
 class Base(unittest.TestCase):

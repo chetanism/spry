@@ -25,7 +25,7 @@ class Tidy(Base):
                 os.remove(path)
                 continue
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w") as handle:
+            with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text)
         run("add", "-A")
         run("commit", "-qm", "tidy")

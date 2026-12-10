@@ -16,7 +16,7 @@ class Steps(Base):
     def write(self, rel, text):
         path = os.path.join(self.t.root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write(text)
 
     def with_steps(self, steps):
@@ -74,7 +74,7 @@ class Steps(Base):
         with open(path) as handle:
             config = json.load(handle)
         config.setdefault("checks", {})["generated"] = ["gen/**"]
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.on_branch()
         self.run_git("update-ref", "refs/remotes/origin/main", "main")
@@ -102,7 +102,7 @@ class Steps(Base):
             config = json.load(handle)
         config["rigor"] = level
         config.setdefault("slices", {})["light"] = light
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
 
     def test_a_light_slice_skips_the_design_review_and_is_read_once(self):
@@ -652,7 +652,7 @@ elif prompt.startswith("/spry:slice-build"):
 elif "--resume" in args:
     doc = os.path.join(root, open(os.path.join(here, "doc")).read().strip())
     text = open(doc).read().replace("state: open", "state: closed")
-    open(doc, "w").write(text)
+    open(doc, "w", encoding="utf-8").write(text)
     git("commit", "-qam", "docs(slice): SL-1 close summary")
     reply = "DONE\n- [Closed] SL-1"
 else:
@@ -662,7 +662,7 @@ print(json.dumps({"result": reply, "session_id": f"sess-{len(seen) + 1}", "num_t
 
     def fake_agent(self, mode="normal", **run):
         folder = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, folder)
+        self.addCleanup(rmtree, folder)
         for name, text in (("agent.py", self.FAKE_AGENT), ("mode", mode), ("doc", f"{S}/SL-1-a.md")):
             with open(os.path.join(folder, name), "w") as handle:
                 handle.write(text)
@@ -826,13 +826,13 @@ class Publish(unittest.TestCase):
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(rmtree, self.tmp, True)
         self.remote = os.path.join(self.tmp, "remote.git")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
         files = base()
         files[f"{S}/SL-2-b.md"] = slice_("SL-2", state="planned").replace("pr: 1\n", "").replace("owner: A\n", "")
         seed = Tree(files).root
-        self.addCleanup(shutil.rmtree, seed, True)
+        self.addCleanup(rmtree, seed, True)
         git_repo(seed)("push", "-q", self.remote, "main")
         self.root = os.path.join(self.tmp, "clone")
         subprocess.run(["git", "clone", "-q", self.remote, self.root], check=True)
@@ -886,7 +886,7 @@ class Publish(unittest.TestCase):
         self.git("checkout", "--", "src")
         with open(self.doc) as handle:
             text = handle.read()
-        with open(self.doc, "w") as handle:
+        with open(self.doc, "w", encoding="utf-8") as handle:
             handle.write(text.split("### Conflict check")[0])
         code, out = self.run_tool("publish", "SL-2", "open")
         self.assertEqual(code, 1)
@@ -985,7 +985,7 @@ class Publish(unittest.TestCase):
         with open(path) as handle:
             config = json.load(handle)
         config["team"] = {"members": [{"name": "Tess"}, {"name": "Ravi", "github": "ravi-dev"}]}
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.git("commit", "-qam", "a team")
         self.git("push", "-q")
