@@ -250,7 +250,7 @@ class Branch(Base):
     def test_a_block_the_branch_changed_is_refused_and_restored(self):
         with open(self.feature) as handle:
             text = handle.read()
-        with open(self.feature, "w") as handle:
+        with open(self.feature, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| ready |", "| draft |") + "\nWritten on the branch.\n")
         self.assertEqual(self.drift(), [("README.md", "children")])
         project = self.t.project()
@@ -264,13 +264,13 @@ class Branch(Base):
         self.run_git("switch", "-q", "main")
         with open(self.feature) as handle:
             text = handle.read()
-        with open(self.feature, "w") as handle:
+        with open(self.feature, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| ready |", "| draft |"))
         self.run_git("commit", "-qam", "chore(spry): refresh progress")
         self.run_git("switch", "-q", "sl-9-x")
         self.run_git("merge", "-q", "main")
         self.run_git("switch", "-q", "main")
-        with open(self.feature, "w") as handle:
+        with open(self.feature, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| ready |", "| dropped |"))
         self.run_git("commit", "-qam", "chore(spry): refresh progress again")
         self.run_git("switch", "-q", "sl-9-x")
@@ -446,14 +446,14 @@ class Shared(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(rmtree, self.tmp, True)
         self.remote = os.path.join(self.tmp, "remote.git")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
         files = base()
         files["spry/spry.config.json"] = json.dumps({**CONFIG, "mint": "main"})
         files[f"{S}/SL-2-b.md"] = slice_("SL-2", state="planned", check=False)
         seed = Tree(files).root
-        self.addCleanup(shutil.rmtree, seed, True)
+        self.addCleanup(rmtree, seed, True)
         shutil.copytree(os.path.join(REPO, "plugins", "spry", "process"), os.path.join(seed, "spry", "process"))
         run = git_repo(seed)
         run("push", "-q", self.remote, "main")
@@ -553,7 +553,7 @@ class Shared(unittest.TestCase):
         self.assertIn("cannot fetch `main` from origin", self.refused(lambda: spry.mint(spry.Project(self.a), "task", "M-1", "X")))
         self.git(self.a, "remote", "set-url", "origin", self.remote)
         hook = os.path.join(self.remote, "hooks", "pre-receive")
-        with open(hook, "w") as handle:
+        with open(hook, "w", encoding="utf-8") as handle:
             handle.write("#!/bin/sh\necho protected >&2\nexit 1\n")
         os.chmod(hook, 0o755)
         self.assertIn("origin refused the push to `main`", self.refused(lambda: spry.mint(spry.Project(self.a), "task", "M-1", "X")))
@@ -591,7 +591,7 @@ class Shared(unittest.TestCase):
         self.git(self.b, "branch", "-D", "sl-2-b") if self.git(self.b, "branch", "--list", "sl-2-b") else None
         self.git(self.a, "branch", "-D", "sl-2-b")
         config = os.path.join(self.a, "spry", "spry.config.json")
-        with open(config, "w") as handle:
+        with open(config, "w", encoding="utf-8") as handle:
             handle.write(json.dumps({**TEAM, "mint": "main"}))
         head = self.remote_head()
         said = self.refused(lambda: spry.main(["--root", self.a, "claim", "SL-2", "--no-switch"]))
@@ -625,7 +625,7 @@ class Shared(unittest.TestCase):
         fired = os.path.join(self.tmp, "fired")
         for name in ("post-checkout", "pre-commit", "post-commit", "pre-push"):
             hook = os.path.join(self.a, ".git", "hooks", name)
-            with open(hook, "w") as handle:
+            with open(hook, "w", encoding="utf-8") as handle:
                 handle.write(f"#!/bin/sh\necho {name} >> {fired}\n")
             os.chmod(hook, 0o755)
         config = self.git(self.a, "config", "--list", "--local")
@@ -673,7 +673,7 @@ class Shared(unittest.TestCase):
 
     def test_a_batch_is_one_commit_numbered_on_with_parents_from_the_same_batch(self):
         batch = os.path.join(self.tmp, "batch.json")
-        with open(batch, "w") as handle:
+        with open(batch, "w", encoding="utf-8") as handle:
             json.dump([{"key": "f", "type": "feature", "parent": "E-1", "title": "Renew"},
                        {"type": "story", "parent": "f", "title": "Renew a loan", "owner": "Asha"},
                        {"type": "story", "parent": "f", "title": "Refuse a renewal"},

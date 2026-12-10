@@ -60,7 +60,7 @@ class Worktrees(Base):
         with open(path) as handle:
             config = json.load(handle)
         config["worktrees"]["setup"] = "python3 -c \"import sys; sys.exit('no database server')\""
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         code, out = self.run_tool("worktree", "new", "one")
         self.assertEqual(code, 1)
@@ -101,7 +101,7 @@ class Worktrees(Base):
         with open(record) as handle:
             data = json.load(handle)
         data["claim"]["at"] -= 13 * 3600
-        with open(record, "w") as handle:
+        with open(record, "w", encoding="utf-8") as handle:
             json.dump(data, handle)
         self.assertIn("· stale", self.run_tool("worktree", "list")[1])
         self.assertIn("was stale — taken", self.run_tool("worktree", "claim", "one")[1])
@@ -135,16 +135,16 @@ class Worktrees(Base):
     def test_prune_removes_slot_trees_no_run_owns(self):
         self.run_tool("worktree", "new", "one")
         temp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, temp, True)
+        self.addCleanup(rmtree, temp, True)
         left, busy = os.path.join(temp, "spry-falsify-run-abc"), os.path.join(temp, "spry-falsify-run-def")
         kept = spry.falsify_home(spry.Project(self.root, load=False))
-        self.addCleanup(shutil.rmtree, kept, True)
+        self.addCleanup(rmtree, kept, True)
         for parent in (left, busy, kept):
             os.makedirs(parent, exist_ok=True)
             self.run_git("worktree", "add", "-q", "--detach", os.path.join(parent, "w1"), "main")
         held = spry.take_home(busy)
         self.addCleanup(held.close)
-        shutil.rmtree(self.path("one"))
+        rmtree(self.path("one"))
         code, out = self.run_tool("worktree", "prune")
         self.assertEqual(code, 0)
         self.assertIn(f"removed: {os.path.realpath(os.path.join(left, 'w1'))}", out)
@@ -181,11 +181,11 @@ class Worktrees(Base):
         with open(doc) as handle:
             text = handle.read().replace("state: closed", "state: open").replace("### Plan\n", "### Plan\n\n" + steps)
         self.git_in(tree, "switch", "-qc", "sl-1-a")
-        with open(doc, "w") as handle:
+        with open(doc, "w", encoding="utf-8") as handle:
             handle.write(text)
         self.git_in(tree, "commit", "-qam", "SL-1 step 1: Routes", "-m", "Step: SL-1/1")
         home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, home, True)
+        self.addCleanup(rmtree, home, True)
         folder = os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(tree).rstrip(os.sep)))
         os.makedirs(folder)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 120))
@@ -206,7 +206,7 @@ class Worktrees(Base):
         rows = [{"type": "assistant", "timestamp": stamp, "requestId": "r1",
                  "message": {"stop_reason": "tool_use", "usage": {"input_tokens": 1000, "output_tokens": 10},
                              "content": [{"type": "tool_use", "id": "t1", "name": "AskUserQuestion", "input": {}}]}}]
-        with open(log, "w") as handle:
+        with open(log, "w", encoding="utf-8") as handle:
             handle.write("\n".join(json.dumps(r) for r in rows) + "\n")
         transcript = spry.Transcript(log)
         transcript.read(spry.PACE_WEIGHTS)
@@ -228,7 +228,7 @@ class Worktrees(Base):
                 {"type": "user", "timestamp": "2026-11-15T09:01:00Z", "message": {"content": "build SL-1"}},
                 {"type": "assistant", "timestamp": "2026-11-15T09:02:00Z", "requestId": "r1",
                  "message": {"stop_reason": "end_turn", "content": []}}]
-        with open(log, "w") as handle:
+        with open(log, "w", encoding="utf-8") as handle:
             handle.write("\n".join(json.dumps(r) for r in rows) + "\n")
         transcript = spry.Transcript(log)
         transcript.read(spry.PACE_WEIGHTS)

@@ -5,7 +5,7 @@ from common import *  # noqa: F401,F403
 class Vendor(unittest.TestCase):
     def test_copies_process_and_tool_and_refuses_to_overwrite(self):
         root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(rmtree, root)
         spry.vendor(root)
         self.assertTrue(os.path.isfile(os.path.join(root, "spry", "process", "templates", "story.md")))
         self.assertTrue(os.path.isfile(os.path.join(root, "spry", "tool", "spry.py")))
@@ -17,7 +17,7 @@ class Vendor(unittest.TestCase):
 class VendorDiff(unittest.TestCase):
     def test_lists_changed_new_and_local_files(self):
         root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(rmtree, root)
         spry.vendor(root)
         self.assertEqual(spry.vendor_diff(root), [])
         with open(os.path.join(root, "spry", "process", "chat.md"), "a") as handle:
@@ -34,7 +34,7 @@ class Scrub(Base):
         config = dict(CONFIG, product="Shelf", team={"members": [{"name": "Asha", "github": "asha-k"}]})
         t = self.tree(**{"spry__spry.config.json": json.dumps(config)})
         path = os.path.join(t.root, "issue.md")
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write("Shelf lets a patron borrow.\nAsk asha-k at a@b.io\nA member is generic now.\nClean line.\n")
         hits = spry.scrub(t.project(), path)
         found = {w.split(" ")[0] for _, w in hits}
@@ -95,7 +95,7 @@ class Windows(unittest.TestCase):
 
     def test_a_refused_symlink_becomes_a_junction_or_says_what_to_do(self):
         root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(rmtree, root)
         source, link = os.path.join(root, "node_modules"), os.path.join(root, "w1", "node_modules")
         os.makedirs(source)
         refused = OSError("A required privilege is not held by the client")
@@ -114,7 +114,7 @@ class Windows(unittest.TestCase):
 
     def test_cleanup_removes_a_borrowed_link_never_what_it_points_at(self):
         root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(rmtree, root)
         source, link = os.path.join(root, "node_modules"), os.path.join(root, "w1", "node_modules")
         os.makedirs(source)
         open(os.path.join(source, "kept"), "w").close()
@@ -129,7 +129,7 @@ class Windows(unittest.TestCase):
 
     def test_written_files_keep_lf(self):
         path = os.path.join(tempfile.mkdtemp(), "a.md")
-        self.addCleanup(shutil.rmtree, os.path.dirname(path))
+        self.addCleanup(rmtree, os.path.dirname(path))
         spry.write(path, "one\ntwo\n")
         with open(path, "rb") as handle:
             self.assertEqual(handle.read(), b"one\ntwo\n")
@@ -243,7 +243,7 @@ class Find(Base):
 class Install(unittest.TestCase):
     def test_generic_writes_every_skill_and_lists_them_in_agents_md(self):
         root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
+        self.addCleanup(rmtree, root)
         skills = sorted(os.listdir(os.path.join(REPO, "plugins", "spry", "skills")))
         spry.install(root)
         self.assertEqual(sorted(f[:-3] for f in os.listdir(os.path.join(root, "spry", "skills"))), skills)

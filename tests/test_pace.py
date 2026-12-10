@@ -7,7 +7,7 @@ class Pace(Base):
 
     def setUp(self):
         self.home = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.home)
+        self.addCleanup(rmtree, self.home)
         patcher = unittest.mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": self.home})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -16,7 +16,7 @@ class Pace(Base):
         folder = os.path.join(self.home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(t.root)))
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, name + ".jsonl")
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write('{"type":"custom-title","customTitle":"x"}\n')
             handle.write("".join(json.dumps(r) + "\n" for r in records))
         return path
@@ -144,7 +144,7 @@ class Pace(Base):
         self.assertEqual(s["sessions"], 1)
         kept = os.path.join(t.root, ".spry", "pace", "slices", "SL-1.json")
         self.assertTrue(os.path.isfile(kept), "a closed slice's numbers are kept")
-        shutil.rmtree(os.path.join(self.home, "projects"))
+        rmtree(os.path.join(self.home, "projects"))
         again = spry.pace_slices(p, spry.pace_logs(p))
         self.assertEqual(spry.pace_active(again["SL-1"]), spry.pace_active(s))
 
@@ -233,7 +233,7 @@ class Pace(Base):
                                           (lambda c: {**c, "pace": {"away": 31}}, "2026-09-02T13:00:00")]):
             with open(config) as handle:
                 data = json.load(handle)
-            with open(config, "w") as handle:
+            with open(config, "w", encoding="utf-8") as handle:
                 json.dump(edit(data), handle, indent=2)
             env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
             subprocess.run(["git", "-C", t.root, "add", "-A"], check=True)
