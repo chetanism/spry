@@ -216,3 +216,8 @@ Format:
   call grows long or an options object (`{ timeout }`) joins it, and puts the name on a line of its
   own. No line of that test, from `it(` to its `);`, named it, so `--whole` ran its whole file: 3 of
   4 changed test files on one slice, about 5.7 hours against about 2 by name (#105).
+- CH-148 · A comment or an imported name alone no longer changes every test — outside any test, a
+  line that is only a comment (not a pragma such as `@vitest-environment`), or an ES import line that
+  only adds or drops a name from a module the file imports on both sides, does not send `--whole` to
+  the whole file. In connect's and pulse-v2's last 600 merges, such lines alone sent 35 and 68
+  changed test files whole (#104).

@@ -3175,6 +3175,31 @@ class Falsify(unittest.TestCase):
         self.commit("t1 wrapped, with a time limit")
         self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], ({"t1"}, {"t1"}))
 
+    def test_a_comment_or_an_imported_name_alone_does_not_change_every_test(self):
+        """CH-148: outside any test, a comment alone, or an import line that only adds or drops a name from
+        a module the file imports on both sides, changes no test; a pragma, a template's line, a new module
+        or a name bound to something else still may — the whole file."""
+        js = ["import { a } from './x';", "/* one", " * @vitest-environment jsdom", " */", "const s = `",
+              "// inside a template", "`;", "// a comment"]
+        self.assertEqual(spry.comment_lines(js, "w.test.ts"), {1, 3, 7})
+        self.assertEqual(spry.comment_lines(['x = """', "# in a string", '"""', "# a comment"], "test_x.py"), {3})
+        more = ["import { a, b } from './x';"] + js[1:]
+        self.assertEqual(spry.inert_lines(js, more, "w.test.ts")[1], {0, 1, 3, 7})
+        self.assertEqual(spry.inert_lines(js, ["import { b as a } from './x';"] + js[1:], "w.test.ts")[1], {1, 3, 7},
+                         "`a` bound to something else")
+        self.assertEqual(spry.inert_lines(js, ["import { a } from './y';"] + js[1:], "w.test.ts")[1], {1, 3, 7},
+                         "a module the file did not import")
+        two = ("import { a } from './x';\n\ndescribe('d', () => {\n  it('t1', () => {\n    expect(a).toBe(1);\n  });\n"
+               "  it('t2', () => {\n    expect(2).toBe(2);\n  });\n});\n")
+        p, fork = self.ts_repo(two)
+        self.write({"tests/w.test.ts": two.replace("{ a }", "{\n  a,\n  b,\n}").replace(
+            "  it('t2'", "  // t2 reads b now\n  it('t2'").replace("expect(2).toBe(2)", "expect(b).toBe(2)")})
+        self.commit("t2 reads b")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], ({"t2"}, {"t2"}))
+        self.write({"tests/w.test.ts": "// @vitest-environment jsdom\n" + two})
+        self.commit("a pragma")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], (None, None))
+
     def test_whole_drafts_only_the_guards_the_changed_tests_reached(self):
         """CH-106: with falsify.coverage, `--whole` runs the changed tests as they were where the branch
         began, and drafts only the guards they reached; each control runs those tests by name first."""
