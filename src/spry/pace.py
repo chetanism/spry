@@ -1783,3 +1783,24 @@ def pace_on_merge_check(project: Project, slice_id: str) -> None:
         pass
 
 
+# ---------------------------------------------------------------- commands
+
+def args_pace(p):
+    p.add_argument("slice", nargs="?", help="one slice in detail")
+    p.add_argument("--since", metavar="YYYY-MM-DD", help="slices active since this day")
+    p.add_argument("--last", type=int, metavar="N", help="the last N slices")
+    p.add_argument("--compare", metavar="POINT", help="before and after a date, a CH-n or a commit")
+    p.add_argument("--summary", action="store_true", help="print the head, the limits loosened, the flags counted, "
+                                                            "the size table and before/after — not a row for each slice")
+
+
+def cmd_pace(project, args) -> int:
+    try:
+        return pace(project, args.slice, args.since, args.last, args.compare, summary=args.summary)
+    except PlanError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+
+
+command("pace", "where slices' time and tokens went — the agent, checks, waiting on you — from this clone's logs",
+        args_pace, cmd_pace)

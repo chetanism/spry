@@ -445,3 +445,20 @@ def memory_text(report: dict) -> str:
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- commands
+
+def args_memory_check(p):
+    p.add_argument("--dir", help="the memory folder (default: this checkout's, under ~/.claude/projects/)")
+    p.add_argument("--offline", action="store_true", help="do not ask gh about pull requests and issues")
+    p.add_argument("--json", action="store_true")
+
+
+def cmd_memory_check(project, args) -> int:
+    report = memory_check(project, args.dir, args.offline)
+    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json else memory_text(report))
+    return 0
+
+
+command("memory-check", "Claude Code's memory for this checkout: index against files, dates gone by, "
+                                            "and the IDs, pull requests, commits and paths it names",
+        args_memory_check, cmd_memory_check, needs="light")

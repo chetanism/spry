@@ -695,3 +695,66 @@ def review_check(payload, diff: str, own: bool = False) -> list:
     return problems
 
 
+# ---------------------------------------------------------------- commands
+
+def args_gate(p):
+    p.add_argument("--force", action="store_true", help="run everything even if the code is unchanged")
+    p.add_argument("--fast", action="store_true", help="spry check and the fast checks only, no tests; stamps nothing")
+    p.add_argument("--full", action="store_true", help="the affected tests even when the branch changes only test files")
+    p.add_argument("--failed", action="store_true", help="only the test files the last red gate named; stamps nothing")
+
+
+def cmd_gate(project, args) -> int:
+    if args.fast and not args.failed:
+        # A fault a `fix` can mend never turns the fast gate red. The full gate stays read-only:
+        # it is the record that the code as committed passes.
+        step_fix_first(project, step_paths(project), print)
+    return gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed)
+
+
+command("gate", "spry check, fast checks, affected tests — skipped while no code changed since green",
+        args_gate, cmd_gate)
+
+
+def args_changed(p):
+    p.add_argument("--base", required=True, help="git ref to compare with")
+
+
+def cmd_changed(project, args) -> int:
+    print(f"code={'true' if code_changed_since(project, args.base) else 'false'}")
+    return 0
+
+
+command("changed", "for CI: prints code=true when files outside checks.docs changed since --base",
+        args_changed, cmd_changed)
+
+
+def args_review_check(p):
+    p.add_argument("payload", help="the review's JSON: commit_id, event, body, comments")
+    p.add_argument("--diff", required=True, help="the pull request's diff (`gh pr diff <n>`), or - for stdin")
+    p.add_argument("--own", action="store_true", help="the reviewer wrote the pull request")
+
+
+def cmd_review_check(project, args) -> int:
+    try:
+        payload = json.loads(read(args.payload))
+    except (OSError, ValueError) as e:
+        print(f"cannot read {args.payload}: {e}", file=sys.stderr)
+        return 2
+    problems = review_check(payload, sys.stdin.read() if args.diff == "-" else read(args.diff), args.own)
+    for p in problems:
+        print("✗ " + p)
+    comments = payload.get("comments") if isinstance(payload, dict) else None
+    count = len(comments) if isinstance(comments, list) else 0
+    said = (f"ready to post: {count} comment{'s' if count != 1 else ''}" if not problems
+            else f"{len(problems)} problem{'s' if len(problems) != 1 else ''} — fix them before posting")
+    print(said)
+    here = args.root or find_root(os.getcwd())
+    if here:
+        with contextlib.suppress(SystemExit, OSError):
+            claim_touch(Project(here, load=False))
+    return 1 if problems else 0
+
+
+command("review-check", "would GitHub take this review as it stands? exit 1 if not",
+        args_review_check, cmd_review_check, needs="none")

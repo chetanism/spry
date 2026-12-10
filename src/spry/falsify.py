@@ -2484,3 +2484,159 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
     return plan
 
 
+# ---------------------------------------------------------------- commands
+
+def cmd_runs(project, args) -> int:
+    print("\n".join(runs_report(project)))
+    return 0
+
+
+command("runs", "the heavy runs in this clone — gates, falsify — each with its step and about how long is left",
+        None, cmd_runs, needs="light")
+
+
+def args_statusline(p):
+    p.add_argument("--after", metavar="COMMAND", help="a status line to run first, whose line is kept")
+    p.add_argument("--install", action="store_true", help="set Claude Code's status line to this, in .claude/settings.local.json")
+    p.add_argument("--remove", action="store_true", help="take it out again, putting back the status line you had")
+
+
+def cmd_statusline(project, args) -> int:
+    if not (args.install or args.remove):
+        print(statusline(sys.stdin.read() if not sys.stdin.isatty() else "", args.after, args.root))
+        return 0
+    print("\n".join(statusline_install(project, args.remove)))
+    return 0
+
+
+command("statusline", "Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)",
+        args_statusline, cmd_statusline, needs=lambda args: "light" if args.install or args.remove else "none")
+
+
+def args_falsify(p):
+    fsub = p.add_subparsers(dest="action", required=True)
+    q = fsub.add_parser("suggest", help="draft a plan from the source lines this branch added")
+    q.add_argument("slice")
+    q.add_argument("--base", help="branch to diff against (default: main_branch in config)")
+    q.add_argument("--out", help="where to write the plan (default: .spry/falsify/<slice>.json)")
+    q.add_argument("--whole", action="store_true", help="for a branch that changed only tests: the guards of the "
+                   "code its changed tests import, expected of those tests (/spry:test-review)")
+    q = fsub.add_parser("estimate", help="what proving a change to these tests would cost, before it is made "
+                        "(/spry:test-review, /spry:tidy)")
+    q.add_argument("--tests", nargs="+", required=True, metavar="FILE[::NAME]",
+                   help="test files, or tests in them by name")
+    q = fsub.add_parser("run", help="remove each control, run the tests that should notice, restore")
+    q.add_argument("plan")
+    q.add_argument("--dry-run", action="store_true", help="validate and list what would run")
+    q.add_argument("--record", metavar="SLICE", help="write the results into this slice's Falsify table; "
+                   "rows of controls not run stay")
+    q.add_argument("--replace", action="store_true", help="with --record: drop the rows this run did not write")
+    q.add_argument("--before", metavar="REF", help="run each survivor again where the branch left REF: caught there "
+                   "means the branch lost the test that noticed")
+    q.add_argument("--jobs", type=int, help="worktrees to run in parallel (default: falsify.parallel; 1 = serial)")
+    q.add_argument("--for", dest="span", metavar="TIME", help="a run in pieces: start no control after TIME (30m, 1h, "
+                   "1h30m) and record what ran; the next run skips every control with a row (needs --record)")
+    q.add_argument("--again", action="store_true", help="with --for: run the controls that have a row too")
+
+
+def cmd_falsify(project, args) -> int:
+    try:
+        if args.action == "estimate":
+            print("\n".join(falsify_estimate_tests(project, args.tests)))
+            return 0
+        if args.action == "suggest":
+            base = args.base or project.config.get("main_branch", "main")
+            notes: list = []
+            plan = falsify_suggest(project, args.slice, base, notes=notes, whole=args.whole)
+            out = args.out or os.path.join(project.root, ".spry", "falsify", f"{args.slice}.json")
+            os.makedirs(native(os.path.dirname(out)), exist_ok=True)
+            write(out, json.dumps(plan, indent=2, ensure_ascii=False) + "\n")
+            if not plan and not args.whole and not added_or_none(project, base):
+                print("the branch adds no source lines — nothing to falsify; merge-check accepts an empty table")
+                return 0
+            print(f"{len(plan)} candidate control{'s' if len(plan) != 1 else ''} → {project.rel(out)}")
+            if plan:
+                print("estimate · " + falsify_estimate(project, plan))
+            if plan and not plan[0]["expect"]:
+                print("fill in `expect` — the slice covers no story criteria and is not under a bug or a task; "
+                      "name a test file if one guards it")
+            for note in notes:
+                print(note)
+            if plan:
+                print("keep every control — `merge-check` blocks one with no row; narrow each `expect` to the criteria "
+                      "it serves; one that cannot run (a clock, a network) gets the row `skipped — <reason>`; fixtures and demo "
+                      "data go in `falsify.exclude`, a guard no test can reach takes a `// invariant` comment")
+            print(f"then: falsify run {project.rel(out)} --dry-run, and with --record {args.slice}")
+            return 0
+        started = time.time()
+        stop, done = None, frozenset()
+        if args.span:
+            span = parse_span(args.span)
+            if not args.record:
+                raise PlanError("a run in pieces keeps what each piece ran: add --record SL-n")
+            if args.replace:
+                raise PlanError("--replace would drop the rows the earlier pieces wrote — not with --for")
+            # the time waited for the lock is not the run's: other sessions ran in it
+            stop = lambda: time.time() - started - LOCK_WAITED[0] >= span  # noqa: E731
+            item = project.items.get(args.record)
+            if item is not None and not args.again:  # a pending row is checked again, never skipped
+                done = falsify_keys(item) - falsify_pending_keys(item)
+        stopped = False
+        try:
+            results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs, stop=stop, done=done,
+                                  before=args.before)
+        except Interrupted as e:  # what finished is recorded; a survivor `--before` did not reach is pending
+            results, stopped = e.results, True
+            if args.before:
+                results = falsify_pending(project, results, args.before)
+        if args.before and not args.dry_run and not stopped:
+            try:
+                results = falsify_before(project, results, args.before, jobs=args.jobs, stop=stop)
+            except Interrupted as e:
+                results, stopped = e.results, True
+        if not args.dry_run and not stopped:
+            waited = round(LOCK_WAITED[0], 1)
+            counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
+            pace_log(project, "falsify", time.time() - started - waited, controls=len(results),
+                     **({"waited": waited} if waited >= 0.1 else {}),
+                     **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
+            claim_touch(project)
+    except PlanError as e:
+        print("plan refused: " + str(e), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("interrupted — every file was restored", file=sys.stderr)
+        return 130
+    if results:
+        rows = falsify_rows(results)
+        print("\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + "\n".join(rows))
+        if args.record:
+            try:
+                doc, kept = record_falsify(Project(project.root), args.record, rows, replace=args.replace)
+                print("recorded in " + project.rel(doc))
+                if kept:
+                    print(f"kept {kept} row{'s' if kept != 1 else ''} this run did not touch — "
+                          "a control whose line has changed since keeps its old row: `--replace` with the whole plan drops it")
+            except PlanError as e:
+                print(str(e), file=sys.stderr)
+                return 1
+        if stopped:
+            print(f"interrupted — every file was restored; the {len(results)} control{'s' if len(results) != 1 else ''} "
+                  f"that finished {'are recorded' if args.record else 'are above'}", file=sys.stderr)
+            return 130
+        survivors = sum(1 for _, r, _ in results if r == "survived")
+        if survivors:
+            print(f"{survivors} survived — each needs a new test or a written reason before the slice closes: "
+                  "write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when "
+                  "no test should catch it, write the reason after `survived` in its row for a person to accept")
+        unreliable = sum(1 for _, r, _ in results if r == "unreliable")
+        if unreliable:
+            print(f"{unreliable} unreliable — the tests were red, timed out or broke before the control was tried "
+                  "(each row's note says which): fix that first, then run those controls again")
+    if stopped:
+        print("interrupted — every file was restored; no control had finished", file=sys.stderr)
+        return 130
+    return 0
+
+
+command("falsify", "prove a slice's tests notice its safeguards", args_falsify, cmd_falsify)

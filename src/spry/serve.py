@@ -882,3 +882,42 @@ def serve(root: str, port: int | None = None, open_browser: bool = True, say=pri
         server.server_close()
 
 
+# ---------------------------------------------------------------- commands
+
+def args_view(p):
+    p.add_argument("--since", help="only when the plan or a test changed since this commit (for git hooks)")
+
+
+def cmd_view(project, args) -> int:
+    written = view(project, args.since)
+    if written:
+        print(("spry: refreshed " if args.since else "wrote: ") + ", ".join(written))
+    return 0
+
+
+command("view", "write the backlog, coverage and done pages for this working tree to .spry/view/", args_view, cmd_view)
+
+
+def args_serve(p):
+    p.add_argument("--port", type=int, help=f"default: the first free one from {SERVE_PORT}")
+    p.add_argument("--no-open", action="store_true", help="do not open a browser")
+
+
+def cmd_serve(project, args) -> int:
+    serve(project.root, args.port, not args.no_open)
+    return 0
+
+
+command("serve", "browse the plan and knowledge in a browser, read-only, on this machine", args_serve, cmd_serve)
+
+
+def args_hooks(p):
+    p.add_argument("--remove", action="store_true", help="remove the hooks spry wrote")
+
+
+def cmd_hooks(project, args) -> int:
+    print("\n".join(hooks(project, args.remove)) or "no spry hooks here")
+    return 0
+
+
+command("hooks", "git hooks that refresh .spry/view/ after a checkout or a pull", args_hooks, cmd_hooks)

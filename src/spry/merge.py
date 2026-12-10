@@ -704,3 +704,68 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
     return code
 
 
+# ---------------------------------------------------------------- commands
+
+def args_merge_check(p):
+    p.add_argument("slice")
+    p.add_argument("--base", help="git ref the PR merges into, to catch cited criteria that changed")
+
+
+def cmd_merge_check(project, args) -> int:
+    started = time.time()
+    lines = merge_check(project, args.slice, args.base)
+    mark = {"ok": "✓", "warn": "!", "block": "✗"}
+    for level, text in lines:
+        print(f"{mark[level]} {text}")
+    blocks = sum(1 for s, _ in lines if s == "block")
+    pace_log(project, "merge-check", time.time() - started, slice=args.slice, blocks=blocks)
+    claim_touch(project)
+    if not blocks:
+        pace_on_merge_check(project, args.slice)
+    print("ready to merge" if not blocks else f"{blocks} thing{'s block' if blocks != 1 else ' blocks'} the merge")
+    return 1 if blocks else 0
+
+
+command("merge-check", "is a closed slice ready to merge? exit 1 if anything blocks it",
+        args_merge_check, cmd_merge_check)
+
+
+def args_merge_message(p):
+    p.add_argument("slice")
+    p.add_argument("--ci-local", metavar="REASON", help="CI never ran, for this reason; the gate stood in for it")
+
+
+def cmd_merge_message(project, args) -> int:
+    print(merge_message(project, args.slice, args.ci_local), end="")
+    return 0
+
+
+command("merge-message", "the squash commit for a slice: subject, summary, trailers",
+        args_merge_message, cmd_merge_message)
+
+
+def args_merge_ready(p):
+    p.add_argument("target", nargs="?", help="PR number or slice ID (default: the current branch's slice)")
+    p.add_argument("--wait", nargs="?", type=float, const=30.0, metavar="MINUTES",
+                   help="wait for pending checks on this machine, up to MINUTES (default 30), instead of stopping")
+
+
+def cmd_merge_ready(project, args) -> int:
+    return merge_ready(project, args.target, wait=args.wait)
+
+
+command("merge-ready", "merging.md steps 1–5: checks, merge-check, PR body, approval, base — then the ask",
+        args_merge_ready, cmd_merge_ready)
+
+
+def args_merge_finish(p):
+    p.add_argument("target", nargs="?", help="PR number or slice ID (default: the current branch's slice)")
+    p.add_argument("--ci-local", metavar="REASON", help="CI never ran, for this reason; merge-ready's gate stood in")
+
+
+def cmd_merge_finish(project, args) -> int:
+    return merge_finish(project, args.target, args.ci_local)
+
+
+command("merge-finish", "on the person's yes: squash, the main branch, CI there, tables, issues, unblocked",
+        args_merge_finish, cmd_merge_finish)

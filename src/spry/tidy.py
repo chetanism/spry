@@ -400,3 +400,39 @@ def upkeep_line(project: Project) -> str:
     return "Upkeep: " + " · ".join(parts)
 
 
+# ---------------------------------------------------------------- commands
+
+def args_tidy_signals(p):
+    p.add_argument("scope", nargs="*", help="folders or files (default: what changed since the last tidy in "
+                   "spry/knowledge/tidy.md, else the repository)")
+    p.add_argument("--since", metavar="DATE", help="the files changed since DATE instead of a scope")
+    p.add_argument("--top", type=int, default=15, help="rows in each list (default 15)")
+
+
+def cmd_tidy_signals(project, args) -> int:
+    print(tidy_signals(project, args.scope, args.since, args.top), end="")
+    return 0
+
+
+command("tidy-signals", "what /spry:tidy reads to find mess: names defined twice, churn, size, "
+                       "the test files the gate picks, and the files slices in progress hold (§28)",
+        args_tidy_signals, cmd_tidy_signals)
+
+
+def args_tidy_split(p):
+    p.add_argument("slice")
+    p.add_argument("--base", help="branch to diff against (default: main_branch in config)")
+
+
+def cmd_tidy_split(project, args) -> int:
+    try:
+        said = split_check(project, args.slice, args.base)
+    except PlanError as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    print("\n".join(said))
+    return 0 if said[0].startswith("split: the same") else 1
+
+
+command("tidy-split", "a split's proof: tests.list names the same tests before and after (§28)",
+        args_tidy_split, cmd_tidy_split)

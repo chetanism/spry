@@ -753,3 +753,27 @@ def hook_session_end(project: Project, payload: dict) -> dict | None:
     return None
 
 
+# ---------------------------------------------------------------- commands
+
+def args_worktree(p):
+    wsub = p.add_subparsers(dest="action", required=True)
+    wsub.add_parser("list", help="every worktree: index, branch, claim, its slice's step, what its session is doing")
+    q = wsub.add_parser("new", help="make one under worktrees.dir on its home branch at the main branch's head, then set it up")
+    q.add_argument("name", nargs="?")
+    q = wsub.add_parser("claim", help="take a worktree for this session; refuses one a live session holds")
+    q.add_argument("name", metavar="name|index")
+    q = wsub.add_parser("release", help="give back this worktree's claim (or the one named)")
+    q.add_argument("name", nargs="?")
+    q.add_argument("--force", action="store_true", help="drop a claim another live session holds")
+    q = wsub.add_parser("home", help="put the worktree back on its home branch at the main branch's head")
+    q.add_argument("name", nargs="?")
+    q = wsub.add_parser("prune", help="remove falsify slot trees no run owns, and records of worktrees that are gone")
+    q.add_argument("--kept", action="store_true", help="also the slot trees kept warm between runs")
+
+
+def cmd_worktree(project, args) -> int:
+    return worktree_command(project, args)
+
+
+command("worktree", "the worktrees sessions build in: list, make, claim, release, home, prune (§24)",
+        args_worktree, cmd_worktree, needs="light")

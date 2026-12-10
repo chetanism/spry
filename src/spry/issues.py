@@ -300,3 +300,19 @@ def reviewer_page(project: Project, item: Item, base: str | None) -> str:
     return "## For the reviewer\n\n" + "\n".join(out) + "\n\n" if out else ""
 
 
+# ---------------------------------------------------------------- commands
+
+def args_issues(p):
+    p.add_argument("--sync", action="store_true", help="set each open issue's spry: label, and comment when its stage changes")
+    p.add_argument("--dry-run", action="store_true", help="with --sync: say what would change, change nothing")
+    p.add_argument("--offline", action="store_true", help="do not ask gh: the stages from the plan alone")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--legacy", action="store_true", help="issues spry once made one per slice that are still open")
+    p.add_argument("--close", action="store_true", help="with --legacy: close them, each with a comment")
+
+
+def cmd_issues(project, args) -> int:
+    return issues_command(project, args)
+
+
+command("issues", "the GitHub issues plan items came from, and the stage each is at", args_issues, cmd_issues)

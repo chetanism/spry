@@ -138,3 +138,21 @@ NOT_RUN = re.compile(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b|\bx(?:it|
 COMMENT_LINE = re.compile(r"^\s*(#|//|/\*|\*|--|;|<!--)")
 
 
+
+
+# ---------------------------------------------------------------- commands
+
+@dataclass
+class Command:
+    help: str
+    args: object  # adds the command's arguments to its parser, or None
+    run: object  # (project, args) -> exit code; project is None when it needs none
+    needs: object  # "none", "light" (the files it touches, not the plan), "plan" — or a function of the args
+
+
+# Every command, by name: each registers itself beside its code; `main` lists them in `COMMAND_ORDER`.
+COMMANDS: dict = {}
+
+
+def command(name: str, help: str, args, run, needs="plan") -> None:
+    COMMANDS[name] = Command(help, args, run, needs)

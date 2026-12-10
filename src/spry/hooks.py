@@ -410,3 +410,19 @@ def find_root(start: str):
         here = parent
 
 
+# ---------------------------------------------------------------- commands
+
+def args_agent_hook(p):
+    p.add_argument("name", choices=AGENT_HOOKS)
+
+
+def cmd_agent_hook(project, args) -> int:
+    # Bytes in, ASCII out: Windows' console code page would garble both.
+    code, reply = agent_hook(args.name, sys.stdin.buffer.read().decode("utf-8", "replace"), args.root)
+    if reply:
+        print(json.dumps(reply))
+    return code
+
+
+command("agent-hook", "for Claude Code's hooks: one hook call, its payload on stdin (hooks/hooks.json)",
+        args_agent_hook, cmd_agent_hook, needs="none")

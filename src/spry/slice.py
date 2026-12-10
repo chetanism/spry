@@ -935,3 +935,64 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     return 0
 
 
+# ---------------------------------------------------------------- commands
+
+def args_publish(p):
+    p.add_argument("slice")
+    p.add_argument("stage", choices=("open", "review", "ready"))
+    p.add_argument("--owner", help="open: who builds it, a team.members name or login (default: nobody yet — `take` sets it)")
+    p.add_argument("--build", action="store_true", help="open: you build it next, in this session (`slice-open`)")
+
+
+def cmd_publish(project, args) -> int:
+    return publish(project, args.slice, args.stage, args.owner, build=args.build)
+
+
+command("publish", "a slice's PR bookkeeping: open (commit, push, draft PR), review (push, body), ready (close, gate, ready)",
+        args_publish, cmd_publish)
+
+
+def args_take(p):
+    p.add_argument("slice")
+    p.add_argument("--for", dest="part", choices=("build", "close"), default="build")
+    p.add_argument("--force", action="store_true", help="take it over from whoever holds it — only on the person's yes")
+    p.add_argument("--owner", default="", help="who takes it: a team.members name or login (default: the person git names)")
+
+
+def cmd_take(project, args) -> int:
+    return take(project, args.slice, args.part, args.force, args.owner)
+
+
+command("take", "hold a slice's next stage: build (owner) or close (closed_by) — commits and pushes the claim",
+        args_take, cmd_take)
+
+
+def args_run(p):
+    p.add_argument("slice")
+    p.add_argument("--answer", metavar="TEXT", help="your answer to the session that stopped with a question; the run goes on from there")
+    p.add_argument("--dry-run", action="store_true", help="say which phase is next and the command it would start")
+
+
+def cmd_run(project, args) -> int:
+    return run_slice(project, args.slice, args.answer, args.dry_run)
+
+
+command("run", "plan, build and close a slice, each in a fresh headless session; stops when one needs you, and before the merge",
+        args_run, cmd_run)
+
+
+def args_step(p):
+    p.add_argument("slice")
+    p.add_argument("--commit", action="store_true", help="run `gate --fast` — and, with `slices.steps.tests`, the test files the step touched — then commit the step with its `Step:` trailer")
+    p.add_argument("--ranges", action="store_true", help="each committed step's diff, and the whole one, for the review")
+    p.add_argument("--squash", action="store_true", help="fold `fixup!` commits into their steps")
+    p.add_argument("--base", help="the ref the branch merges into (default origin/<main>)")
+    p.add_argument("--head", help="with --ranges: where the slice's commits are (default HEAD on its branch, "
+                                  "else origin/<branch>)")
+
+
+def cmd_step(project, args) -> int:
+    return step_command(project, args.slice, args.base, args.commit, args.ranges, args.squash, head=args.head)
+
+
+command("step", "a slice's next step, or --commit it after the fast checks", args_step, cmd_step)
