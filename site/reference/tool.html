@@ -544,7 +544,7 @@ reached by the tests named, run once with coverage</code></pre>
 
 <h3 id="falsify-run">falsify run</h3>
 <p>Removes each control in turn, runs only the tests that should notice, and restores every file —
-including on an error, Ctrl-C or SIGTERM. Before it takes the heavy-check lock it prints
+including on an error, Ctrl-C or SIGTERM. Stopped, it records the controls that finished and exits 130. Before it takes the heavy-check lock it prints
 <code>estimate · &lt;controls&gt; · &lt;test-file runs&gt; · about &lt;time&gt;</code>, the time from the
 median a control took over the last five recorded runs; <code>suggest</code> prints the same.</p>
 <pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] [--before REF] [--for TIME] [--again] plan</code></pre>

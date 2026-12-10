@@ -3370,6 +3370,30 @@ class PlanError(Exception):
     pass
 
 
+class Interrupted(KeyboardInterrupt):
+    """Ctrl-C or SIGTERM in the middle of a falsify run: `results` holds what finished — None for a
+    control that did not — so they are recorded before the run exits."""
+
+    def __init__(self, results: list):
+        super().__init__()
+        self.results = results
+
+
+@contextlib.contextmanager
+def term_as_interrupt():
+    """SIGTERM, as Ctrl-C: every file is restored on the way out, and what finished is kept."""
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def interrupt(*_):
+        raise KeyboardInterrupt()
+
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
 def git(root: str, *args: str, input: str | None = None, env: dict | None = None) -> subprocess.CompletedProcess:
     if input is not None:  # as bytes: a text pipe turns "\n" into "\r\n" on Windows, and the blob with it
         done = subprocess.run(["git", "-C", root, *args], capture_output=True, input=input.encode("utf-8"), env=env)
@@ -4345,27 +4369,25 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         return []
     if not plan:
         return [unnamed[id(e)] for e in whole]
-    previous = signal.getsignal(signal.SIGTERM)
-
-    def interrupt(*_):
-        raise KeyboardInterrupt()
-
-    signal.signal(signal.SIGTERM, interrupt)
-    try:
-        # The wait is before the first command starts, so it never counts against `falsify.timeout`.
-        with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
-            run_note(step="controls", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
-            if jobs > 1:
-                results = falsify_parallel(project, plan, table, timeout, groups, jobs, say, stop=stop)
-            else:
-                results = falsify_serial(project, plan, table, timeout, groups, say, stop=stop)
-    finally:
-        signal.signal(signal.SIGTERM, previous)
+    stopped = False
+    with term_as_interrupt():
+        try:
+            # The wait is before the first command starts, so it never counts against `falsify.timeout`.
+            with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
+                run_note(step="controls", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
+                if jobs > 1:
+                    results = falsify_parallel(project, plan, table, timeout, groups, jobs, say, stop=stop)
+                else:
+                    results = falsify_serial(project, plan, table, timeout, groups, say, stop=stop)
+        except Interrupted as e:
+            results, stopped = e.results, True
     dirty = [e["file"] for e in plan if not git_clean(project.root, e["file"])]
     if dirty:
         raise PlanError("after the run these files are not as committed — check them now: " + ", ".join(dirty))
     ran = iter(results)
     out = [unnamed[id(e)] if e["_unnamed"] else next(ran) for e in whole]
+    if stopped:
+        raise Interrupted([r for r in out if r is not None])
     left = sum(1 for r in out if r is None)
     if left:
         say(f"time is up: {len(out) - left} of {len(out)} controls ran, {left} left — the same command again runs "
@@ -4437,44 +4459,75 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
     timeout = int(project.config.get("falsify", {}).get("timeout", 600))
     plan = [e for _n, e in again]
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
-    whole = []
+    whole, resolved, stopped = [], set(), False
     lost = f"caught at {ref}: this branch lost the test that noticed"
-    with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
-        jobs = jobs_for(project, jobs, len(plan))
-        run_note(step="survivors again", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
-        ran = falsify_parallel(project, plan, table, timeout, groups, jobs, say, commit=fork, stop=stop)
+
+    def at_base(ran):
         for (n, _e), got in zip(again, ran):
             entry, by_name = results[n][0], results[n][2] == NAMES_ONLY
-            if got is None:  # the time was up: a row that blocks, which the next piece checks again
-                out[n] = (entry, "survived", PENDING.format(ref=ref))
-            elif got[1] == "survived" and got[2] == NAMES_ONLY:  # what the changed tests missed there, no test lost
+            if got is None:  # not run: the time was up, or the run was stopped
+                continue
+            if got[1] == "survived" and got[2] == NAMES_ONLY:  # what the changed tests missed there, no test lost
                 out[n] = (entry, "survived", NOTHING_LOST.format(ref=ref))
             elif got[1] == "survived":
                 out[n] = (entry, "survived", f"survived at {ref} too")
             elif by_name:  # noticed (or unsure) at the fork: the whole files here decide
                 whole.append((n, got[1]))
+                continue
             elif got[1] == "caught":
                 out[n] = (entry, "survived", lost)
-        if whole:
-            heads = [dict(results[n][0], names=None, _names_only=False) for n, _r in whole]
-            say(f"whole · {len(heads)} noticed at {ref}: their whole files here")
-            jobs = jobs_for(project, jobs, len(heads))
-            run_note(step="whole files", k=0, n=len(heads), each=falsify_per_control(project), jobs=jobs)
-            ran = falsify_parallel(project, heads, table, timeout, group_files(project, [f for e in heads for f in e["_tests"]]),
-                                   jobs, say, stop=stop)
-            for (n, there), got in zip(whole, ran):
+            resolved.add(n)
+
+    def here(ran):
+        for (n, there), got in zip(whole, ran):
+            if got is not None:
                 entry = results[n][0]
-                if got is None:
-                    out[n] = (entry, "survived", PENDING.format(ref=ref))
-                elif got[1] == "survived":
-                    out[n] = (entry, "survived", lost if there == "caught" else "")
-                else:
-                    out[n] = (entry, got[1], got[2])
+                out[n] = (entry, "survived", lost if there == "caught" else "") if got[1] == "survived" \
+                    else (entry, got[1], got[2])
+                resolved.add(n)
+
+    try:
+        with term_as_interrupt(), heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
+            jobs = jobs_for(project, jobs, len(plan))
+            run_note(step="survivors again", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
+            try:
+                ran = falsify_parallel(project, plan, table, timeout, groups, jobs, say, commit=fork, stop=stop)
+            except Interrupted as e:
+                at_base(e.results)
+                raise
+            at_base(ran)
+            if whole:
+                heads = [dict(results[n][0], names=None, _names_only=False) for n, _r in whole]
+                say(f"whole · {len(heads)} noticed at {ref}: their whole files here")
+                jobs = jobs_for(project, jobs, len(heads))
+                run_note(step="whole files", k=0, n=len(heads), each=falsify_per_control(project), jobs=jobs)
+                try:
+                    ran = falsify_parallel(project, heads, table, timeout,
+                                           group_files(project, [f for e in heads for f in e["_tests"]]), jobs, say, stop=stop)
+                except Interrupted as e:
+                    here(e.results)
+                    raise
+                here(ran)
+    except KeyboardInterrupt:
+        stopped = True
+    for n, _e in again:  # the time was up, or the run stopped: a row that blocks, which the next run checks again
+        if n not in resolved:
+            out[n] = (results[n][0], "survived", PENDING.format(ref=ref))
     cut = sum(1 for _e, r, n in out if r == "survived" and n.startswith("pending:"))
     if cut:
-        say(f"time is up: {cut} survivor{'s' if cut != 1 else ''} not yet checked at {ref} — recorded as pending, "
-            "which blocks the merge; the same command again checks only those")
+        say(f"{'stopped' if stopped else 'time is up'}: {cut} survivor{'s' if cut != 1 else ''} not yet checked at {ref} "
+            "— recorded as pending, which blocks the merge; the same command again checks only those")
+    if stopped:
+        raise Interrupted(out)
     return out
+
+
+def falsify_pending(project: Project, results: list, ref: str) -> list:
+    """A run stopped before `--before` began: each survivor it would have checked is pending."""
+    fork = fork_of(project, ref)
+    return [(e, "survived", PENDING.format(ref=ref))
+            if r == "survived" and not e.get("_unnamed") and at_fork(project, e, fork) is not None else (e, r, n)
+            for e, r, n in results]
 
 
 def slot_env(slot: int, slots: int) -> dict:
@@ -4537,6 +4590,8 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
             results.append((entry, result, note))
             run_control_done()
             say(f"{result}: {entry['control']}")
+    except KeyboardInterrupt:  # the control it was running is not finished; those before it are
+        raise Interrupted(results + [None] * (len(plan) - len(results))) from None
     finally:
         restore()
     return results
@@ -4634,7 +4689,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     parent = home or tempfile.mkdtemp(prefix=SLOT_PREFIX + "run-")
     if not home:  # held for the run, so `worktree prune` leaves these trees alone while it lasts
         held = take_home(parent)
-    trees, made, writer, lock, envs = [], [], Writer(), threading.Lock(), {}
+    trees, made, writer, lock, envs, results = [], [], Writer(), threading.Lock(), {}, {}
     where = worktree_env(project)
     share = shared_paths(project)
     prefix = git_prefix(project.root)
@@ -4695,7 +4750,6 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
             finally:
                 free.put(tree)
 
-        results: dict = {}
         pool_entries = [(i, e) for i, e in enumerate(plan) if not serial_only(e)]
         with ThreadPoolExecutor(max_workers=len(live)) as pool:
             futures = {pool.submit(one, e): (i, e) for i, e in pool_entries}
@@ -4719,6 +4773,8 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                     run_control_done()
                     say(f"{results[i][1]}: {entry['control']} (serial runner)")
         return [results[i] for i in range(len(plan))]
+    except KeyboardInterrupt:  # the controls running are not finished; those that said so are
+        raise Interrupted([results.get(i) for i in range(len(plan))]) from None
     finally:
         # Take the borrowed links out first: git on Windows walks into a junction as if it were a
         # folder, and would delete the main tree's dependencies through it. A kept tree loses them
@@ -13878,11 +13934,20 @@ def main(argv=None) -> int:
                 item = project.items.get(args.record)
                 if item is not None and not args.again:  # a pending row is checked again, never skipped
                     done = falsify_keys(item) - falsify_pending_keys(item)
-            results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs, stop=stop, done=done,
-                                  before=args.before)
-            if args.before and not args.dry_run:
-                results = falsify_before(project, results, args.before, jobs=args.jobs, stop=stop)
-            if not args.dry_run:
+            stopped = False
+            try:
+                results = falsify_run(project, args.plan, dry=args.dry_run, jobs=args.jobs, stop=stop, done=done,
+                                      before=args.before)
+            except Interrupted as e:  # what finished is recorded; a survivor `--before` did not reach is pending
+                results, stopped = e.results, True
+                if args.before:
+                    results = falsify_pending(project, results, args.before)
+            if args.before and not args.dry_run and not stopped:
+                try:
+                    results = falsify_before(project, results, args.before, jobs=args.jobs, stop=stop)
+                except Interrupted as e:
+                    results, stopped = e.results, True
+            if not args.dry_run and not stopped:
                 waited = round(LOCK_WAITED[0], 1)
                 counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
                 pace_log(project, "falsify", time.time() - started - waited, controls=len(results),
@@ -13907,6 +13972,10 @@ def main(argv=None) -> int:
                 except PlanError as e:
                     print(str(e), file=sys.stderr)
                     return 1
+            if stopped:
+                print(f"interrupted — every file was restored; the {len(results)} control{'s' if len(results) != 1 else ''} "
+                      f"that finished {'are recorded' if args.record else 'are above'}", file=sys.stderr)
+                return 130
             survivors = sum(1 for _, r, _ in results if r == "survived")
             if survivors:
                 print(f"{survivors} survived — each needs a new test or a written reason before the slice closes: "
@@ -13916,6 +13985,9 @@ def main(argv=None) -> int:
             if unreliable:
                 print(f"{unreliable} unreliable — the tests were red, timed out or broke before the control was tried "
                       "(each row's note says which): fix that first, then run those controls again")
+        if stopped:
+            print("interrupted — every file was restored; no control had finished", file=sys.stderr)
+            return 130
         return 0
     if args.command == "scrub":
         hits = scrub(project, args.file)

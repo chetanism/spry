@@ -200,3 +200,7 @@ Format:
   before `--before` checked it is recorded `pending`, which `merge-check` blocks, and the next
   piece checks only those of the controls with rows. Before, they got no row: each piece ran them
   from the start and was cut the same way (#101: 66 survivors, twice).
+- CH-145 · A stopped falsify run records what finished — Ctrl-C or SIGTERM still restores every
+  file, and now writes the finished controls' rows (`--record`) before it exits 130; a survivor
+  `--before` had not checked is `pending`. Before, the stop returned before any row was written:
+  18 finished controls were lost on one stop (#101).
