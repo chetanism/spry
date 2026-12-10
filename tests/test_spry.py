@@ -2134,6 +2134,11 @@ TEST_OVERDUE = ('"""S-1/AC-2 refuses an overdue member, but never checks it"""\n
 class Falsify(unittest.TestCase):
     """A git repository whose slice adds two guards: one a test notices, one no test checks."""
 
+    def test_a_string_with_spaces_and_brackets_is_still_a_whole_statement(self):
+        self.assertTrue(spry.whole_statement('    throw new Error("bad (x");', "if (a) {", "}"))
+        self.assertTrue(spry.whole_statement("    log('a ) b');", "x();", "y();"))
+        self.assertFalse(spry.whole_statement('    foo("a", (b', "x();", "y();"))
+
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root)
