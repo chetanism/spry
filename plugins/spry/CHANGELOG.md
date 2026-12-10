@@ -207,3 +207,12 @@ Format:
 - CH-146 · Falsify's estimate is kept per mode — a `--whole` run is logged as one, and the estimate,
   the lock's long-run slot and the status line's time left use the median of the same mode's runs.
   One median for both printed 9 seconds a control for a `--whole` run that took 70–150 (#101).
+
+## 0.115.0 · 2026-12-10
+
+### Taken with the tool
+
+- CH-147 · A test whose name is on the line after `it(` is found — a formatter wraps `it(` once a
+  call grows long or an options object (`{ timeout }`) joins it, and puts the name on a line of its
+  own. No line of that test, from `it(` to its `);`, named it, so `--whole` ran its whole file: 3 of
+  4 changed test files on one slice, about 5.7 hours against about 2 by name (#105).

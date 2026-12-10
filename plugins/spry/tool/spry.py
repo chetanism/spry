@@ -92,7 +92,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.114.0"
+VERSION = "0.115.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -5188,6 +5188,25 @@ def test_decl(line: str):
     return next((g for g in found.groups()[1:] if g), None) if found else None
 
 
+# `it(` alone on its line, the name on a line of its own after it: how a formatter wraps a long call,
+# as soon as an options object (`{ timeout }`) joins it.
+TEST_OPEN = re.compile(r"^\s*(?:it|test)(?:\.\w+)*\s*\(\s*$")
+TEST_NAME_LINE = re.compile(r"""^\s*(['"`])((?:\\.|(?!\1).)+)\1\s*,""")
+
+
+def decl_at(lines: list, n: int):
+    """The name of the test declared on line `n` (from 0): on the line itself, or — `it(` alone — the
+    quoted name on the next line that is not blank or a comment. None for a name built from code."""
+    name = test_decl(lines[n])
+    if name or not TEST_OPEN.match(lines[n]) or TEST_EACH.match(lines[n]):
+        return name
+    for line in lines[n + 1:n + 20]:
+        if line.strip() and not COMMENT_LINE.match(line):
+            found = TEST_NAME_LINE.match(line)
+            return found.group(2) if found else None
+    return None
+
+
 # A `/` starts a regular expression, not a division, after an operator, an opening bracket, a
 # keyword, or nothing; after a value — a name, `)`, `]`, a number — it divides.
 REGEX_BEFORE = re.compile(r"(?:^|[(,=:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case))\s*$")
@@ -5257,7 +5276,7 @@ def table_tests(lines: list) -> list:
 
 def test_names(lines: list) -> set:
     """Every test a file declares, by name — table tests' among them."""
-    return ({test_decl(x) for x in lines} | {name for _, _, name in table_tests(lines)}) - {None}
+    return ({decl_at(lines, n) for n in range(len(lines))} | {name for _, _, name in table_tests(lines)}) - {None}
 
 
 # A line of closing brackets only — `});`, `);`, `}` — at the indentation of what it closes.
@@ -5271,28 +5290,28 @@ def indent_of(line: str) -> int:
 
 def test_around(lines: list, n: int, tables=None):
     """The name of the test whose body holds line `n` (from 0): the table test it lies in (`tables`,
-    from `table_tests`), else the declaration it sits under by indentation, or the one it closes at its
-    own indentation (`  });` under `  it(`). None for a line outside any
-    test — an import, a helper, a shared set-up, which may change every test in the file — or one the
-    indentation cannot place."""
+    from `table_tests`), else the declaration it sits under by indentation (`decl_at`: its name on a
+    line of its own counts), or the one it closes at its own indentation (`  });` under `  it(`).
+    None for a line outside any test — an import, a helper, a shared set-up, which may change every
+    test in the file — or one the indentation cannot place."""
     inside = [t for t in (table_tests(lines) if tables is None else tables) if t[0] <= n <= t[1]]
     if inside:
         return inside[-1][2]
-    name = test_decl(lines[n])
+    name = decl_at(lines, n)
     if name:
         return name
     floor = indent_of(lines[n])
     if CLOSER.match(lines[n]):
-        above = next((x for x in reversed(lines[:n]) if x.strip() and indent_of(x) <= floor), "")
-        if indent_of(above) == floor and test_decl(above):
-            return test_decl(above)
-    for line in reversed(lines[:n]):
-        if not line.strip() or indent_of(line) >= floor:
+        above = next((k for k in range(n - 1, -1, -1) if lines[k].strip() and indent_of(lines[k]) <= floor), None)
+        if above is not None and indent_of(lines[above]) == floor and decl_at(lines, above):
+            return decl_at(lines, above)
+    for k in range(n - 1, -1, -1):
+        if not lines[k].strip() or indent_of(lines[k]) >= floor:
             continue
-        name = test_decl(line)
+        name = decl_at(lines, k)
         if name:
             return name
-        floor = indent_of(line)
+        floor = indent_of(lines[k])
     return None
 
 

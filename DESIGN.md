@@ -658,7 +658,8 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `falsify.coverage` set — a command that runs test files with coverage, `named` the same for
   tests named by a regular expression (`{names}`), and the path of the `lcov` file they write —
   `suggest --whole` finds those tests (the declaration each changed line sits under by
-  indentation, or the table test — `it.each([…])('name', …)` — whose rows or body hold it;
+  indentation — its name may be on the line after a bare `it(`, where a formatter wraps it (CH-147) —
+  or the table test — `it.each([…])('name', …)` — whose rows or body hold it;
   a test's closing `});` → the declaration at its own indentation;
   a line outside any test → the whole file), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.

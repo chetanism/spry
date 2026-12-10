@@ -3127,6 +3127,54 @@ class Falsify(unittest.TestCase):
         names = {"S-1/AC-2 a $kind node", "adds %i to %s"}
         self.assertEqual(spry.touched_tests(p, fork)["tests/nodes.test.ts"], (names, names))
 
+    WRAPPED = ("describe('slow', () => {\n"
+               "  it(\n"
+               "    // the limit below is the second request's\n"
+               "    'S-1/AC-1 a second request is answered once',\n"
+               "    { timeout: 60_000 },\n"
+               "    async () => {\n"
+               "      expect(1).toBe(1);\n"
+               "    },\n"
+               "  );\n"
+               "  it(\n"
+               "    prefix + ' built',\n"
+               "    () => {},\n"
+               "  );\n"
+               "  it.each([[1], [2]])(\n"
+               "    'row %s',\n"
+               "    (n) => {},\n"
+               "  );\n"
+               "});\n")
+
+    def ts_repo(self, text):
+        """`covered_repo` with `.test.ts` files matched and `tests/w.test.ts` holding `text`; the project
+        and its fork commit."""
+        self.covered_repo(coverage=False)
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["tests"]["match"].append("**/*.test.ts")
+        self.write({"spry/spry.config.json": json.dumps(config), "tests/w.test.ts": text})
+        self.commit("ts tests")
+        return spry.Project(self.root), self.git("rev-parse", "HEAD").strip()
+
+    def test_a_test_whose_name_is_on_the_line_after_it_is_found(self):
+        """CH-147: a formatter wraps `it(` and puts the name on a line of its own: every line of that test,
+        from `it(` to its closing `);`, names it; a comment before the name is skipped; a name built from
+        code names nothing; a branch that wraps a test names it on both sides."""
+        lines = self.WRAPPED.split("\n")
+        self.assertEqual([spry.test_around(lines, n) for n in range(1, 9)], ["S-1/AC-1 a second request is answered once"] * 8)
+        self.assertEqual([spry.test_around(lines, n) for n in (9, 10, 12)], [None] * 3, "a name built from code")
+        self.assertEqual([spry.test_around(lines, n) for n in (13, 14, 16)], ["row %s"] * 3)
+        self.assertEqual(spry.test_names(lines), {"S-1/AC-1 a second request is answered once", "row %s"})
+        flat = "describe('d', () => {\n  it('t1', async () => {\n    expect(1).toBe(1);\n  });\n});\n"
+        p, fork = self.ts_repo(flat)
+        self.write({"tests/w.test.ts": flat.replace("  it('t1', async () => {\n    expect(1).toBe(1);\n  });\n",
+                                                   "  it(\n    't1',\n    { timeout: 9 },\n    async () => {\n"
+                                                   "      expect(1).toBe(1);\n    },\n  );\n")})
+        self.commit("t1 wrapped, with a time limit")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], ({"t1"}, {"t1"}))
+
     def test_whole_drafts_only_the_guards_the_changed_tests_reached(self):
         """CH-106: with falsify.coverage, `--whole` runs the changed tests as they were where the branch
         began, and drafts only the guards they reached; each control runs those tests by name first."""
