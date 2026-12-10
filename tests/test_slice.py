@@ -1,0 +1,1007 @@
+"""Tests of publish and steps; `python3 tests/test_spry.py` runs every file."""
+from common import *  # noqa: F401,F403
+
+
+class Steps(Base):
+    """Steps mode (DESIGN.md §15): one slice built in steps, one commit each, made and checked by the tool."""
+
+    def setUp(self):
+        text = slice_("SL-1", state="open", covers="[AC-1, AC-2]").replace("pr: 1\n", "pr: 1\nbranch: sl-1-a\n")
+        self.text = text.replace("### Plan\n\n\n", STEPS)
+        self.t = self.tree(**{f"{S}/README.md".replace("/", "__"): story("S-1", acs=("AC-1", "AC-2")),
+                              f"{S}/SL-1-a.md".replace("/", "__"): self.text,
+                              "src__b.test.ts": 'test("S-1/AC-2 shows it", () => {})\n', ".gitignore": ".spry/\n"})
+        self.doc = os.path.join(self.t.root, S, "SL-1-a.md")
+
+    def write(self, rel, text):
+        path = os.path.join(self.t.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as handle:
+            handle.write(text)
+
+    def with_steps(self, steps):
+        self.write(f"{S}/SL-1-a.md", self.text.replace(STEPS, steps))
+        return self.t.problems()
+
+    def say(self, *call, **given):
+        lines = []
+        code = spry.step_command(self.t.project(), "SL-1", "main", *call, say=lines.append, **given)
+        return code, "\n".join(lines)
+
+    def on_branch(self):
+        self.run_git = git_repo(self.t.root)
+        self.run_git("checkout", "-qb", "sl-1-a")
+
+    def test_steps_are_read_from_the_work_order(self):
+        steps = spry.slice_steps(self.text)
+        self.assertEqual([(s["n"], s["title"], s["covers"]) for s in steps],
+                         [(1, "Refuse a fifth book", ["AC-1"]), (2, "Show the limit", ["AC-2"])])
+        self.assertEqual(spry.slice_steps(slice_("SL-2")), [], "a slice without Steps is one step")
+        self.assertEqual(self.t.problems(), [])
+
+    def test_check_refuses_a_steps_section_that_does_not_add_up(self):
+        self.assertProblem(self.with_steps(STEPS.replace("Step 2", "Step 3")), "numbered 1, 2, 3")
+        self.assertProblem(self.with_steps(STEPS.replace("Covers: AC-2\n", "")), "step 2 has no `Covers:` line")
+        self.assertProblem(self.with_steps(STEPS.replace("Covers: AC-2", "Covers: AC-3")), "covers AC-3, which the slice")
+        self.assertProblem(self.with_steps(STEPS.replace("Covers: AC-2", "Covers: —")), "covers AC-2, but no step does")
+        many = "### Steps\n\n" + "".join(f"#### Step {k} · s{k}\n\nCovers: AC-1, AC-2\n\n" for k in range(1, 7))
+        self.assertProblem(self.with_steps(many), "6 steps, over `slices.steps.max` (5)")
+
+    def test_each_step_is_one_commit_made_by_the_tool(self):
+        self.on_branch()
+        code, out = self.say(False, False, False)
+        self.assertEqual(code, 0)
+        self.assertIn("SL-1 · step 1 of 2: Refuse a fifth book", out)
+        self.assertEqual(self.say(True, False, False)[0], 1, "nothing changed yet")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        log = subprocess.run(["git", "log", "-1", "--format=%s%n%b"], cwd=self.t.root, capture_output=True, text=True).stdout
+        self.assertIn("SL-1 step 1: Refuse a fifth book", log)
+        self.assertIn("Step: SL-1/1", log)
+        self.assertIn("step 2 of 2: Show the limit", self.say(False, False, False)[1])
+        self.write("src/page.ts", "export const shown = true\n")
+        self.assertEqual(self.say(True, False, False)[0], 0)
+        code, out = self.say(False, False, False)
+        self.assertIn("all 2 steps committed", out)
+        code, out = self.say(False, True, False)
+        self.assertRegex(out, r"step 1 · git diff \w+\^ \w+ · Refuse a fifth book · AC-1")
+        self.assertIn("seams · git diff", out)
+
+    def test_a_reviewer_diff_leaves_generated_files_out(self):
+        """CH-93: `brief --diff` and `step --ranges` leave `checks.generated` out, and say what they left."""
+        path = os.path.join(self.t.root, "spry/spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config.setdefault("checks", {})["generated"] = ["gen/**"]
+        with open(path, "w") as handle:
+            json.dump(config, handle)
+        self.on_branch()
+        self.run_git("update-ref", "refs/remotes/origin/main", "main")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.write("gen/client.ts", "export const made = 1\nexport const more = 2\n")
+        self.assertEqual(self.say(True, False, False)[0], 0)
+        out = spry.brief(self.t.project(), "SL-1", diff=True)
+        self.assertIn("gen/client.ts", out.split("## Diff")[0], "the stat still names it")
+        diff = out.split("## Diff")[1].split("## Procedure")[0]
+        self.assertIn("+export const limit = 4", diff)
+        self.assertNotIn("export const made", diff)
+        self.assertIn("left out of the diff: 1 file, 2 lines", diff)
+        code, out = self.say(False, True, False)
+        self.assertIn("step 1 · git diff", out)
+        self.assertIn(" -- :/ ':(exclude,glob)gen/**' · Refuse a fifth book", out)
+        command = re.search(r"step 1 · (git diff .*?) · Refuse", out).group(1)
+        shown = subprocess.run(command, shell=True, cwd=self.t.root, capture_output=True, text=True).stdout
+        self.assertIn("src/lend.ts", shown)
+        self.assertNotIn("gen/client.ts", shown, "the printed command leaves it out too")
+        self.assertIn("left out of the diff: 1 file, 2 lines", out)
+
+    def set_rigor(self, level, **light):
+        path = os.path.join(self.t.root, "spry/spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["rigor"] = level
+        config.setdefault("slices", {})["light"] = light
+        with open(path, "w") as handle:
+            json.dump(config, handle)
+
+    def test_a_light_slice_skips_the_design_review_and_is_read_once(self):
+        self.on_branch()
+        project = self.t.project()
+        self.assertIsNone(spry.light(project, project.items["SL-1"], "main", "HEAD"), "level 1 unless asked")
+        self.assertNotIn("## Rigor", spry.brief(project, "SL-1", skill="slice-build"))
+        self.set_rigor(0, max_lines=3)
+        self.assertEqual(self.t.problems(), [])
+        project = self.t.project()
+        self.assertEqual(spry.rigor_of(project, project.items["SL-1"]), 0)
+        said = spry.brief(project, "SL-1", skill="slice-build")
+        self.assertIn("**Light (level 0):** no design review — skip *Plan* step 4", said)
+        self.assertIn("at most 3 lines of code changed", said)
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.say(True, False, False)
+        self.write("src/page.ts", "export const shown = true\n")
+        self.say(True, False, False)
+        project = self.t.project()
+        self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
+                         (True, "2 lines of code changed, `slices.light.max_lines` is 3"))
+        code, out = self.say(False, True, False)
+        self.assertRegex(out, r"^light · one reviewer reads the whole diff · git diff \w+ \w+ · 2 lines")
+        self.assertNotIn("step 1 ·", out)
+        self.assertIn("One reviewer reads the whole diff at step 5", spry.brief(project, "SL-1", skill="slice-close"))
+        self.assertIn(("ok", "design review: not asked — light (level 0): 2 lines of code changed, `slices.light.max_lines` is 3"),
+                      spry.design_review_lines(project, project.items["SL-1"], "main"))
+
+    def test_a_slice_that_outgrows_light_is_reviewed_in_full(self):
+        self.on_branch()
+        self.set_rigor(0, max_lines=1)
+        self.write("src/lend.ts", "export const limit = 4\nexport const more = 1\n")
+        self.say(True, False, False)
+        project = self.t.project()
+        self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
+                         (False, "2 lines of code changed, over `slices.light.max_lines` (1)"))
+        code, out = self.say(False, True, False)
+        self.assertIn("not light: 2 lines of code changed", out)
+        self.assertIn("step 1 · git diff", out)
+        self.assertIn("seams · git diff", out)
+        self.run_git("update-ref", "refs/remotes/origin/main", "main")   # the brief measures against the remote's main
+        self.assertIn("**No longer light:** 2 lines of code changed", spry.brief(project, "SL-1", skill="slice-close"))
+        status, line = spry.design_review_lines(project, project.items["SL-1"], "main")[0]
+        self.assertEqual(status, "warn")
+        self.assertIn("planned light (level 0), and it is not", line)
+        self.set_rigor(0, max_lines=300, never=["src/lend.*"])   # the plan names a file light never takes
+        project = self.t.project()
+        self.assertEqual(spry.light(project, project.items["SL-1"]), (False, "`src/lend.ts` is under `slices.light.never`"))
+        self.assertIn("**Level 0 asked, not light:**", spry.brief(project, "SL-1", skill="slice-build"))
+
+    def test_the_nearest_rigor_wins_and_only_built_levels_are_taken(self):
+        self.set_rigor(0)
+        project = self.t.project()
+        self.assertEqual(spry.rigor_of(project, project.items["SL-1"]), 0)
+        story_doc = os.path.join(self.t.root, S, "README.md")
+        with open(story_doc) as handle:
+            text = handle.read()
+        self.write(f"{S}/README.md", text.replace("\nstate:", "\nrigor: 1\nstate:", 1))
+        project = self.t.project()
+        self.assertEqual(spry.rigor_of(project, project.items["SL-1"]), 1, "the story above it says 1")
+        self.assertIsNone(spry.light(project, project.items["SL-1"]))
+        self.write(f"{S}/SL-1-a.md", self.text.replace("\nstate:", "\nrigor: 0\nstate:", 1))
+        project = self.t.project()
+        self.assertEqual(spry.rigor_of(project, project.items["SL-1"]), 0, "the slice's own value is nearest")
+        self.write(f"{S}/SL-1-a.md", self.text.replace("\nstate:", "\nrigor: 3\nstate:", 1))
+        self.assertProblem(self.t.problems(), "`rigor: 3` — 0 (light")
+        self.write(f"{S}/SL-1-a.md", self.text)
+        self.set_rigor(4)
+        self.assertProblem(self.t.problems(), "`rigor` is `4`")
+        self.set_rigor(0, max_lines=0)
+        self.assertProblem(self.t.problems(), "`slices.light` is")
+
+    def test_merge_check_wants_every_step_once_in_order_and_nothing_left_to_fold(self):
+        self.on_branch()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.say(True, False, False)
+        blocks = [x for s, x in spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main") if s == "block"]
+        self.assertTrue(any("step 2 \"Show the limit\" has no commit" in b for b in blocks), blocks)
+        self.write("src/page.ts", "export const shown = true\n")
+        self.say(True, False, False)
+        lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
+        self.assertIn(("ok", "steps: all 2 committed, one commit each, in order"), lines)
+        first = subprocess.run(["git", "log", "--format=%H", "--grep", "Step: SL-1/1"], cwd=self.t.root,
+                               capture_output=True, text=True).stdout.strip()
+        self.write("src/lend.ts", "export const limit = 3\n")
+        self.run_git("commit", "-qam", "fix the limit")
+        blocks = [x for s, x in spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main") if s == "block"]
+        self.assertTrue(any("without a `Step:` trailer" in b for b in blocks), blocks)
+        self.run_git("reset", "-q", "--soft", "HEAD~1")
+        self.run_git("commit", "-q", f"--fixup={first}")
+        blocks = [x for s, x in spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main") if s == "block"]
+        self.assertTrue(any("fixup commit not folded in" in b for b in blocks), blocks)
+        self.assertEqual(self.say(False, False, True)[0], 0)
+        lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
+        self.assertIn(("ok", "steps: all 2 committed, one commit each, in order"), lines)
+        with open(os.path.join(self.t.root, "src", "lend.ts")) as handle:
+            self.assertEqual(handle.read(), "export const limit = 3\n", "the fix is in step 1 now")
+
+    def step_tests_on(self, **steps):
+        runner = {"match": ["src/**"], "cwd": "root", "command": "! grep -l BROKEN {files}"}
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "falsify": {"runners": [runner]},
+                                                        "slices": {"steps": {"tests": True, **steps}}}))
+        self.run_git("commit", "-qam", "docs: step tests")
+
+    def commits(self):
+        return subprocess.run(["git", "rev-list", "--count", "HEAD"], cwd=self.t.root, capture_output=True, text=True).stdout.strip()
+
+    def test_a_step_runs_the_test_files_it_added_or_changed(self):
+        self.on_branch()
+        self.step_tests_on()
+        before = self.commits()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 refuses a fifth", () => BROKEN)\n')
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 1, out)
+        self.assertIn("– the step's tests: src/lend.test.ts", out)
+        self.assertIn("✗ step tests", out)
+        self.assertIn("step 1 not committed: its tests are red — src/lend.test.ts", out)
+        self.assertEqual(self.commits(), before, "a red test is found in the step that wrote it")
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 refuses a fifth", () => {})\n')
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ step tests", out)
+        self.assertIn("fast checks and the step's tests green — the affected tests not run", out)
+        self.assertNotIn("b.test.ts", out, "only the files the step touched, not the affected set")
+        with open(os.path.join(self.t.root, ".spry", "pace", "steps.jsonl")) as handle:
+            line = json.loads(handle.read().strip().split("\n")[-1])
+        self.assertTrue(line["fast"] and ["step tests", line["steps"][-1][1], True] == line["steps"][-1], line)
+        self.write("src/page.ts", "export const shown = true\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("step tests", out, "a step that touched no test file runs none")
+
+    def test_step_tests_are_off_by_default_and_leave_out_what_the_config_skips(self):
+        self.on_branch()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 refuses a fifth", () => BROKEN)\n')
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("step tests", out, "off: the fast checks only, as before")
+        self.step_tests_on(tests_skip=["**/*.int.test.ts"])
+        self.write("src/page.ts", "export const shown = true\n")
+        self.write("src/page.int.test.ts", 'test("S-1/AC-2 shows it", () => BROKEN)\n')
+        self.write("lib/other.test.ts", 'test("S-1/AC-2 shows it too", () => BROKEN)\n')
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("step tests", out, "a skipped file needs the stack: the gate runs it")
+        self.assertIn("– left to the gate, no falsify runner takes them: lib/other.test.ts", out)
+
+    def test_step_tests_without_a_runner_refuse_the_commit(self):
+        self.on_branch()
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"steps": {"tests": True}}}))
+        self.run_git("commit", "-qam", "docs: step tests")
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 refuses a fifth", () => {})\n')
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 2, out)
+        self.assertIn("`slices.steps.tests` is on, but spry.config.json has no falsify.runners", out)
+
+    def test_a_step_runs_the_tests_related_to_its_code(self):
+        """CH-94: `slices.steps.related` runs the project's related-test command on the step's changed
+        source files — not its test files, documents or generated files — and a red one refuses the commit."""
+        self.on_branch()
+        self.write(".spry/related.py", "import sys\nopen('.spry/asked', 'w').write(' '.join(sys.argv[1:]))\n"
+                                       "sys.exit(1 if any('broken' in open(f).read() for f in sys.argv[1:]) else 0)\n")
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"generated": ["gen/**"]},
+                                                        "slices": {"steps": {"related": "python3 .spry/related.py {files}"}}}))
+        self.run_git("commit", "-qam", "docs: related tests")
+        self.assertEqual(self.t.problems(), [])
+        self.assertIn("the tests related to its code", self.say(False, False, False)[1])
+        self.write("src/lend.ts", "export const limit = 4 // broken\n")
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 refuses a fifth", () => {})\n')
+        self.write("gen/client.ts", "export const made = 1\n")
+        self.write("notes.md", "# notes\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.read(".spry/asked"), "src/lend.ts", "source files only")
+        self.assertIn("– the tests related to 1 source file (`slices.steps.related`)", out)
+        self.assertIn("✗ related tests", out)
+        self.assertIn("step 1 not committed: tests related to its code are red", out)
+        self.write("src/lend.ts", "export const limit = 4\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ related tests", out)
+        steps = [row for row in spry.pace_steps(self.t.project()) if row.get("command") == "gate"][-1]["steps"]
+        self.assertIn("related tests", [name for name, *_ in steps], "timed apart in the step log")
+        self.write("src/page.test.ts", 'test("S-1/AC-2 shows it", () => {})\n')
+        code, out = self.say(True, False, False)
+        self.assertNotIn("related tests", out, "a step of test files alone has no source to relate")
+        bad = {**CONFIG, "slices": {"steps": {"related": "npx vitest related --run"}}}
+        self.write("spry/spry.config.json", json.dumps(bad))
+        self.assertProblem(self.t.problems(), "`slices.steps.related` is a command with `{files}`")
+
+    def fast_checks(self, fix="python3 .spry/fmt.py {files}"):
+        """A formatter that minds `UGLY` and can take it out, and a linter that minds `LINT` and cannot."""
+        self.write(".spry/fmt.py", "import sys\nfor f in sys.argv[1:]:\n    text = open(f).read()\n"
+                             "    open(f, 'w').write(text.replace(' UGLY', ''))\n")
+        fmt = {"name": "format", "run": "! grep -rl UGLY src", **({"fix": fix} if fix else {})}
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"fast": [
+            fmt, {"name": "lint", "run": "! grep -rl LINT src"}]}}))
+        self.run_git("add", "spry/spry.config.json")
+        self.run_git("commit", "-qm", "docs: fast checks")
+
+    def read(self, rel):
+        with open(os.path.join(self.t.root, rel)) as handle:
+            return handle.read()
+
+    def test_past_the_context_limit_a_step_commit_ends_the_session_before_the_next_step(self):
+        """CH-83: said after the commit, and never after the last step — the close starts fresh anyway."""
+        self.on_branch()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        with unittest.mock.patch.object(spry, "session_context", return_value=200_000):
+            code, out = self.say(True, False, False)
+            self.assertEqual(code, 0, out)
+            self.assertIn("committed step 1 of 2", out)
+            self.assertIn("! this session carries 200k tokens of context, over `slices.fresh_context` (150k)", out)
+            self.assertIn("[Run] `/clear`, then `/spry:slice-build SL-1`", out)
+            self.assertTrue(out.rstrip().endswith("`spry.py step SL-1` there names step 2"), out)
+            self.write("src/page.ts", "export const shown = true\n")
+            code, out = self.say(True, False, False)
+            self.assertIn("committed step 2 of 2", out)
+            self.assertNotIn("this session carries", out)
+        self.write("src/more.ts", "export const more = 1\n")
+        self.run_git("reset", "-q", "--hard", "HEAD~2")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        with unittest.mock.patch.object(spry, "session_context", return_value=100_000):
+            self.assertNotIn("this session carries", self.say(True, False, False)[1])
+
+    def test_a_step_whose_only_fault_is_formatting_is_formatted_and_committed(self):
+        self.on_branch()
+        self.fast_checks()
+        before = self.commits()
+        self.write("src/lend.ts", "export const limit = 4 UGLY\n")
+        self.write("src/it's new.ts", "export const shown = true UGLY\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("✗ format", out, "CH-84: the fix runs first, so the check never goes red")
+        self.assertIn("– format: the `fix` ran before the checks — files changed: src/it's new.ts, src/lend.ts", out)
+        self.assertIn("committed step 1 of 2", out)
+        self.assertEqual(int(self.commits()), int(before) + 1, "one `step --commit`, one commit")
+        self.assertEqual(self.read("src/lend.ts"), "export const limit = 4\n")
+        show = subprocess.run(["git", "show", "HEAD:src/lend.ts"], cwd=self.t.root, capture_output=True, text=True).stdout
+        self.assertEqual(show, "export const limit = 4\n", "the commit holds the formatted file")
+        self.assertEqual(subprocess.run(["git", "status", "--porcelain"], cwd=self.t.root, capture_output=True, text=True).stdout, "")
+        rows = [json.loads(line) for line in self.read(".spry/pace/steps.jsonl").strip().split("\n")]
+        self.assertEqual([(r["command"], r.get("ok")) for r in rows[-2:]], [("fix", None), ("gate", True)], "one gate, not two")
+        self.assertEqual((rows[-2]["checks"], rows[-2]["files"], rows[-2]["first"]), (["format"], 2, True))
+
+    def test_a_lint_failure_still_refuses_the_step_but_the_formatting_is_already_done(self):
+        self.on_branch()
+        self.fast_checks()
+        before = self.commits()
+        self.write("src/lend.ts", "export const limit = 4 UGLY LINT\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 1, out)
+        self.assertIn("✗ lint", out)
+        self.assertNotIn("✗ format", out, "CH-84: only what the agent must mend is red")
+        self.assertIn("step 1 not committed: the fast checks are red", out)
+        self.assertEqual(self.read("src/lend.ts"), "export const limit = 4 LINT\n", "formatted; the lint fault is the agent's")
+        self.assertEqual(self.commits(), before)
+        self.write("src/lend.ts", "export const limit = 4 UGLY\n")
+        self.write("src/page.ts", "export const shown = true\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.split("\n")[0].endswith("files changed: src/lend.ts"), "only the files the formatter changed are named")
+
+    def test_gate_fast_runs_each_fix_first_and_the_full_gate_never_does(self):
+        """#96: `gate --fast` mends what a `fix` can on the changed files before its checks."""
+        self.on_branch()
+        self.fast_checks()
+        self.write("src/lend.ts", "export const limit = 4 UGLY\n")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = spry.main(["--root", self.t.root, "gate", "--fast"])
+        out = buffer.getvalue()
+        self.assertEqual(code, 0, out)
+        self.assertIn("– format: the `fix` ran before the checks — files changed: src/lend.ts", out)
+        self.assertNotIn("✗ format", out)
+        self.assertEqual(self.read("src/lend.ts"), "export const limit = 4\n")
+        config = json.loads(self.read("spry/spry.config.json"))
+        self.write("spry/spry.config.json", json.dumps({**config, "tests": {"affected": "true"}}))
+        self.write("src/lend.ts", "export const limit = 4 UGLY\n")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = spry.main(["--root", self.t.root, "gate"])
+        self.assertEqual(code, 1, buffer.getvalue())
+        self.assertIn("✗ format", buffer.getvalue())
+        self.assertEqual(self.read("src/lend.ts"), "export const limit = 4 UGLY\n", "the full gate changes no file")
+
+    def test_a_gate_shows_its_step_in_a_run_file_while_it_runs_and_takes_it_away_after(self):
+        """CH-142: `.spry/runs/<pid>.json` says the step, k of n and the time left, for `runs` and the status line."""
+        self.on_branch()
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"fast": [
+            {"name": "first", "run": "true"}, {"name": "peek", "run": "cat .spry/runs/*.json > peeked.json"}]}}))
+        self.run_git("add", "spry/spry.config.json")
+        self.run_git("commit", "-qm", "docs: checks")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = spry.main(["--root", self.t.root, "gate", "--fast"])
+        self.assertEqual(code, 0, buffer.getvalue())
+        row = json.loads(self.read("peeked.json"))
+        self.assertEqual((row["what"], row["step"], row["k"], row["n"], row["branch"], row["pid"]),
+                         ("gate --fast", "peek", 2, 2, "sl-1-a", os.getpid()))
+        self.assertIsNone(row["left"], "no green run timed yet: no estimate")
+        self.assertEqual(os.listdir(os.path.join(self.t.root, ".spry", "runs")), [], "gone when the gate ends")
+        self.assertEqual(spry.runs_report(self.t.project())[0], "no heavy run in this clone")
+
+    def test_a_run_line_says_the_step_the_time_left_and_the_wait(self):
+        row = {"what": "gate", "branch": "sl-821-the-full-unit-run", "started": 1000.0, "at": 1300.0,
+               "step": "affected tests", "k": 5, "n": 6, "left": 400.0, "after": 100.0}
+        self.assertEqual(spry.run_line(row, now=1360.0),
+                         "gate SL-821 · affected tests (5 of 6) · 6m00 in · about 5m40s left")
+        self.assertEqual(spry.run_line(row, now=1700.0),
+                         "gate SL-821 · affected tests (5 of 6) · 11m40 in · about 1m40s left, this step past its usual time")
+        self.assertIn("no estimate yet", spry.run_line({**row, "left": None}, now=1360.0))
+        self.assertEqual(spry.run_line({**row, "waiting": "falsify run in /x (pid 9) has held it for 2m00",
+                                        "waiting_since": 1240.0}, now=1360.0),
+                         "gate SL-821 · waiting for the lock 2m00: falsify run in /x (pid 9) has held it for 2m00")
+        self.assertEqual(spry.run_line({**row, "step": "controls", "branch": "main", "k": 3, "n": 40, "after": None,
+                                        "left": 600.0}, now=1300.0), "gate main · controls (3 of 40) · 5m00 in · about 10m00s left")
+
+    def test_runs_drop_a_file_whose_process_is_gone_and_the_status_line_shows_the_rest(self):
+        self.on_branch()
+        folder = os.path.join(self.t.root, ".spry", "runs")
+        os.makedirs(folder)
+        now = time.time()
+        self.write(".spry/runs/1.json", json.dumps({"pid": 2 ** 22 + 7, "what": "gate", "at": now, "started": now}))
+        self.write(f".spry/runs/{os.getpid()}.json", json.dumps({
+            "pid": os.getpid(), "what": "falsify run", "root": self.t.root, "branch": "sl-1-a", "started": now - 90,
+            "at": now, "step": "controls", "k": 2, "n": 10, "left": None}))
+        rows = spry.live_runs(self.t.project())
+        self.assertEqual([r["what"] for r in rows], ["falsify run"])
+        self.assertEqual(sorted(os.listdir(folder)), [f"{os.getpid()}.json"], "the dead run's file is removed")
+        given = json.dumps({"workspace": {"current_dir": self.t.root}})
+        line = spry.statusline(given, None, None)
+        self.assertTrue(line.startswith("falsify run SL-1 · controls (2 of 10) · 1m3"), line)
+        self.assertEqual(spry.statusline(given, "echo mine", None).split("\n")[0], "mine", "a status line kept runs first")
+        os.remove(os.path.join(folder, f"{os.getpid()}.json"))
+        self.assertEqual(spry.statusline(given, None, None), "", "nothing when idle")
+        self.assertEqual(spry.statusline("not json", "echo mine", None), "mine")
+
+    def test_statusline_install_keeps_the_status_line_you_had_and_remove_puts_it_back(self):
+        self.on_branch()
+        home = os.path.join(self.t.root, "home")
+        with unittest.mock.patch.object(spry.os.path, "expanduser", lambda p: p.replace("~", home)):
+            said = spry.statusline_install(self.t.project())
+            settings = json.loads(self.read(".claude/settings.local.json"))
+            self.assertEqual(settings["statusLine"]["refreshInterval"], 5)
+            self.assertTrue(spry.statusline_ours(settings["statusLine"]["command"]))
+            self.assertNotIn("--after", settings["statusLine"]["command"])
+            self.assertIn("git does not ignore", "\n".join(said))
+            self.assertRegex(spry.statusline_install(self.t.project())[0], r"^already on, in .*/\.claude/settings\.local\.json$")
+            self.assertRegex(spry.statusline_install(self.t.project(), remove=True)[0], r"^removed from .*/\.claude/settings\.local\.json$")
+            self.assertNotIn("statusLine", json.loads(self.read(".claude/settings.local.json")))
+            mine = {"type": "command", "command": "echo 'my line'"}
+            self.write(".claude/settings.local.json", json.dumps({"statusLine": mine, "model": "x"}))
+            self.write(".gitignore", ".spry/\n.claude/settings.local.json\n")
+            said = spry.statusline_install(self.t.project())
+            self.assertNotIn("git does not ignore", "\n".join(said))
+            settings = json.loads(self.read(".claude/settings.local.json"))
+            self.assertIn("--after 'echo '\"'\"'my line'\"'\"''", settings["statusLine"]["command"])
+            self.assertEqual(settings["model"], "x", "other settings are kept")
+            spry.statusline_install(self.t.project(), remove=True)
+            self.assertEqual(json.loads(self.read(".claude/settings.local.json")), {"statusLine": mine, "model": "x"})
+
+    def test_without_a_fix_command_a_format_failure_refuses_the_step_as_before(self):
+        self.on_branch()
+        self.fast_checks(fix="")
+        before = self.commits()
+        self.write("src/lend.ts", "export const limit = 4 UGLY\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("fixed by", out)
+        self.assertEqual(self.read("src/lend.ts"), "export const limit = 4 UGLY\n")
+        for fix, why in (("<formatter in write mode> {files}", "a placeholder is not a command"), ("true", "")):
+            self.fast_checks(fix=fix)
+            before = self.commits()
+            code, out = self.say(True, False, False)
+            self.assertEqual(code, 1, out + why)
+            self.assertEqual(self.commits(), before)
+        self.assertIn("– the `fix` of format changed no file, so the red stands", out)
+        self.assertIn("step 1 not committed: the fast checks are red", out)
+        self.fast_checks(fix="echo cannot parse >&2; exit 3")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 1, out)
+        self.assertIn("✗ format, fix", out)
+        self.assertIn("cannot parse", out)
+        self.fast_checks()
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertIn("– format: the `fix` ran before the checks — files changed: src/lend.ts", out,
+                      "CH-84: a red an earlier gate found is fixed before the checks run again")
+        self.assertIn("committed step 1 of 2", out)
+
+    def test_a_slice_over_the_size_cap_is_the_person_s_call(self):
+        self.on_branch()
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"steps": {"max_lines": 2}}}))
+        self.run_git("commit", "-qam", "docs: cap")
+        self.write("src/lend.ts", "a\nb\nc\n")
+        self.say(True, False, False)
+        lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
+        self.assertTrue(any(s == "warn" and "3 lines of code changed, over" in x for s, x in lines), lines)
+
+    def test_a_step_over_its_own_cap_is_named_at_its_commit_and_at_the_merge(self):
+        self.on_branch()
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"steps": {"max_lines": 0, "step_lines": 2}}}))
+        self.run_git("commit", "-qam", "docs: cap")
+        self.write("src/lend.ts", "a\nb\nc\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertIn("committed step 1 of 2", out)
+        self.assertIn("! step 1: 3 lines of code changed, over `slices.steps.step_lines` (2)", out)
+        self.write("src/due.ts", "d\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("step_lines", out, "a step under the cap says nothing")
+        lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
+        warns = [x for s, x in lines if s == "warn"]
+        self.assertEqual(len(warns), 1, lines)
+        self.assertIn("step 1: 3 lines of code changed", warns[0])
+        self.assertFalse([x for x in warns if "max_lines" in x], "max_lines 0 turns the slice cap off")
+
+    def test_the_step_cap_is_off_by_default(self):
+        self.on_branch()
+        self.write("src/lend.ts", "x\n" * 900)
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("step_lines", out)
+        self.assertEqual(spry.steps_config(self.t.project())["step_lines"], 0)
+        lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
+        self.assertFalse([x for s, x in lines if s == "warn" and "step_lines" in x], lines)
+        self.assertTrue([x for s, x in lines if s == "warn" and "max_lines" in x], "the slice cap still holds")
+
+    def test_generated_files_are_counted_beside_the_size_not_in_it(self):
+        self.on_branch()
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"generated": ["src/client/**"]},
+                                                        "slices": {"steps": {"max_lines": 2}}}))
+        self.run_git("commit", "-qam", "docs: cap")
+        self.write("src/client/api.ts", "x\n" * 50)
+        self.say(True, False, False)
+        project = self.t.project()
+        self.assertEqual(spry.code_lines(project, "main"), (0, 50), "a slice that only regenerates a client")
+        lines = spry.step_merge_lines(project, project.items["SL-1"], "main")
+        self.assertIn(("ok", "steps: 0 lines of code changed (50 generated, not counted)"), lines)
+        self.assertFalse([x for s, x in lines if s == "warn"], lines)
+        self.write("src/lend.ts", "a\nb\nc\n")
+        self.say(True, False, False)
+        lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
+        self.assertTrue(any(s == "warn" and "3 lines of code changed (50 generated, not counted), over" in x
+                            for s, x in lines), lines)
+
+    def test_pace_counts_generated_lines_apart(self):
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"generated": ["src/client/**"]}}))
+        self.run_git = git_repo(self.t.root)
+        self.write("src/client/api.ts", "x\n" * 40)
+        self.write("src/lend.ts", "a\nb\nc\n")
+        self.run_git("add", "-A")
+        self.run_git("commit", "-qm", "feat: lend\n\nSlice: SL-1")
+        self.write("src/client/api.ts", "y\n" * 40)
+        self.run_git("commit", "-qam", "chore: client\n\nSlice: SL-2")
+        self.write("src/lend.test.ts", "t\n" * 6)
+        self.write("spry/plan/notes.md", "d\n" * 2)
+        self.write("src/lend.ts", "a\nb\nc\nd\n")
+        self.run_git("add", "-A")
+        self.run_git("commit", "-qm", "feat: more\n\nSlice: SL-3")
+        self.assertEqual(spry.pace_lines(self.t.project()),
+                         {"SL-1": (3, 40, {"source": 3, "generated": 40}), "SL-2": (0, 80, {"generated": 80}),
+                          "SL-3": (9, 0, {"test": 6, "document": 2, "source": 1})})
+        self.assertEqual(spry.pace_written({"split": {"test": 6, "document": 2, "source": 1}}),
+                         {"document lines per 100 code lines": 2 * 100 / 7, "test lines per source line": 6.0})
+        self.assertEqual(spry.pace_written({"split": {"generated": 80}}),
+                         {"document lines per 100 code lines": None, "test lines per source line": None})
+        self.assertEqual(spry.pace_written({}), {"document lines per 100 code lines": None, "test lines per source line": None},
+                         "a summary from before the split")
+        self.assertEqual(spry.pace_size({"lines": 0, "generated": 80}), ", 0 lines changed and 80 generated")
+        self.assertEqual(spry.pace_size({"lines": 3, "generated": 0}), ", 3 lines changed")
+        self.assertEqual(spry.pace_size({"lines": None}), "")
+
+    def test_the_pull_request_and_the_squash_list_the_steps(self):
+        project = self.t.project()
+        self.assertIn("**Built in 2 steps**", spry.pr_body(project, "SL-1"))
+        self.assertIn("Steps:\n1. Refuse a fifth book\n2. Show the limit\n\nSlice: SL-1", spry.merge_message(project, "SL-1"))
+
+    def wrong(self):
+        return spry.step_state(self.t.project(), self.t.project().items["SL-1"], "main")["wrong"]
+
+    def test_a_step_committed_twice_or_out_of_order_is_wrong(self):
+        self.on_branch()
+        self.write("src/lend.ts", "a\n")
+        self.run_git("add", "-A")
+        self.run_git("commit", "-qm", "two first", "-m", "Step: SL-1/2")
+        self.assertTrue(any("out of order: 2" in w for w in self.wrong()), self.wrong())
+        self.run_git("reset", "-q", "--hard", "main")
+        self.write("src/lend.ts", "a\n")
+        self.say(True, False, False)
+        self.write("src/lend.ts", "b\n")
+        self.run_git("commit", "-qam", "again", "-m", "Step: SL-1/1")
+        self.assertTrue(any("step 1 committed twice" in w for w in self.wrong()), self.wrong())
+        self.assertEqual(self.say(True, False, False)[0], 1, "--commit refuses while the steps are wrong")
+
+    def test_a_squash_fold_is_not_a_fixup(self):
+        self.on_branch()
+        self.write("src/lend.ts", "a\n")
+        self.say(True, False, False)
+        self.write("src/lend.ts", "b\n")
+        self.run_git("commit", "-qa", "--squash=HEAD", "-m", "more")
+        self.assertTrue(any("without a `Step:` trailer" in w for w in self.wrong()), self.wrong())
+
+    def test_check_base_warns_on_the_slice_s_branch(self):
+        self.on_branch()
+        self.write("src/lend.ts", "a\n")
+        self.run_git("add", "-A")
+        self.run_git("commit", "-qm", "by hand")
+        project = self.t.project()
+        spry.step_warnings(project, "main")
+        self.assertTrue(any(p.level == "warning" and "without a `Step:` trailer" in p.message for p in project.problems))
+
+    def test_commit_and_squash_only_on_the_slice_s_branch(self):
+        self.run_git = git_repo(self.t.root)
+        self.write("src/lend.ts", "a\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 1)
+        self.assertIn("not SL-1's branch", out)
+        self.assertIn("not SL-1's branch", self.say(False, False, True)[1])
+
+    FAKE_AGENT = r'''
+import json, os, subprocess, sys
+args, root, here = sys.argv[1:], os.getcwd(), os.path.dirname(os.path.abspath(__file__))
+prompt = args[args.index("-p") + 1]
+mode = open(os.path.join(here, "mode")).read().strip()
+calls = os.path.join(here, "calls")
+seen = [json.loads(line) for line in open(calls)] if os.path.exists(calls) else []
+with open(calls, "a") as handle:
+    handle.write(json.dumps({"args": args, "run": os.environ.get("SPRY_RUN")}) + "\n")
+def git(*a):
+    subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)
+reply, denied = "DONE\n- [Built] one step", []
+if mode == "idle":
+    reply = "DONE\n- [Checked] nothing to do"
+elif mode == "denied":
+    reply, denied = "I could not run it.", [{"tool_name": "Bash", "tool_input": {"command": "pnpm test"}}]
+elif prompt.startswith("/spry:slice-build"):
+    k = sum(1 for c in seen if "/spry:slice-build SL-1" in c["args"]) + 1
+    os.makedirs(os.path.join(root, "src"), exist_ok=True)
+    open(os.path.join(root, "src", f"f{k}.ts"), "w").write("export const x = 1\n")
+    git("add", "-A")
+    git("commit", "-qm", f"SL-1 step {k}: t\n\nStep: SL-1/{k}")
+elif "--resume" in args:
+    doc = os.path.join(root, open(os.path.join(here, "doc")).read().strip())
+    text = open(doc).read().replace("state: open", "state: closed")
+    open(doc, "w").write(text)
+    git("commit", "-qam", "docs(slice): SL-1 close summary")
+    reply = "DONE\n- [Closed] SL-1"
+else:
+    reply = "DONE\n- [Reviewed] 1 Should\nASK\n1. Fix it?\n   a. Yes (recommended): it is the finding's own suggestion\n   b. No"
+print(json.dumps({"result": reply, "session_id": f"sess-{len(seen) + 1}", "num_turns": 2, "permission_denials": denied}))
+'''
+
+    def fake_agent(self, mode="normal", **run):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        for name, text in (("agent.py", self.FAKE_AGENT), ("mode", mode), ("doc", f"{S}/SL-1-a.md")):
+            with open(os.path.join(folder, name), "w") as handle:
+                handle.write(text)
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main",
+                                                        "run": {"command": [sys.executable, os.path.join(folder, "agent.py")], **run}}))
+        if not os.path.isdir(os.path.join(self.t.root, ".git")):
+            self.on_branch()
+            self.run_git("update-ref", "refs/remotes/origin/main", "main")
+
+        def calls():
+            with open(os.path.join(folder, "calls")) as handle:
+                return [json.loads(line) for line in handle]
+
+        def go(**given):
+            lines = []
+            return spry.run_slice(self.t.project(), "SL-1", say=lines.append, **given), "\n".join(lines)
+        return go, calls
+
+    def test_run_takes_a_slice_through_fresh_sessions_and_stops_when_one_asks(self):
+        go, calls = self.fake_agent(models={"build": "small"}, args=["--permission-mode", "acceptEdits"])
+        code, out = go(dry_run=True)
+        self.assertEqual(code, 0)
+        self.assertIn("SL-1 · next: build (0 of 2 steps)", out)
+        code, out = go()
+        self.assertEqual(code, 3, out)
+        self.assertIn("→ build · /spry:slice-build SL-1 · a fresh session · 0 of 2 steps", out)
+        self.assertIn("→ build · /spry:slice-build SL-1 · a fresh session · 1 of 2 steps", out)
+        self.assertIn("→ close · /spry:slice-close SL-1 · a fresh session · not reviewed, 0 falsify rows", out)
+        self.assertIn("! the close session needs you", out)
+        self.assertIn("1. Fix it?", out, "the question is shown whole")
+        self.assertIn('spry.py run SL-1 --answer "<your answer>"', out)
+        made = calls()
+        self.assertEqual([c["run"] for c in made], ["1", "1", "1"], "every session knows a runner started it")
+        self.assertIn("--model", made[0]["args"])
+        self.assertNotIn("--model", made[2]["args"], "only the build was given a model")
+        self.assertEqual(made[0]["args"][-2:], ["--permission-mode", "acceptEdits"])
+        note = made[0]["args"][made[0]["args"].index("--append-system-prompt") + 1]
+        self.assertIn("never answer it yourself", note)
+        self.assertIn("Never merge", note)
+        code, out = go(answer="1a")
+        self.assertEqual(code, 0, out)
+        self.assertIn("→ close · the answer, to the session that asked", out)
+        self.assertIn("✓ SL-1 is closed and its pull request is ready — the merge is yours: /spry:merge SL-1", out)
+        last = calls()[-1]["args"]
+        self.assertEqual((last[last.index("-p") + 1], last[last.index("--resume") + 1]), ("1a", "sess-3"))
+
+    def test_run_stops_on_a_refused_call_a_session_that_did_nothing_and_a_missing_answer(self):
+        go, calls = self.fake_agent("denied")
+        code, out = go()
+        self.assertEqual(code, 3)
+        self.assertIn("was refused 1 call it had no permission for — the first: `pnpm test`", out)
+        self.assertIn("`run.args`", out)
+        go, calls = self.fake_agent("idle")
+        code, out = go()
+        self.assertEqual(code, 3)
+        self.assertEqual(len(calls()), 1, "one session that changed nothing is enough")
+        self.assertIn("the build session ended with SL-1 where it was (0 of 2 steps) and no question", out)
+        os.remove(os.path.join(self.t.root, ".spry/run/SL-1.json"))
+        code, out = go(answer="yes")
+        self.assertEqual(code, 1)
+        self.assertIn("no session of SL-1 is waiting for an answer", out)
+
+    def test_a_run_session_never_merges_and_a_review_answer_can_be_given_ahead(self):
+        go, calls = self.fake_agent(review="b")
+        self.assertEqual(self.t.problems(), [])
+        project = self.t.project()
+        payload = {"tool_input": {"command": "gh pr merge 1 --squash"}}
+        with unittest.mock.patch.dict(os.environ, {"SPRY_RUN": "1"}):
+            denied = spry.hook_merge(project, payload)
+            said = []
+            self.assertEqual(spry.merge_finish(project, "SL-1", None, say=said.append), 1)
+        self.assertIn("the merge is the person's", json.dumps(denied, ensure_ascii=False))
+        self.assertIn("the merge is the person's", said[0])
+        go()
+        close = [c["args"] for c in calls() if "/spry:slice-close SL-1" in c["args"]][0]
+        note = close[close.index("--append-system-prompt") + 1]
+        self.assertIn("answered in advance, in `run.review`: b", note)
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "run": {"review": "a"}}))
+        self.assertProblem(self.t.problems(), "never `a`: the merge is the person's")
+
+    def test_ranges_read_the_branch_without_checking_it_out(self):
+        self.on_branch()
+        self.write("src/lend.ts", "a\n")
+        self.say(True, False, False)
+        self.run_git("checkout", "-q", "main")
+        code, out = self.say(False, True, False, head="sl-1-a")
+        self.assertEqual(code, 0, out)
+        self.assertIn("· Refuse a fifth book · AC-1", out)
+        self.assertIn("cannot find SL-1's branch", self.say(False, True, False)[1], "no remote to fall back on")
+
+    def test_related_reads_the_steps_plan(self):
+        self.assertEqual(spry.plan_paths(self.text), {"src/lend.ts", "src/page.ts"})
+
+    def test_pace_allows_a_reviewer_per_step(self):
+        project = self.t.project()
+        s = {"id": "SL-1", "kinds": {}, "phases": {}, "gates": [], "reviews": [{}] * 5}
+        self.assertFalse(any("review agents" in f for f in spry.pace_flags(project, s)), "3 + 2 steps")
+        s["reviews"] = [{}] * 6
+        self.assertTrue(any("6 review agents" in f for f in spry.pace_flags(project, s)))
+
+    def test_slices_mode_is_gone_and_split_still_means_one_change_a_slice(self):
+        """CH-88: every slice is built in steps. A config that still says `split` keeps one step a
+        slice until it is migrated; `check` says how, as a warning."""
+        def warned():
+            return [str(p) for p in spry.check(self.t.project()) if p.level == "warning"]
+        self.assertEqual(spry.steps_config(self.t.project())["max"], 5)
+        self.assertEqual(warned(), [])
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "split"}}))
+        self.assertEqual(spry.steps_config(self.t.project())["max"], 1)
+        self.assertProblem(warned(), "`slices.mode` is gone:")
+        self.assertProblem(warned(), "set `slices.steps.max` to 1")
+        self.assertProblem(self.t.problems(), "2 steps, over `slices.steps.max` (1)")
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "split", "steps": {"max": 3}}}))
+        self.assertEqual(spry.steps_config(self.t.project())["max"], 3, "a value the project set wins")
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "steps"}}))
+        self.assertEqual(spry.steps_config(self.t.project())["max"], 5)
+        self.assertProblem(warned(), "remove the key")
+        self.assertEqual(self.t.problems(), [])
+
+    def test_a_slice_of_one_step_has_one_reviewer(self):
+        one = STEPS.split("#### Step 2")[0].replace("Covers: AC-1", "Covers: AC-1, AC-2")
+        self.assertEqual(self.with_steps(one), [])
+        self.on_branch()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.assertEqual(self.say(True, False, False)[0], 0)
+        code, out = self.say(False, True, False)
+        self.assertRegex(out, r"^one step · one reviewer reads the whole diff · git diff \w+ \w+ · Refuse a fifth book$")
+
+    def test_the_hook_sends_a_code_commit_to_the_tool(self):
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main", "hooks": {"step_commit": True}}))
+        self.on_branch()
+
+        def hook(command):
+            code, reply = spry.agent_hook("step_commit", json.dumps({"cwd": self.t.root, "tool_name": "Bash",
+                                                                    "tool_input": {"command": command}}))
+            return (reply or {}).get("hookSpecificOutput", {}).get("permissionDecision")
+
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main",
+                                                        "hooks": {"step_commit": True, "session": True}}))
+        told = spry.agent_hook("session", json.dumps({"cwd": self.t.root}))[1]
+        self.assertIn("SL-1 is built in 2 steps", told["hookSpecificOutput"]["additionalContext"])
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.assertEqual(hook("git add -A && git commit -m 'limit'"), "deny")
+        self.assertIsNone(hook("git commit --fixup=HEAD"))
+        self.assertIsNone(hook("git status"))
+        os.remove(os.path.join(self.t.root, "src", "lend.ts"))
+        self.write(f"{S}/SL-1-a.md", self.text + "\n")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.run_git("add", f"{S}/SL-1-a.md")
+        self.assertIsNone(hook("git commit -m 'docs(slice): SL-1 work order'"), "only documents are staged")
+        self.assertEqual(hook("git commit -am 'docs(slice): SL-1 work order'"), "deny", "-a takes the code too")
+        os.remove(os.path.join(self.t.root, "src", "lend.ts"))
+        self.assertIsNone(hook("git commit -am 'docs(slice): SL-1 work order'"), "documents alone")
+        self.run_git("checkout", "-q", "main")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.assertIsNone(hook("git commit -am x"), "not a steps branch")
+
+
+class Publish(unittest.TestCase):
+    """`publish` (CH-71): a slice's commits, pushes and pull request at open, before the review and at close."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.remote = os.path.join(self.tmp, "remote.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
+        files = base()
+        files[f"{S}/SL-2-b.md"] = slice_("SL-2", state="planned").replace("pr: 1\n", "").replace("owner: A\n", "")
+        seed = Tree(files).root
+        self.addCleanup(shutil.rmtree, seed, True)
+        git_repo(seed)("push", "-q", self.remote, "main")
+        self.root = os.path.join(self.tmp, "clone")
+        subprocess.run(["git", "clone", "-q", self.remote, self.root], check=True)
+        for key, value in (("user.email", "t@t"), ("user.name", "Tess")):
+            self.git("config", key, value)
+        self.git("switch", "-qc", "sl-2-b")
+        self.doc = os.path.join(self.root, S, "SL-2-b.md")
+        self.calls, self.inputs = [], []
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def gh(self, _project, *args, input=None):
+        self.calls.append(args)
+        self.inputs.append(input)
+        out = "https://github.com/o/r/pull/12\n" if args[:2] == ("pr", "create") else ""
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    def run_tool(self, *args, gate=0):
+        out = io.StringIO()
+        with unittest.mock.patch.object(spry, "gh_run", self.gh), \
+                unittest.mock.patch.object(spry, "gate", lambda *a, **k: gate), contextlib.redirect_stdout(out):
+            code = spry.main(["--root", self.root, *args])
+        return code, out.getvalue()
+
+    def fm(self):
+        return spry.Project(self.root).items["SL-2"].fm
+
+    def test_open_commits_the_work_order_pushes_and_opens_a_draft(self):
+        code, out = self.run_tool("publish", "SL-2", "open")
+        self.assertEqual(code, 0, out)
+        fm = self.fm()
+        self.assertEqual((fm["state"], fm["branch"], fm["planned_by"], str(fm["pr"])), ("open", "sl-2-b", "Tess", "12"))
+        self.assertNotIn("owner", fm, "CH-105: planning does not make you its builder")
+        self.assertIn("it needs a builder: `/spry:slice-build SL-2` takes it", out)
+        self.assertEqual(self.git("log", "--format=%s", "main..HEAD").splitlines(),
+                         ["docs(slice): SL-2 PR #12", "docs(slice): SL-2 work order"])
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "origin/sl-2-b"), "pushed")
+        create = [c for c in self.calls if c[:2] == ("pr", "create")][0]
+        self.assertIn("--draft", create)
+        self.assertEqual(create[create.index("--title") + 1], "SL-2 Slice SL-2")
+        self.assertIn("✓ draft PR #12 opened", out)
+        self.assertEqual(self.git("status", "--porcelain", "--", ".", ":!.spry"), "")
+
+    def test_open_refuses_code_and_a_work_order_check_refuses(self):
+        with open(os.path.join(self.root, "src", "a.test.ts"), "a") as handle:
+            handle.write("// more\n")
+        with self.assertRaises(SystemExit) as caught:
+            self.run_tool("publish", "SL-2", "open")
+        self.assertIn("outside spry/ not committed (src/a.test.ts)", str(caught.exception))
+        self.git("checkout", "--", "src")
+        with open(self.doc) as handle:
+            text = handle.read()
+        with open(self.doc, "w") as handle:
+            handle.write(text.split("### Conflict check")[0])
+        code, out = self.run_tool("publish", "SL-2", "open")
+        self.assertEqual(code, 1)
+        self.assertIn("nothing committed; finish the work order", out)
+        self.assertEqual(self.fm()["state"], "planned", "the file is put back")
+        self.assertEqual(self.git("log", "--format=%s", "main..HEAD"), "")
+        self.assertFalse(self.calls)
+
+    def test_review_then_ready(self):
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+        with open(self.doc, "a") as handle:
+            handle.write("\n## Close summary\n\n### What changed\n\n- Nothing.\n")
+        code, out = self.run_tool("publish", "SL-2", "review")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "docs(slice): SL-2 close notes")
+        self.assertIn(("pr", "edit", "12", "--body-file", "-"), self.calls)
+        self.assertIn("What changed", self.inputs[-1])
+        code, out = self.run_tool("publish", "SL-2", "ready", gate=1)
+        self.assertEqual(code, 1)
+        self.assertIn("the gate is red — SL-2 left open", out)
+        self.assertEqual(self.fm()["state"], "open")
+        code, out = self.run_tool("publish", "SL-2", "ready")
+        self.assertEqual(code, 0, out)
+        fm = self.fm()
+        self.assertEqual((fm["state"], fm["closed"]), ("closed", datetime.date.today().isoformat()))
+        self.assertEqual(self.git("log", "-1", "--format=%B").strip(), "docs(slice): SL-2 close summary\n\nSlice: SL-2")
+        self.assertEqual(self.calls[-1], ("pr", "ready", "12"))
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "origin/sl-2-b"))
+
+
+    def clone(self, name):
+        """Another person's clone of the same remote, on the slice's branch."""
+        root = os.path.join(self.tmp, name.lower())
+        subprocess.run(["git", "clone", "-q", self.remote, root], check=True)
+        for key, value in (("user.email", "x@x"), ("user.name", name)):
+            subprocess.run(["git", "-C", root, "config", key, value], check=True)
+        subprocess.run(["git", "-C", root, "switch", "-q", "sl-2-b"], check=True, capture_output=True)
+        return root
+
+    def at(self, root, *args):
+        out = io.StringIO()
+        with unittest.mock.patch.object(spry, "gh_run", self.gh), contextlib.redirect_stdout(out):
+            code = spry.main(["--root", root, *args])
+        return code, out.getvalue()
+
+    def test_open_with_build_makes_you_the_builder(self):
+        """CH-105: `slice-open` builds next, so it opens with `--build` and no take is needed."""
+        self.assertEqual(self.run_tool("publish", "SL-2", "open", "--build")[0], 0)
+        self.assertEqual((self.fm()["owner"], self.fm()["planned_by"]), ("Tess", "Tess"))
+        code, out = self.run_tool("take", "SL-2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("SL-2 is yours to build — nothing to take", out)
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "docs(slice): SL-2 PR #12")
+
+    def test_the_stage_moves_as_each_person_takes_the_slice(self):
+        """CH-105: a lead plans, another builds, a third closes — each push is the claim, and every
+        clone's backlog reads the stage from the branch's tip."""
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+        ravi, asha = self.clone("Ravi"), self.clone("Asha")
+        subprocess.run(["git", "-C", asha, "switch", "-q", "main"], check=True)
+
+        def row(root):
+            subprocess.run(["git", "-C", root, "fetch", "-q"], check=True)
+            [(s, _, stage, who)] = spry.backlog(spry.Project(root))["progress"]
+            return stage, who
+
+        self.assertEqual(row(asha), ("needs a builder", "Tess"))
+        self.assertIn("| needs a builder | Tess (planned) |", spry.backlog_block(spry.Project(asha), "x.md"))
+        code, out = self.at(ravi, "take", "SL-2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ pushed `sl-2-b` — SL-2 is Ravi's to build", out)
+        self.assertEqual(row(asha), ("building", "Ravi"))
+        code, out = self.at(self.root, "take", "SL-2")
+        self.assertEqual(code, 1, "Tess's clone is behind; take reads the remote first and refuses")
+        self.assertIn("SL-2 is being built by Ravi — taking it over is the person's call", out)
+        self.assertEqual(self.fm()["owner"], "Ravi", "brought up to the remote, nothing written")
+        subprocess.run(["git", "-C", asha, "switch", "-q", "sl-2-b"], check=True)
+        code, out = self.at(asha, "take", "SL-2", "--for", "close")
+        self.assertEqual(code, 0, "closing another's build is the handover, asked of nobody")
+        subprocess.run(["git", "-C", self.root, "switch", "-q", "main"], check=True)
+        self.assertEqual(row(self.root), ("closing", "Asha"))
+        code, out = self.at(ravi, "take", "SL-2", "--for", "close")
+        self.assertEqual(code, 1, "a closer already named holds the close")
+        self.assertIn("SL-2 is being closed by Asha", out)
+        code, out = self.at(ravi, "take", "SL-2", "--for", "close", "--force")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(spry.Project(ravi).items["SL-2"].fm["closed_by"], "", "the builder closing needs no closed_by")
+        self.assertEqual(subprocess.run(["git", "-C", ravi, "log", "-1", "--format=%s"], capture_output=True, text=True)
+                         .stdout.strip(), "docs(slice): SL-2 closing taken over from Asha by Ravi")
+        self.assertEqual(row(self.root), ("building", "Ravi"), "its own builder's close shows once the close notes are pushed")
+
+    def test_take_names_its_owner_when_git_names_no_member(self):
+        """CH-116: a clone whose git identity matches no one in team.members takes with `--owner`."""
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        config["team"] = {"members": [{"name": "Tess"}, {"name": "Ravi", "github": "ravi-dev"}]}
+        with open(path, "w") as handle:
+            json.dump(config, handle)
+        self.git("commit", "-qam", "a team")
+        self.git("push", "-q")
+        stranger = self.clone("Ravi Kumar")
+        with self.assertRaises(SystemExit) as caught:
+            self.at(stranger, "take", "SL-2")
+        self.assertIn("pass --owner <name>", str(caught.exception))
+        code, out = self.at(stranger, "take", "SL-2", "--owner", "ravi")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(spry.Project(stranger).items["SL-2"].fm["owner"], "Ravi")
+
+    def test_take_needs_a_published_work_order(self):
+        with self.assertRaises(SystemExit) as caught:
+            self.run_tool("take", "SL-2")
+        self.assertIn("no published work order — `/spry:slice-plan SL-2` first", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

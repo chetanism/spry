@@ -1,0 +1,805 @@
+"""Tests of check, index and the generated pages; `python3 tests/test_spry.py` runs every file."""
+from common import *  # noqa: F401,F403
+
+
+class GhText(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "a stub `gh` on PATH needs a .exe on Windows")
+    def test_gh_reads_and_writes_utf8_whatever_the_locale(self):
+        """#90: in a Windows code page, a `→` sent on stdin stopped the writer and `gh` waited forever."""
+        import locale
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        stub = os.path.join(folder, "gh")
+        with open(stub, "w") as handle:
+            handle.write(f"#!{sys.executable}\nimport sys\nsys.stdout.buffer.write(sys.stdin.buffer.read())\n")
+        os.chmod(stub, 0o755)
+        project = unittest.mock.Mock(root=folder)
+        body = "fixed → green ✓"
+        with unittest.mock.patch.dict(os.environ, {"PATH": folder + os.pathsep + os.environ["PATH"]}), \
+                unittest.mock.patch.object(locale, "getpreferredencoding", lambda *_: "cp1252"), \
+                unittest.mock.patch.object(locale, "getencoding", lambda: "cp1252", create=True):
+            done = spry.gh_run(project, "pr", "edit", "1", "--body-file", "-", input=body)
+        self.assertEqual((done.returncode, done.stdout), (0, body), done.stderr)
+
+
+class FrontMatter(unittest.TestCase):
+    def test_values_and_lists(self):
+        fm, start, errors = spry.parse_front_matter("---\nid: S-1\ncovers: [AC-1, AC-2]\nempty: []\n---\nbody")
+        self.assertEqual(fm, {"id": "S-1", "covers": ["AC-1", "AC-2"], "empty": []})
+        self.assertEqual((start, errors), (5, []))
+
+    def test_rejects_other_yaml(self):
+        _, _, errors = spry.parse_front_matter("---\nid: S-1\n  nested: x\n---\n")
+        self.assertTrue(errors)
+
+    def test_unclosed(self):
+        fm, _, errors = spry.parse_front_matter("---\nid: S-1\n")
+        self.assertIsNone(fm)
+        self.assertTrue(errors)
+
+    def test_a_title_in_brackets_is_text_not_a_list(self):
+        fm, _, errors = spry.parse_front_matter("---\ntitle: [FR-IAM-07] Sign in\nrelated: [S-1]\n---\n")
+        self.assertEqual((fm["title"], fm["related"], errors), ("[FR-IAM-07] Sign in", ["S-1"], []))
+
+    def test_byte_order_mark(self):
+        fm, _, errors = spry.parse_front_matter("\ufeff---\nid: S-1\n---\n")
+        self.assertEqual((fm, errors), ({"id": "S-1"}, []))
+
+
+class Glob(unittest.TestCase):
+    def test_double_star(self):
+        r = spry.glob_regex("spry/plan/**/SL-*.md")
+        self.assertTrue(r.match("spry/plan/M-1/S-1/SL-3-x.md"))
+        self.assertFalse(r.match("spry/plan/M-1/S-1/README.md"))
+        self.assertTrue(spry.glob_regex("**/*.test.ts").match("a.test.ts"))
+
+
+class Check(Base):
+    def test_clean_tree(self):
+        self.assertEqual(self.tree().problems(), [])
+
+    def test_duplicate_id(self):
+        t = self.tree(**{f"{F}/S-1-other/README.md".replace("/", "__"): story("S-1")})
+        self.assertProblem(t.problems(), "S-1 is also")
+
+    def test_misplaced_item(self):
+        t = self.tree(**{f"{M}/S-2-x/README.md".replace("/", "__"): story("S-2")})
+        self.assertProblem(t.problems(), "a story cannot sit under milestone M-1")
+
+    def test_id_must_match_folder(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-9")})
+        self.assertProblem(t.problems(), "does not match the name `F-1`")
+
+    def test_unknown_file_in_plan(self):
+        t = self.tree(**{f"{F}/notes.md".replace("/", "__"): "x"})
+        self.assertProblem(t.problems(), "not part of the plan")
+
+    def test_banned_synonym(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", body="- A patron borrows.\n")})
+        self.assertProblem(t.problems(), "`patron` — the glossary says `Member`")
+
+    def test_banned_synonym_allowed_in_code_and_conflict_check(self):
+        body = "- Uses `patron` in code.\n\n```\npatron\n```\n"
+        text = item("F-1", body=body, check=False).replace(
+            "## Children", "## Conflict check\n\n- Checked 2026-10-01 against: x\n- Term: said patron → Member\n\n## Children")
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): text})
+        self.assertEqual(t.problems(), [])
+
+    def test_broken_link(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", body="- See [x](../nope.md)\n")})
+        self.assertProblem(t.problems(), "does not resolve")
+
+    def test_line_numbers_count_generated_blocks(self):
+        body = "<!-- spry:x -->\n- a\n- b\n<!-- /spry:x -->\n- See [x](nope.md)\n"
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", body=body)})
+        line = item("F-1", body=body).split("\n").index("- See [x](nope.md)") + 1
+        self.assertProblem(t.problems(), f"README.md:{line}:")
+
+    def test_a_link_from_the_repository_root(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", body="- See [x](/src/a.test.ts)\n")})
+        self.assertEqual(t.problems(), [])
+
+    def test_template_test_glob_is_reported_not_used(self):
+        config = dict(CONFIG, tests={"match": ["<glob of test files, e.g. **/*.test.ts>"]})
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config)})
+        self.assertProblem(t.problems(), "tests.match is still the template's placeholder")
+        self.assertIn("S-1/AC-1", t.project().tests, "the defaults still find the test")
+
+    def test_a_skipped_test_proves_nothing(self):
+        t = self.tree(**{"src__a.test.ts": 'test.skip("S-1/AC-1 does the thing", () => {})\n'})
+        self.assertNotIn("S-1/AC-1", t.project().tests)
+
+    def test_a_citation_in_a_comment_or_code_proves_nothing(self):
+        for text in ['// S-1/AC-1 does the thing\ntest("x", () => {})\n',
+                     'test("x", () => { expect(f()).toBe(1) }) // "S-1/AC-1"\n',
+                     ' * S-1/AC-1 in a doc comment\n']:
+            t = self.tree(**{"src__a.test.ts": text})
+            p = t.project()
+            self.assertNotIn("S-1/AC-1", p.tests, text)
+            warnings = [str(x) for x in spry.check(p) if x.level == "warning"]
+            self.assertTrue(any("cited outside a test's name" in w for w in warnings), warnings)
+
+    def test_a_citation_in_a_title_or_docstring_proves(self):
+        config = dict(CONFIG, tests={"match": ["**/*.test.ts", "**/test_*.py"]})
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "src__a.test.ts": None,
+                         "tests__test_a.py": 'def test_lends():\n    """\n    S-1/AC-1 lends a book\n    """\n',
+                         "tests__test_b.py": "@pytest.mark.parametrize('x', [1], ids=['S-1/AC-1 one'])\ndef test_x(x): pass\n"})
+        tests = t.project().tests["S-1/AC-1"]
+        self.assertEqual(sorted((p, n) for p, n, _ in tests), [("tests/test_a.py", 3), ("tests/test_b.py", 1)])
+
+    def test_string_spans(self):
+        self.assertEqual(spry.string_spans('test("a # b", () => {}) // "c"', None), ([(6, 11)], None))
+        self.assertEqual(spry.string_spans('    """opens', None), ([(7, 12)], '"""'))
+        self.assertEqual(spry.string_spans('still in""" + "x"', '"""'), ([(0, 8), (15, 16)], None))
+
+    def test_skills_copied_for_another_agent_are_not_checked(self):
+        t = self.tree()
+        spry.install(t.root, "generic")
+        self.assertEqual(t.problems(), [])
+
+    def test_guide_left_in_ready_but_not_draft(self):
+        guided = item("F-1", body="<!-- guide: fill me -->\n- <thing>\n")
+        self.assertProblem(self.tree(**{f"{F}/README.md".replace("/", "__"): guided}).problems(), "template guide left")
+        draft = item("F-1", state="draft", body="<!-- guide: fill me -->\n- <thing>\n")
+        self.assertEqual(self.tree(**{f"{F}/README.md".replace("/", "__"): draft}).problems(), [])
+
+    def test_placeholder(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", body="- Lent to <member>\n")})
+        self.assertProblem(t.problems(), "placeholder `<member>`")
+
+    def test_a_test_name_in_a_generated_block_is_not_a_placeholder(self):
+        body = "<!-- spry:proof -->\n- `S-1/AC-1` — keyed by <token>\n<!-- /spry:proof -->\n"
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", body=body)})
+        self.assertFalse([p for p in t.problems() if "placeholder" in str(p)])
+
+    def test_ready_needs_conflict_check(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", check=False)})
+        self.assertProblem(t.problems(), "without a `Conflict check` section")
+
+    def test_a_check_that_found_nothing_is_one_line(self):
+        def problems(body):
+            text = re.sub(r"(## Conflict check\n\n)- Checked [^\n]*\n- No conflicts found\.\n", lambda m: m.group(1) + body, item("F-1"))
+            return [p for p in self.tree(**{f"{F}/README.md".replace("/", "__"): text}).problems() if "onflict" in p]
+        self.assertEqual(problems("None.\n"), [])
+        self.assertProblem(problems("None, I think.\n"), "no `- Checked <date> against: …` line")
+        self.assertProblem(problems("None.\n- Contradiction: D-1 → open\n"), "no `- Checked")
+
+    def test_open_finding(self):
+        text = item("F-1").replace("- No conflicts found.", "- Contradiction: D-1 → open")
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): text})
+        self.assertProblem(t.problems(), "conflict finding still open")
+
+    def test_slice_conflict_check_under_work_order(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", check=False)})
+        self.assertProblem(t.problems(), "without a `Conflict check`")
+
+    def test_planned_slice_needs_no_check(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="planned", check=False)})
+        self.assertEqual(t.problems(), [])
+
+    def test_slice_covers_unknown_ac(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", covers="[AC-1, AC-7]")})
+        self.assertProblem(t.problems(), "covers AC-7")
+
+    def test_test_cites_unknown_ac(self):
+        t = self.tree(**{"src/a.test.ts": 'test("S-1/AC-9 x", () => {})\n'})
+        self.assertProblem(t.problems(), "S-1 has no AC-9")
+
+    def test_unknown_reference(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", extra="blocked_by: [T-9]\n")})
+        self.assertProblem(t.problems(), "names T-9")
+
+    def test_budget(self):
+        long = GLOSSARY + "\n".join(f"- line {i}" for i in range(40))
+        t = self.tree(**{"spry/knowledge/glossary.md".replace("/", "__"): long})
+        self.assertProblem(t.problems(), "budget 40")
+        self.assertProblem(t.problems(), "/spry:compact")
+
+    def test_a_file_near_its_budget_is_a_warning(self):
+        """CH-108: at `budget_warn` (0.9) of its budget a file is named, so it is compacted before a
+        slice needs the room; over budget is still an error; 0 turns the warning off."""
+        def found(lines, **config):
+            text = GLOSSARY + "\n".join(f"- line {i}" for i in range(lines))
+            t = self.tree(**{"spry/knowledge/glossary.md".replace("/", "__"): text,
+                             "spry__spry.config.json": json.dumps(dict(CONFIG, **config))})
+            return [(p.level, str(p)) for p in spry.check(t.project()) if "budget" in str(p)]
+        size = len(GLOSSARY.split("\n")) - 1
+        self.assertEqual(found(34 - size), [], "under 90% of 40 lines")
+        near = found(36 - size)
+        self.assertEqual([level for level, _ in near], ["warning"])
+        self.assertIn("near budget: 36 lines of 40 (spry/knowledge/**) — /spry:compact it before a slice adds to it", near[0][1])
+        self.assertEqual([level for level, _ in found(41 - size)], ["error"], "over budget is an error, not both")
+        self.assertEqual(found(36 - size, budget_warn=0), [])
+        with self.assertRaises(SystemExit):
+            found(36 - size, budget_warn=2)
+
+    def slice_with_falsify(self, prose, rows, after=0):
+        table = "| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + "".join(
+            f"| `src/a.ts:{i}` | delete the line | S-1/AC-1 | caught |\n" for i in range(rows))
+        text = (slice_("SL-1") + "\n".join(f"- line {i}" for i in range(prose)) + "\n\n### Falsify\n\n" + table
+                + "\n### Demo\n\n" + "".join(f"- after {i}\n" for i in range(after)))
+        config = dict(CONFIG, budgets={"spry/plan/**/SL-*.md": 60})
+        return self.tree(**{"spry__spry.config.json": json.dumps(config), f"{S}/SL-1-a.md".replace("/", "__"): text})
+
+    def test_budget_leaves_a_slices_falsify_table_out(self):
+        self.assertEqual([p for p in self.slice_with_falsify(prose=10, rows=200).problems() if "budget" in p], [])
+
+    def test_budget_counts_a_slices_prose_and_says_what_it_left_out(self):
+        problems = self.slice_with_falsify(prose=70, rows=200).problems()
+        self.assertProblem(problems, "(202 of the Falsify table not counted), budget 60")
+        # lines after the table are counted again: only the table is left out, not the rest of the file
+        self.assertProblem(self.slice_with_falsify(prose=10, rows=200, after=70).problems(), "budget 60")
+
+    def test_budget_counts_prose_under_falsify(self):
+        text = slice_("SL-1") + "\n### Falsify\n\n" + "".join(f"prose {i}\n" for i in range(70))
+        config = dict(CONFIG, budgets={"spry/plan/**/SL-*.md": 60})
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), f"{S}/SL-1-a.md".replace("/", "__"): text})
+        self.assertProblem(t.problems(), "budget 60")
+
+    def test_budget_counts_a_table_named_falsify_outside_a_slice(self):
+        long = GLOSSARY + "\n### Falsify\n\n" + "".join(f"| row {i} |\n" for i in range(40))
+        t = self.tree(**{"spry/knowledge/glossary.md".replace("/", "__"): long})
+        self.assertProblem(t.problems(), "budget 40")
+
+    def index_with_entries(self, entries, hand=0):
+        text = ("---\ntitle: Decisions\nsummary: Every decision.\naudience: 7\n---\n# Decisions\n\n"
+                + "".join(f"- note {i}\n" for i in range(hand))
+                + "<!-- spry:index -->\n" + "".join(f"- [D-{i}](D-{i}.md) — decision {i}\n" for i in range(entries))
+                + "<!-- /spry:index -->\n")
+        config = dict(CONFIG, budgets={"spry/knowledge/decisions/INDEX.md": 30})
+        return self.tree(**{"spry__spry.config.json": json.dumps(config),
+                            "spry/knowledge/decisions/INDEX.md".replace("/", "__"): text})
+
+    def test_budget_leaves_an_indexs_generated_lines_out(self):
+        self.assertEqual([p for p in self.index_with_entries(entries=300, hand=3).problems() if "budget" in p], [])
+
+    def test_budget_counts_an_indexs_hand_written_lines_and_says_what_it_left_out(self):
+        problems = self.index_with_entries(entries=300, hand=40).problems()
+        self.assertProblem(problems, "lines counted (300 of generated blocks not counted), budget 30")
+
+    def test_budget_leaves_a_readmes_children_table_out(self):
+        text = ("---\ntitle: Decisions\nsummary: Every decision.\naudience: 7\n---\n# Decisions\n\n"
+                + "<!-- spry:children -->\n" + "".join(f"| T-{i} | done |\n" for i in range(300))
+                + "<!-- /spry:children -->\n")
+        config = dict(CONFIG, budgets={"spry/knowledge/decisions/INDEX.md": 30})
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config),
+                         "spry/knowledge/decisions/INDEX.md".replace("/", "__"): text})
+        self.assertEqual([p for p in t.problems() if "budget" in p], [])
+
+    def test_citations_are_in_path_and_line_order_whatever_the_walk(self):
+        t = self.tree(**{"src__a.test.ts": 'test("x", () => {})\ntest("S-1/AC-1 two", () => {})\ntest("S-1/AC-1 three", () => {})\n',
+                         "src__b.test.ts": 'test("S-1/AC-1 b", () => {})\n', "lib__z.test.ts": 'test("S-1/AC-1 z", () => {})\n'})
+        walk = spry.walk_dir
+
+        def backwards(top):
+            for dirpath, dirnames, filenames in walk(top):
+                dirnames.sort(reverse=True)
+                yield dirpath, dirnames, sorted(filenames, reverse=True)
+        spry.walk_dir = backwards
+        self.addCleanup(setattr, spry, "walk_dir", walk)
+        self.assertEqual([(p, n) for p, n, _ in t.project().tests["S-1/AC-1"]],
+                         [("lib/z.test.ts", 1), ("src/a.test.ts", 2), ("src/a.test.ts", 3), ("src/b.test.ts", 1)])
+
+    def test_speaks_utf8_on_a_console_that_cannot(self):
+        t = self.tree()
+        raw = io.BytesIO()
+        narrow = io.TextIOWrapper(raw, encoding="cp1252")
+        out, err = sys.stdout, sys.stderr
+        sys.stdout = sys.stderr = narrow
+        try:
+            spry.main(["--root", t.root, "status"])
+            print("✓")
+            narrow.flush()
+        finally:
+            sys.stdout, sys.stderr = out, err
+        self.assertIn("✓".encode("utf-8"), raw.getvalue())
+
+    def test_bug_breaks_must_exist(self):
+        bug = item("B-1", extra="breaks: [S-1/AC-4]\n", check=False)
+        t = self.tree(**{f"{F}/bugs/B-1-x/README.md".replace("/", "__"): bug})
+        self.assertProblem(t.problems(), "`breaks` names S-1/AC-4")
+
+    def test_a_bug_names_the_slice_that_introduced_it_or_nothing(self):
+        def problems(extra):
+            bug = item("B-1", extra=extra, check=False)
+            return self.tree(**{f"{F}/bugs/B-1-x/README.md".replace("/", "__"): bug}).problems()
+        self.assertProblem(problems("introduced_by: SL-9\n"), "`introduced_by` names SL-9, which is not a slice")
+        self.assertProblem(problems("introduced_by: S-1\n"), "`introduced_by` names S-1, which is not a slice")
+        for fine in ("introduced_by: SL-1\n", "introduced_by: [SL-1]\n", "introduced_by:\n", ""):
+            self.assertFalse([p for p in problems(fine) if "introduced_by" in p], fine)
+
+
+class ConfigSchema(Base):
+    """Every key of spry.config.json is in one table (`CONFIG`): check refuses one spry never had."""
+
+    def problems(self, config):
+        t = self.tree_files({**base(), "spry/spry.config.json": json.dumps({**CONFIG, **config})})
+        return [(p.level, p.message) for p in spry.check(t.project()) if "spry.config.json" in p.path]
+
+    def test_a_key_spry_never_had_is_an_error_naming_its_neighbours(self):
+        found = self.problems({"falsify": {"timout": 60}, "colour": "red"})
+        self.assertIn(("error", "`colour` is not a spry setting"), found)
+        self.assertTrue(any(level == "error" and m.startswith("`falsify.timout` is not a spry setting — under "
+                                                              "`falsify`:") and "`timeout`" in m for level, m in found))
+
+    def test_a_value_of_the_wrong_kind_warns(self):
+        found = self.problems({"falsify": {"timeout": "ten"}, "hooks": {"session": 1}})
+        self.assertIn(("warning", '`falsify.timeout` is "ten" — it takes number'), found)
+        self.assertIn(("warning", "`hooks.session` is 1 — it takes bool"), found)
+        self.assertFalse(any(level == "error" for level, _ in found))
+
+    def test_a_map_takes_any_key_and_a_retired_key_says_only_what_replaced_it(self):
+        self.assertEqual(self.problems({"budgets": {"docs/**": 40}, "team": {"review": {"src/**": ["dev"]}}}), [])
+        found = self.problems({"slices": {"pick": "first"}, "planning": {"review": True}})
+        self.assertFalse(any("not a spry setting" in m for _, m in found), found)
+        self.assertTrue(any("`slices.pick` is gone" in m for _, m in found))
+
+    def test_the_defaults_the_tool_uses_are_the_table_s(self):
+        self.assertEqual(spry.STEP_DEFAULTS, {"max": 5, "max_lines": 800, "step_lines": 0})
+        self.assertEqual(spry.DEFAULT_DOCS, ["spry/**", "**/*.md"])
+        spry.DEFAULT_DOCS.append("x")
+        self.addCleanup(spry.DEFAULT_DOCS.pop)
+        self.assertEqual(spry.default("checks.docs"), ["spry/**", "**/*.md"], "a default is a copy of its own")
+
+    def test_the_config_reference_lists_every_key(self):
+        with open(os.path.join(REPO, "site", "reference", "config.html"), encoding="utf-8") as f:
+            page = f.read()
+        listed = {re.sub(r"<[^>]+>", "", cells[0]).strip()
+                  for cells in (re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row, re.S)
+                                for row in re.findall(r"<tr>(.*?)</tr>", page, re.S)) if cells} - {"Key"}
+        self.assertEqual(sorted(listed - set(spry.CONFIG_KEYS)), [], "the page lists a key the table lacks")
+        unlisted = [k for k, (kind, _, _) in spry.CONFIG_KEYS.items()
+                    if kind != "object" and k not in listed and k.rsplit(".", 1)[0] not in listed]
+        self.assertEqual(unlisted, [], "a key neither the page nor its block's row describes")
+
+    def test_both_templates_and_the_example_are_clean(self):
+        for path in ("plugins/spry/process/templates/spry.config.json", "docs/example/spry/spry.config.json"):
+            with open(os.path.join(REPO, path), encoding="utf-8") as f:
+                self.assertEqual(spry.config_problems(json.load(f)), [], path)
+
+
+class Index(Base):
+    def test_fills_blocks_and_is_idempotent(self):
+        t = self.tree()
+        changed = spry.index(t.project(), dry=False)
+        self.assertIn(f"{S}/README.md", changed)
+        with open(os.path.join(t.root, F, "README.md")) as handle:
+            self.assertIn("[S-1 Title of S-1](S-1-s/README.md)", handle.read())
+        with open(os.path.join(t.root, S, "README.md")) as handle:
+            self.assertIn('S-1/AC-1 does the thing', handle.read())
+        self.assertEqual(spry.index(t.project(), dry=True), [])
+
+    def test_knowledge_index(self):
+        t = self.tree(**{
+            "spry__knowledge__decisions__INDEX.md": "---\ntitle: D\naudience: 6\n---\n# D\n\n<!-- spry:index -->\n<!-- /spry:index -->\n",
+            "spry__knowledge__decisions__D-1-x.md": "---\nid: D-1\ntitle: Keep it\nsummary: we keep it\n---\n# D-1\n",
+        })
+        spry.index(t.project(), dry=False)
+        with open(os.path.join(t.root, "spry/knowledge/decisions/INDEX.md")) as handle:
+            self.assertIn("- [D-1 Keep it](D-1-x.md) — we keep it", handle.read())
+
+    def test_a_folder_index_without_a_summary_shows_its_count_quietly(self):
+        idx = "---\ntitle: {0}\naudience: 6\n---\n# {0}\n\n<!-- spry:index -->\n<!-- /spry:index -->\n"
+        t = self.tree(**{
+            "spry__knowledge__conventions__INDEX.md": idx.format("Conventions"),
+            "spry__knowledge__conventions__auth__INDEX.md": idx.format("Auth"),
+            "spry__knowledge__conventions__auth__a.md": "---\ntitle: A\nsummary: a\n---\n# A\n",
+            "spry__knowledge__conventions__auth__b.md": "---\ntitle: B\nsummary: b\n---\n# B\n",
+        })
+        p = t.project()
+        spry.index(p, dry=False)
+        with open(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md")) as handle:
+            self.assertIn("- [Auth](auth/INDEX.md) — 2 entries", handle.read())
+        self.assertFalse([x for x in p.problems if "summary" in x.message])
+
+
+class Coverage(Base):
+    PAGE = "---\ntitle: Coverage\naudience: 3\n---\n# Coverage\n\n<!-- spry:coverage -->\n<!-- /spry:coverage -->\n"
+
+    def test_totals_when_everything_is_proven(self):
+        out = spry.coverage_block(self.tree().project(), "spry/COVERAGE.md")
+        self.assertIn("| Stories | 1 | 0 | 1 | 100% |", out)
+        self.assertIn("| Acceptance criteria proven | 1 | — | 1 | 100% |", out)
+        self.assertRegex(out, r"\n\[M-1 Title of M-1\]\([^)]*\) — done\.\n")
+        self.assertNotIn("#### ", out)
+        self.assertEqual(out.count("_None._"), 2)
+
+    def test_built_but_not_proven_and_cited_only_in_a_comment(self):
+        t = self.tree(**{f"{S}/README.md".replace("/", "__"): story("S-1", acs=("AC-1", "AC-2")),
+                         "src__b.test.ts": "// S-1/AC-2 covered below\ntest('x', () => {})\n"})
+        out = spry.coverage_block(t.project(), os.path.join(t.root, "spry/COVERAGE.md"))
+        self.assertIn("| Acceptance criteria proven | 1 | — | 2 | 50% |", out)
+        self.assertIn("| [S-1 Title of S-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md) | AC-2 |", out)
+        self.assertIn("| [S-1/AC-2](plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md) Title of S-1 | `src/b.test.ts:1` |", out)
+
+    def test_an_open_slice_is_not_built_and_dropped_work_is_not_defined(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="open"),
+                         "src__a.test.ts": "nothing\n",
+                         f"{F}/S-2-x/README.md".replace("/", "__"): story("S-2", state="dropped")})
+        out = spry.coverage_block(t.project(), os.path.join(t.root, "spry/COVERAGE.md"))
+        self.assertIn("| Stories | 0 | 1 | 1 | 0% |", out)
+        self.assertIn("| Slices closed | 0 | 1 | 1 | 0% |", out)
+        self.assertIn("| Milestones | 0 | 1 | 1 | 0% |", out)
+        self.assertIn("#### [M-1 Title of M-1](plan/M-1-m/README.md) — ", out)
+        self.assertEqual(out.count("| Stories | 0 | 1 | 1 | 0% |"), 2, "the totals and the milestone's own table")
+        self.assertEqual(out.count("| Milestones |"), 1, "a milestone's table starts one level down")
+        self.assertIn("### Built, not proven", out)
+        self.assertNotIn("| AC-1 |", out)
+
+    def test_a_ready_slice_is_not_in_progress(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="ready"),
+                         "src__a.test.ts": "nothing\n"})
+        out = spry.coverage_block(t.project(), os.path.join(t.root, "spry/COVERAGE.md"))
+        self.assertIn("| Stories | 0 | 0 | 1 | 0% |", out)
+        self.assertIn("| Slices closed | 0 | 0 | 1 | 0% |", out)
+
+    def test_index_fills_the_page(self):
+        t = self.tree(**{"spry__COVERAGE.md": self.PAGE})
+        self.assertIn("spry/COVERAGE.md", spry.index(t.project(), dry=False))
+        with open(os.path.join(t.root, "spry/COVERAGE.md")) as handle:
+            self.assertIn("[M-1 Title of M-1](plan/M-1-m/README.md)", handle.read())
+
+
+class Backlog(Base):
+    PAGE = BACKLOG_PAGE
+    B, T, S2 = f"{F}/bugs/B-1-b", f"{F}/tasks/T-1-t", f"{F}/S-2-x"
+
+    def key(self, path):
+        return path.replace("/", "__")
+
+    def sections(self, t):
+        items = spry.backlog(t.project())
+        return {k: [row[0].id for row in v] for k, v in items.items()}, items
+
+    def test_plan_order_bugs_then_tasks_then_stories(self):
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): slice_("SL-3", state="planned", covers="[]"),
+                         self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="planned", covers="[]")})
+        ids, _ = self.sections(t)
+        self.assertEqual(ids["ready"], ["SL-3", "SL-2", "SL-1"])
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertIn("| [M-1 Title of M-1](plan/M-1-m/README.md) › [E-1 Title of E-1](plan/M-1-m/E-1-e/README.md) › "
+                      "[F-1 Title of F-1](plan/M-1-m/E-1-e/F-1-f/README.md) › [S-1 Title of S-1]", page)
+
+    def test_an_owner_still_the_template_shows_as_unset(self):
+        """CH-90: `owner: <name>` is no one — the backlog, a blocker and a holder never name `<name>`."""
+        waits = slice_("SL-2", state="planned", covers="[]").replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", state="planned"), "<name>"),
+                         self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.T}/SL-2-b.md"): waits})
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertNotIn("<name>", page)
+        row = next(line for line in page.splitlines() if line.startswith("| 1 | [SL-1"))
+        self.assertIn("| — |", row)
+        self.assertIn("[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build |", page)
+        held = owned(slice_("SL-1", state="open"), "<name>")
+        self.assertEqual(spry.holder(self.tree(**{self.key(f"{S}/SL-1-a.md"): held}).project().items["SL-1"]), "open")
+
+    def test_needs_slicing_names_criteria_no_slice_covers(self):
+        t = self.tree(**{self.key(f"{S}/README.md"): story("S-1", acs=("AC-1", "AC-2")),
+                         self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         self.key(f"{self.S2}/README.md"): story("S-2")})
+        _, items = self.sections(t)
+        self.assertEqual([(i.id, need) for i, need, _ in items["slicing"]], [("S-1", "AC-2"), ("S-2", "slices")])
+
+    def test_blocked_names_what_it_waits_on(self):
+        blocked = slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [T-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): blocked, self.key(f"{self.T}/README.md"): item("T-1")})
+        ids, items = self.sections(t)
+        self.assertEqual(ids["blocked"], ["SL-1"])
+        self.assertEqual([b.id for b in items["blocked"][0][1]], ["T-1"])
+        self.assertEqual(ids["slicing"], ["T-1"])
+        self.assertEqual(ids["ready"], [])
+
+    def test_one_slices_table_ready_first_and_a_blocked_item_to_slice_says_so(self):
+        """CH-104: ready and blocked slices share one table, ready rows first; an item to slice that waits
+        stays under *Needs slicing*, last, naming what it waits on; `ready_only` keeps the ready rows alone."""
+        waits = slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [T-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): waits, self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): slice_("SL-3", state="planned", covers="[]"),
+                         self.key(f"{self.S2}/README.md"): story("S-2").replace("owner: A\n", "owner: A\nblocked_by: [T-1]\n")})
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertNotIn("### Blocked", page)
+        self.assertNotIn("### Ready to build", page)
+        rows = [line for line in page.split("### Slices")[1].split("###")[0].splitlines() if line.startswith("| ")]
+        self.assertTrue(rows[1].startswith("| 1 | [SL-3") and rows[1].endswith("| — | — |"), rows[1])
+        self.assertTrue(rows[2].startswith("| 2 | [SL-1"), rows[2])
+        self.assertIn("| [T-1 Title of T-1](plan/M-1-m/E-1-e/F-1-f/tasks/T-1-t/README.md) · needs slicing (A) |", rows[2])
+        slicing = page.split("### Needs slicing")[1].split("###")[0]
+        self.assertRegex(slicing, r"\| 1 \| \[T-1 [^\n]*\| — \|\n\| 2 \| \[S-2 [^\n]*· needs slicing \(A\) \|")
+        ready = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"), ready_only=True)
+        self.assertIn("### Ready to build", ready)
+        self.assertIn("| 1 | [SL-3", ready)
+        self.assertNotIn("| [SL-1", ready.split("### Needs")[0])
+
+    def test_hide_leaves_out_a_milestone_s_rows_but_never_a_blocker(self):
+        """CH-104: `serve`'s milestone picker — rows under a hidden top-level item go; one that blocks a
+        row shown is still named."""
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         "spry__plan__M-2-n__README.md": item("M-2"),
+                         "spry__plan__M-2-n__tasks__T-2-u__README.md": item("T-2", extra="blocked_by: [SL-1]\n"),
+                         "spry__plan__M-2-n__tasks__T-2-u__SL-2-b.md": slice_("SL-2", state="planned", covers="[]")
+                         .replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n")})
+        doc = os.path.join(t.root, "spry/BACKLOG.md")
+        self.assertIn("| [SL-2", spry.backlog_block(t.project(), doc))
+        page = spry.backlog_block(t.project(), doc, hide={"M-1"})
+        self.assertNotIn("| 1 | [SL-1", page)
+        self.assertIn("| 1 | [SL-2", page)
+        self.assertIn("[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build (A)", page)
+
+    def test_rows_say_what_they_unblock_and_where_a_blocker_stands(self):
+        waits = slice_("SL-2", state="planned", covers="[]").replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="blocked_by: [S-1]\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): waits})
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        ready = next(line for line in page.splitlines() if line.startswith("| 1 | [SL-1"))
+        self.assertTrue(ready.endswith("| [SL-2 Slice SL-2](plan/M-1-m/E-1-e/F-1-f/tasks/T-1-t/SL-2-b.md), "
+                                       "[T-1 Title of T-1](plan/M-1-m/E-1-e/F-1-f/tasks/T-1-t/README.md) |"), ready)
+        self.assertIn("| A | [S-1 Title of S-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md) · ready to build (A); "
+                      "[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build (A) |", page)
+
+    def test_an_agent_reads_only_the_rows_it_needs(self):
+        """CH-77: `backlog --section --rows --plain` — the sections named, a few rows, links as text."""
+        waits = slice_("SL-2", state="planned", covers="[]").replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         self.key(f"{S}/SL-3-c.md"): slice_("SL-3", state="planned"),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="blocked_by: [S-1]\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): waits})
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"), ready_only=True)
+        cut = spry.page_trim(page, ["ready"], 1, True)
+        self.assertTrue(cut.startswith("### Ready to build"), cut)
+        self.assertNotIn("### Needs", cut)
+        self.assertIn("| 1 | SL-1 Slice SL-1 |", cut)
+        self.assertNotIn("| 2 |", cut)
+        self.assertIn("… and 1 more", cut)
+        self.assertNotIn("](plan/", cut)
+        self.assertNotIn("| 3 |", spry.page_trim(page, ["ready"], None, True), "a blocked slice is never offered")
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertIn("](plan/", spry.page_trim(page, ["slices", "needs slicing"], None, False))
+        self.assertIn("### Needs slicing", spry.page_trim(page, ["slices", "needs slicing"], None, False))
+        self.assertEqual(spry.page_trim(page, ["nothing"]), "")
+
+    def test_check_refuses_a_dropped_blocker(self):
+        blocked = slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [T-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): blocked, self.key(f"{self.T}/README.md"): item("T-1", state="dropped")})
+        self.assertProblem(t.problems(), "`blocked_by` names T-1, which is dropped")
+
+    def test_check_refuses_a_circle(self):
+        def waits(ident, on):
+            return slice_(ident, state="planned", covers="[]").replace("pr: 1\n", f"pr: 1\nblocked_by: [{on}]\n")
+        t = self.tree(**{self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.T}/SL-2-b.md"): waits("SL-2", "SL-3"),
+                         self.key(f"{self.T}/SL-3-c.md"): waits("SL-3", "SL-2")})
+        self.assertProblem(t.problems(), "goes in a circle, so none of it can start: SL-2 waits on SL-3, SL-3 waits on SL-2")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): waits("SL-1", "F-1").replace("covers: []", "covers: [AC-1]")})
+        self.assertProblem(t.problems(), "F-1 needs S-1, S-1 needs SL-1, SL-1 waits on F-1")
+
+    def test_a_circle_is_reported_once_at_the_entry_that_makes_it(self):
+        def waits(ident, on):
+            return story(ident).replace("owner: A\n", f"owner: A\nblocked_by: [{on}]\n")
+        t = self.tree(**{self.key(f"{S}/README.md"): waits("S-1", "S-2"),
+                         self.key(f"{S}/SL-5-e.md"): slice_("SL-5", state="planned"),
+                         self.key(f"{self.S2}/README.md"): waits("S-2", "S-1"),
+                         self.key(f"{self.S2}/SL-2-b.md"): slice_("SL-2", state="planned")})
+        circles = [p for p in t.problems() if "circle" in p]
+        self.assertEqual(len(circles), 1, circles)
+        self.assertNotIn("SL-1 waits on S-2,", circles[0])
+
+    def test_a_bug_under_a_feature_may_wait_on_the_feature(self):
+        # done(F-1) counts its stories, not its bugs: SL-3 starts once S-1 is done
+        waits = slice_("SL-3", state="planned", covers="[]").replace("pr: 1\n", "pr: 1\nblocked_by: [F-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): waits})
+        self.assertFalse([p for p in t.problems() if "circle" in p])
+
+    def test_unblocks_skips_what_is_already_done_and_a_dropped_blocker_says_so(self):
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): slice_("SL-3", state="planned", covers="[]"),
+                         "spry/plan/M-1-m/E-2-e/README.md": item("E-2", extra="blocked_by: [F-1]\n"),
+                         self.key(f"{self.S2}/README.md"): story("S-2", state="dropped"),
+                         self.key(f"{self.B}/SL-4-d.md"): slice_("SL-4", state="planned", covers="[]")
+                         .replace("pr: 1\n", "pr: 1\nblocked_by: [S-2]\n")})
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        ready = next(line for line in page.splitlines() if "| [SL-3" in line)
+        self.assertTrue(ready.endswith("| — |"), ready)
+        self.assertIn("· dropped (A)", page)
+
+    def test_a_branch_named_for_a_planned_slice_is_in_progress(self):
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned")})
+        run = git_repo(t.root)
+        run("branch", "sl-1-a")
+        _, items = self.sections(t)
+        self.assertEqual([(s.id, where, stage) for s, where, stage, _ in items["progress"]], [("SL-1", "`sl-1-a` · PR #1", "planning")])
+        self.assertEqual(items["ready"], [])
+
+    def test_needs_planning_drafts_and_empty_items(self):
+        t = self.tree(**{self.key(f"{E}/F-2-y/README.md"): item("F-2", state="draft", check=False),
+                         self.key(f"{E}/F-3-z/README.md"): item("F-3"),
+                         self.key(f"{E}/F-2-y/S-3-q/README.md"): story("S-3", state="draft", check=False)})
+        _, items = self.sections(t)
+        self.assertEqual([(i.id, need) for i, need in items["planning"]],
+                         [("F-2", "finishing — it is a draft"), ("F-3", "stories")])
+
+    def test_an_item_planned_as_tasks_alone_needs_no_planning(self):
+        """CH-119: a feature holding a live task or bug and no story is planned; a dropped task is not enough,
+        and an epic holding only a task still needs features."""
+        for state, listed in (("ready", []), ("dropped", [("F-3", "stories")])):
+            t = self.tree(**{self.key(f"{E}/F-3-z/README.md"): item("F-3"),
+                             self.key(f"{E}/F-3-z/tasks/T-9-t/README.md"): item("T-9", state=state)})
+            _, items = self.sections(t)
+            self.assertEqual([(i.id, need) for i, need in items["planning"]], listed, state)
+        t = self.tree(**{"spry__plan__M-1-m__E-2-e__README.md": item("E-2"),
+                         "spry__plan__M-1-m__E-2-e__tasks__T-9-t__README.md": item("T-9")})
+        _, items = self.sections(t)
+        self.assertIn(("E-2", "features"), [(i.id, need) for i, need in items["planning"]], "an epic still needs features")
+
+    def test_every_row_says_its_type_and_a_slice_takes_what_it_builds(self):
+        blocked = slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [T-1]\n")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): blocked, self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): slice_("SL-3", state="planned", covers="[]"),
+                         self.key(f"{E}/F-3-z/README.md"): item("F-3")})
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        for ident, kind in (("SL-3 Slice SL-3", "bug"), ("SL-1 Slice SL-1", "story"), ("T-1 Title of T-1", "task"),
+                            ("F-3 Title of F-3", "feature")):
+            self.assertRegex(page, r"\| \[" + ident + r"\]\([^)]*\) \| " + kind + r" \|")
+        self.assertIn("| # | Slice | Type | Part of |", page)
+        self.assertIn("| # | Item | Type | Part of | Missing | Owner | Blocked by |\n|--:|", page)
+        self.assertRegex(page, r"\| 2 \| \[SL-1 Slice SL-1\]")
+
+    def test_index_fills_the_page(self):
+        t = self.tree(**{"spry__BACKLOG.md": self.PAGE})
+        self.assertIn("spry/BACKLOG.md", spry.index(t.project(), dry=False))
+        with open(os.path.join(t.root, "spry/BACKLOG.md")) as handle:
+            self.assertIn("### Slices", handle.read())
+
+
+class Done(Base):
+    PAGE = "---\ntitle: Done\naudience: 3\n---\n# Done\n\n<!-- spry:done -->\n<!-- /spry:done -->\n"
+    T, B, S2 = f"{F}/tasks/T-1-t", f"{F}/bugs/B-1-b", f"{F}/S-2-x"
+
+    def key(self, path):
+        return path.replace("/", "__")
+
+    def test_finished_newest_first_dated_by_the_last_slice(self):
+        t = self.tree(**{self.key(f"{S}/SL-2-b.md"): slice_("SL-2", closed="2026-10-05"),
+                         self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.T}/SL-3-c.md"): slice_("SL-3", covers="[]", closed="2026-10-03"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-4-d.md"): slice_("SL-4", covers="[]", closed=""),
+                         self.key(f"{self.S2}/README.md"): story("S-2"),
+                         self.key(f"{self.S2}/SL-5-e.md"): slice_("SL-5", state="planned")})
+        self.assertEqual([(i.id, d) for i, d in spry.finished(t.project())],
+                         [("S-1", "2026-10-05"), ("T-1", "2026-10-03"), ("B-1", "")])
+        page = spry.done_block(t.project(), os.path.join(t.root, "spry/DONE.md"))
+        self.assertIn("| 1 | [S-1 Title of S-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md) | story | "
+                      "[M-1 Title of M-1](plan/M-1-m/README.md) › [E-1 Title of E-1](plan/M-1-m/E-1-e/README.md) › "
+                      "[F-1 Title of F-1](plan/M-1-m/E-1-e/F-1-f/README.md) | 2026-10-05 |", page)
+        self.assertTrue(page.splitlines()[-1].startswith("| 3 | [B-1") and page.endswith("| — |"), page)
+
+    def test_nothing_done_and_what_is_dropped_stays_off(self):
+        t = self.tree(**{"src__a.test.ts": None,
+                         self.key(f"{self.T}/README.md"): item("T-1", state="dropped"),
+                         self.key(f"{self.T}/SL-3-c.md"): slice_("SL-3", covers="[]")})
+        self.assertEqual(spry.done_block(t.project(), os.path.join(t.root, "spry/DONE.md")), "_Nothing done yet._")
+
+    def test_index_fills_the_page(self):
+        t = self.tree(**{"spry__DONE.md": self.PAGE})
+        self.assertIn("spry/DONE.md", spry.index(t.project(), dry=False))
+        with open(os.path.join(t.root, "spry/DONE.md")) as handle:
+            self.assertIn("| 2026-10-01 |", handle.read())
+
+    def test_check_refuses_a_closed_that_is_not_a_date(self):
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", closed="last week")})
+        self.assertProblem(t.problems(), "`closed: last week` is not a date")
+
+    def test_merge_check_blocks_without_a_closed_date(self):
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", closed="")})
+        lines = spry.merge_check(t.project(), "SL-1")
+        self.assertIn(("block", "no `closed:` date — set it to the day the slice closed (YYYY-MM-DD)"), lines)
+
+
+class LongPaths(Base):
+    """A plan six folders deep passes Windows' 260 characters; pulse-v2's machines refuse past it."""
+
+    def test_past_260_through_the_extended_prefix(self):
+        self.assertEqual(spry.long_path("C:/w/spry/plan/a.md"), "\\\\?\\C:\\w\\spry\\plan\\a.md")
+        self.assertEqual(spry.long_path("\\\\srv\\share\\a.md"), "\\\\?\\UNC\\srv\\share\\a.md")
+        if os.name != "nt":
+            self.assertEqual(spry.native("spry/plan/a.md"), "spry/plan/a.md", "only Windows reads the prefix")
+
+    def test_walk_names_folders_from_the_top_given(self):
+        t = self.tree()
+        top = os.path.join(t.root, "spry", "plan")
+        prefixed = (lambda p: "/" + p if not p.startswith("//") else p)  # stands in for `\\?\`
+        with unittest.mock.patch.object(spry, "native", prefixed):
+            self.assertEqual([d for d, _, _ in spry.walk_dir(top)], [d for d, _, _ in os.walk(top)])
+
+    def test_a_file_that_cannot_be_read_is_a_problem_not_a_crash(self):
+        t = self.tree()
+        refused, read = os.path.join(t.root, S, "SL-1-a.md"), spry.read
+
+        def refuse(path):
+            if path == refused:
+                raise FileNotFoundError(2, "No such file or directory")
+            return read(path)
+        with unittest.mock.patch.object(spry, "read", refuse):
+            problems = t.problems()
+        self.assertEqual([p for p in problems if "cannot be read" in p],
+                         [f"{S}/SL-1-a.md:0: error: cannot be read: No such file or directory"])
+
+    def test_a_long_path_is_named_before_windows_refuses_it(self):
+        deep = f"{S}/bugs/B-1-{'b' * 100}/SL-2-{'s' * 60}.md"
+        t = self.tree(**{f"{S}/bugs/B-1-{'b' * 100}/README.md".replace("/", "__"): item("B-1"),
+                         deep.replace("/", "__"): slice_("SL-2", covers="[]")})
+        warnings = [str(p) for p in spry.check(t.project()) if p.level == "warning"]
+        self.assertProblem(warnings, f"{deep}:0: warning: {len(deep)} characters")
+        self.assertFalse(any(f"{S}/README.md" in w for w in warnings), warnings)
+
+
+class Example(unittest.TestCase):
+    """The worked example in docs/example must stay clean and freshly indexed."""
+
+    def test_check(self):
+        problems = spry.check(spry.Project(EXAMPLE))
+        self.assertEqual([str(p) for p in problems], [])
+
+    def test_index_is_current(self):
+        self.assertEqual(spry.index(spry.Project(EXAMPLE), dry=True), [])
+
+    def test_cli(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = spry.main(["--root", EXAMPLE, "status", "--level", "feature"])
+        self.assertEqual(code, 0)
+        self.assertIn("F-1 Lend at the desk", out.getvalue())
+        self.assertNotIn("S-1", out.getvalue())
+
+
+class Markdown(unittest.TestCase):
+    def test_blocks(self):
+        out = spry.md_html("# S-1 Lend a book\n\n## Notes\n\n## Notes\n\n<!-- spry:children -->\n<!-- /spry:children -->\n"
+                           "| AC | Then |\n|---|:-:|\n| AC-1 | a \\| b |\n\n- one\n  - two\n- [x] done\n\n"
+                           "1. first\n2. second\n\n```ts\nif (a < b) {}\n```\n\n> quoted\n\n---\n")
+        self.assertIn('<h1 id="s-1-lend-a-book">S-1 Lend a book</h1>', out)
+        self.assertIn('<h2 id="notes-1">', out)
+        self.assertNotIn("spry:children", out)
+        self.assertIn('<td style="text-align:center">a | b</td>', out)
+        self.assertIn("<li>one\n<ul><li>two</li></ul></li>", out)
+        self.assertIn('<li class="task"><input type="checkbox" disabled checked> done</li>', out)
+        self.assertIn("<ol><li>first</li><li>second</li></ol>", out)
+        self.assertIn('<pre><code class="language-ts">if (a &lt; b) {}</code></pre>', out)
+        self.assertIn("<blockquote><p>quoted</p></blockquote>", out)
+        self.assertIn("<hr>", out)
+
+    def test_inline_escapes_all_but_safe_tags(self):
+        out = spry.md_inline("[`a` **b**](x.md) <n> <b>ok</b> <script>x</script> [c](javascript:alert(1)) "
+                             '<a href="javascript:x" onclick="y">d</a> snake_case_name')
+        self.assertIn('<a href="x.md"><code>a</code> <strong>b</strong></a>', out)
+        self.assertIn("&lt;n&gt; <b>ok</b> &lt;script&gt;", out)
+        self.assertIn('<a href="#">c</a>', out)
+        self.assertIn('<a href="#">d</a>', out)
+        self.assertNotIn("onclick", out)
+        self.assertIn("snake_case_name", out)
+
+    def test_hostile_input(self):
+        self.assertIn("a \ufffd b", spry.md_html("a \x00 b `\x00` \x0099\x00"))  # once hung the server
+        for href in ("java\tscript:x", "\x01javascript:x", "java\nscript:x", " javascript:x"):
+            self.assertIn('<a href="#">', spry.md_inline(f'<a href="{href}">x</a>'), repr(href))
+        self.assertIn('<a href="#">', spry.md_html('see <a href="java\nscript:alert(1)">x</a>'))
+        started = __import__("time").time()
+        spry.md_inline("*a " * 20000)
+        self.assertLess(__import__("time").time() - started, 2)
+
+    def test_longer_fences_hold_shorter_ones(self):
+        out = spry.md_html("````md\n```suggestion\nfix\n```\n````\n")
+        self.assertEqual(out, '<pre><code class="language-md">```suggestion\nfix\n```</code></pre>')
+
+
+if __name__ == "__main__":
+    unittest.main()

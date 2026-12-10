@@ -1,0 +1,351 @@
+"""Tests of merge-check and the merge; `python3 tests/test_spry.py` runs every file."""
+from common import *  # noqa: F401,F403
+
+
+class Merge(Base):
+    def closed_slice(self, falsify_rows, covers="[AC-1]"):
+        text = slice_("SL-1", covers=covers).replace("### Plan", "### Summary\n\n- Lends a book.\n\n### Plan")
+        return text + "\n## Close summary\n\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + falsify_rows
+
+    def check(self, rows, **files):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): self.closed_slice(rows)}, **files)
+        return spry.merge_check(t.project(), "SL-1")
+
+    def blocks(self, lines):
+        return [text for status, text in lines if status == "block"]
+
+    def test_ready(self):
+        lines = self.check("| guard | never true | S-1/AC-1 | caught |\n")
+        self.assertEqual(self.blocks(lines), [])
+        self.assertIn(("ok", "S-1/AC-1 proven — 1 test"), lines)
+
+    def test_a_bare_survivor_blocks_and_a_reasoned_one_waits_for_a_person(self):
+        self.assertTrue(self.blocks(self.check("| guard | never true | S-1/AC-1 | survived |\n")))
+        lines = self.check("| guard | never true | S-1/AC-1 | survived — logged only |\n")
+        self.assertEqual(self.blocks(lines), [])
+        self.assertTrue(any(s == "warn" and '"logged only" — a person accepts this' in x for s, x in lines), lines)
+
+    def test_no_falsify_results_blocks(self):
+        self.assertIn("no falsify results", " ".join(self.blocks(self.check(""))))
+
+    def design(self, section, on=True):
+        """merge-check's design-review lines for a slice whose work order ends with `section`."""
+        text = self.closed_slice("| g | m | S-1/AC-1 | caught |\n").replace("\n## Close summary", section + "\n## Close summary")
+        config = {**CONFIG, "slices": {"design_review": True}} if on else CONFIG
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): text, "spry__spry.config.json": json.dumps(config)})
+        lines = spry.merge_check(t.project(), "SL-1")
+        self.assertEqual(self.blocks(lines), [], "a design review never blocks")
+        return [(status, said) for status, said in lines if said.startswith("design review")]
+
+    def test_without_the_switch_a_design_review_is_not_looked_for(self):
+        self.assertEqual(self.design("", on=False), [])
+        self.assertEqual(self.design("\n### Design review\n\n- 1 Blocker, 0 Should — 0 asked\n", on=False), [])
+
+    def test_with_the_switch_a_work_order_nobody_reviewed_warns(self):
+        (status, said), = self.design("")
+        self.assertEqual(status, "warn")
+        self.assertIn("none recorded", said)
+        (status, said), = self.design("\n### Design review\n\n- It looked fine.\n")
+        self.assertEqual(status, "warn", "a section without the counts is not a review")
+
+    def test_a_recorded_design_review_is_shown(self):
+        self.assertEqual(self.design("\n### Design review\n\n- 2 Blocker, 5 Should — 2 asked\n- Blocker: tenant on the table — asked\n"),
+                         [("ok", "design review: 2 Blocker, 5 Should — 2 asked")])
+        self.assertEqual(self.design("\n### Design review\n\n0 Blockers, 1 Should - 0 asked\n"),
+                         [("ok", "design review: 0 Blocker, 1 Should — 0 asked")])
+
+    def test_a_blocker_that_was_not_asked_warns(self):
+        (status, said), = self.design("\n### Design review\n\n- 3 Blocker, 1 Should — 1 asked\n")
+        self.assertEqual(status, "warn")
+        self.assertIn("2 went unasked", said)
+
+    def test_design_review_is_true_or_false(self):
+        t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "slices": {"design_review": "yes"}})})
+        self.assertProblem(t.problems(), "`slices.design_review` is `yes`")
+
+    def test_planning_review_and_slices_pick_are_gone(self):
+        def warned(config):
+            t = self.tree(**{"spry__spry.config.json": json.dumps(config)})
+            return [str(p) for p in spry.check(t.project()) if p.level == "warning"]
+        self.assertFalse([p for p in warned(CONFIG) if "is gone" in p])
+        warned = warned({**CONFIG, "planning": {"review": "always"}, "slices": {"pick": "ask"}})
+        self.assertProblem(warned, "`planning.review` is gone")
+        self.assertProblem(warned, "`slices.pick` is gone")
+
+    def test_open_slice_blocks(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="open")})
+        self.assertIn("state is `open`", " ".join(self.blocks(spry.merge_check(t.project(), "SL-1"))))
+
+    def test_unproven_criterion_warns_but_does_not_block(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): self.closed_slice("| g | m | S-1/AC-1 | caught |\n"),
+                         "src/a.test.ts": "nothing\n"})
+        lines = spry.merge_check(t.project(), "SL-1")
+        self.assertEqual(self.blocks(lines), [])
+        self.assertTrue(any(s == "warn" and "QA must check it" in x for s, x in lines))
+
+    def test_message_carries_the_trailers(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): self.closed_slice("")})
+        message = spry.merge_message(t.project(), "SL-1")
+        subject, _, body = message.partition("\n\n")
+        self.assertEqual(subject, "SL-1 Slice SL-1 (#1)")
+        self.assertIn("- Lends a book.", body)
+        self.assertTrue(body.rstrip().endswith("Slice: SL-1\nParent: S-1\nCovers: S-1/AC-1"))
+
+    def test_message_says_when_the_gate_stood_in_for_ci(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): self.closed_slice("")})
+        message = spry.merge_message(t.project(), "SL-1", "billing  lock")
+        self.assertRegex(message.rstrip().split("\n")[-1], r"^CI: did not run \(billing lock\); gate green locally at \S+$")
+
+
+class MergeFlow(unittest.TestCase):
+    """`merge-ready` and `merge-finish` (CH-70): merging.md's steps, run by the tool against a real remote,
+    with gh faked."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.remote = os.path.join(self.tmp, "remote.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
+        files = base()
+        files[f"{S}/SL-1-a.md"] = Merge().closed_slice("| guard | never true | S-1/AC-1 | caught |\n")
+        files[f"{S}/SL-2-b.md"] = slice_("SL-2", state="planned", check=False).replace("pr: 1\n", "")
+        files[f"{S}/SL-1-a.md"] = files[f"{S}/SL-1-a.md"].replace("state: closed", "state: open")
+        seed = Tree(files).root
+        self.addCleanup(shutil.rmtree, seed, True)
+        git_repo(seed)("push", "-q", self.remote, "main")
+        self.root = os.path.join(self.tmp, "clone")
+        subprocess.run(["git", "clone", "-q", self.remote, self.root], check=True)
+        for key, value in (("user.email", "t@t"), ("user.name", "t")):
+            self.git("config", key, value)
+        self.git("switch", "-qc", "sl-1-a")
+        self.edit(f"{S}/SL-1-a.md", "state: open", "state: closed")
+        self.git("commit", "-qam", "docs(slice): SL-1 close summary")
+        self.git("push", "-q", "origin", "sl-1-a")
+        self.checks = [{"name": "test", "bucket": "pass", "link": "https://x/actions/runs/7/job/1"}]
+        self.jobs = [{"name": "test", "steps": [{"name": "run"}]}]
+        self.body, self.calls, self.decision, self.author = "old body", [], "", "t"
+
+    def git(self, *args, root=None):
+        return subprocess.run(["git", *args], cwd=root or self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def edit(self, rel, old, new):
+        path = os.path.join(self.root, rel)
+        with open(path) as handle:
+            text = handle.read()
+        with open(path, "w") as handle:
+            handle.write(text.replace(old, new))
+
+    def gh(self, _project, *args, input=None):
+        self.calls.append(args)
+        ok = lambda out="": subprocess.CompletedProcess(args, 0, out, "")
+        if args[:2] == ("pr", "view"):
+            head = self.git("rev-parse", "origin/sl-1-a")
+            return ok(json.dumps({"state": "OPEN", "isDraft": False, "headRefName": "sl-1-a", "headRefOid": head,
+                                  "body": self.body, "reviewDecision": self.decision,
+                                  "author": {"login": self.author}}))
+        if args[:2] == ("pr", "checks"):
+            return ok(json.dumps(self.checks))
+        if args[:2] == ("run", "view"):
+            return ok(json.dumps({"jobs": self.jobs}))
+        if args[:2] == ("pr", "edit"):
+            self.body = input
+            return ok()
+        if args[:2] == ("pr", "merge"):  # squash, as GitHub would: one commit on main with the PR's tree
+            work = os.path.join(self.tmp, "github")
+            subprocess.run(["git", "clone", "-q", self.remote, work], check=True)
+            self.git("config", "user.email", "g@g", root=work)
+            self.git("config", "user.name", "g", root=work)
+            self.git("merge", "-q", "--squash", "origin/sl-1-a", root=work)
+            subprocess.run(["git", "commit", "-qF", "-"], cwd=work, input=args[args.index("--subject") + 1] + "\n\n"
+                           + args[args.index("--body") + 1], text=True, check=True)
+            self.git("push", "-q", "origin", "main", root=work)
+            shutil.rmtree(work)
+            return ok()
+        return ok("[]")
+
+    def run_tool(self, *args):
+        out = io.StringIO()
+        with unittest.mock.patch.object(spry, "gh_run", self.gh), contextlib.redirect_stdout(out):
+            code = spry.main(["--root", self.root, *args])
+        return code, out.getvalue()
+
+    def test_ready_refreshes_the_body_and_names_the_command_that_merges(self):
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ checks: 1 check green", out)
+        self.assertIn("✓ PR body refreshed from the slice file", out)
+        self.assertIn("SL-1", self.body)
+        self.assertIn("ready — ask: squash PR #1 `SL-1 Slice SL-1` into main with `Slice: SL-1`", out)
+        self.assertTrue(out.rstrip().endswith("then: spry.py merge-finish 1"), out)
+        code, out = self.run_tool("merge-ready")
+        self.assertIn("✓ PR body is the slice file's", out, "the current branch's slice, with no target")
+
+    def test_red_and_pending_checks_block(self):
+        self.checks[0]["bucket"] = "fail"
+        code, out = self.run_tool("merge-ready", "SL-1")
+        self.assertEqual(code, 1)
+        self.assertIn("✗ checks red: test — never merge a red PR", out)
+        self.checks[0]["bucket"] = "pending"
+        self.assertIn("✗ checks pending: test — `spry.py merge-ready 1 --wait`", self.run_tool("merge-ready", "1")[1])
+
+    def test_wait_waits_for_pending_checks_on_this_machine(self):
+        """CH-76: one call waits for CI, rather than a look by the agent each time."""
+        self.checks[0]["bucket"] = "pending"
+        looks = []
+
+        def nap(_seconds):
+            looks.append(1)
+            if len(looks) == 2:
+                self.checks[0]["bucket"] = "pass"
+        with unittest.mock.patch.object(spry.time, "sleep", nap):
+            code, out = self.run_tool("merge-ready", "1", "--wait", "5")
+        self.assertEqual((code, len(looks)), (0, 2), out)
+        self.assertIn("… checks pending: test — waiting up to 5 min", out)
+        self.assertIn("✓ checks: 1 check green", out)
+        self.checks[0]["bucket"] = "pending"
+        with unittest.mock.patch.object(spry.time, "sleep", lambda _s: None), \
+                unittest.mock.patch.object(spry.time, "monotonic", side_effect=[0, 0, 400, 400]):
+            code, out = self.run_tool("merge-ready", "1", "--wait", "5")
+        self.assertEqual(code, 1, "still pending when the wait runs out: blocked, as without --wait")
+        self.assertIn("✗ checks pending: test", out)
+
+    def test_a_session_too_big_is_told_to_clear_before_the_ask(self):
+        """CH-77: the context check before a merge's ask."""
+        with unittest.mock.patch.object(spry, "session_context", lambda _p: 400_000):
+            out = self.run_tool("merge-ready", "1")[1]
+        self.assertIn("… this session carries 400k tokens of context", out)
+        self.assertIn("then `/spry:merge 1`", out)
+        self.assertNotIn("this session carries", self.run_tool("merge-ready", "1")[1])
+
+    def test_brief_gives_the_slice_and_its_changes_in_one_call(self):
+        """CH-76: the work order, the criteria in words and the files changed; --diff adds the diff."""
+        with open(os.path.join(self.root, "lend.py"), "w") as handle:
+            handle.write("def lend():\n    return 1\n")
+        self.git("add", "lend.py")
+        self.git("commit", "-qm", "lend")
+        code, out = self.run_tool("brief", "SL-1")
+        self.assertEqual(code, 0)
+        self.assertIn("**SL-1", out)
+        self.assertIn("## Work order", out)
+        self.assertIn("## Changed since origin/main", out)
+        self.assertIn("lend.py", out)
+        self.assertNotIn("## Diff", out)
+        self.assertIn("+    return 1", self.run_tool("brief", "SL-1", "--diff")[1])
+
+    def test_a_close_brief_says_whether_a_rebase_is_due(self):
+        """CH-82: the close's first facts come with the brief — the tree, and how far the main branch moved."""
+        code, out = self.run_tool("brief", "SL-1", "--as", "slice-close")
+        self.assertEqual(code, 0, out)
+        self.assertIn("## Before the close\n\n- working tree: committed\n- `origin/main` has not moved: no rebase", out)
+        self.assertIn("## Close — `/spry:slice-close [SL-n]`", out)
+        other = os.path.join(self.tmp, "other")
+        subprocess.run(["git", "clone", "-q", self.remote, other], check=True)
+        for key, value in (("user.email", "t@t"), ("user.name", "t")):
+            self.git("config", key, value, root=other)
+        self.git("commit", "-q", "--allow-empty", "-m", "moved", root=other)
+        self.git("push", "-q", "origin", "main", root=other)
+        with open(os.path.join(self.root, "new.py"), "w") as handle:
+            handle.write("x = 1\n")
+        out = self.run_tool("brief", "SL-1", "--as", "slice-close")[1]
+        self.assertIn("- working tree: 1 uncommitted file — commit first", out)
+        self.assertIn("- `origin/main` has 1 commit this branch lacks — `git rebase origin/main`", out, "it fetched")
+        self.assertNotIn("## Before the close", self.run_tool("brief", "SL-1")[1])
+
+    def test_ci_that_never_started_is_stood_in_for_by_the_gate(self):
+        self.checks[0]["bucket"], self.jobs[0]["steps"] = "fail", []
+        with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 0) as _:
+            code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("! CI did not run (CI could not start — test ran no step); gate green locally", out)
+        self.assertIn('then: spry.py merge-finish 1 --ci-local "CI could not start — test ran no step"', out)
+        with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 1):
+            self.assertIn("the gate on the PR's head is red", self.run_tool("merge-ready", "1")[1])
+
+    def test_another_branch_a_team_without_approval_and_a_moved_base_block(self):
+        self.git("switch", "-q", "main")
+        self.assertIn("✗ this tree is on `main` — `git checkout sl-1-a`", self.run_tool("merge-ready", "1")[1])
+        self.git("switch", "-q", "sl-1-a")
+        work = os.path.join(self.tmp, "other")
+        subprocess.run(["git", "clone", "-q", self.remote, work], check=True)
+        with open(os.path.join(work, S, "SL-1-a.md"), "a") as handle:
+            handle.write("\nmoved\n")
+        self.git("-c", "user.name=o", "-c", "user.email=o@o", "commit", "-qam", "touch", root=work)
+        self.git("push", "-q", "origin", "main", root=work)
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 1)
+        self.assertIn(f"✗ main gained 1 commit touching this PR's files ({S}/SL-1-a.md) — the checks are against "
+                      "an old base: rebase, push, and run this again", out)
+
+    def team(self, approval=None):
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            conf = json.load(handle)
+        conf["team"] = {"members": [{"name": "A", "github": "lead"}, {"name": "B", "github": "dev"}]}
+        if approval is not None:
+            conf["team"]["approval"] = approval
+        with open(path, "w") as handle:
+            json.dump(conf, handle)
+
+    def test_a_team_pr_merges_approved_unless_its_author_is_exempt_or_a_missing_approval_only_warns(self):
+        self.author = "dev"
+        self.team()
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("✗ review decision is none — a team PR merges approved", out)
+        self.decision = "APPROVED"
+        self.assertIn("✓ approved", self.run_tool("merge-ready", "1")[1])
+        self.decision = "REVIEW_REQUIRED"
+        self.team({"exempt": ["@Lead"]})
+        self.assertIn("✗ review decision is review required — a team PR merges approved",
+                      self.run_tool("merge-ready", "1")[1], "only the exempt login's own PRs")
+        self.author = "lead"
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ review decision is review required — @lead merges without an approval", out)
+        self.author = "dev"
+        self.team({"missing": "warn"})
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("! review decision is review required — the person merges without an approval", out)
+        self.assertIn("the person accepting the 1 `!` above", out)
+        self.decision = "CHANGES_REQUESTED"
+        self.team({"missing": "warn", "exempt": ["dev"]})
+        self.assertIn("✗ review decision is changes requested — answer the review first",
+                      self.run_tool("merge-ready", "1")[1], "neither setting waives an objection")
+
+    def test_a_malformed_team_approval_is_a_check_error(self):
+        self.team({"missing": "maybe"})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            spry.main(["--root", self.root, "check"])
+        self.assertIn("`team.approval` is", out.getvalue())
+
+    def test_finish_squashes_comes_home_writes_the_tables_and_names_what_is_unblocked(self):
+        head = self.git("rev-parse", "HEAD")
+        code, out = self.run_tool("merge-finish", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ merged PR #1 — SL-1 Slice SL-1 (#1)", out)
+        merge = [c for c in self.calls if c[:2] == ("pr", "merge")][0]
+        self.assertIn("--match-head-commit", merge)
+        self.assertIn(head, merge)
+        self.assertIn("Slice: SL-1", merge[merge.index("--body") + 1])
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertEqual(self.git("branch", "--list", "sl-1-a"), "", "the local branch is deleted")
+        self.assertIn("✓ main gained no code the PR's checks did not see — nothing to run", out)
+        self.assertIn("✓ progress tables written and pushed", out)
+        self.assertEqual(self.git("log", "-1", "--format=%s", "main", root=self.remote),
+                         "chore(spry): refresh progress after #1 [skip ci]")
+        self.assertIn("→ unblocked: SL-2 Slice SL-2 — the next planned slice of S-1", out)
+
+    def test_finish_refuses_what_ready_would(self):
+        self.checks[0]["bucket"] = "fail"
+        code, out = self.run_tool("merge-finish", "1")
+        self.assertEqual(code, 1)
+        self.assertIn("never merge a red or pending PR", out)
+        self.checks[0]["bucket"] = "pass"
+        self.assertIn("✗ --ci-local, but CI ran", self.run_tool("merge-finish", "1", "--ci-local", "x")[1])
+        self.assertFalse([c for c in self.calls if c[:2] == ("pr", "merge")], "nothing merged")
+
+
+if __name__ == "__main__":
+    unittest.main()

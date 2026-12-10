@@ -64,7 +64,8 @@ The design and every decision behind it: [`DESIGN.md`](DESIGN.md).
 ## Developing spry
 
 ```bash
-python3 tests/test_spry.py
+python3 src/build.py                          # the tool, built from its modules in src/spry/
+python3 tests/test_spry.py                     # every test, in parallel
 python3 plugins/spry/tool/spry.py --root docs/example check
 python3 tests/test_site.py                     # the docs site
 python3 -m http.server -d site                 # preview it at http://localhost:8000
