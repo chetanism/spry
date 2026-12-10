@@ -5675,6 +5675,82 @@ class Steps(Base):
         self.assertIn("✗ format", buffer.getvalue())
         self.assertEqual(self.read("src/lend.ts"), "export const limit = 4 UGLY\n", "the full gate changes no file")
 
+    def test_a_gate_shows_its_step_in_a_run_file_while_it_runs_and_takes_it_away_after(self):
+        """CH-142: `.spry/runs/<pid>.json` says the step, k of n and the time left, for `runs` and the status line."""
+        self.on_branch()
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"fast": [
+            {"name": "first", "run": "true"}, {"name": "peek", "run": "cat .spry/runs/*.json > peeked.json"}]}}))
+        self.run_git("add", "spry/spry.config.json")
+        self.run_git("commit", "-qm", "docs: checks")
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = spry.main(["--root", self.t.root, "gate", "--fast"])
+        self.assertEqual(code, 0, buffer.getvalue())
+        row = json.loads(self.read("peeked.json"))
+        self.assertEqual((row["what"], row["step"], row["k"], row["n"], row["branch"], row["pid"]),
+                         ("gate --fast", "peek", 2, 2, "sl-1-a", os.getpid()))
+        self.assertIsNone(row["left"], "no green run timed yet: no estimate")
+        self.assertEqual(os.listdir(os.path.join(self.t.root, ".spry", "runs")), [], "gone when the gate ends")
+        self.assertEqual(spry.runs_report(self.t.project())[0], "no heavy run in this clone")
+
+    def test_a_run_line_says_the_step_the_time_left_and_the_wait(self):
+        row = {"what": "gate", "branch": "sl-821-the-full-unit-run", "started": 1000.0, "at": 1300.0,
+               "step": "affected tests", "k": 5, "n": 6, "left": 400.0, "after": 100.0}
+        self.assertEqual(spry.run_line(row, now=1360.0),
+                         "gate SL-821 · affected tests (5 of 6) · 6m00 in · about 5m40s left")
+        self.assertEqual(spry.run_line(row, now=1700.0),
+                         "gate SL-821 · affected tests (5 of 6) · 11m40 in · about 1m40s left, this step past its usual time")
+        self.assertIn("no estimate yet", spry.run_line({**row, "left": None}, now=1360.0))
+        self.assertEqual(spry.run_line({**row, "waiting": "falsify run in /x (pid 9) has held it for 2m00",
+                                        "waiting_since": 1240.0}, now=1360.0),
+                         "gate SL-821 · waiting for the lock 2m00: falsify run in /x (pid 9) has held it for 2m00")
+        self.assertEqual(spry.run_line({**row, "step": "controls", "branch": "main", "k": 3, "n": 40, "after": None,
+                                        "left": 600.0}, now=1300.0), "gate main · controls (3 of 40) · 5m00 in · about 10m00s left")
+
+    def test_runs_drop_a_file_whose_process_is_gone_and_the_status_line_shows_the_rest(self):
+        self.on_branch()
+        folder = os.path.join(self.t.root, ".spry", "runs")
+        os.makedirs(folder)
+        now = time.time()
+        self.write(".spry/runs/1.json", json.dumps({"pid": 2 ** 22 + 7, "what": "gate", "at": now, "started": now}))
+        self.write(f".spry/runs/{os.getpid()}.json", json.dumps({
+            "pid": os.getpid(), "what": "falsify run", "root": self.t.root, "branch": "sl-1-a", "started": now - 90,
+            "at": now, "step": "controls", "k": 2, "n": 10, "left": None}))
+        rows = spry.live_runs(self.t.project())
+        self.assertEqual([r["what"] for r in rows], ["falsify run"])
+        self.assertEqual(sorted(os.listdir(folder)), [f"{os.getpid()}.json"], "the dead run's file is removed")
+        given = json.dumps({"workspace": {"current_dir": self.t.root}})
+        line = spry.statusline(given, None, None)
+        self.assertTrue(line.startswith("falsify run SL-1 · controls (2 of 10) · 1m3"), line)
+        self.assertEqual(spry.statusline(given, "echo mine", None).split("\n")[0], "mine", "a status line kept runs first")
+        os.remove(os.path.join(folder, f"{os.getpid()}.json"))
+        self.assertEqual(spry.statusline(given, None, None), "", "nothing when idle")
+        self.assertEqual(spry.statusline("not json", "echo mine", None), "mine")
+
+    def test_statusline_install_keeps_the_status_line_you_had_and_remove_puts_it_back(self):
+        self.on_branch()
+        home = os.path.join(self.t.root, "home")
+        with unittest.mock.patch.object(spry.os.path, "expanduser", lambda p: p.replace("~", home)):
+            said = spry.statusline_install(self.t.project())
+            settings = json.loads(self.read(".claude/settings.local.json"))
+            self.assertEqual(settings["statusLine"]["refreshInterval"], 5)
+            self.assertTrue(spry.statusline_ours(settings["statusLine"]["command"]))
+            self.assertNotIn("--after", settings["statusLine"]["command"])
+            self.assertIn("git does not ignore", "\n".join(said))
+            self.assertRegex(spry.statusline_install(self.t.project())[0], r"^already on, in .*/\.claude/settings\.local\.json$")
+            self.assertRegex(spry.statusline_install(self.t.project(), remove=True)[0], r"^removed from .*/\.claude/settings\.local\.json$")
+            self.assertNotIn("statusLine", json.loads(self.read(".claude/settings.local.json")))
+            mine = {"type": "command", "command": "echo 'my line'"}
+            self.write(".claude/settings.local.json", json.dumps({"statusLine": mine, "model": "x"}))
+            self.write(".gitignore", ".spry/\n.claude/settings.local.json\n")
+            said = spry.statusline_install(self.t.project())
+            self.assertNotIn("git does not ignore", "\n".join(said))
+            settings = json.loads(self.read(".claude/settings.local.json"))
+            self.assertIn("--after 'echo '\"'\"'my line'\"'\"''", settings["statusLine"]["command"])
+            self.assertEqual(settings["model"], "x", "other settings are kept")
+            spry.statusline_install(self.t.project(), remove=True)
+            self.assertEqual(json.loads(self.read(".claude/settings.local.json")), {"statusLine": mine, "model": "x"})
+
     def test_without_a_fix_command_a_format_failure_refuses_the_step_as_before(self):
         self.on_branch()
         self.fast_checks(fix="")

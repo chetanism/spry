@@ -170,3 +170,18 @@ Format:
 - CH-141 · pace counts the knowledge a slice read — the lines of `spry/knowledge/` its sessions
   read, by `Read` or a shell line that only reads, as *knowledge lines read*: what loading
   conventions by path is to be measured against.
+
+## 0.113.0 · 2026-12-10
+
+### CH-142 · A heavy run says how far it has got, in the status line
+
+- **Touches:** `tool/spry.py` (`runs`, `statusline`, the gate and falsify), `process/setup.md` (step 4)
+- **Why:** a full gate, falsify or `merge-ready` runs in the background and says nothing until it
+  ends — often ten minutes or more — so a person waits blind, or asks and the agent guesses. Each
+  now keeps `.spry/runs/<pid>.json` up to date: its step, *k of n*, about how long is left from the
+  usual times in the step log, and whose run it waits on for the lock. `spry.py runs` reads them.
+- **Adapt:** each person, once per clone: `python3 spry/tool/spry.py statusline --install` puts
+  the runs in Claude Code's status line (`.claude/settings.local.json`, refreshed every 5 seconds;
+  a status line already set runs first and is kept). `statusline --remove` takes it out. Or nothing:
+  asked how a run is going, the agent runs `spry.py runs`.
+- **Migrate:** nothing.

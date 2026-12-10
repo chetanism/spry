@@ -92,7 +92,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.112.0"
+VERSION = "0.113.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -3639,6 +3639,15 @@ def lock_holder(path: str) -> str:
 
 @contextlib.contextmanager
 def heavy_lock(project: Project, what: str, say=print, seconds: float | None = None):
+    """A heavy run: shown in `.spry/runs/` while it lasts (`run_shown`), and one at a time on this
+    machine (`lock_slot`). Yields the seconds waited."""
+    with run_shown(project, what, seconds):
+        with lock_slot(project, what, say, seconds) as waited:
+            yield waited
+
+
+@contextlib.contextmanager
+def lock_slot(project: Project, what: str, say=print, seconds: float | None = None):
     """One heavy run at a time on this machine (`checks.lock`): wait for a slot, hold it for the
     body, yield the seconds waited. `seconds` is the run's usual time, None when unknown; with
     `long` set, a run that long or of unknown time takes only the first slot, a shorter one any.
@@ -3665,7 +3674,9 @@ def heavy_lock(project: Project, what: str, say=print, seconds: float | None = N
                     break
             else:
                 if not told:
-                    say(f"– waiting for the lock: {kind}{'; '.join(lock_holder(p) for p in paths)}")
+                    holders = '; '.join(lock_holder(p) for p in paths)
+                    say(f"– waiting for the lock: {kind}{holders}")
+                    run_note(waiting=holders, waiting_since=round(started, 1))
                     told = True
                 time.sleep(LOCK_POLL)
         for h in handles:
@@ -3675,6 +3686,7 @@ def heavy_lock(project: Project, what: str, say=print, seconds: float | None = N
         LOCK_WAITED[0] += waited
         if told:
             say(f"– the lock is free after {pace_time(waited)}")
+            run_note(waiting=None, waiting_since=None, left=seconds)
         handle.seek(0)
         handle.truncate()
         handle.write(json.dumps({"pid": os.getpid(), "what": what, "root": project.root, "at": round(time.time(), 1)}))
@@ -3694,6 +3706,240 @@ def heavy_lock(project: Project, what: str, say=print, seconds: float | None = N
         for h in handles:
             if not h.closed:
                 h.close()  # closing the file gives the lock back
+
+
+# ---------------------------------------------------------------- runs
+
+RUN = [None]          # this process's heavy run: {"path": its file, "row": what the file says}
+RUN_STALE = 24 * 3600  # a file this old is a run that died without cleaning up, whatever its pid says
+STATUSLINE_REFRESH = 5  # seconds between Claude Code's reruns of the status line, so it moves during a wait
+
+
+def runs_dir(project: Project) -> str:
+    return os.path.join(pace_root(project), ".spry", "runs")
+
+
+@contextlib.contextmanager
+def run_shown(project: Project, what: str, seconds: float | None = None):
+    """While a heavy run lasts, `.spry/runs/<pid>.json` at the clone's main checkout says what it is,
+    where, its step and about how long is left — for `spry.py runs` and the status line. Written when
+    something changes, never on a timer: a reader works out the time since. Nested runs (`merge-ready`'s
+    gate, a falsify estimate inside a run) keep the outer file. Never fails the run."""
+    if RUN[0] is not None:
+        yield
+        return
+    now = round(time.time(), 1)
+    try:
+        branch = git(project.root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        path = os.path.join(runs_dir(project), f"{os.getpid()}.json")
+    except (OSError, subprocess.SubprocessError):
+        yield
+        return
+    RUN[0] = {"path": path, "row": {"pid": os.getpid(), "what": what, "root": project.root, "branch": branch,
+                                    "started": now, "at": now, "left": seconds, "after": None}}
+    run_note()
+    try:
+        yield
+    finally:
+        RUN[0] = None
+        with contextlib.suppress(OSError):
+            os.remove(native(path))
+
+
+def run_note(**fields) -> None:
+    """Change what this process's run file says: `step`, `k` of `n`, `left` (seconds, from now, or
+    None), `after` (seconds the steps after this one need), `waiting` (who holds the lock)."""
+    run = RUN[0]
+    if run is None:
+        return
+    run["row"].update(fields, at=round(time.time(), 1))
+    try:
+        os.makedirs(native(os.path.dirname(run["path"])), exist_ok=True)
+        part = run["path"] + ".part"
+        write(part, json.dumps(run["row"]) + "\n")
+        os.replace(native(part), native(run["path"]))
+    except OSError:
+        pass
+
+
+def run_control_done() -> None:
+    """One more falsify control finished: count it, and what is left from the usual time of one."""
+    run = RUN[0]
+    if run is None:
+        return
+    row = run["row"]
+    k, n, each, jobs = row.get("k", 0) + 1, row.get("n") or 0, row.get("each"), row.get("jobs") or 1
+    run_note(k=k, left=each * max(0, n - k) / jobs if each else None)
+
+
+def pid_alive(pid) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        return True  # no cheap check; `RUN_STALE` drops what died
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # another user's process: alive
+    return True
+
+
+def live_runs(project: Project) -> list:
+    """The clone's heavy runs, oldest first. A file whose process is gone is removed."""
+    folder, out, now = runs_dir(project), [], time.time()
+    try:
+        names = sorted(os.listdir(native(folder)))
+    except OSError:
+        return []
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(folder, name)
+        try:
+            row = json.loads(read(path))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(row, dict) or not pid_alive(row.get("pid")) or now - float(row.get("at") or 0) > RUN_STALE:
+            with contextlib.suppress(OSError):
+                os.remove(native(path))
+            continue
+        out.append(row)
+    return sorted(out, key=lambda r: r.get("started") or 0)
+
+
+def run_who(row: dict) -> str:
+    """`SL-821` for a slice's branch, else the branch."""
+    branch = str(row.get("branch") or "")
+    found = re.match(r"(?i)sl-(\d+)", branch)
+    return f"SL-{found.group(1)}" if found else branch[:30] or "?"
+
+
+def run_line(row: dict, now: float | None = None) -> str:
+    """`gate SL-821 · affected tests (5 of 6) · 6m10 in · about 4m left`"""
+    now = time.time() if now is None else now
+    out = [f"{row.get('what', '?')} {run_who(row)}"]
+    if row.get("waiting"):
+        since = float(row.get("waiting_since") or row.get("started") or now)
+        return " · ".join(out + [f"waiting for the lock {pace_time(now - since)}: {row['waiting']}"])
+    if row.get("step"):
+        out.append(row["step"] + (f" ({row['k']} of {row['n']})" if row.get("n") else ""))
+    elif row.get("n"):
+        out.append(f"{row.get('k', 0)} of {row['n']}")
+    out.append(f"{pace_time(now - float(row.get('started') or now))} in")
+    left, after = row.get("left"), row.get("after") or 0
+    if not isinstance(left, (int, float)):
+        out.append("no estimate yet")
+    else:
+        this = left - after - (now - float(row.get("at") or now))  # what the current step still needs
+        out.append(f"about {duration(max(this, 0) + after)} left" + (", this step past its usual time" if this < -30 else ""))
+    return " · ".join(out)
+
+
+def machine_load() -> str:
+    """`load 9.1 on 8 cores`, or "" where the system cannot say."""
+    try:
+        return f"load {os.getloadavg()[0]:.1f} on {os.cpu_count() or '?'} cores"
+    except (OSError, AttributeError):
+        return ""
+
+
+def machine_busy() -> bool:
+    try:
+        return os.getloadavg()[0] > (os.cpu_count() or 1)
+    except (OSError, AttributeError):
+        return False
+
+
+def runs_report(project: Project) -> list:
+    """`spry.py runs`: every heavy run in this clone, then the machine."""
+    rows, load = live_runs(project), machine_load()
+    lines = [run_line(r) + ("" if r.get("root") == project.root else f" · in {r.get('root')}") for r in rows]
+    return (lines or ["no heavy run in this clone"]) + ([f"– machine: {load}"] if load else [])
+
+
+def statusline(given: str, after: str | None, root: str | None) -> str:
+    """The status line: the line `after` printed (a status line the person had), then this clone's heavy
+    runs — the one in this session's folder first, the rest counted. Never fails; nothing when idle."""
+    try:
+        payload = json.loads(given) if given.strip() else {}
+    except ValueError:
+        payload = {}
+    out = []
+    if after:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            done = subprocess.run(after, shell=True, input=given, capture_output=True, text=True, timeout=4)
+            out += [line for line in done.stdout.rstrip("\n").split("\n") if line]
+    here = (payload.get("workspace") or {}).get("current_dir") or payload.get("cwd") or os.getcwd()
+    with contextlib.suppress(Exception):
+        found = root or find_root(here)
+        if found:
+            rows = live_runs(Project(found, load=False))
+            if rows:
+                mine = [r for r in rows if os.path.realpath(r.get("root") or "") == os.path.realpath(found)] or rows
+                line = run_line(mine[0]) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
+                out.append(line + (" · machine busy" if machine_busy() else ""))
+    return "\n".join(out)
+
+
+def statusline_ours(command) -> bool:
+    return bool(re.search(r"spry\.py'?\s+statusline\b", str(command or "")))
+
+
+def statusline_install(project: Project, remove: bool = False) -> list:
+    """Point Claude Code's status line at `spry.py statusline`, in `.claude/settings.local.json` of the
+    main checkout — this person's, not committed. A status line already set is kept: spry's runs it first.
+    `remove` puts back what was there."""
+    common = git(project.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    top = os.path.dirname(common) if os.path.basename(common) == ".git" else project.root
+    path = os.path.join(top, ".claude", "settings.local.json")
+    kept = os.path.join(pace_root(project), ".spry", "statusline.json")
+    try:
+        settings = json.loads(read(path)) if os.path.isfile(native(path)) else {}
+    except ValueError:
+        raise SystemExit(f"{path} is not valid JSON — fix it first")
+    current = settings.get("statusLine")
+    ours = isinstance(current, dict) and statusline_ours(current.get("command"))
+    if remove:
+        if not ours:
+            return ["no spry status line here"]
+        try:
+            before = json.loads(read(kept))
+        except (OSError, ValueError):
+            before = None
+        if before:
+            settings["statusLine"] = before
+        else:
+            settings.pop("statusLine", None)
+        write(path, json.dumps(settings, indent=2) + "\n")
+        with contextlib.suppress(OSError):
+            os.remove(native(kept))
+        return [f"removed from {path}" + (" — your own status line is back" if before else "")]
+    if ours:
+        return [f"already on, in {path}"]
+    previous = current if isinstance(current, dict) else None
+    if previous is None:  # a status line from the project's or the person's own settings
+        for other in (os.path.join(top, ".claude", "settings.json"), os.path.expanduser("~/.claude/settings.json")):
+            with contextlib.suppress(OSError, ValueError, AttributeError):
+                found = json.loads(read(other)).get("statusLine")
+                if isinstance(found, dict) and found.get("command"):
+                    previous = found
+                    break
+    tool = os.path.abspath(__file__)
+    command = f"python3 {shlex.quote(tool)} statusline"
+    if previous and previous.get("command"):
+        command += f" --after {shlex.quote(str(previous['command']))}"
+    if isinstance(current, dict):
+        os.makedirs(native(os.path.dirname(kept)), exist_ok=True)
+        write(kept, json.dumps(current) + "\n")
+    settings["statusLine"] = {"type": "command", "command": command, "refreshInterval": STATUSLINE_REFRESH}
+    os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+    write(path, json.dumps(settings, indent=2) + "\n")
+    out = [f"wrote: the status line in {path}" + (" — after the one you had, which it runs first" if previous else "")]
+    if git(top, "check-ignore", "-q", path).returncode != 0:
+        out.append(f"– git does not ignore {path}: add it to .gitignore, or it is committed for everyone")
+    return out + ["Claude Code shows it from the next session; `statusline --remove` takes it out"]
 
 
 def run_command(command: str, cwd: str, timeout: int, env: dict | None = None):
@@ -4083,6 +4329,7 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
     try:
         # The wait is before the first command starts, so it never counts against `falsify.timeout`.
         with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
+            run_note(step="controls", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
             if jobs > 1:
                 results = falsify_parallel(project, plan, table, timeout, groups, jobs, say, stop=stop)
             else:
@@ -4127,7 +4374,9 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
     plan = [e for _n, e in again]
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
     with heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
-        ran = falsify_parallel(project, plan, table, timeout, groups, jobs_for(project, jobs, len(plan)), say, commit=fork,
+        jobs = jobs_for(project, jobs, len(plan))
+        run_note(step="survivors again", k=0, n=len(plan), each=falsify_per_control(project), jobs=jobs)
+        ran = falsify_parallel(project, plan, table, timeout, groups, jobs, say, commit=fork,
                                stop=stop)
     out = list(results)
     for (n, _e), got in zip(again, ran):
@@ -4204,6 +4453,7 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
             finally:
                 restore()
             results.append((entry, result, note))
+            run_control_done()
             say(f"{result}: {entry['control']}")
     finally:
         restore()
@@ -4373,6 +4623,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                     got = future.result()
                     results[i] = None if got is None else (entry, *got)
                     if got is not None:
+                        run_control_done()
                         with lock:
                             say(f"{results[i][1]}: {entry['control']}")
             except BaseException:
@@ -4383,6 +4634,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                 got = one(entry)
                 results[i] = None if got is None else (entry, *got)
                 if got is not None:
+                    run_control_done()
                     say(f"{results[i][1]}: {entry['control']} (serial runner)")
         return [results[i] for i in range(len(plan))]
     finally:
@@ -9309,7 +9561,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
     usual = step_estimates(project, [name for name, *_ in steps])
     timed = [name for name, *_ in steps if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
     known = sum(usual.values()) if all(name in usual for name in timed) else None
-    with heavy_lock(project, "gate", say, known) as waited:
+    seen.update({"expected": round(known)} if known else {})
+    with heavy_lock(project, "gate --fast" if fast else "gate", say, known) as waited:
         if waited >= 0.1:
             seen["waited"] = round(waited, 1)
         if usual:
@@ -9321,6 +9574,9 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 left_out = keep == "fast" and any(f[0] in {s[0] for s in steps[:fast_count]} for f in failed)
                 break
             seen["tests"] = seen["tests"] or "test" in name
+            later = [usual.get(s) for s, *_ in steps[n + 1:]]
+            run_note(step=name, k=n + 1, n=len(steps), after=None if None in later else sum(later),
+                     left=None if name not in usual or None in later else usual[name] + sum(later))
             say(f"→ {name}" + (f" · usually {duration(usual[name])}" if name in usual else ""))
             started = time.time()
             done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True)
@@ -12834,7 +13090,8 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
     if not found:
         return None
     return deny(f"`spry.py {found}` can run the tests and pass the 10-minute limit on a tool call: run the same "
-                "command with `run_in_background: true` — you are told when it ends, so never poll it. "
+                "command with `run_in_background: true` — you are told when it ends, so never poll it; asked how it "
+                "is going, `spry.py runs` says. "
                 "`gate --fast` needs no background. (`hooks.long_checks: false` turns this off.)")
 
 
@@ -12990,6 +13247,11 @@ def main(argv=None) -> int:
     p = sub.add_parser("serve", help="browse the plan and knowledge in a browser, read-only, on this machine")
     p.add_argument("--port", type=int, help=f"default: the first free one from {SERVE_PORT}")
     p.add_argument("--no-open", action="store_true", help="do not open a browser")
+    p = sub.add_parser("runs", help="the heavy runs in this clone — gates, falsify — each with its step and about how long is left")
+    p = sub.add_parser("statusline", help="Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)")
+    p.add_argument("--after", metavar="COMMAND", help="a status line to run first, whose line is kept")
+    p.add_argument("--install", action="store_true", help="set Claude Code's status line to this, in .claude/settings.local.json")
+    p.add_argument("--remove", action="store_true", help="take it out again, putting back the status line you had")
     p = sub.add_parser("hooks", help="git hooks that refresh .spry/view/ after a checkout or a pull")
     p.add_argument("--remove", action="store_true", help="remove the hooks spry wrote")
     p = sub.add_parser("index", help="regenerate marker blocks and INDEX.md files")
@@ -13207,6 +13469,9 @@ def main(argv=None) -> int:
         if reply:
             print(json.dumps(reply))
         return code
+    if args.command == "statusline" and not (args.install or args.remove):
+        print(statusline(sys.stdin.read() if not sys.stdin.isatty() else "", args.after, args.root))
+        return 0
     if args.command == "install":
         for path in install(args.install_root or args.root or os.getcwd(), args.agent):
             print("wrote: " + path)
@@ -13241,7 +13506,7 @@ def main(argv=None) -> int:
         return 2
     # `new`, `claim` and `release` open only the files they write (`Names`), `memory-check` only the
     # items a memory names; a document needs the plan.
-    light = args.command in ("claim", "release", "memory-check", "worktree", "proc") or (args.command == "new" and args.type not in DOCUMENT_KINDS)
+    light = args.command in ("claim", "release", "memory-check", "worktree", "proc", "runs", "statusline") or (args.command == "new" and args.type not in DOCUMENT_KINDS)
     project = Project(root, load=not light)
 
     if args.command == "check":
@@ -13307,6 +13572,12 @@ def main(argv=None) -> int:
         return 0
     if args.command == "hooks":
         print("\n".join(hooks(project, args.remove)) or "no spry hooks here")
+        return 0
+    if args.command == "runs":
+        print("\n".join(runs_report(project)))
+        return 0
+    if args.command == "statusline":
+        print("\n".join(statusline_install(project, args.remove)))
         return 0
     if args.command == "index" and args.restore:
         for path in restore_blocks(project, args.restore):
