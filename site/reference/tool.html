@@ -551,8 +551,9 @@ median a control took over the last five recorded runs; <code>suggest</code> pri
 <ul>
   <li><code>--for TIME</code> — a run in pieces (<code>30m</code>, <code>1h</code>, <code>1h30m</code>): no control starts once
   the time is up, not counting the wait for the lock; what ran is recorded, and it says how many are
-  left. The same command again skips every control that has a row. Needs <code>--record</code>; never with
-  <code>--replace</code>.</li>
+  left. The same command again skips every control that has a row, except a <code>pending</code> one: a survivor
+  the time ran out on before <code>--before</code> checked it, which blocks the merge until it is. Needs
+  <code>--record</code>; never with <code>--replace</code>.</li>
   <li><code>--again</code> — with <code>--for</code>: run the controls that have a row too.</li>
   <li><code>--before REF</code> — run each survivor again on the code and tests where the branch left
   <code>REF</code>. Caught there, the branch lost the test that noticed: <code>survived — caught at REF</code>, which

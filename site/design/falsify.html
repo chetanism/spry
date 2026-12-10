@@ -245,7 +245,9 @@ guards stop after two runs by name; a slice that ran whole files for every guard
 working day.</p>
 <p><strong>A long proof runs in pieces.</strong> <code>falsify run --for 30m --record SL-n</code> starts no
 control once half an hour is up, records what ran and lets go of the lock, so other sessions' gates
-run in between. The same command again picks up the controls that have no row yet. Each piece runs
+run in between. The same command again picks up the controls that have no row yet. A survivor the
+time ran out on before <code>--before</code> checked it is recorded as <code>pending</code>, which blocks the
+merge, and the next piece checks it again. Each piece runs
 its own baseline; the merge still wants a row for every control. <a href="../guides/testing.html#fewer-tests-sprytest-review">Fewer tests →</a></p>
 
 <h2>Is it worth it?</h2>

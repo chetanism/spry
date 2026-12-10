@@ -196,3 +196,7 @@ Format:
   changed tests at <ref> too`, which `merge-check` passes. Noticed there, the whole files run here,
   and a kept test that still notices makes it `caught`. One slice's 301 controls, whole files for
   most, could not finish in a working day (#101).
+- CH-144 · A run in pieces keeps the survivors it could not finish — one the time ran out on
+  before `--before` checked it is recorded `pending`, which `merge-check` blocks, and the next
+  piece checks only those of the controls with rows. Before, they got no row: each piece ran them
+  from the start and was cut the same way (#101: 66 survivors, twice).

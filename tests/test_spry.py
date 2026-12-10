@@ -3241,6 +3241,35 @@ class Falsify(unittest.TestCase):
                                           stop=lambda: True), [], "in worktrees too, no control starts after the time")
         self.assertIn("time is up: 0 of 2 controls ran, 2 left", "\n".join(said))
 
+    def test_a_survivor_the_time_ran_out_on_is_pending_blocks_and_runs_again(self):
+        """CH-144: a survivor `--for` cut before `--before` checked it is recorded `pending`, which
+        blocks the merge; the next piece runs only it, of the controls with rows."""
+        self.git("checkout", "-q", "-b", "merge-tests")
+        self.write({"tests/test_other.py": '"""S-1/AC-2 elsewhere"""\nassert True\n'})
+        self.commit("a test")
+        both = [self.guard("    if count >= 3:", ["S-1/AC-1"]), self.guard("    if overdue:", ["S-1/AC-2"])]
+        said = []
+        results = spry.falsify_before(spry.Project(self.root), self.run_plan(both), "sl-1", say=said.append,
+                                      stop=lambda: True)
+        self.assertEqual([(r, n) for _, r, n in results],
+                         [("caught", ""), ("survived", "pending: not yet checked at sl-1 — the same command again checks it")])
+        self.assertIn("recorded as pending", "\n".join(said))
+        spry.record_falsify(spry.Project(self.root), "SL-1", spry.falsify_rows(results))
+        item = spry.Project(self.root).items["SL-1"]
+        self.assertEqual(spry.falsify_pending_keys(item), {spry.control_key("src/loans.py", "    if overdue:")})
+        lines = spry.merge_check(spry.Project(self.root), "SL-1", "sl-1")
+        self.assertTrue(any(s == "block" and "`if overdue:` is not finished — pending" in x for s, x in lines), lines)
+        self.assertEqual(spry.falsify_outcomes(item.text)["open"], 1, "pending is open, never accepted")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(spry.main(["--root", self.root, "falsify", "run", self.plan(both), "--for", "30m",
+                                        "--before", "sl-1", "--record", "SL-1"]), 0)
+        self.assertIn("skipped 1 control with a row already", out.getvalue())
+        with open(self.slice_doc) as handle:
+            text = handle.read()
+        self.assertNotIn("pending", text)
+        self.assertIn("| survived — survived at sl-1 too |", text)
+
     def test_a_run_in_pieces_records_each_piece(self):
         """CH-107: `--for` needs `--record` — a piece not kept is lost — and refuses `--replace`."""
         path = self.plan([self.guard("    if count >= 3:", ["S-1/AC-1"]), self.guard("    if overdue:", ["S-1/AC-2"])])
