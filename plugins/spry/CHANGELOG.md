@@ -247,3 +247,12 @@ Format:
   tokens of descriptions to about 640). The model started them 8 times in both projects' transcripts.
   The slice and planning skills stay model-started: about 340 of their starts were wanted — a
   request in words, an answer to an ask, a subagent running a slice — against about 50 not asked for.
+
+## 0.117.0 · 2026-12-11
+
+### Taken with the tool
+
+- CH-152 · Falsify keeps lines whose strings hold brackets — since CH-101 the check that a line can
+  be deleted whole counted brackets inside a quoted string with spaces (`throw new Error("bad (x)")`),
+  because a later pattern of the same name replaced the one meant for it; such lines were dropped
+  from the draft as if a deletion would not parse.

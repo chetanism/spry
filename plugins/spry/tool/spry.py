@@ -92,7 +92,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.116.0"
+VERSION = "0.117.0"
 
 DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
 DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
@@ -4914,7 +4914,8 @@ CONTROL_LINE = re.compile(GUARD_LINE.pattern + "|(" + OPERATOR.pattern + ")")
 COMPARISON_FLIPS = [(">=", ">"), ("<=", "<"), (" > ", " >= "), (" < ", " <= ")]
 WRITE_ONE = "write one"
 IMPORT_WORDS = {"import", "from", "use", "using", "require", "mod", "as", "type", "pub", "crate", "super", "self"}
-QUOTED = re.compile(r"""(["'`])(?:\\.|(?!\1).)*\1""")
+# A whole string literal, spaces and brackets inside it included — blanked before brackets are counted.
+STRING_LITERAL = re.compile(r"""(["'`])(?:\\.|(?!\1).)*\1""")
 ENDS_OPEN = re.compile(r"(?:[,(\[+\-*/%&|=?<>\\.]|\b(?:and|or|not)\b)\s*$")
 STARTS_OPEN = re.compile(r"^\s*(?:[)\]}.?:&|,]|(?:and|or)\b)")
 BARE_BLOCK = re.compile(r"^\s*(?:\}\s*)?(?:(?:if|else if|for|while)\b.*\)|else)\s*$")
@@ -4968,14 +4969,14 @@ def neighbours(text: str, line: str) -> tuple:
 def whole_statement(line: str, before: str, after: str) -> bool:
     """Whether deleting `line` leaves a file that still parses: it is a statement by itself — its
     brackets closed, nothing carried over from the line before or on to the line after."""
-    bare = QUOTED.sub('""', line)
+    bare = STRING_LITERAL.sub('""', line)
     if any(bare.count(o) != bare.count(c) for o, c in ("()", "[]", "{}")):
         return False
     if ENDS_OPEN.search(bare):
         return False
     if STARTS_OPEN.match(bare):
         return False
-    before = QUOTED.sub('""', before)
+    before = STRING_LITERAL.sub('""', before)
     if ENDS_OPEN.search(before) or BARE_BLOCK.match(before):
         return False  # the tail of an expression, or the only statement of an `if` without braces
     return not re.match(r"^\s*(?:[.?&|]|(?:and|or|AND|OR)\b)", after)
