@@ -3200,6 +3200,26 @@ class Falsify(unittest.TestCase):
         self.commit("a pragma")
         self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], (None, None))
 
+    def test_coverage_says_when_it_ran_named_tests_whole(self):
+        """CH-149: with no coverage command by name, coverage runs the changed tests' files whole; its note
+        says so, and `check` warns a runner that runs tests by name."""
+        p = self.covered_repo()
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path) as handle:
+            config = json.load(handle)
+        del config["falsify"]["coverage"]["named"]
+        with open(path, "w") as handle:
+            json.dump(config, handle)
+        p = spry.Project(self.root)
+        notes = []
+        spry.falsify_suggest(p, "SL-1", "sl-1", notes=notes, whole=True)
+        self.assertTrue(any("ran 0 changed tests by name and 1 whole file (no `coverage_named` for their runner: "
+                            "tests/test_lend.py)" in n for n in notes), notes)
+        spry.check(p)
+        self.assertTrue(any("falsify runner 1 runs tests by name but its coverage runs whole files" in x.message
+                            and "`falsify.coverage.named`" in x.message and x.level == "warning" for x in p.problems),
+                        [x.message for x in p.problems])
+
     def test_whole_drafts_only_the_guards_the_changed_tests_reached(self):
         """CH-106: with falsify.coverage, `--whole` runs the changed tests as they were where the branch
         began, and drafts only the guards they reached; each control runs those tests by name first."""

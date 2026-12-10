@@ -221,3 +221,7 @@ Format:
   only adds or drops a name from a module the file imports on both sides, does not send `--whole` to
   the whole file. In connect's and pulse-v2's last 600 merges, such lines alone sent 35 and 68
   changed test files whole (#104).
+- CH-149 · Coverage says when it ran the changed tests' files whole — with no coverage command by
+  name for their runner (`coverage_named`, or `falsify.coverage.named`), `--whole`'s note counted the
+  changed tests as run "by name" while their whole files ran, reaching more than they do. The note
+  now names those files, and `check` warns about a runner that runs tests by name but not coverage.

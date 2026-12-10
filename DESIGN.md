@@ -669,7 +669,9 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   the whole files only if they miss it. A runner may carry its own `coverage`, `coverage_named`
   and `lcov`: the coverage run goes once per runner and folder, in that folder, as the
   runner's tests do — a monorepo's packages each with their own config — and a changed test under
-  a runner with no coverage command is refused, never narrowed blind. Coverage chooses what
+  a runner with no coverage command is refused, never narrowed blind. A runner with `named` but no
+  coverage command by name runs the changed tests' files whole, reaching more than they do: the
+  note names those files and `check` warns (CH-149). Coverage chooses what
   falsify tries; falsify still proves each one, since coverage stays the same when an assertion is dropped. Without the setting,
   `--whole` drafts as now. From connect's SL-748: one 5,779-line file, about 21 hours drafted,
   most of it guards no merged test reached. Pulse wrote the same narrowing per test file as a

@@ -1029,6 +1029,17 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.steps.related` is a command with `{files}` where the step's changed source files go, "
                         "e.g. `npx vitest related --run {files}`", "error")
+    falsify_conf = project.config.get("falsify") if isinstance(project.config.get("falsify"), dict) else {}
+    cover_conf = falsify_conf.get("coverage") if isinstance(falsify_conf.get("coverage"), dict) else {}
+    for n, runner in enumerate(falsify_conf.get("runners") or [], 1):
+        if isinstance(runner, dict) and runner.get("named") and (runner.get("coverage") or cover_conf.get("command")) \
+                and not named_coverage(runner, cover_conf):
+            project.problem(os.path.join(project.spry, "spry.config.json"), 1,
+                            f"falsify runner {n} runs tests by name but its coverage runs whole files, so `suggest --whole` "
+                            "makes controls for what every test in a changed file reaches, not only the changed tests — add "
+                            + ("its `coverage_named`: its `coverage` command" if runner.get("coverage") else
+                               "`falsify.coverage.named`: `falsify.coverage.command`") + " with `{names}`, as in its `named`",
+                            "warning")
     conf = (project.config.get("team") or {}).get("approval")
     if conf is not None and (not isinstance(conf, dict) or conf.get("missing", "block") not in ("block", "warn")
                              or not isinstance(conf.get("exempt", []), list)):
@@ -5532,6 +5543,12 @@ def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
     return out
 
 
+def named_coverage(runner: dict, cover: dict):
+    """The command that runs a runner's tests by name with coverage: its `coverage_named`, or
+    `falsify.coverage.named` for a runner with no `coverage` of its own. None: named tests run whole."""
+    return runner.get("coverage_named") or (cover.get("named") if not runner.get("coverage") else None)
+
+
 def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None) -> tuple:
     """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
     None for the whole file}) reached, run with coverage in `tree`: once for each runner and folder
@@ -5545,7 +5562,7 @@ def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = N
     for (index, cwd), files in group_files(project, list(tests)).items():
         runner = table[index]
         command = runner.get("coverage") or cover.get("command")
-        named_command = runner.get("coverage_named") or (cover.get("named") if not runner.get("coverage") else None)
+        named_command = named_coverage(runner, cover)
         lcov = runner.get("lcov") or cover.get("lcov")
         if not command:
             raise PlanError(f"falsify runner {index + 1} (`{runner['command'][:60]}`) has no `coverage` command, and "
@@ -5732,11 +5749,16 @@ def whole_reached(project: Project, fork: str, touched: dict, notes: list | None
         with scratch_tree(project, fork, say) as (tree, env):
             reached, said = covered_lines(project, tree, there, env)
     if notes is not None:
-        named = sum(len(n) for n in there.values() if n)
-        whole = sorted(rel for rel, n in there.items() if n is None)
+        cover, table = coverage_config(project) or {}, runners(project)
+        unnamed = sorted(f for (index, _cwd), files in group_files(project, sorted(there)).items()
+                         if not named_coverage(table[index], cover) for f in files if there[f])
+        named = sum(len(n) for rel, n in there.items() if n and rel not in unnamed)
+        outside = sorted(rel for rel, n in there.items() if n is None)
+        whole = [f"{len(fs)} whole file{'s' if len(fs) != 1 else ''} ({why}: {', '.join(fs[:3])})"
+                 for fs, why in ((outside, "a change outside any test"), (unnamed, "no `coverage_named` for their runner"))
+                 if fs]
         notes.append(f"coverage: ran {named} changed test{'s' if named != 1 else ''} by name"
-                     + (f" and {len(whole)} whole file{'s' if len(whole) != 1 else ''} (a change outside any test: "
-                        f"{', '.join(whole[:3])})" if whole else "") + f" at {fork[:9]}")
+                     + "".join(f" and {w}" for w in whole) + f" at {fork[:9]}")
         notes.extend(said)
     return reached
 
