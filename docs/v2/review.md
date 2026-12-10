@@ -55,6 +55,13 @@ Chetan, 2026-12-09, after the comparison with other tools (§0 *Other tools*):
 - **Skills are user-invoked** except the few a request or a chain needs (§3 *Skills and process
   files*).
 
+Chetan, 2026-12-10:
+
+- **A project may carry its own patches to the tool** (release 3b, §3 *The tool*). `/spry:update`
+  replaces the tool whole and re-applies them, stopping on any that no longer applies, and `check`
+  fails on an edit not saved as a patch. Hooks for each command and overrides by name are not
+  taken (§3 *Considered, not taken*); two fresh reviews found no simpler route as safe.
+
 Open items are in §8.
 
 ## 0. Evidence
@@ -499,6 +506,15 @@ Added 2026-12-09, from the other tools (§0 *Other tools*):
   before it goes. Every measure in §0 comes from two projects, both the author's; v2 is for a wider
   audience, and this is the only way spry learns how it runs anywhere else. Content anonymous,
   sender not (§3 *Trying and adopting*).
+- **Patches a project carries to the tool** (release 3b). A project that needs a tool change now
+  has two routes: contribute it and wait for a release, or edit `spry/tool/spry.py` and have the
+  next update overwrite the edit without a word. Both projects' copies match their release
+  exactly today, and every one of the 24 `contribute:` issues so far was a general fix (22 to the
+  tool, #4 and #5 to process files); 17 of 23 shipped within 3 hours. But pulse-v2 once carried two
+  tool patches by hand through every update for 9 days (#12, at 0.39.0). The turnaround is one
+  maintainer and two projects; v2's adopters will not get it, and some requests will be deferred
+  or declined, as #101's lock per control was deferred to 4a. A patch lets them change anything
+  and keep it across updates, and it is the contribution already written.
 
 ## 3. spry v2 — from scratch
 
@@ -904,6 +920,54 @@ the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of
   `spry config --explain` comes in release 4b. `check` refuses only a key spry never had; a key a
   release retires warns until it is removed, as CH-125's did, so a project that skips the removal
   stays green.
+- **Patches a project carries** (release 3b), a queue as Debian's and Electron's are:
+  - **What is true:** the files in `spry/tool/patches/`, plus two hashes the tool writes in config:
+    `tool.stock`, the release as shipped, and `tool.patched`, the tool with every patch applied.
+    No second copy of the tool is kept, and nothing is read from git history.
+  - **Saving one:** the project edits `spry/tool/spry.py`, then `spry.py patch save <name>` writes
+    the diff to `spry/tool/patches/<n>-<name>.patch`. The diff is taken against the installed
+    plugin's tool when its hash is `tool.stock`, and otherwise against the stock copy rebuilt by
+    reversing the saved patches, checked against `tool.stock`. Its header says why and, as
+    Debian's `Forwarded:` does, `contributed: #n`, `declined: #n` or `this project only`.
+  - **An edit never goes unsaved:** `check` fails when the tool's hash is not `tool.patched` —
+    "the tool was edited and not saved: `patch save`". CI runs `check`, so the edit is caught in
+    its own pull request, not at the next update.
+  - **On update:** `/spry:update` rebuilds the old stock copy (reversing the patches, checked
+    against `tool.stock`), puts the new release in place, and `spry.py patch apply` merges each
+    patch in order with `git merge-file`, which needs no history and works in a shallow clone. A
+    conflict stops the update: the agent redoes the patch with the person, or drops it on a yes.
+    Then each patch is saved again against the new release and given a verdict, shown in the
+    update's summary:
+    - **upstream has it:** nothing is left, so it is dropped, and the summary says so;
+    - **partly upstream:** what is left is shown;
+    - **kept**, unchanged; one marked `contributed: #n` whose issue has shipped is shown as
+      "upstream did it differently: review".
+
+    Last, the tool is compiled and `check` and `index --check` run. A patch is never dropped
+    without a word.
+  - **Hooks run the patched tool:** today a hook goes to the vendored copy only when its `VERSION`
+    differs from the plugin's (`agent_hook`), so a patched copy at the same version would be
+    skipped without a word. The tool carries a `PATCHES = <n>` line beside `VERSION`, and the
+    hand-off compares both.
+  - **A patched tool says so:** `spry.py --version` prints `0.120.0 +2 local patches`, as do
+    `status`, `check`'s summary line, `/spry:contribute`'s issues and pace shares, so a report
+    against a patched tool is never read as one against spry. `vendor --diff` says "release + 2
+    patches", not "changed".
+  - **A patch that changes a check is named:** through release 3's module markers, a patch with
+    hunks in `check`, `merge-check`, `gate` or `falsify` is listed in `status` and in the update's
+    ask as "changes a check"; 4b's floor guard counts a new or changed patch as a lowered floor.
+    The same markers say which source module each hunk belongs to, for `/spry:contribute`.
+  - **Patches lead upstream:** `status` lists the patches marked neither `contributed` nor
+    `declined`.
+  - **Where it does not reach:**
+    - a trial runs the plugin's tool, so it has no patches; a trial user contributes;
+    - spry does not test a project's patches: a patch can merge cleanly and still be wrong
+      (*Open*, §8);
+    - an organisation with many repositories forks spry's marketplace (`updating.md` takes any
+      marketplace) and gives its versions a suffix.
+  - **Text that says the tool is never edited** changes in 3b: `updating.md`'s line (80 of 80, so
+    it is replaced, not added to), `changing.md` (24 of 25), the `process-change` skill, and the
+    site's *Maintaining* callout, *Principles* page and FAQ; DESIGN §3 and §19 gain the patches.
 
 ### Distribution
 
@@ -985,7 +1049,8 @@ knowledge files, AGENTS.md and CI. Release 7 adds a trial, from `proposals/trial
   why, how to leave), and after a few changes with the trial's own numbers. Try next, in order:
   review, tests, plan before code.
 - **`/spry:remove`** lists every file spry wrote and every block it added, removes them on a yes,
-  and exists after graduation too, with a longer list: `spry/process/`, `spry/tool/`, the config,
+  and exists after graduation too, with a longer list: `spry/process/`, `spry/tool/` (its
+  patches listed first, with their headers, so one not yet contributed is seen), the config,
   the CI workflow, the git hooks `spry.py hooks` installed in this clone (each clone runs `remove` or
   its hooks call a missing tool; `remove` says so), `CLAUDE.md`'s `@AGENTS.md` line, the deploy
   exclusion, `.github/CODEOWNERS`, the issue forms and the `spry:` labels, and the marked blocks.
@@ -1126,6 +1191,23 @@ of every session. Line counts after release 8 are estimates.
 - **A size hint at slicing** (Taskmaster): deferred until `steps.max_lines` is set from pace.
 - **The process as a declarative schema** (OpenSpec): how `next` may be built inside, not a change
   anyone using spry sees.
+- **Hooks for each tool command, or a local module that overrides the tool's functions by name**
+  (the pluggy style): of the 24 `contribute:` issues, #96 (the formatter before `gate --fast`),
+  and arguably #5 (`index` after a merge) and #90 (UTF-8 for `gh`), fit around a command; the
+  other tool changes were logic inside one, which a hook can only replace whole, and #4 and #5
+  changed process files, not the tool. A hook also
+  makes every function it reaches a contract: release 3's split, the dispatch table and the merged
+  duplicates would break every project's overrides, or never happen. And a hook whose function
+  keeps its shape but changes its meaning breaks without the update seeing it; a patch either
+  applies or it does not. Shell commands around a command are deferred: `checks` already runs a
+  project's own commands inside the gate; revisit when a request comes that a patch serves badly.
+- **A vendor branch or a subtree, merged with git:** both projects squash-merge, which cuts the
+  ancestry a merge needs, and a shallow clone has none.
+- **A second tool the project owns, for its own commands:** it can only add, not change, and it
+  needs an import API, which freezes the tool as hooks do.
+- **The tool run from the plugin, with no vendored copy:** CI runs without an agent or plugin
+  (DESIGN §3).
+- **A guard now, before 3b:** neither project has edited its copy; 3b's `check` is the guard.
 - **A server of spry's own to receive pace shares anonymously:** infrastructure, a privacy policy
   and upkeep, against the one-file standard-library tool. A share goes as an issue from the
   person's account, or by hand.
@@ -1216,14 +1298,14 @@ of every session. Line counts after release 8 are estimates.
 
 ## 6. From here to v2
 
-- Each numbered row is one release, measured with `pace --compare` against the one before. Four
-  rows are not: M is a measure, 3 a control that expects no change, 7 is measured on a cold
-  repository, and 7x with the code map and without. `pace` cannot separate entries inside one release, so a release holds only entries
+- Each numbered row is one release, measured with `pace --compare` against the one before. Five
+  rows are not: M is a measure, 3 a control that expects no change, 3b changes no slice, 7 is
+  measured on a cold repository, and 7x with the code map and without. `pace` cannot separate entries inside one release, so a release holds only entries
   that move different columns; 4, 5 and 8 are split for that.
 - **Contents are in commit order**, and each item is one CH entry; "with" joins what only works
   together.
 - **Every offered entry that changes the tool says what *skip* means.** `/spry:update` replaces the
-  tool whole, so skipping skips only the vendored text: the entry says whether the tool's own
+  tool whole (from 3b, then merges the project's patches back), so skipping skips only the vendored text: the entry says whether the tool's own
   message tells the person what to do, a config switch turns it off, or it is *Adapt only*.
 - Text elsewhere that says "release 4", "5" or "8" means the part of it this table names.
 - Both projects update to each release before the next starts.
@@ -1235,9 +1317,10 @@ of every session. Line counts after release 8 are estimates.
 | 2 | **Cut** | §1 removals; the contradictions; README status; DESIGN §22/§23 → decisions and changelog; CH citations out of DESIGN and the site (§4) | process and DESIGN lines; nothing a project uses lost |
 | 2a | **What a slice writes** | release 1's missing value columns, finding fixed or rejected and Blocker changed the plan; every spry update always a change point on the page; the one-call flag counting only lone reads and searches that could have been batched; the full-gate flag leaving out gates after the code changed, which go to *gates after a rebase*; pace columns computed from history: document lines per 100 code lines (the falsify sidecar counted as its slice's), test lines per source line, by one test/source classifier that 5c's size cap and pace's dated split reuse; gates after a rebase and knowledge lines a brief reads, where the logs allow; pace's *tests lost* counting only the tool's own row | baselines for 4a, 5a, 5b and 5c on both projects, from before them; every flag one a project can act on |
 | 2b | **Context** | skills user-invoked but nine (§3 *Skills and process files*), after counting their starts in the transcripts, `test-all`'s "only when a person asks" with them; `retro` cut, offered alone since `chat.md` names it | description tokens a session (~1,030 → ~300); no chain broken |
-| 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; commands grouped, every old name an alias, vendored text keeping the old names until 8c; the test suite split per module and run in parallel; a Windows run of the tool's tests; the duplicate functions merged; nothing else changes, every test green | not by `pace`: a control expecting no change; test time; size of later diffs |
+| 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; commands grouped, every old name an alias, vendored text keeping the old names until 8c; the test suite split per module and run in parallel; a Windows run of the tool's tests; the duplicate functions merged; the built file marking where each module starts (`# module: gate.py`), which 3b reads; nothing else changes, every test green | not by `pace`: a control expecting no change; test time; size of later diffs |
+| 3b | **Patches a project carries** | `patch save` and `patch apply`, `tool.stock` and `tool.patched` in config, `check` failing on an unsaved edit, `/spry:update` merging each patch with `git merge-file` and giving each a verdict, the `PATCHES` line so hooks run the patched tool, the tool saying it is patched (`--version`, `status`, `check`, `vendor --diff`, contribute issues, pace shares), a patch that changes a check named; the never-edit text replaced in its six places and DESIGN §3 and §19, `updating.md` with no line added — offered alone, *skip*: the project's copy of `updating.md` keeps the old line, and an edit to the tool is still overwritten | not by `pace`, since no slice changes: tests across two real release files (applies, held, partly held, conflict, shallow clone, unsaved edit); a patch made at 3b merges at 4a or stops on its conflict, none lost without a word |
 | 4a | **Gates** | queue on by default with background gates, reading and writing 0.113.0's `.spry/runs/` files, so `runs` and the status line show a run's place in the queue, when it starts and who holds each slot, and `gate --fast` waiting for a slot shows (#91); mend lint; refuse reruns; `falsify run` and the full gate pull in the main branch first when it changed the slice's files; the first failing run's log kept; `status`'s upkeep line saying when `test-all` last ran | full gates with tests a slice (→ 1); gates after a rebase; quiet retries; how far the gate's `expected` time was off |
-| 4b | **CI and config** | `spry/gate` status; `ci.mode`, merged into an adopted project's own workflow; the floor guard; `light.never` tested on the diff's content (a new dependency, a deleted column, a changed contract); the `hooks.*` booleans as one list, migrated in both projects' config; `spry config --explain`, refusing only keys spry never had; migration-number uniqueness as a stack check | CI minutes; suppressions and deleted tests caught |
+| 4b | **CI and config** | `spry/gate` status; `ci.mode`, merged into an adopted project's own workflow; the floor guard, a new or changed `spry/tool/patches/` file counted as a lowered floor, update PRs included; `light.never` tested on the diff's content (a new dependency, a deleted column, a changed contract); the `hooks.*` booleans as one list, migrated in both projects' config; `spry config --explain`, refusing only keys spry never had; migration-number uniqueness as a stack check | CI minutes; suppressions and deleted tests caught |
 | 5a | **Review** | the `### Choices taken` section in the plugin's slice template, merged into both projects' copies, which already have it; design review always, `slices.design_review` removed from both projects' config by migration; Nits collapsed; one reviewer up to N steps; one fix wave; the choices taken alone, listed in the merge ask; the `pace` skill trimmed | review spend; Blockers found |
 | 5b | **Proof** | one baseline file for every ratchet, its migration moving today's `checks.fast` ceilings and `.jscpd-baseline.json` in; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar; `What must keep working` in bugs with pin before change in slices, and design review asking where each new guard lives | falsify hours; survivors → tests; falsify seconds a control; tests lost |
 | 5c | **Written once** | `knowledge/patterns/`, its offer a line of its own in the merge ask; the lean work order with tests shaped at the plan, `### Covers` and `### Follow-ups` gone from new slices; the test-file ceiling; `init`'s shared-code line, its migration writing one a package; conventions and patterns loaded by `applies_to`, after a migration that checks each glob matches the files it means; the size cap counting code only, with an *Adapt* line telling each project what to set in place of its raised cap (connect 2,500, pulse-v2 1,500), and pace's light/full split dated | document lines per 100 code lines; test lines per source line; patterns cited; knowledge lines a brief reads |
@@ -1247,7 +1330,7 @@ of every session. Line counts after release 8 are estimates.
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
 | 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays and `proc --file` for readers outside spry — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
 | 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` | requests a slice; description tokens (~100) |
-| 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
+| 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
 
 The riskiest is 8c, which changes every project's files. It comes last, after the measured releases
 have shown what to keep. Release 7 adds a way in. For projects already on spry it changes the vendored `interview.md` and
@@ -1417,5 +1500,9 @@ Batched small work (`absorbs:`) and `order:` were decided on 2026-12-07 (*Decide
 - **The code map's worth:** shipped only on a gain in helpers written again, files read or tokens.
 - **A conventions budget an area,** so the page costs less than it saves.
 - **The figures on trial's bar:** review's and conventions' costs measured on pulse-v2 slices first.
+- **A patch that merges cleanly and is wrong** (3b): upstream changes what the patch relied on and
+  `git merge-file` reports success. 3b runs `check` and `index --check` and shows each verdict;
+  whether the tool should ship a small self-test a project can run after an update is settled by
+  3b's design review.
 - **No tenth model-started skill:** the transcripts' Skill-tool starts, counted before 2b, show
   that nothing outside the nine is started by the model.
