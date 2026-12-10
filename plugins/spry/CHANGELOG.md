@@ -204,3 +204,6 @@ Format:
   file, and now writes the finished controls' rows (`--record`) before it exits 130; a survivor
   `--before` had not checked is `pending`. Before, the stop returned before any row was written:
   18 finished controls were lost on one stop (#101).
+- CH-146 · Falsify's estimate is kept per mode — a `--whole` run is logged as one, and the estimate,
+  the lock's long-run slot and the status line's time left use the median of the same mode's runs.
+  One median for both printed 9 seconds a control for a `--whole` run that took 70–150 (#101).

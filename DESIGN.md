@@ -675,6 +675,10 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   prints `estimate · <controls> · <test-file runs> · about <time>` for a change to those tests,
   from the guards they reach (with `falsify.coverage`) or the code they import, and each file's
   usual seconds (the step log, §17, else JUnit). `test-review` and `tidy` size their tasks by it.
+- **The time a control takes is kept per mode** (CH-146). A `--whole` run logs `whole: true`; the
+  estimate before the lock, the lock's long-run slot and the status line's time left take the median
+  of the last five runs of the same mode. One median for both printed 9 seconds a control for a
+  `--whole` run that took 70–150 (#101).
 - **A run in pieces** (§28). `falsify run --for 30m` stops starting controls when the
   time is up — the time waited for the lock aside — records what it ran (`--record`, which it
   needs; never `--replace`, which would drop the earlier pieces' rows), lets go of the lock and
