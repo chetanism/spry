@@ -281,6 +281,19 @@ search is <code>find</code>; the <a href="#pace">pace</a> page is at <code>/-/pa
 <p>Tokens come from Claude Code's session logs. An agent that writes none gets the time report without them.</p>
 <p>It measures and never judges. <a href="skills.html#sprypace"><code>/spry:pace</code></a> has a fresh agent read the page and propose what to change.</p>
 
+<h3 id="runs">runs</h3>
+<p>Lists the heavy runs in this clone, gates and falsify, each with its step, how many of how many,
+and about how long is left, then the machine's load. Reads only. See
+<a href="../design/gate.html">the gate</a>.</p>
+<pre><code>spry runs</code></pre>
+
+<h3 id="statusline">statusline</h3>
+<p>Claude Code's status line: the heavy run in the session's folder and how many others, from the JSON
+Claude Code sends on stdin; nothing when none runs. <code>--install</code> sets it in
+<code>.claude/settings.local.json</code>, refreshed every 5 seconds, keeping a status line you had
+(it runs first); <code>--remove</code> puts that back.</p>
+<pre><code>spry statusline [--install | --remove] [--after &lt;command&gt;]</code></pre>
+
 <h3 id="hooks">hooks</h3>
 <p>Installs git hooks, per clone, that refresh <code>.spry/view/</code> after a checkout or pull
 that changed the plan or a test.</p>

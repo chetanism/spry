@@ -404,6 +404,19 @@ first so a slow one never runs only to be thrown away by a lint error.
   once, each slot its own file (`x.lock`, `x.lock.2`); a run whose usual time — the gate's step
   medians, the falsify estimate — is `long` minutes or more, or unknown, takes only the first, so a
   short run never waits behind a long one and two long ones never run together.
+- **A heavy run says how far it has got.** While a gate (fast or full) or a falsify run lasts, it
+  keeps `.spry/runs/<pid>.json` in the main checkout up to date: what it is, its branch, its step
+  and *k of n* (falsify's controls), the time left — the usual time of the step and of those after
+  it, or of the controls left over the workers — and, while it waits for the lock, who holds it. It
+  is written when something changes, never on a timer: a reader works out the time since, and a
+  step past its usual time is said. The file goes when the run ends; a reader removes one whose
+  process is gone. `spry.py runs` lists them with the machine's load; `spry.py statusline` is
+  Claude Code's status line — the run in the session's folder, how many others, "machine busy" when
+  the load passes the cores — and `statusline --install` sets it, per person, in the main
+  checkout's `.claude/settings.local.json` with `refreshInterval: 5`, so it moves while the session
+  waits. A status line already set runs first and is kept; `--remove` puts it back. A plugin
+  cannot set the status line, and nothing else shows a background run without the agent reading
+  it. The gate logs its estimate as `expected`, so the estimates can be checked against the times.
 - **A branch that changed only test files** (and documents) runs those files through their falsify
   runners instead of the affected tests — a test file cannot break another package's tests — and
   stamps green, marked `tests-only`, so it stands in for CI at a merge like any pass. It takes the
@@ -994,7 +1007,7 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
-| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. A session `run` started is let through |
+| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
 - **One switch each**, `hooks.<key>` in `spry.config.json`, off when missing. `SPRY_HOOKS=off` turns all of them off for one session.
