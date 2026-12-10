@@ -1,0 +1,795 @@
+"""Tests of the plan: status, links, IDs, claims; `python3 tests/test_spry.py` runs every file."""
+from common import *  # noqa: F401,F403
+
+
+class Status(Base):
+    def done(self, t, ident):
+        p = t.project()
+        return p.done(p.items[ident])
+
+    def test_rolls_up_when_everything_is_proven(self):
+        t = self.tree()
+        for ident in ("SL-1", "S-1", "F-1", "E-1", "M-1"):
+            self.assertTrue(self.done(t, ident), ident)
+
+    def test_story_not_done_without_proof(self):
+        t = self.tree(**{"src/a.test.ts": "nothing\n"})
+        self.assertFalse(self.done(t, "S-1"))
+        self.assertFalse(self.done(t, "M-1"))
+
+    def test_story_not_done_while_a_slice_is_open(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="open")})
+        self.assertFalse(self.done(t, "S-1"))
+
+    def test_manual_pass_proves_and_a_later_fail_unproves(self):
+        log = "---\ntitle: c\naudience: 4\n---\n# c\n\n## Check log\n\n| Date | AC | Build | By | Result | Notes |\n|---|---|---|---|---|---|\n| 2026-10-01 | AC-1 | x | Q | pass | |\n"
+        t = self.tree(**{"src/a.test.ts": "nothing\n", f"{S}/checks.md".replace("/", "__"): log})
+        self.assertTrue(self.done(t, "S-1"))
+        t = self.tree(**{f"{S}/checks.md".replace("/", "__"): log + "| 2026-10-03 | AC-1 | y | Q | fail | |\n"})
+        self.assertFalse(self.done(t, "S-1"), "a failed manual check outranks a test")
+
+    def test_each_scenario_keeps_its_own_latest_run(self):
+        head = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n### AC-1 · At the desk\n\n1. a → b\n\n"
+                "### AC-1 · By post\n\n1. a → b\n\n## Check log\n\n"
+                "| Date | AC | Scenario | Build | By | Result | Notes |\n|---|---|---|---|---|---|---|\n"
+                "| 2026-10-01 | AC-1 | at the  desk | x | Q | fail | B-9 |\n"
+                "| 2026-10-02 | AC-1 | By post | x | Q | pass | |\n")
+        key = f"{S}/checks.md".replace("/", "__")
+        t = self.tree(**{"src/a.test.ts": "nothing\n", key: head})
+        self.assertFalse(self.done(t, "S-1"), "a pass of one scenario does not hide a failure of another")
+        self.assertEqual(t.project().manual["S-1"]["AC-1"][:4], ("2026-10-01", "x", "Q", "fail"))
+        t = self.tree(**{"src/a.test.ts": "nothing\n", key: head + "| 2026-10-03 | AC-1 | At the desk | y | Q | pass | |\n"})
+        self.assertTrue(self.done(t, "S-1"))
+        t = self.tree(**{"src/a.test.ts": "nothing\n", key: head + "| 2026-10-03 | AC-1 | | y | Q | pass | |\n"})
+        self.assertTrue(self.done(t, "S-1"), "a row naming no scenario is a run of the whole criterion")
+        t = self.tree(**{key: head + "| 2026-10-03 | AC-1 | By bus | y | Q | pass | |\n"})
+        self.assertTrue(any("scenario `By bus`, and no scenario for AC-1" in p for p in t.problems()))
+
+    def test_dropped_children_are_not_counted(self):
+        t = self.tree(**{f"{F}/S-2-x/README.md".replace("/", "__"): story("S-2", state="dropped")})
+        self.assertTrue(self.done(t, "F-1"))
+
+    def test_draft_is_never_done(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", state="draft")})
+        self.assertFalse(self.done(t, "F-1"))
+
+    def test_tasks_do_not_count_toward_parent(self):
+        task = item("T-1")
+        t = self.tree(**{f"{M}/tasks/T-1-x/README.md".replace("/", "__"): task})
+        self.assertTrue(self.done(t, "M-1"))
+        self.assertFalse(self.done(t, "T-1"))
+
+    def test_tasks_and_bugs_count_in_the_work_not_the_done(self):
+        t = self.tree(**{f"{M}/tasks/T-1-x/README.md".replace("/", "__"): item("T-1"),
+                         f"{M}/tasks/T-1-x/SL-2-b.md".replace("/", "__"): slice_("SL-2"),
+                         f"{F}/bugs/B-1-x/README.md".replace("/", "__"): item("B-1"),
+                         f"{E}/tasks/T-2-x/README.md".replace("/", "__"): item("T-2", state="dropped")})
+        p = t.project()
+        self.assertTrue(p.done(p.items["M-1"]), "an open bug never unfinishes its milestone")
+        self.assertEqual(p.work(p.items["M-1"]), {"story": (1, 1), "task": (1, 1), "bug": (0, 1)})
+        self.assertEqual(p.progress(p.items["M-1"]), "1 of 1 epics done · stories 1 of 1 · all work 2 of 3 · 1 open bug")
+        self.assertEqual(p.progress(p.items["F-1"]), "1 of 1 stories done · all work 1 of 2 · 1 open bug",
+                         "no stories figure where the count is stories")
+        self.assertEqual(spry.coverage_block(p, os.path.join(t.root, "spry", "COVERAGE.md")).count(
+            "| All work: stories, tasks and bugs | 2 | 0 | 3 | 67% |"), 1)
+
+    def test_no_work_figures_without_tasks_or_bugs(self):
+        p = self.tree().project()
+        self.assertEqual(p.progress(p.items["M-1"]), "1 of 1 epics done")
+
+    def test_unknown_level(self):
+        with self.assertRaises(SystemExit):
+            spry.status(self.tree().project(), "chapter")
+
+    def test_status_prints_tree(self):
+        out = spry.status(self.tree().project(), None)
+        self.assertIn("M-1 Title of M-1", out)
+        self.assertIn("slice SL-1", out)
+
+    def test_a_big_plan_is_cut_to_the_levels_that_fit(self):
+        original = spry.STATUS_LINES
+        spry.STATUS_LINES = 3
+        self.addCleanup(setattr, spry, "STATUS_LINES", original)
+        p = self.tree().project()
+        out = spry.status(p, None)
+        self.assertNotIn("slice SL-1", out)
+        self.assertIn("deeper: `status <ID>` for one branch", out)
+        self.assertIn("slice SL-1", spry.status(p, None, everything=True))
+        self.assertIn("slice SL-1", spry.status(p, None, "S-1"))
+        self.assertTrue(spry.status(p, None, "S-1").startswith("S-1 "))
+
+
+class Link(Base):
+    def test_link_sets_and_adds_fields_and_refuses_a_non_number(self):
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="open")})
+        path = spry.link_slice(t.project(), "SL-1", {"pr": "#42", "branch": "sl-1-a"})
+        with open(path) as handle:
+            head = handle.read().split("\n---\n")[0]
+        self.assertIn("pr: 42\n", head + "\n")
+        self.assertIn("branch: sl-1-a", head)
+        self.assertEqual(head.count("pr:"), 1)
+        with self.assertRaises(SystemExit):
+            spry.link_slice(t.project(), "SL-1", {"pr": "next"})
+        with self.assertRaisesRegex(SystemExit, "link S-1 --issue"):
+            spry.link_slice(t.project(), "SL-1", {"issue": "7"})
+
+    def test_covers_under_a_bug_says_what_to_do(self):
+        bug = item("B-1").replace("state: ready", "state: ready")
+        t = self.tree(**{f"{S}/bugs/B-1-x/README.md".replace("/", "__"): bug,
+                         f"{S}/bugs/B-1-x/SL-1-a.md".replace("/", "__"): slice_("SL-1")})
+        self.assertProblem(t.problems(), "B-1 is a bug, not a story — leave `covers: []`")
+
+
+class Work(Base):
+    """What one person built: their closed slices in a range, under the item each builds."""
+    T, S2 = f"{F}/tasks/T-1-t", f"{F}/S-2-x"
+
+    def key(self, path):
+        return path.replace("/", "__")
+
+    def team_tree(self, **changes):
+        return self.tree(**{"spry__spry.config.json": json.dumps(TEAM), **changes})
+
+    def test_groups_closed_slices_newest_first_with_what_others_did_and_what_is_open(self):
+        t = self.team_tree(**{
+            self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", closed="2026-10-02"), "Ravi"),
+            self.key(f"{S}/SL-2-b.md"): owned(slice_("SL-2", closed="2026-10-04"), "Asha"),
+            self.key(f"{S}/SL-6-f.md"): owned(slice_("SL-6", closed="2026-10-05"), ""),
+            self.key(f"{self.T}/README.md"): item("T-1"),
+            self.key(f"{self.T}/SL-3-c.md"): owned(slice_("SL-3", covers="[]", closed="2026-10-09"), "ravi"),
+            self.key(f"{self.T}/SL-4-d.md"): owned(slice_("SL-4", covers="[]", closed="2026-09-20"), "Ravi"),
+            self.key(f"{self.T}/SL-5-e.md"): owned(slice_("SL-5", covers="[]", closed=""), "Ravi"),
+            self.key(f"{self.S2}/README.md"): story("S-2"),
+            self.key(f"{self.S2}/SL-7-g.md"): owned(slice_("SL-7", state="open"), "Ravi")})
+        report = spry.work(t.project(), "ravi-dev", "2026-10-01", "2026-10-31")
+        self.assertEqual(report["owner"], "Ravi")
+        self.assertEqual([(i["id"], [s["id"] for s in i["slices"]]) for i in report["items"]],
+                         [("T-1", ["SL-3"]), ("S-1", ["SL-1"])])
+        self.assertEqual(report["items"][1]["others"], {"": 1, "Asha": 1})
+        self.assertEqual(report["items"][1]["part_of"], ["M-1 Title of M-1", "E-1 Title of E-1", "F-1 Title of F-1"])
+        self.assertEqual([(s["id"], s["state"]) for s in report["in_progress"]], [("SL-7", "open")])
+        self.assertEqual((report["unowned"], report["undated"]), (["SL-6"], ["SL-5"]))
+        text = spry.work_text(report)
+        self.assertIn("# Work by Ravi · 2026-10-01 to 2026-10-31\n\n2 slices closed, under 2 items.", text)
+        self.assertIn("## S-1 Title of S-1\n\nstory · ", text)
+        self.assertIn("- SL-1 Slice SL-1 — closed 2026-10-02\n- also closed here: 1 with no owner, 1 by Asha", text)
+        self.assertIn("## In progress now\n\n- SL-7 Slice SL-7 — open · S-2 Title of S-2", text)
+        self.assertIn("1 slice closed in this range names no owner, so may be missing here: SL-6", text)
+        self.assertIn("1 of Ravi's closed slices has no `closed:` date and is left out: SL-5", text)
+
+    def test_work_under_a_dropped_story_still_counts_and_a_claim_is_in_progress(self):
+        t = self.team_tree(**{
+            self.key(f"{S}/README.md"): story("S-1").replace("state: ready", "state: dropped"),
+            self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", closed="2026-10-02"), "Ravi"),
+            self.key(f"{S}/SL-2-b.md"): owned(slice_("SL-2", state="dropped"), "Ravi"),
+            self.key(f"{S}/SL-3-c.md"): owned(slice_("SL-3", state="closed", closed="2026-10-03"), "asha-k"),
+            self.key(f"{self.S2}/README.md"): story("S-2"),
+            self.key(f"{self.S2}/SL-4-d.md"): owned(slice_("SL-4", state="planned"), "Ravi").replace(
+                "pr: 1\n", "pr: 1\nbranch: sl-4-d\n")})
+        report = spry.work(t.project(), "Ravi", "2026-10-01", "2026-10-31")
+        self.assertEqual([[s["id"] for s in i["slices"]] for i in report["items"]], [["SL-1"]])
+        self.assertEqual(report["items"][0]["others"], {"Asha": 1})
+        self.assertEqual([(s["id"], s["state"]) for s in report["in_progress"]], [("SL-4", "claimed")])
+
+    def test_nobody_by_that_name_and_dates_that_are_not_dates(self):
+        t = self.tree()
+        self.assertIn("No slice names Bob as its owner. Owners: A.",
+                      spry.work_text(spry.work(t.project(), "Bob", "2026-10-01", "2026-10-31")))
+        for since, until in (("last week", "2026-10-31"), ("2026-02-31", "2026-10-31"), ("2026-10-31", "2026-10-01")):
+            with self.assertRaises(SystemExit):
+                spry.work(t.project(), "A", since, until)
+
+    def test_cli_prints_text_or_json(self):
+        t = self.tree()
+        for extra, expect in (([], "## S-1 Title of S-1"), (["--json"], '"owner": "A"')):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(spry.main(["--root", t.root, "work", "A", "--since", "2026-10-01", *extra]), 0)
+            self.assertIn(expect, out.getvalue())
+
+
+class Owner(Base):
+    """A slice's owner is who built it: set at open, required at merge, filled once from PRs for old slices."""
+
+    def key(self, path):
+        return path.replace("/", "__")
+
+    def head(self, t, name="SL-1-a.md"):
+        with open(os.path.join(t.root, S, name)) as handle:
+            return handle.read().split("\n---\n")[0]
+
+    def test_link_takes_a_member_by_name_or_login_and_refuses_anyone_else(self):
+        t = self.tree(**{"spry__spry.config.json": json.dumps(TEAM),
+                         self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", state="open"), "")})
+        with contextlib.redirect_stdout(io.StringIO()):
+            spry.main(["--root", t.root, "link", "SL-1", "--owner", "RAVI-DEV"])
+        self.assertIn("owner: Ravi", self.head(t))
+        with self.assertRaises(SystemExit) as caught:
+            spry.main(["--root", t.root, "link", "SL-1", "--owner", "Bob"])
+        self.assertIn("Bob is not in team.members — one of: Asha, Ravi", str(caught.exception.code))
+
+    def test_bare_owner_is_the_person_git_names_here(self):
+        t = self.tree(**{"spry__spry.config.json": json.dumps(TEAM),
+                         self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", state="open"), "")})
+        run = git_repo(t.root)
+        run("config", "user.name", "Someone Else")
+        run("config", "user.email", "asha-k@example.com")
+        with contextlib.redirect_stdout(io.StringIO()):
+            spry.main(["--root", t.root, "link", "SL-1", "--owner"])
+        self.assertIn("owner: Asha", self.head(t))
+        run("config", "user.email", "x@example.com")
+        with self.assertRaises(SystemExit) as caught:
+            spry.main(["--root", t.root, "link", "SL-1", "--owner"])
+        self.assertIn("match no one in team.members", str(caught.exception.code))
+        solo = self.tree(**{self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", state="open"), "")})
+        git_repo(solo.root)("config", "user.name", "Chetan")
+        self.assertEqual(spry.whoami(solo.project()), "Chetan")
+
+    def test_check_warns_on_an_open_slice_and_merge_check_blocks_a_closed_one_without_an_owner(self):
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", state="open"), "<name>")})
+        warnings = [str(p) for p in spry.check(t.project()) if p.level == "warning"]
+        self.assertProblem(warnings, "open without an `owner:`")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1"), "")})
+        self.assertIn(("block", "no `owner:` — who built it: `link SL-1 --owner`"), spry.merge_check(t.project(), "SL-1"))
+        self.assertIn(("ok", "built by A"), spry.merge_check(self.tree().project(), "SL-1"))
+
+
+class Branch(Base):
+    """Generated blocks on a branch: only the main branch gets them."""
+
+    def setUp(self):
+        self.t = self.tree(**{"spry__BACKLOG.md": BACKLOG_PAGE})
+        spry.index(self.t.project(), dry=False)
+        self.run_git = git_repo(self.t.root)
+        self.run_git("switch", "-qc", "sl-9-x")
+        self.feature = os.path.join(self.t.root, F, "README.md")
+
+    def drift(self):
+        return [(os.path.basename(p), name) for p, name, _, _ in spry.block_drift(self.t.project(), "main")]
+
+    def test_a_block_the_branch_changed_is_refused_and_restored(self):
+        with open(self.feature) as handle:
+            text = handle.read()
+        with open(self.feature, "w") as handle:
+            handle.write(text.replace("| ready |", "| draft |") + "\nWritten on the branch.\n")
+        self.assertEqual(self.drift(), [("README.md", "children")])
+        project = self.t.project()
+        spry.changed_blocks(project, "main")
+        self.assertTrue(any("`spry:children` block differs from main" in str(p) for p in project.problems))
+        self.assertEqual(spry.restore_blocks(self.t.project(), "main"), [f"{F}/README.md"])
+        with open(self.feature) as handle:
+            self.assertEqual(handle.read(), text + "\nWritten on the branch.\n")
+
+    def test_main_branch_merged_in_is_not_drift(self):
+        self.run_git("switch", "-q", "main")
+        with open(self.feature) as handle:
+            text = handle.read()
+        with open(self.feature, "w") as handle:
+            handle.write(text.replace("| ready |", "| draft |"))
+        self.run_git("commit", "-qam", "chore(spry): refresh progress")
+        self.run_git("switch", "-q", "sl-9-x")
+        self.run_git("merge", "-q", "main")
+        self.run_git("switch", "-q", "main")
+        with open(self.feature, "w") as handle:
+            handle.write(text.replace("| ready |", "| dropped |"))
+        self.run_git("commit", "-qam", "chore(spry): refresh progress again")
+        self.run_git("switch", "-q", "sl-9-x")
+        self.assertEqual(self.drift(), [])
+
+    def test_view_writes_both_pages_and_skips_when_nothing_relevant_changed(self):
+        written = spry.view(self.t.project())
+        self.assertEqual(written, [".spry/view/BACKLOG.md", ".spry/view/COVERAGE.md", ".spry/view/DONE.md"])
+        with open(os.path.join(self.t.root, ".spry/view/COVERAGE.md")) as handle:
+            text = handle.read()
+        self.assertIn("by `spry view`. Not committed.", text)
+        self.assertIn("(../../spry/plan/M-1-m/README.md)", text)
+        with open(os.path.join(self.t.root, "notes.txt"), "w") as handle:
+            handle.write("x")
+        self.run_git("add", "-A")
+        self.run_git("commit", "-qm", "notes")
+        self.assertEqual(spry.view(self.t.project(), since="HEAD~1"), [])
+        self.assertEqual(len(spry.view(self.t.project(), since="HEAD~1~1~1")), 3)
+
+    def test_hooks_install_keep_others_and_remove(self):
+        os.makedirs(os.path.join(self.t.root, "spry", "tool"))
+        shutil.copy(spry.__file__, os.path.join(self.t.root, "spry", "tool", "spry.py"))
+        hooks = os.path.join(self.t.root, ".git", "hooks")
+        with open(os.path.join(hooks, "post-merge"), "w") as handle:
+            handle.write("#!/bin/sh\necho mine\n")
+        out = spry.hooks(self.t.project())
+        self.assertEqual(out[0], "wrote: post-checkout")
+        self.assertTrue(out[1].startswith("kept: post-merge is not spry's"))
+        with open(os.path.join(hooks, "post-checkout")) as handle:
+            self.assertIn("view --since \"$since\"", handle.read())
+        self.run_git("switch", "-q", "main")
+        self.assertTrue(os.path.isfile(os.path.join(self.t.root, ".spry/view/BACKLOG.md")))
+        self.assertEqual(spry.hooks(self.t.project(), remove=True), ["removed: post-checkout"])
+        self.assertTrue(os.path.isfile(os.path.join(hooks, "post-merge")))
+
+
+class History(Base):
+    KEPT = "> writ slice summary, as written.\n\n# Slice SL-WD2 — summary\n\nA patron can rotate [x](nope.md) the signing secret.\n"
+
+    def test_check_skips_kept_history(self):
+        t = self.tree(**{"spry__history__writ__slices__SL-WD2.md": self.KEPT})
+        self.assertEqual(t.problems(), [])
+
+    def test_find_lists_history_after_current_documents(self):
+        t = self.tree(**{"spry__history__writ__slices__SL-WD2.md": self.KEPT,
+                         "spry__knowledge__secrets.md": "---\ntitle: Secrets\nsummary: s\naudience: 6\n---\n# Secrets\n\n## Rotate\n\nRotate the signing secret.\n"})
+        hits = spry.find(t.project(), "signing secret")
+        self.assertEqual(hits[0][0], "spry/knowledge/secrets.md")
+        self.assertEqual(hits[-1][0], "spry/history/writ/slices/SL-WD2.md")
+        self.assertTrue(hits[-1][2].startswith("history · "))
+
+
+class Related(Base):
+    def test_open_slice_on_same_files(self):
+        t = self.tree(**{
+            f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="open", plan="- `src/loans/lend.ts` — x\n"),
+            f"{S}/SL-2-b.md".replace("/", "__"): slice_("SL-2", state="planned", plan="- `src/loans/lend.ts` — y\n"),
+        })
+        out = spry.related(t.project(), os.path.join(t.root, S, "SL-2-b.md"))
+        self.assertIn("SL-1 Slice SL-1", out)
+        self.assertIn("same files: src/loans/lend.ts", out)
+        self.assertIn("## Parents\n- S-1", out)
+
+
+class Next(Base):
+    def test_a_folder_that_failed_to_load_keeps_its_number(self):
+        t = self.tree(**{f"{F}/S-7-broken/notes.txt".replace("/", "__"): "x"})
+        self.assertEqual(spry.next_id(t.project(), "story"), "S-8")
+
+    def test_next(self):
+        p = self.tree().project()
+        self.assertEqual(spry.next_id(p, "story"), "S-2")
+        self.assertEqual(spry.next_id(p, "bug"), "B-1")
+
+
+class New(Base):
+    def tree_with_process(self):
+        t = self.tree()
+        shutil.copytree(os.path.join(REPO, "plugins", "spry", "process"), os.path.join(t.root, "spry", "process"))
+        return t
+
+    def test_creates_each_type_in_its_place(self):
+        t = self.tree_with_process()
+        made = {
+            "story": spry.new_item(t.project(), "story", "F-1", "Refuse at the limit", "Asha"),
+            "slice": spry.new_item(t.project(), "slice", "S-1", "Second slice"),
+            "task": spry.new_item(t.project(), "task", "M-1", "Set up CI"),
+            "bug": spry.new_item(t.project(), "bug", "F-1", "Wrong date"),
+            "decision": spry.new_item(t.project(), "decision", None, "Keep it", today="2026-10-08"),
+        }
+        rel = {k: os.path.relpath(v, t.root) for k, v in made.items()}
+        self.assertEqual(rel["story"], f"{F}/S-2-refuse-at-the-limit/README.md")
+        self.assertEqual(rel["slice"], f"{S}/SL-2-second-slice.md")
+        self.assertEqual(rel["task"], f"{M}/tasks/T-1-set-up-ci/README.md")
+        self.assertEqual(rel["bug"], f"{F}/bugs/B-1-wrong-date/README.md")
+        self.assertEqual(rel["decision"], "spry/knowledge/decisions/D-1-keep-it.md")
+        with open(made["story"]) as handle:
+            text = handle.read()
+        self.assertIn("id: S-2\ntitle: Refuse at the limit\nstate: draft\nowner: Asha", text)
+        self.assertIn("# S-2 · Refuse at the limit", text)
+        self.assertEqual(t.problems(), [], "a fresh draft and a planned slice pass check")
+
+    def test_documents_without_ids(self):
+        t = self.tree_with_process()
+        p = t.project()
+        checks = spry.new_item(p, "checks", "S-1", "x")
+        self.assertEqual(os.path.relpath(checks, t.root), f"{S}/checks.md")
+        with open(checks) as handle:
+            self.assertIn("# Checks · S-1 · Title of S-1", handle.read())
+        conv = spry.new_item(p, "convention", None, "Domain code")
+        self.assertEqual(os.path.relpath(conv, t.root), "spry/knowledge/conventions/domain-code.md")
+        self.assertTrue(os.path.isfile(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md")))
+        ext = spry.new_item(p, "external", None, "Lookups are rate-limited", dependency="Open Library", today="2026-10-08")
+        self.assertEqual(os.path.relpath(ext, t.root), "spry/knowledge/external/open-library/lookups-are-rate.md")
+        with open(ext) as handle:
+            text = handle.read()
+        self.assertIn("dependency: Open Library", text)
+        self.assertIn("observed: 2026-10-08", text)
+        with open(os.path.join(t.root, "spry/knowledge/external/open-library/INDEX.md")) as handle:
+            self.assertIn("# Open Library", handle.read())
+        audit = spry.new_item(p, "audit", None, "Security audit — M-1", today="2026-10-08")
+        self.assertEqual(os.path.relpath(audit, t.root), "spry/knowledge/audits/2026-10-08-security-audit-m-1.md")
+        with self.assertRaises(SystemExit):
+            spry.new_item(p, "external", None, "x")
+        with self.assertRaises(SystemExit):
+            spry.new_item(p, "checks", "F-1", "x")
+
+    def test_scenario_for_a_missing_criterion(self):
+        checks = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n### AC-1 · fine\n\n### AC-5 · gone\n\n"
+                  "### AC-1, AC-6 · second named\n")
+        t = self.tree(**{f"{S}/checks.md".replace("/", "__"): checks})
+        problems = t.problems()
+        self.assertTrue(any("scenario for AC-5" in p for p in problems), problems)
+        self.assertTrue(any("scenario for AC-6" in p for p in problems), "every AC a heading names is checked")
+        self.assertFalse(any("AC-1" in p for p in problems), problems)
+
+    def test_refuses_wrong_parent(self):
+        t = self.tree_with_process()
+        with self.assertRaises(SystemExit):
+            spry.new_item(t.project(), "story", "M-1", "x")
+        with self.assertRaises(SystemExit):
+            spry.new_item(t.project(), "slice", "F-1", "x")
+
+    def test_slug(self):
+        self.assertEqual(spry.slugify("Lend a book — at the Desk!"), "lend-a-book-at-the")
+        self.assertLessEqual(len(spry.slugify("word " * 30)), 20)
+
+
+class PrBody(Base):
+    def test_work_order_without_guides(self):
+        text = slice_("SL-1").replace("### Plan\n", "### Plan\n\n<!-- guide: one bullet per file -->\n- `a.ts` — x\n")
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): text})
+        body = spry.pr_body(t.project(), "SL-1")
+        self.assertTrue(body.startswith("**SL-1 Slice SL-1** · S-1 Title of S-1"))
+        self.assertIn("## Work order", body)
+        self.assertIn("- `a.ts` — x", body)
+        self.assertNotIn("guide", body)
+
+
+    def test_reviewer_page_comes_first(self):
+        text = slice_("SL-1").replace("### Plan", "### Plan\n\n- x\n\n## Close summary\n\n### Falsify\n\n"
+                                      "| Control | Mutation | Expect | Result |\n|---|---|---|---|\n"
+                                      "| g | m | S-1/AC-1 | caught |\n| h | m | S-1/AC-1 | survived — logged only |\n\n### Plan2")
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): text})
+        body = spry.pr_body(t.project(), "SL-1")
+        self.assertLess(body.index("## For the reviewer"), body.index("## Work order"))
+        self.assertIn("- `S-1/AC-1` — x · y · z — 1 test", body)
+        self.assertIn("- **Falsify:** 1 of 2 caught\n  - `h` — survived — logged only", body)
+
+
+class Shared(unittest.TestCase):
+    """`mint: main` — two clones of one remote: IDs taken and slices claimed on the remote main branch."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.remote = os.path.join(self.tmp, "remote.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
+        files = base()
+        files["spry/spry.config.json"] = json.dumps({**CONFIG, "mint": "main"})
+        files[f"{S}/SL-2-b.md"] = slice_("SL-2", state="planned", check=False)
+        seed = Tree(files).root
+        self.addCleanup(shutil.rmtree, seed, True)
+        shutil.copytree(os.path.join(REPO, "plugins", "spry", "process"), os.path.join(seed, "spry", "process"))
+        run = git_repo(seed)
+        run("push", "-q", self.remote, "main")
+        self.a, self.b = self.clone("a"), self.clone("b")
+
+    def clone(self, name):
+        root = os.path.join(self.tmp, name)
+        subprocess.run(["git", "clone", "-q", self.remote, root], check=True)
+        for key, value in (("user.email", "t@t"), ("user.name", name)):
+            self.git(root, "config", key, value)
+        return root
+
+    def git(self, root, *args):
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def remote_head(self):
+        return self.git(self.remote, "rev-parse", "main")
+
+    def worktrees(self, root):
+        return len(self.git(root, "worktree", "list").splitlines())
+
+    def refused(self, call):
+        with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
+            call()
+        return str(caught.exception.code)
+
+    def test_two_sessions_at_once_get_different_numbers_with_one_retry(self):
+        self.git(self.a, "switch", "-qc", "sl-7-a")
+        self.git(self.b, "switch", "-qc", "sl-8-b")
+        real, raced, made = spry.git, [], {}
+
+        def git(root, *args, **kw):
+            if "push" in args and not raced:
+                raced.append(True)  # b takes a number between a's commit and a's push
+                made["b"] = spry.mint(spry.Project(self.b), "task", "M-1", "Second")
+            return real(root, *args, **kw)
+
+        spry.git = git
+        self.addCleanup(setattr, spry, "git", real)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            made["a"] = spry.mint(spry.Project(self.a), "task", "M-1", "First")
+        self.assertIn("trying again (1/5)", err.getvalue())
+        self.assertEqual(err.getvalue().count("trying again"), 1)
+        self.assertEqual((os.path.basename(os.path.dirname(made["b"])), os.path.basename(os.path.dirname(made["a"]))),
+                         ("T-1-second", "T-2-first"))
+        self.assertEqual((self.worktrees(self.a), self.worktrees(self.b)), (1, 1))
+        for root, path in ((self.a, made["a"]), (self.b, made["b"])):
+            with open(path, "a") as handle:
+                handle.write("\nFilled in on the branch.\n")
+            self.git(root, "commit", "-qam", "fill")
+        self.git(self.b, "push", "-q", "origin", "sl-8-b")
+        self.git(self.a, "fetch", "-q")
+        self.git(self.a, "switch", "-q", "main")
+        self.git(self.a, "merge", "-q", "--ff-only", "origin/main")
+        self.git(self.a, "merge", "-q", "--no-edit", "sl-7-a")
+        self.git(self.a, "merge", "-q", "--no-edit", "origin/sl-8-b")
+        self.assertEqual([str(p) for p in spry.check(spry.Project(self.a)) if p.level == "error"], [])
+
+    def test_real_processes_at_once_in_two_worktrees_of_one_clone(self):
+        tool = os.path.join(REPO, "plugins", "spry", "tool", "spry.py")
+        made = []
+        for round_ in range(3):
+            roots = [os.path.join(self.tmp, f"w{round_}{n}") for n in "xy"]
+            for n, root in enumerate(roots):
+                self.git(self.a, "worktree", "add", "-q", "-b", f"sl-{round_}{n}-w", root, "origin/main")
+            procs = [subprocess.Popen([sys.executable, tool, "--root", root, "new", "task", "--parent", "M-1",
+                                       "--title", os.path.basename(root)], stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True) for root in roots]
+            for proc in procs:
+                out, err = proc.communicate(timeout=120)
+                self.assertEqual(proc.returncode, 0, err)
+                made.append(out.strip().split("/tasks/")[1].split("-")[1])
+            self.git(self.a, "fetch", "-q")
+        self.assertEqual(sorted(made, key=int), [str(n) for n in range(1, 7)])
+        self.assertEqual(self.worktrees(self.a), 7)
+
+    def test_staged_files_or_a_main_branch_ahead_refuse_before_pushing(self):
+        head = self.remote_head()
+        with open(os.path.join(self.a, "notes.txt"), "w") as handle:
+            handle.write("x")
+        self.git(self.a, "add", "notes.txt")
+        self.assertIn("files are staged", self.refused(lambda: spry.mint(spry.Project(self.a), "task", "M-1", "X")))
+        self.git(self.a, "commit", "-qm", "local only")
+        self.assertIn("your `main` has commits", self.refused(lambda: spry.mint(spry.Project(self.a), "task", "M-1", "X")))
+        self.assertEqual((self.remote_head(), self.worktrees(self.a)), (head, 1))
+
+    def test_on_the_main_branch_the_new_item_arrives_fast_forward(self):
+        path = spry.mint(spry.Project(self.a), "bug", "F-1", "Wrong date")
+        self.assertTrue(os.path.isfile(path))
+        self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), self.remote_head())
+        self.assertEqual(self.git(self.a, "log", "-1", "--format=%s"), "docs(plan): new B-1 Wrong date")
+
+    def test_offline_or_refused_writes_nothing(self):
+        head, before = self.remote_head(), self.git(self.a, "status", "--porcelain")
+        self.git(self.a, "remote", "set-url", "origin", os.path.join(self.tmp, "nowhere.git"))
+        self.assertIn("cannot fetch `main` from origin", self.refused(lambda: spry.mint(spry.Project(self.a), "task", "M-1", "X")))
+        self.git(self.a, "remote", "set-url", "origin", self.remote)
+        hook = os.path.join(self.remote, "hooks", "pre-receive")
+        with open(hook, "w") as handle:
+            handle.write("#!/bin/sh\necho protected >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        self.assertIn("origin refused the push to `main`", self.refused(lambda: spry.mint(spry.Project(self.a), "task", "M-1", "X")))
+        self.assertEqual((self.remote_head(), self.git(self.a, "status", "--porcelain")), (head, before))
+        self.assertFalse(os.path.exists(os.path.join(self.a, M, "tasks")))
+        self.assertEqual(self.worktrees(self.a), 1)
+
+    def test_a_parent_not_yet_on_the_main_branch_is_refused(self):
+        self.assertIn("F-9 is not on origin/main yet", self.refused(lambda: spry.mint(spry.Project(self.a), "story", "F-9", "X")))
+        self.assertEqual(self.worktrees(self.a), 1)
+
+    def test_a_second_claim_is_refused_naming_the_branch_and_release_frees_it(self):
+        self.assertEqual(spry.claim(spry.Project(self.a), "SL-2", owner="Asha"), "sl-2-b")
+        self.assertEqual(self.git(self.a, "branch", "--show-current"), "sl-2-b")
+        self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), self.remote_head())
+        said = self.refused(lambda: spry.claim(spry.Project(self.b), "SL-2"))
+        self.assertIn("SL-2 is taken: claimed on `sl-2-b` by Asha", said)
+        self.assertEqual(self.git(self.b, "branch", "--show-current"), "main")
+        self.git(self.b, "pull", "-q", "--ff-only")
+        project = spry.Project(self.b)
+        self.assertEqual([row[0].id for row in spry.backlog(project)["progress"]], ["SL-2"])
+        self.assertEqual(spry.release(project, "SL-2"), "sl-2-b")
+        self.assertEqual(spry.claim(spry.Project(self.b), "SL-2", switch=False), "sl-2-b")
+        self.assertEqual(self.git(self.b, "branch", "--show-current"), "main")
+
+    def test_a_bare_claim_names_its_owner_or_writes_nothing(self):
+        """CH-90: a claim on the main branch always names who holds it."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            spry.main(["--root", self.a, "claim", "SL-2", "--no-switch"])
+        self.assertEqual(out.getvalue().strip(), "SL-2 claimed by a on main; branch `sl-2-b`")
+        self.assertIn("planned_by: a\n", self.git(self.remote, "show", f"main:{S}/SL-2-b.md"))  # CH-105
+        self.git(self.b, "pull", "-q", "--ff-only")
+        spry.release(spry.Project(self.b), "SL-2")
+        self.git(self.b, "branch", "-D", "sl-2-b") if self.git(self.b, "branch", "--list", "sl-2-b") else None
+        self.git(self.a, "branch", "-D", "sl-2-b")
+        config = os.path.join(self.a, "spry", "spry.config.json")
+        with open(config, "w") as handle:
+            handle.write(json.dumps({**TEAM, "mint": "main"}))
+        head = self.remote_head()
+        said = self.refused(lambda: spry.main(["--root", self.a, "claim", "SL-2", "--no-switch"]))
+        self.assertIn("match no one in team.members — pass --owner <name>, one of: Asha, Ravi", said)
+        self.assertEqual(self.remote_head(), head)
+
+    def test_claim_reads_the_main_branch_and_refuses_an_existing_branch_before_pushing(self):
+        spry.mint(spry.Project(self.b), "slice", "S-1", "Fresh")
+        self.assertEqual(spry.claim(spry.Project(self.a), "SL-3", switch=False), "sl-3-fresh")  # a never pulled it
+        head = self.remote_head()
+        self.git(self.b, "branch", "sl-2-b")
+        self.assertIn("a branch `sl-2-b` exists here", self.refused(lambda: spry.claim(spry.Project(self.b), "SL-2")))
+        self.git(self.b, "push", "-q", "origin", "sl-2-b")
+        self.git(self.b, "branch", "-D", "sl-2-b")
+        self.assertIn("`origin/sl-2-b` exists", self.refused(lambda: spry.claim(spry.Project(self.a), "SL-2")))
+        with open(os.path.join(self.a, "notes.txt"), "w") as handle:
+            handle.write("x")
+        self.git(self.a, "add", "notes.txt")
+        self.git(self.a, "commit", "-qm", "n")
+        with open(os.path.join(self.a, "notes.txt"), "w") as handle:
+            handle.write("y")
+        self.assertIn("uncommitted changes", self.refused(lambda: spry.claim(spry.Project(self.a), "SL-1")))
+        self.assertEqual(self.remote_head(), head)
+
+    def test_nothing_is_checked_out_no_hook_runs_and_the_git_config_is_unchanged(self):
+        with open(os.path.join(self.a, "big.txt"), "w") as handle:
+            handle.write("not needed to take a number")
+        self.git(self.a, "add", "big.txt")
+        self.git(self.a, "commit", "-qm", "outside spry")
+        self.git(self.a, "push", "-q", "origin", "main")
+        fired = os.path.join(self.tmp, "fired")
+        for name in ("post-checkout", "pre-commit", "post-commit", "pre-push"):
+            hook = os.path.join(self.a, ".git", "hooks", name)
+            with open(hook, "w") as handle:
+                handle.write(f"#!/bin/sh\necho {name} >> {fired}\n")
+            os.chmod(hook, 0o755)
+        config = self.git(self.a, "config", "--list", "--local")
+        status, before = self.git(self.a, "status", "--porcelain"), self.remote_head()
+        real, opened = spry.read, []
+
+        def read(path):
+            opened.append(path)
+            return real(path)
+
+        spry.read = read
+        self.addCleanup(setattr, spry, "read", real)
+        project = spry.Project(self.a, load=False)
+        opened.clear()
+
+        def step(names):
+            self.assertEqual(names.project.config["mint"], "main")
+            return None, "docs(plan): new T-1 Sparse", {f"{M}/tasks/T-1-sparse/README.md": "---\nid: T-1\n---\n"}
+
+        _, commit, _ = spry.on_main(project, step)
+        self.assertEqual(opened, [], "on_main opened a file in the tree")
+        self.assertFalse(os.path.exists(fired), "a project hook ran")
+        self.assertEqual(self.git(self.a, "config", "--list", "--local"), config)
+        self.assertEqual(self.git(self.a, "status", "--porcelain"), status)
+        self.assertEqual(self.remote_head(), commit)
+        self.assertEqual(self.git(self.a, "show", f"{commit}:{M}/tasks/T-1-sparse/README.md"), "---\nid: T-1\n---")
+        listed = self.git(self.a, "ls-tree", "-r", "--name-only", commit).splitlines()
+        self.assertIn("big.txt", listed, "files outside spry/ stay in the commit")
+        self.assertEqual(self.worktrees(self.a), 1)
+        self.assertEqual(self.git(self.a, "log", "-1", "--format=%P", commit), before)
+
+    def test_new_opens_only_the_files_it_needs(self):
+        real, opened = spry.read, []
+
+        def read(path):
+            opened.append(os.path.relpath(path, self.a))
+            return real(path)
+
+        spry.read = read
+        self.addCleanup(setattr, spry, "read", real)
+        with contextlib.redirect_stdout(io.StringIO()):
+            spry.main(["--root", self.a, "new", "task", "--parent", "M-1", "--title", "Fast"])
+        self.assertEqual(opened, [os.path.join("spry", "spry.config.json")])
+        self.assertTrue(os.path.isfile(os.path.join(self.a, M, "tasks", "T-1-fast", "README.md")))
+
+    def test_a_batch_is_one_commit_numbered_on_with_parents_from_the_same_batch(self):
+        batch = os.path.join(self.tmp, "batch.json")
+        with open(batch, "w") as handle:
+            json.dump([{"key": "f", "type": "feature", "parent": "E-1", "title": "Renew"},
+                       {"type": "story", "parent": "f", "title": "Renew a loan", "owner": "Asha"},
+                       {"type": "story", "parent": "f", "title": "Refuse a renewal"},
+                       {"type": "story", "parent": "F-1", "title": "Elsewhere"}], handle)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(spry.main(["--root", self.a, "new", "--batch", batch]), 0)
+        self.assertEqual([p.rsplit("/", 2)[-2] for p in out.getvalue().split()],
+                         ["F-2-renew", "S-2-renew-a-loan", "S-3-refuse-a-renewal", "S-4-elsewhere"])
+        self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), self.remote_head())
+        self.assertEqual(self.git(self.a, "rev-list", "--count", "HEAD"), "2")
+        self.assertEqual(self.git(self.a, "log", "-1", "--format=%s"), "docs(plan): new F-2, S-2, S-3, S-4")
+        with open(os.path.join(self.a, E, "F-2-renew", "S-2-renew-a-loan", "README.md")) as handle:
+            self.assertIn("owner: Asha", handle.read())
+        with contextlib.redirect_stdout(io.StringIO()):
+            spry.main(["--root", self.a, "new", "slice", "--parent", "S-2", "--title", "One", "--title", "Two"])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.a, E, "F-2-renew", "S-2-renew-a-loan"))),
+                         ["README.md", "SL-3-one.md", "SL-4-two.md"])
+        self.assertEqual([str(p) for p in spry.check(spry.Project(self.a)) if p.level == "error"], [])
+
+    def test_a_batch_that_fails_check_or_names_a_missing_parent_writes_nothing(self):
+        head = self.remote_head()
+        entries = [{"type": "story", "parent": "F-1", "title": "Fine", "owner": None, "key": None},
+                   {"type": "story", "parent": "F-1", "title": "Ask a patron", "owner": None, "key": None}]
+        said = self.refused(lambda: spry.mint_batch(spry.Project(self.a), entries))
+        self.assertIn("the glossary says `Member`", said)
+        self.assertIn("S-3-ask-a-patron", said)
+        entries[1] = {"type": "story", "parent": "nope", "title": "X", "owner": None, "key": None}
+        self.assertIn("nope is not on origin/main yet", self.refused(lambda: spry.mint_batch(spry.Project(self.a), entries)))
+        self.assertEqual(self.remote_head(), head)
+        self.assertFalse(os.path.exists(os.path.join(self.a, F, "S-2-fine")))
+        for bad in ([], [{"type": "story"}], [{"type": "story", "title": "x", "key": "S-1"}],
+                    [{"type": "story", "title": "x", "colour": "red"}], [{"type": "story", "title": 5}],
+                    [{"type": ["story"], "title": "x"}], [{"type": "story", "title": "x", "parent": "f"},
+                                                         {"type": "feature", "title": "y", "key": "f"}]):
+            self.assertIn("--batch", self.refused(lambda: spry.batch_entries(bad)))
+
+    def test_a_race_retries_the_whole_batch(self):
+        real, raced = spry.git, []
+
+        def git(root, *args, **kw):
+            if "push" in args and not raced:
+                raced.append(True)
+                spry.mint(spry.Project(self.b), "story", "F-1", "Theirs")
+            return real(root, *args, **kw)
+
+        spry.git = git
+        self.addCleanup(setattr, spry, "git", real)
+        with contextlib.redirect_stderr(io.StringIO()):
+            paths = spry.mint_batch(spry.Project(self.a), [
+                {"type": "story", "parent": "F-1", "title": t, "owner": None, "key": None} for t in ("One", "Two")])
+        self.assertEqual([p.rsplit("/", 2)[-2] for p in paths], ["S-3-one", "S-4-two"])
+
+    def test_a_subfolder_with_glob_characters_is_checked_out(self):
+        folder = "docs [v2]*"
+        os.makedirs(os.path.join(self.a, folder))
+        self.git(self.a, "mv", "spry", os.path.join(folder, "spry"))
+        self.git(self.a, "commit", "-qm", "move spry")
+        self.git(self.a, "push", "-q", "origin", "main")
+        path = spry.mint(spry.Project(os.path.join(self.a, folder)), "task", "M-1", "Moved")
+        self.assertTrue(path.endswith("T-1-moved/README.md"))
+        self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), self.remote_head())
+
+    def test_local_numbers_count_empty_and_hidden_folders_as_the_old_walk_did(self):
+        with open(os.path.join(self.a, "spry", "spry.config.json"), "w") as handle:
+            handle.write(json.dumps({**CONFIG, "mint": "local"}))
+        os.makedirs(os.path.join(self.a, "spry", "plan", "M-2-empty"))
+        os.makedirs(os.path.join(self.a, "spry", "plan", ".old", "M-7-x"))
+        self.assertTrue(spry.mint(spry.Project(self.a), "milestone", None, "Fresh").endswith("M-8-fresh/README.md"))
+
+    def test_local_mint_behaves_as_before(self):
+        with open(os.path.join(self.a, "spry", "spry.config.json"), "w") as handle:
+            handle.write(json.dumps({**CONFIG, "mint": "local"}))
+        head = self.remote_head()
+        path = spry.mint(spry.Project(self.a), "task", "M-1", "Local")
+        self.assertTrue(path.endswith("T-1-local/README.md"))
+        self.assertEqual(self.remote_head(), head)
+        self.assertEqual(spry.claim(spry.Project(self.a), "SL-2"), "sl-2-b")
+        self.assertEqual(self.remote_head(), head)
+
+    def test_check_base_names_a_number_both_branches_took(self):
+        for root in (self.a, self.b):
+            with open(os.path.join(root, "spry", "spry.config.json"), "w") as handle:
+                handle.write(json.dumps({**CONFIG, "mint": "local"}))
+            self.git(root, "commit", "-qam", "local")
+        self.git(self.a, "switch", "-qc", "sl-7-a")
+        spry.mint(spry.Project(self.a), "task", "M-1", "Mine")
+        self.git(self.a, "mv", S, f"{F}/S-1-renamed")  # a moved item is not a collision
+        self.git(self.a, "add", "-A")
+        self.git(self.a, "commit", "-qm", "mine")
+        spry.mint(spry.Project(self.b), "task", "M-1", "Theirs")
+        self.git(self.b, "add", "-A")
+        self.git(self.b, "commit", "-qm", "theirs")
+        self.git(self.b, "push", "-q", "--force", "origin", "main")
+        self.git(self.a, "fetch", "-q")
+        project = spry.Project(self.a)
+        spry.id_collisions(project, "origin/main")
+        self.assertEqual([p.message.split(" — ")[0] for p in project.problems],
+                         [f"T-1 is also {M}/tasks/T-1-theirs/README.md on origin/main"])
+
+
+class Stage(unittest.TestCase):
+    """CH-105: a slice's stage, from its file alone."""
+
+    def test_each_stage_and_who_holds_it(self):
+        work = "## Work order\n\n## Close summary\n\n### What changed\n\n<!-- guide: x -->\n\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n"
+        cases = [({"state": "planned", "planned_by": "L"}, "", ("planning", "L")),
+                 ({"state": "open", "planned_by": "L"}, work, ("needs a builder", "L")),
+                 ({"state": "open", "planned_by": "L", "owner": "<name>"}, work, ("needs a builder", "L")),
+                 ({"state": "open", "owner": "R"}, work, ("building", "R")),
+                 ({"state": "open", "owner": "R"}, work.replace("<!-- guide: x -->", "- Nothing."), ("closing", "R")),
+                 ({"state": "open", "owner": "R", "closed_by": "A"}, work, ("closing", "A")),
+                 ({"state": "closed", "owner": "R"}, work, ("ready to merge", "R"))]
+        for fm, text, want in cases:
+            self.assertEqual(spry.slice_stage(fm, text), want, fm)
+
+
+if __name__ == "__main__":
+    unittest.main()

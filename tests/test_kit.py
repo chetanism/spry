@@ -1,0 +1,388 @@
+"""Tests of vendor, install, proc, find, and the release's own checks; `python3 tests/test_spry.py` runs every file."""
+from common import *  # noqa: F401,F403
+
+
+class Vendor(unittest.TestCase):
+    def test_copies_process_and_tool_and_refuses_to_overwrite(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        spry.vendor(root)
+        self.assertTrue(os.path.isfile(os.path.join(root, "spry", "process", "templates", "story.md")))
+        self.assertTrue(os.path.isfile(os.path.join(root, "spry", "tool", "spry.py")))
+        with self.assertRaises(SystemExit):
+            spry.vendor(root)
+        spry.vendor(root, force=True)
+
+
+class VendorDiff(unittest.TestCase):
+    def test_lists_changed_new_and_local_files(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        spry.vendor(root)
+        self.assertEqual(spry.vendor_diff(root), [])
+        with open(os.path.join(root, "spry", "process", "chat.md"), "a") as handle:
+            handle.write("\n- a local rule\n")
+        os.remove(os.path.join(root, "spry", "process", "writing.md"))
+        with open(os.path.join(root, "spry", "process", "ours.md"), "w") as handle:
+            handle.write("x")
+        self.assertEqual(spry.vendor_diff(root), ["changed: process/chat.md", "new in spry: process/writing.md",
+                                                  "only in project: process/ours.md"])
+
+
+class Scrub(Base):
+    def test_finds_private_words(self):
+        config = dict(CONFIG, product="Shelf", team={"members": [{"name": "Asha", "github": "asha-k"}]})
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config)})
+        path = os.path.join(t.root, "issue.md")
+        with open(path, "w") as handle:
+            handle.write("Shelf lets a patron borrow.\nAsk asha-k at a@b.io\nA member is generic now.\nClean line.\n")
+        hits = spry.scrub(t.project(), path)
+        found = {w.split(" ")[0] for _, w in hits}
+        self.assertEqual(found, {"Shelf", "patron", "asha-k", "a@b.io", "member"})
+        self.assertNotIn(4, [n for n, _ in hits])
+
+
+class Draw(unittest.TestCase):
+    """A walk is replayable only if (seed, counter) alone decides every choice."""
+
+    CHOICES = [f"operator {i}" for i in range(14)]
+
+    def test_same_seed_and_counter_same_choice(self):
+        self.assertEqual(spry.draw("abc", "3", self.CHOICES, "pick"), spry.draw("abc", "3", self.CHOICES, "pick"))
+
+    def test_counter_changes_the_choice(self):
+        picks = {spry.draw("abc", str(n), self.CHOICES, "pick")[0] for n in range(30)}
+        self.assertGreater(len(picks), 5)
+
+    def test_sample_is_distinct_and_shuffle_is_a_permutation(self):
+        sample = spry.draw("abc", "1", self.CHOICES, "sample", 5)
+        self.assertEqual(len(set(sample)), 5)
+        self.assertEqual(sorted(spry.draw("abc", "1", self.CHOICES, "shuffle")), sorted(self.CHOICES))
+
+    def test_int_in_range(self):
+        self.assertTrue(all(0 <= int(spry.draw("s", str(n), [], "int", 6)[0]) < 6 for n in range(50)))
+
+    def test_cli_needs_no_project(self):
+        out = subprocess.run([sys.executable, spry.__file__, "draw", "abc", "3", "--pick"], input="a\nb\nc\n",
+                             capture_output=True, text=True, cwd=tempfile.gettempdir())
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), spry.draw("abc", "3", ["a", "b", "c"], "pick")[0])
+
+
+class Windows(unittest.TestCase):
+    """The Windows paths, taken on any machine by setting `spry.WINDOWS`."""
+
+    def setUp(self):
+        from unittest import mock
+        self.mock = mock
+        patcher = mock.patch.object(spry, "WINDOWS", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_cmd_takes_double_quotes_not_single(self):
+        self.assertEqual(spry.shell_quote("tests/a.py"), "tests/a.py")
+        self.assertEqual(spry.shell_quote("tests/a b.py"), '"tests/a b.py"')
+        self.assertEqual(spry.shell_quote("tests/a&b.py"), '"tests/a&b.py"')
+        with self.assertRaises(spry.PlanError):
+            spry.shell_quote("tests/%PATH%.py")
+
+    def test_a_timeout_stops_the_whole_tree(self):
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        with self.mock.patch.object(spry.subprocess, "run") as run:
+            spry.stop_group(proc)
+        self.assertEqual(run.call_args[0][0], ["taskkill", "/T", "/F", "/PID", str(proc.pid)])
+        self.assertIsNotNone(proc.returncode, "the shell itself is stopped too")
+
+    def test_a_refused_symlink_becomes_a_junction_or_says_what_to_do(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        source, link = os.path.join(root, "node_modules"), os.path.join(root, "w1", "node_modules")
+        os.makedirs(source)
+        refused = OSError("A required privilege is not held by the client")
+        with self.mock.patch.object(spry.os, "symlink", side_effect=refused), \
+                self.mock.patch.object(spry.subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, "", "")
+            spry.borrow(source, link, "node_modules", pnpm=False)
+            self.assertEqual(run.call_args[0][0], ["cmd", "/c", "mklink", "/J", os.path.normpath(link),
+                                                   os.path.normpath(source)])
+            run.return_value = subprocess.CompletedProcess([], 1, "", "no")
+            with self.assertRaises(spry.PlanError) as caught:
+                spry.borrow(source, link, "node_modules", pnpm=False)
+            self.assertIn("Developer Mode", str(caught.exception))
+            with self.mock.patch.object(spry, "WINDOWS", False), self.assertRaises(OSError):
+                spry.borrow(source, link, "node_modules", pnpm=False)
+
+    def test_cleanup_removes_a_borrowed_link_never_what_it_points_at(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        source, link = os.path.join(root, "node_modules"), os.path.join(root, "w1", "node_modules")
+        os.makedirs(source)
+        open(os.path.join(source, "kept"), "w").close()
+        os.makedirs(os.path.dirname(link))
+        os.symlink(source, link)
+        self.assertTrue(spry.unborrow(link))
+        self.assertFalse(os.path.lexists(link))
+        self.assertTrue(os.path.isfile(os.path.join(source, "kept")))
+        self.assertTrue(spry.unborrow(link), "nothing borrowed is nothing to remove")
+        os.makedirs(link)
+        self.assertFalse(spry.unborrow(link), "a real folder on Windows: leave it to rmtree, not git")
+
+    def test_written_files_keep_lf(self):
+        path = os.path.join(tempfile.mkdtemp(), "a.md")
+        self.addCleanup(shutil.rmtree, os.path.dirname(path))
+        spry.write(path, "one\ntwo\n")
+        with open(path, "rb") as handle:
+            self.assertEqual(handle.read(), b"one\ntwo\n")
+
+
+class Kit(unittest.TestCase):
+    """Versions and the changelog agree, so /spry:update has something true to compare against."""
+
+    def test_the_tool_is_what_its_modules_build(self):
+        out = subprocess.run([sys.executable, os.path.join(REPO, "src", "build.py"), "--check"],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    def test_every_command_is_listed_once(self):
+        self.assertEqual(sorted(spry.COMMAND_ORDER), sorted(spry.COMMANDS))
+        self.assertEqual(len(spry.COMMAND_ORDER), len(set(spry.COMMAND_ORDER)))
+
+    def test_versions_and_baseline_agree(self):
+        plugin = os.path.join(REPO, "plugins", "spry")
+        with open(os.path.join(plugin, ".claude-plugin", "plugin.json")) as handle:
+            version = json.load(handle)["version"]
+        with open(os.path.join(plugin, "process", "templates", "spry.config.json")) as handle:
+            template = json.load(handle)
+        import re
+        with open(os.path.join(plugin, "changelog", "0.x.md")) as handle:
+            frozen = re.findall(r"^## CH-(\d+) · .*\n+- \*\*Date:\*\* \S+ · \*\*Version:\*\* (\S+)", handle.read(), re.M)
+        self.assertEqual([int(n) for n, _v in frozen], list(range(1, 121)), "0.x holds CH-1 to CH-120, frozen (CH-121)")
+        with open(os.path.join(plugin, "CHANGELOG.md")) as handle:
+            changelog = handle.read().split("\n## ", 1)[1]   # the releases, after the format's own example lines
+        releases = re.split(r"^## ", "## " + changelog, flags=re.M)[1:]
+        self.assertTrue(releases)
+        numbers = [n for n, _v in frozen]
+        for release in releases:
+            self.assertRegex(release, r"^\d+\.\d+\.\d+ · \d{4}-\d{2}-\d{2}\n", "a release is `## <version> · <date>`")
+            alone = re.findall(r"^### CH-(\d+) · ", release, re.M)
+            tool = re.findall(r"^- CH-(\d+) · .+ — ", release.split("### Taken with the tool", 1)[1], re.M) \
+                if "### Taken with the tool" in release else []
+            self.assertTrue(alone or tool, f"release {release.split()[0]} carries no entry")
+            numbers += sorted(alone + tool, key=int)
+        numbers = [int(n) for n in numbers]
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)), "CH numbers run 1, 2, 3 … with none reused")
+        self.assertEqual(spry.VERSION, version)
+        self.assertEqual(template["spry"], version)
+        self.assertEqual(template["spry_baseline"], f"CH-{numbers[-1]}", "a new project starts at the last entry")
+        self.assertEqual(releases[-1].split(" ·")[0], version, "the last release is the current version")
+
+    # Lines each process file may hold. A session reads these on every slice and every request
+    # reads them again, so a rule added is paid for until it is cut. Over budget → cut or merge
+    # something first; raise a number only with the reason in the commit message.
+    PROCESS_BUDGETS = {"slicing.md": 400, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
+                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 192, "qa.md": 70,
+                       "setup.md": 115, "updating.md": 80, "compacting.md": 75, "audits.md": 60, "contributing.md": 55,
+                       "recording.md": 45, "changing.md": 25, "tidying.md": 75}
+
+    def test_every_process_file_keeps_to_its_line_budget(self):
+        folder = os.path.join(REPO, "plugins", "spry", "process")
+        files = sorted(f for f in os.listdir(folder) if f.endswith(".md"))
+        self.assertEqual(sorted(self.PROCESS_BUDGETS), files, "every process file has a budget, and no budget is left over")
+        for name in files:
+            with open(os.path.join(folder, name)) as handle:
+                lines = len(handle.read().split("\n")) - 1
+            self.assertLessEqual(lines, self.PROCESS_BUDGETS[name],
+                                 f"{name} has {lines} lines, over its budget of {self.PROCESS_BUDGETS[name]} — cut or merge a rule "
+                                 "before adding one")
+
+    def test_the_reviewer_agent_cannot_edit(self):
+        """CH-85: the plugin's reviewer is read-only by its tools, and every command it names exists."""
+        path = os.path.join(REPO, "plugins", "spry", "agents", "reviewer.md")
+        with open(path) as handle:
+            text = handle.read()
+        self.assertTrue(text.startswith("---\nname: reviewer\n"))
+        tools = re.search(r"^tools: (.*)$", text, re.M).group(1).split(", ")
+        self.assertEqual(tools, ["Bash", "Read", "Grep", "Glob"])
+        for kind in re.findall(r"proc --for ([\w-]+)", text):
+            self.assertIn(kind, spry.PROC_FOR)
+
+    def test_every_skill_names_files_that_exist(self):
+        import re
+        plugin = os.path.join(REPO, "plugins", "spry")
+        for name in os.listdir(os.path.join(plugin, "skills")):
+            with open(os.path.join(plugin, "skills", name, "SKILL.md")) as handle:
+                text = handle.read()
+            self.assertTrue(text.startswith(f"---\nname: {name}\n"), name)
+            for ref in re.findall(r"`(?:spry|<plugin root>)/process/([\w/.-]+\.md)`", text):
+                self.assertTrue(os.path.isfile(os.path.join(plugin, "process", ref)), f"{name} names {ref}")
+
+
+class Find(Base):
+    def test_ranks_the_section_that_matters(self):
+        t = self.tree(**{"spry__knowledge__decisions__D-1-x.md":
+                         "---\nid: D-1\ntitle: Store the due date\nsummary: s\n---\n# D-1\n\n## Decision\n\n- The due date is stored on the loan.\n"})
+        hits = spry.find(t.project(), "due date")
+        self.assertEqual(hits[0][0], "spry/knowledge/decisions/D-1-x.md")
+        self.assertIn("D-1 Store the due date › Decision", hits[0][2])
+        self.assertEqual(spry.find(t.project(), "nothing-like-this"), [])
+
+    def test_index_follows_edits(self):
+        t = self.tree()
+        self.assertEqual(spry.find(t.project(), "zebra"), [])
+        with open(os.path.join(t.root, F, "README.md"), "a") as handle:
+            handle.write("\n## Notes\n\n- A zebra crossing.\n")
+        self.assertEqual(spry.find(t.project(), "zebra")[0][0], f"{F}/README.md")
+
+    def test_plain_search_without_fts(self):
+        t = self.tree(**{f"{F}/README.md".replace("/", "__"): item("F-1", body="## Notes\n\n- A zebra crossing.\n")})
+        p = t.project()
+        hits = spry.find_plain(p, spry.searchable_files(p), ["zebra"], 5)
+        self.assertEqual(hits[0][0], f"{F}/README.md")
+
+
+class Install(unittest.TestCase):
+    def test_generic_writes_every_skill_and_lists_them_in_agents_md(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        skills = sorted(os.listdir(os.path.join(REPO, "plugins", "spry", "skills")))
+        spry.install(root)
+        self.assertEqual(sorted(f[:-3] for f in os.listdir(os.path.join(root, "spry", "skills"))), skills)
+        self.assertEqual(sorted(os.listdir(root)), ["AGENTS.md", "spry"], "nothing for any other agent")
+        spry.install(root, "generic")
+        with open(os.path.join(root, "AGENTS.md")) as handle:
+            agents = handle.read()
+        self.assertEqual(agents.count("<!-- spry:skills -->"), 1, "a second install replaces the block")
+        self.assertIn("`/spry:story`", agents)
+
+
+class Codeowners(Base):
+    def test_owners_by_role(self):
+        config = dict(CONFIG, team={"members": [{"name": "A", "github": "a", "roles": ["product"]},
+                                                {"name": "B", "github": "b", "roles": ["developer", "product"]}],
+                                    "review": {"spry/plan/**": ["product"], "src/**": ["developer"], "ops/**": ["ops"]}})
+        p = self.tree(**{"spry__spry.config.json": json.dumps(config)}).project()
+        text = spry.codeowners(p)
+        self.assertIn("/spry/plan/** @a @b\n", text)
+        self.assertIn("/src/** @b\n", text)
+        self.assertNotIn("ops", text)
+        self.assertTrue(any("ops/**" in str(x) for x in p.problems))
+
+
+class Slowest(Base):
+    def test_reads_junit(self):
+        t = self.tree(**{"reports__junit.xml": '<testsuite><testcase file="a.test.ts" name="fast" time="0.1"/>'
+                                               '<testcase file="b.test.ts" name="slow" time="3.5"/></testsuite>'})
+        out = spry.slowest(t.project(), "reports/junit.xml", 5)
+        self.assertTrue(out.startswith("2 tests, 3.6s in total"))
+        self.assertLess(out.index("slow"), out.index("fast"))
+
+
+class Proc(Base):
+    """`proc` (CH-72): only the sections of a process file a skill needs."""
+
+    TEXT = ("---\ntitle: P\naudience: 8\n---\n# P\n\nOpening rule.\n\n## Open — `/spry:x`\n\nopen body\n\n"
+            "### Sub\n\nsub body\n\n## Close\n\nclose body\n")
+
+    def test_the_opening_and_each_section_named_with_what_is_under_it(self):
+        t = self.tree(**{"spry__process__p.md": self.TEXT})
+        out = spry.proc(t.project(), "p", ["open"])
+        self.assertEqual(out, "# P\n\nOpening rule.\n\n## Open — `/spry:x`\n\nopen body\n\n### Sub\n\nsub body\n")
+        self.assertIn("close body", spry.proc(t.project(), "p.md", ["Clo"]), "a heading's first words match")
+        self.assertEqual(spry.proc(t.project(), "p", [], listing=True), "Open · 8 lines\n  Sub · 4 lines\nClose · 4 lines\n")
+        with self.assertRaises(SystemExit) as caught:
+            spry.proc(t.project(), "p", ["Merge"])
+        self.assertIn("its sections: Open, Close", str(caught.exception))
+
+    def test_every_skill_names_sections_that_exist(self):
+        import shlex
+        plugin = os.path.join(REPO, "plugins", "spry")
+        t = self.tree()
+        shutil.copytree(os.path.join(plugin, "process"), os.path.join(t.root, "spry", "process"))
+        seen = 0
+        for name in os.listdir(os.path.join(plugin, "skills")):
+            with open(os.path.join(plugin, "skills", name, "SKILL.md")) as handle:
+                text = " ".join(handle.read().split())
+            for call in re.findall(r"`python3 spry/tool/spry\.py proc ([^`]+)`", text):
+                words = shlex.split(call.split(";")[0])
+                if words[0] == "--for":
+                    continue   # counted below
+                spry.proc(t.project(), words[0], words[1:])
+                seen += 1
+            for extra in re.findall(r"adding `([^`]+)`", text):
+                file = re.search(r"spry\.py proc (\w+)", text).group(1)
+                spry.proc(t.project(), file, shlex.split(extra))
+            for skill in re.findall(r"spry\.py (?:proc --for|brief SL-<n> --as) ([\w-]+)", text):
+                self.assertEqual(skill, name, "a skill asks for its own reading")
+                spry.proc_for(t.project(), skill)
+                seen += 1
+        self.assertGreaterEqual(seen, 9)
+
+    def test_proc_for_prints_all_a_skill_reads_before_it_starts(self):
+        """CH-82: one call, not one per file. CH-88: steps are in the sections themselves; a project
+        whose `slicing.md` still has *Steps* apart gets it too."""
+        t = self.tree()
+        out = spry.proc_for(t.project(), "slice-close")
+        for part in ("## Close — `/spry:slice-close [SL-n]`", "## When to stop and ask", "## While building",
+                     "# Writing rules", "# Chat rules"):
+            self.assertIn(part, out)
+        self.assertNotIn("\n## Steps —", out)
+        self.assertNotIn("\n## Plan —", out, "only the sections the skill runs")
+        self.assertIn("`spry.py step SL-<n> --commit`", spry.proc_for(t.project(), "slice-build"))
+        old = self.tree(**{"spry__process__slicing.md": "# Slicing\n\n## When to stop and ask\n\na\n\n## Build — x\n\nb\n\n"
+                                                         "## While building\n\nc\n\n## Steps — `slices.mode: steps`\n\nd\n"})
+        self.assertIn("## Steps — `slices.mode: steps`", spry.proc_for(old.project(), "slice-build"))
+        p = t.project()
+        self.assertIn("# Conflict check", spry.proc_for(p, "slice-plan"))
+        self.assertIn("## Merge", spry.proc_for(p, "merge"))
+        with self.assertRaises(SystemExit) as caught:
+            spry.proc_for(p, "status")
+        self.assertIn("proc --for takes: slice-open, slice-plan, slice-build, slice-close, merge, review-slice", str(caught.exception))
+        self.assertIn("### b. Plan", spry.proc_for(p, "review-plan"))
+        self.assertNotIn("### a. Slice", spry.proc_for(p, "review-plan"))
+        self.assertIn("### c. Other", spry.proc_for(p, "review-other"))
+
+    def test_a_brief_for_a_skill_ends_with_what_it_reads_first(self):
+        """CH-82: `brief --as` carries the parent, the feature, `related` and the procedure, so a plan
+        session asks for none of them one call at a time; without `--as` the brief is as it was."""
+        t = self.tree(**{f"{S}__SL-2-b.md": slice_("SL-2", state="planned")})
+        p = t.project()
+        out = spry.brief(p, "SL-2", skill="slice-plan")
+        self.assertIn(f"## Story — `{S}/README.md`", out)
+        self.assertIn("| AC-1 | x | y | z |", out, "the parent, whole")
+        self.assertNotIn("<!-- spry:proof -->", out, "generated blocks left out")
+        self.assertIn(f"## Feature — `{F}/README.md`", out)
+        self.assertIn("## Related — the conflict check starts here", out)
+        self.assertIn("### Siblings", out)
+        self.assertIn("## Procedure\n\n# Slicing", out)
+        self.assertIn("## Plan — `/spry:slice-plan [SL-n]`", out)
+        build = spry.brief(p, "SL-1", skill="slice-build")
+        self.assertIn("## Build — `/spry:slice-build [SL-n]`", build)
+        self.assertNotIn("## Story —", build, "the planning is not read again at the build")
+        plain = spry.brief(p, "SL-1")
+        self.assertNotIn("## Procedure", plain)
+        review = spry.brief(p, "SL-1", diff=True, skill="slice-close")
+        self.assertIn("## Procedure\n\n# Reviewing", review, "CH-85: a reviewer's checks come with its diff")
+        self.assertIn("### a. Slice", review)
+        self.assertNotIn("## 5. Post", review, "the rest is for the session that runs the review")
+        self.assertNotIn("## Close —", review)
+
+
+class Snapshot(unittest.TestCase):
+    """What the tool shows the world stays as `tests/snapshots/cli.json` records it: every command's
+    arguments, and what the read-only commands print for the worked example. A change meant to show
+    differently rewrites it: `python3 tests/snapshot.py --update`."""
+
+    def test_the_commands_and_their_output_are_as_recorded(self):
+        sys.path.insert(0, HERE)
+        import snapshot
+        with open(snapshot.SNAPSHOT, encoding="utf-8") as f:
+            recorded = json.load(f)
+        now = json.loads(json.dumps(snapshot.current(), sort_keys=True))
+        self.assertEqual(recorded["cli"], now["cli"], "a command's arguments changed")
+        for argv, out in recorded["example"].items():
+            self.assertEqual(out, now["example"].get(argv), f"`{argv}` prints something else")
+        self.assertEqual(sorted(recorded["example"]), sorted(now["example"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

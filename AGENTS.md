@@ -10,7 +10,7 @@ is the source of truth for every decision; read the section you are changing fir
 - **Any change a project may want gets a `CH-n` entry** in `plugins/spry/CHANGELOG.md`, under its
   release's `## <version> · <date>`: offered alone, or one line under *Taken with the tool* when it
   touches only the tool or the plugin's skills. Each release bumps `plugin.json`, `tool/spry.py`
-  (`VERSION`) and the config template (`spry`, `spry_baseline`); `tests/test_spry.py` (`Kit`) fails
+  (`VERSION`) and the config template (`spry`, `spry_baseline`); `tests/test_kit.py` (`Kit`) fails
   when they disagree. `changelog/0.x.md` (CH-1 to CH-120) is frozen.
 - **Tool:** Python standard library only, 3.10+. **One file shipped**, built from its modules in
   `src/spry/`: edit a module, then `python3 src/build.py`. Never edit `plugins/spry/tool/spry.py` by
@@ -22,7 +22,7 @@ is the source of truth for every decision; read the section you are changing fir
 - **The site** (`site/`, published to GitHub Pages) explains spry to newcomers in full. A change to
   how spry works updates the page that describes it. Plain HTML, CSS and JS — no build step; the
   navigation lives once, in `site/assets/site.js`.
-- **Process files have line budgets** (`Kit.PROCESS_BUDGETS` in `tests/test_spry.py`). Over budget, cut or merge a
+- **Process files have line budgets** (`Kit.PROCESS_BUDGETS` in `tests/test_kit.py`). Over budget, cut or merge a
   rule before adding one; raise a number only with the reason in the commit message.
 - Replies follow `plugins/spry/process/chat.md`.
 
