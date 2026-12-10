@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------- tidy (§28)
 
 TIDY_KINDS = ("code", "tests", "split")
-TIDY_DEFAULTS = {"falsify_cap": 30, "tests": []}
+TIDY_DEFAULTS = defaults("tidy", "falsify_cap", "tests")
 # Where a name is defined, by file extension — what `tidy-signals` counts copies of. `tidy.definitions`
 # ({".ext": pattern with one group per name}) adds to it or replaces a row.
 DEFINITIONS = {
@@ -306,14 +306,14 @@ def split_check(project: Project, slice_id: str, base: str | None = None, say=pr
                         "(`vitest list {files}`, `pytest --collect-only -q {files}`)")
     if current_branch(project) not in (branch_of(item), slice_branch(item)):
         raise PlanError(f"switch to {slice_branch(item)} first: the tests now are listed in this tree")
-    base = base or project.config.get("main_branch", "main")
+    base = base or project.config.get("main_branch", default("main_branch"))
     fork = fork_point(project, base)
     prefix = git_prefix(project.root)
     tests = project._test_globs()
     touched = [p for p in diff_files(project, base) if any(g.match(p) for g in tests)]
     before = [p for p in touched if git(project.root, "cat-file", "-e", f"{fork}:{prefix}{p}").returncode == 0]
     after = [p for p in touched if os.path.isfile(native(os.path.join(project.root, p)))]
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
 
     def listed(tree, files, env=None):
         if not files:

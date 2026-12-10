@@ -259,3 +259,6 @@ Format:
 - CH-153 · The tool is built from modules — `spry/tool/spry.py` is still one file, standard library
   only, but spry now writes it from its source in modules, and each part starts with a line
   `# module: <name>.py`, so a line of the tool says which part it is from. Nothing runs differently.
+- CH-154 · `check` knows every config key — a key of `spry.config.json` spry never had, a typo
+  usually, is an error naming the keys of its block; until now it was ignored without a word. A
+  value of the wrong kind is a warning. Every key and its default is in one table in the tool.

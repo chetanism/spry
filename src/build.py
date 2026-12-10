@@ -16,7 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, "spry")
 TOOL = os.path.join(os.path.dirname(HERE), "plugins", "spry", "tool", "spry.py")
-MODULES = ["head", "text", "model", "check", "plan", "issues", "falsify", "kit", "tidy", "serve", "merge", "slice",
+MODULES = ["head", "config", "text", "model", "check", "plan", "issues", "falsify", "kit", "tidy", "serve", "merge", "slice",
            "gate", "pace", "memory", "worktree", "hooks", "main"]
 MARKER = "# module: {}.py\n"
 

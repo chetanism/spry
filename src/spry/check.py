@@ -29,7 +29,7 @@ def markdown_files(project: Project):
 
 def glossary(project: Project):
     """[(banned phrase, preferred term)]."""
-    path = os.path.join(project.root, project.config.get("glossary", "spry/knowledge/glossary.md"))
+    path = os.path.join(project.root, project.config.get("glossary", default("glossary")))
     if not os.path.isfile(native(path)):
         return path, []
     return path, glossary_terms(read(path))
@@ -51,7 +51,7 @@ def budget_patterns(project: Project) -> list:
     return [(glob_regex(g), n, g) for g, n in project.config.get("budgets", {}).items()]
 
 
-BUDGET_WARN = 0.9
+BUDGET_WARN = default("budget_warn")
 
 
 def budget_warn(project: Project) -> float:
@@ -141,6 +141,8 @@ def check(project: Project):
                 project.problem(path, line, message)
         check_text(project, path, text, fm or {}, banned_res, budgets, gloss_path)
 
+    for _key, message, level in config_problems(project.config):
+        project.problem(os.path.join(project.spry, "spry.config.json"), 1, message, level)
     if "issue" in (project.config.get("slices") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.issue` is gone: a slice no longer gets a GitHub issue — remove the key; "

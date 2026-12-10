@@ -112,9 +112,9 @@ def gate_steps(project: Project, fast: bool = False, changed_tests: list | None 
     return steps
 
 
-DEFAULT_RETRY_WHEN = r"timed? ?out|timeout|ETIMEDOUT"
+DEFAULT_RETRY_WHEN = default("tests.retry_when")
 # Output of a run that broke from the machine, not the code: a rerun is what it needs.
-LOAD_FAILURE = r"Failed to start forks worker|EADDRINUSE|EMFILE|ENOMEM|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|command not found"
+LOAD_FAILURE = default("tests.load_when")
 GATE_LOG = ".spry/gate/last.log"
 GATE_KEEP_GOING = ("fast", "all", "off")
 # A failed test's file, as the runner prints it: vitest and jest (`FAIL [project|\|project\|] path`), pytest (`FAILED path::test`, `ERROR path` for one that would not load).
@@ -266,7 +266,7 @@ def red_steps(last: dict) -> list:
 
 
 def gate_keep_going(project: Project) -> str:
-    keep = str((project.config.get("gate") or {}).get("keep_going") or "fast")
+    keep = str((project.config.get("gate") or {}).get("keep_going") or default("gate.keep_going"))
     if keep not in GATE_KEEP_GOING:
         raise SystemExit(f"spry.config.json: gate.keep_going is `{keep}` — use one of {', '.join(GATE_KEEP_GOING)}")
     return keep

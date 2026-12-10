@@ -5,8 +5,7 @@
 # (a database, ports, an `.env`) — the project's `worktrees.setup` does that. Claims and the progress
 # log live in the main checkout's `.spry/`, so every worktree of one clone reads and writes the same.
 
-WORKTREE_DEFAULTS = {"dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 4, "setup": "", "share": [],
-                     "stale_after": 12}
+WORKTREE_DEFAULTS = defaults("worktrees", "dir", "home_branch", "max", "setup", "share", "stale_after")
 SESSION_ENV = ("SPRY_SESSION", "CLAUDE_CODE_SESSION_ID")
 AGENT_PID_ENV = ("SPRY_SESSION_PID", "CLAUDE_PID")
 AGENT_PROCESS = re.compile(r"(?:^|[/\\\s])(?:claude(?:\.exe)?|claude-code)(?:\s|$)|@anthropic-ai[/\\]claude-code", re.I)

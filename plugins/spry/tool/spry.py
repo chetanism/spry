@@ -70,6 +70,7 @@ from __future__ import annotations
 import argparse
 import collections
 import contextlib
+import copy
 import filecmp
 import glob
 import hashlib
@@ -94,18 +95,12 @@ from dataclasses import dataclass, field, replace
 
 VERSION = "0.117.0"
 
-DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
-DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
-               "slice": "SL", "task": "T", "bug": "B", "decision": "D"}
-DEFAULT_TEST_MATCH = ["**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*.py", "**/tests/**"]
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
 # helper its package shares unnamed — may feed tests that never mention it.
 TEST_FILE_NAME = re.compile(r"^(test_.+\.py|.+_test\.py|.+\.(test|spec)\.[^./]+)$")
 SKIP_DIRS = {".git", "node_modules", ".spry", "dist", "build", "__pycache__", ".venv", "venv",
              ".idea", ".turbo", "coverage", ".next", "target"}
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
-# A change to these alone never needs a test run: the gate skips, and CI skips its test jobs.
-DEFAULT_DOCS = ["spry/**", "**/*.md"]
 # A repository path longer than this leaves under 60 characters for the clone's own folder on Windows.
 LONG_PATH = 200
 
@@ -156,6 +151,184 @@ COMMANDS: dict = {}
 
 def command(name: str, help: str, args, run, needs="plan") -> None:
     COMMANDS[name] = Command(help, args, run, needs)
+# module: config.py
+# ---------------------------------------------------------------- config
+
+# Every key of `spry/spry.config.json`: its kind, its default, and what it means — the one place a
+# default is written. `check` refuses a key that is not here (a typo is otherwise silent) and warns on
+# a value of the wrong kind. Kinds: text, whole (a whole number), number, bool, list, map (any keys:
+# globs, names), object (only the keys listed under it); `a|b` is either. A default of None means the
+# key is off, or the code has none.
+CONFIG = [
+    ("spry", "text", None, "the spry version vendored into this project"),
+    ("spry_baseline", "text", None, "the last changelog entry (CH-n) this project considered"),
+    ("product", "text", None, "the product's name; scrub treats it as a private word"),
+    ("levels", "list", ["milestone", "epic", "feature", "story"], "the planning levels, biggest first"),
+    ("ids", "map", {"milestone": "M", "epic": "E", "feature": "F", "story": "S", "slice": "SL", "task": "T",
+                    "bug": "B", "decision": "D"}, "the prefix of each type's IDs"),
+    ("team", "object", None, "who works on the project"),
+    ("team.members", "list", [], "name, GitHub handle and roles of each person; empty means solo"),
+    ("team.review", "map", {}, "which roles review which paths, for `codeowners`"),
+    ("team.approval", "object", None, "what a team PR with no approval does at merge"),
+    ("team.approval.missing", "text", "block", "block or warn"),
+    ("team.approval.exempt", "list", [], "GitHub logins whose PRs need no approval"),
+    ("budgets", "map", {}, "the most lines a file matching each glob may have"),
+    ("budget_warn", "number", 0.9, "the share of a budget at which check warns a file is near it"),
+    ("glossary", "text", "spry/knowledge/glossary.md", "where the glossary is"),
+    ("always_check", "list", [], "knowledge files every conflict check reads"),
+    ("tidy", "object", None, "/spry:tidy and /spry:test-review"),
+    ("tidy.falsify_cap", "number", 30, "minutes of falsify a tidy or test-review task may need"),
+    ("tidy.tests", "list", [], "globs of shared test code outside tests.match"),
+    ("checks", "object", None, "the fast checks and what never needs a test run"),
+    ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
+    ("checks.docs", "list", ["spry/**", "**/*.md"], "globs of files whose change never needs a test run"),
+    ("checks.generated", "list", [], "globs of files a command writes"),
+    ("checks.lock", "bool|object", False, "one gate or falsify run at a time across the clone's worktrees"),
+    ("checks.lock.slots", "whole", 2, "how many run at once"),
+    ("checks.lock.long", "number", None, "minutes from which a run takes only the first slot"),
+    ("checks.lock_path", "text", "", "the lock file; default: one per clone, in the temporary folder"),
+    ("tests", "object", None, "how the project's tests run"),
+    ("tests.match", "list", ["**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*.py", "**/tests/**"],
+     "globs that find test files"),
+    ("tests.affected", "text", "", "runs only the tests the working tree affects"),
+    ("tests.retry", "text", "", "the affected tests again, once, with no parallelism, after a timeout"),
+    ("tests.retry_when", "text", r"timed? ?out|timeout|ETIMEDOUT", "a pattern in the output that marks a timeout"),
+    ("tests.load_when", "text", r"Failed to start forks worker|EADDRINUSE|EMFILE|ENOMEM|ECONNREFUSED|ECONNRESET"
+                                r"|ENOTFOUND|EAI_AGAIN|command not found",
+     "a pattern in the output that marks the machine's failure, not the code's"),
+    ("tests.always", "list", [], "commands run after the tests whenever code changed"),
+    ("tests.all", "text", "", "every test, in parallel where the runner allows"),
+    ("tests.junit", "text", "", "where the runner writes JUnit XML"),
+    ("tests.list", "text", "", "lists the tests in {files}, one per line"),
+    ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
+    ("gate", "object", None, "the gate"),
+    ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),
+    ("stack", "object", None, "the local services the tests need"),
+    ("stack.running", "text", None, "exits 0 when they are up"),
+    ("stack.up", "text", None, "starts them and waits until they are healthy"),
+    ("stack.down", "text", None, "stops them, keeping their data"),
+    ("explore", "object", None, "an isolated instance for /spry:explore"),
+    ("explore.env", "text", None, "a file sourced in every shell"),
+    ("explore.up", "text", None, "starts the instance"),
+    ("explore.down", "text", None, "stops it"),
+    ("explore.fixture", "text", None, "creates the starting data"),
+    ("falsify", "object", None, "proving a slice's tests notice its safeguards"),
+    ("falsify.parallel", "bool|whole", False, "false, true, or how many worktrees run controls at once"),
+    ("falsify.timeout", "number", 600, "seconds before a test run is stopped"),
+    ("falsify.share", "list", [], "extra folders linked into each worktree"),
+    ("falsify.keep_worktrees", "bool", True, "keep the worktrees between runs"),
+    ("falsify.setup", "text", "", "a command run once in each slot"),
+    ("falsify.controls", "text", "guards", "which added lines are drafted: guards or operators"),
+    ("falsify.exclude", "list", [], "globs of files whose lines are never falsified"),
+    ("falsify.runners", "list", [], "how to run a list of test files: {match, command, named, cwd, coverage, …}"),
+    ("falsify.coverage", "object", None, "coverage for suggest --whole and estimate"),
+    ("falsify.coverage.command", "text", "", "runs test files with coverage: {files}"),
+    ("falsify.coverage.named", "text", "", "runs tests by name with coverage: {names}"),
+    ("falsify.coverage.lcov", "text", "", "where the lcov report is written"),
+    ("pace", "object", None, "/spry:pace"),
+    ("pace.away", "number", 30, "minutes of quiet that count as away"),
+    ("pace.logs", "list", [], "extra folders of session logs to read"),
+    ("pace.flags", "map", {"falsify_share": 0.2, "session_share": 0.2, "lock_share": 0.15, "merge_wait_share": 0.5,
+                           "review_agents": 3, "lone_share": 0.15}, "when a slice is flagged"),
+    ("pace.token_weights", "map", {"input": 1.0, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2.0,
+                                   "output": 5.0}, "what a token of each kind costs against one fresh input token"),
+    ("pace.buckets", "list", [300, 700, 1300, 2500], "changed lines where one size bucket ends and the next starts"),
+    ("hooks", "object", None, "Claude Code hooks, each on with true"),
+    ("hooks.session", "bool", False, "where things stand, at session start"),
+    ("hooks.link_fields", "bool", False, "refuses a hand edit of a slice's branch, pr or owner"),
+    ("hooks.cited_criteria", "bool", False, "asks before a criterion a test cites changes"),
+    ("hooks.check_edit", "bool", False, "checks a document after an edit"),
+    ("hooks.merge", "bool", False, "merge-check before gh pr merge"),
+    ("hooks.check_stop", "bool", False, "check before the agent stops with documents changed"),
+    ("hooks.step_commit", "bool", False, "refuses a plain commit of code in a slice built in steps"),
+    ("hooks.session_end", "bool", False, "gives back the session's worktree when it ends"),
+    ("hooks.long_checks", "bool", False, "runs long checks in the background"),
+    ("worktrees", "object", None, "the worktrees sessions build in"),
+    ("worktrees.dir", "text", ".claude/worktrees", "where worktree new makes them"),
+    ("worktrees.home_branch", "text", "alt{index}", "the branch a worktree rests on between slices"),
+    ("worktrees.max", "whole", 4, "how many worktree new makes"),
+    ("worktrees.setup", "text", "", "your script, run once in a new worktree"),
+    ("worktrees.share", "list", [], "files copied from the main checkout into a new worktree"),
+    ("worktrees.stale_after", "number", 12, "hours after which a claim nobody renewed can be taken"),
+    ("memory", "object", None, "/spry:memory-check"),
+    ("memory.index_lines", "whole", 60, "lines in MEMORY.md"),
+    ("memory.index_bytes", "whole", 8000, "bytes in MEMORY.md"),
+    ("memory.line_chars", "whole", 200, "characters in one index line"),
+    ("memory.stale_days", "whole", 30, "days after which a project memory is noted"),
+    ("slices", "object", None, "how slices are built"),
+    ("slices.design_review", "bool", False, "a new agent reads each work order before the build"),
+    ("slices.fresh_context", "whole", 150_000, "tokens of context above which a skill starts fresh; 0 is off"),
+    ("slices.light", "object", None, "slices at rigor 0"),
+    ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change"),
+    ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
+    ("slices.steps", "object", None, "slices built in steps"),
+    ("slices.steps.max", "whole", 5, "the most steps one slice may hold"),
+    ("slices.steps.max_lines", "whole", 800, "lines of code one slice may change"),
+    ("slices.steps.step_lines", "whole", 0, "lines of code one step's commit should change; 0 is off"),
+    ("slices.steps.tests", "bool", False, "step --commit runs the test files the step changed"),
+    ("slices.steps.tests_skip", "list", [], "globs of test files step --commit does not run"),
+    ("slices.steps.related", "text", "", "the runner's related-tests command, with {files}"),
+    ("rigor", "whole", 1, "the level every slice works at: 0 or 1"),
+    ("main_branch", "text", "main", "the repository's default branch"),
+    ("mint", "text", "local", "where IDs are taken and slices claimed: local or main"),
+    ("run", "object", None, "spry.py run: a slice across fresh sessions"),
+    ("run.command", "list", ["claude"], "the command that starts one headless session"),
+    ("run.args", "list", [], "more arguments for every session"),
+    ("run.models", "map", {}, "a model for a phase"),
+    ("run.review", "text", "ask", "the close review's first answer, given ahead"),
+    ("run.timeout", "number", 90, "minutes one session may take"),
+    ("run.max_sessions", "whole", 12, "sessions one run may start"),
+]
+CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
+# Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
+CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress"}
+
+
+def default(key: str):
+    """The default of a config key, a copy of its own."""
+    return copy.deepcopy(CONFIG_KEYS[key][1])
+
+
+def defaults(block: str, *names: str) -> dict:
+    """Defaults of the keys `names` under `block`, as one dict."""
+    return {n: default(f"{block}.{n}") for n in names}
+
+
+DEFAULT_LEVELS = default("levels")
+DEFAULT_IDS = default("ids")
+DEFAULT_TEST_MATCH = default("tests.match")
+# A change to these alone never needs a test run: the gate skips, and CI skips its test jobs.
+DEFAULT_DOCS = default("checks.docs")
+
+
+def config_problems(config, path: str = "") -> list:
+    """(key, message, level) for every key spry never had, and every value of the wrong kind."""
+    out = []
+    if not isinstance(config, dict):
+        return out
+    for name, value in config.items():
+        key = f"{path}.{name}" if path else str(name)
+        if key in CONFIG_RETIRED or any(key.startswith(r + ".") for r in CONFIG_RETIRED):
+            continue
+        if key not in CONFIG_KEYS:
+            near = [k for k in CONFIG_KEYS if k.rsplit(".", 1)[0] == path and k != path] if path else []
+            out.append((key, f"`{key}` is not a spry setting" + (f" — under `{path}`: "
+                        + ", ".join(f"`{k.rsplit('.', 1)[1]}`" for k in near) if near else ""), "error"))
+            continue
+        kind = CONFIG_KEYS[key][0]
+        if value is not None and not any(config_kind(value, k) for k in kind.split("|")):
+            out.append((key, f"`{key}` is {json.dumps(value)[:60]} — it takes {kind.replace('|', ' or ')}", "warning"))
+        elif isinstance(value, dict) and "object" in kind.split("|"):
+            out += config_problems(value, key)
+    return out
+
+
+def config_kind(value, kind: str) -> bool:
+    if kind in ("whole", "number", "bool") and isinstance(value, bool):
+        return kind == "bool"
+    return {"text": isinstance(value, str), "whole": isinstance(value, int),
+            "number": isinstance(value, (int, float)), "bool": False, "list": isinstance(value, list),
+            "map": isinstance(value, dict), "object": isinstance(value, dict)}[kind]
 # module: text.py
 # ---------------------------------------------------------------- text helpers
 
@@ -922,7 +1095,7 @@ def markdown_files(project: Project):
 
 def glossary(project: Project):
     """[(banned phrase, preferred term)]."""
-    path = os.path.join(project.root, project.config.get("glossary", "spry/knowledge/glossary.md"))
+    path = os.path.join(project.root, project.config.get("glossary", default("glossary")))
     if not os.path.isfile(native(path)):
         return path, []
     return path, glossary_terms(read(path))
@@ -944,7 +1117,7 @@ def budget_patterns(project: Project) -> list:
     return [(glob_regex(g), n, g) for g, n in project.config.get("budgets", {}).items()]
 
 
-BUDGET_WARN = 0.9
+BUDGET_WARN = default("budget_warn")
 
 
 def budget_warn(project: Project) -> float:
@@ -1034,6 +1207,8 @@ def check(project: Project):
                 project.problem(path, line, message)
         check_text(project, path, text, fm or {}, banned_res, budgets, gloss_path)
 
+    for _key, message, level in config_problems(project.config):
+        project.problem(os.path.join(project.spry, "spry.config.json"), 1, message, level)
     if "issue" in (project.config.get("slices") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.issue` is gone: a slice no longer gets a GitHub issue — remove the key; "
@@ -2609,14 +2784,14 @@ MAIN_TRIES = 5
 
 
 def mint_mode(project: Project) -> str:
-    mode = project.config.get("mint", "local")
+    mode = project.config.get("mint", default("mint"))
     if mode not in ("main", "local"):
         raise SystemExit(f"`mint` is `{mode}` in spry/spry.config.json — one of main, local")
     return mode
 
 
 def main_branch(project: Project) -> str:
-    return project.config.get("main_branch", "main")
+    return project.config.get("main_branch", default("main_branch"))
 
 
 def remote_tip(project: Project, main: str) -> str | None:
@@ -2785,7 +2960,7 @@ def plan_new(project: Project, names: Names, entries: list, missing) -> list:
 def check_new(project: Project, names: Names, files: dict):
     """`check` of the files about to be written, by their text, before anything is written: the rest
     of the plan is not loaded, and a template, title or glossary that fails stops here."""
-    gloss = project.config.get("glossary", "spry/knowledge/glossary.md")
+    gloss = project.config.get("glossary", default("glossary"))
     text = names.read(gloss)
     banned_res = banned_patterns(glossary_terms(text) if text else [])
     budgets = budget_patterns(project)
@@ -3160,7 +3335,7 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     return f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n{review}{body}\n"
 
 
-FRESH_CONTEXT = 150_000   # `slices.fresh_context`: tokens of context above which a skill, or a slice's next step, starts in a fresh session
+FRESH_CONTEXT = default("slices.fresh_context")   # `slices.fresh_context`: tokens of context above which a skill, or a slice's next step, starts in a fresh session
 
 
 def fresh_context(project: Project) -> int:
@@ -3193,7 +3368,7 @@ def context_stop(project: Project, then: str) -> str | None:
 # ---------------------------------------------------------------- rigor (§25): level 0, light
 
 RIGOR_LEVELS = (0, 1)   # 1 is spry as it was; 0 is light; 2–5 are a draft
-LIGHT_DEFAULTS = {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]}
+LIGHT_DEFAULTS = defaults("slices.light", "max_lines", "never")
 
 
 def rigor_of(project: Project, item: Item) -> int:
@@ -4140,13 +4315,13 @@ def lock_config(project: Project) -> dict | None:
     """`checks.lock` as {"slots": n, "long": minutes or None}, or None when off. `true` is one slot;
     `{"slots": 2, "long": 5}` is two, and a run of five minutes or more — or of no known time — takes
     only the first, so one long run never holds up a short one and two long ones never run together."""
-    on = (project.config.get("checks") or {}).get("lock", False)
+    on = (project.config.get("checks") or {}).get("lock", default("checks.lock"))
     if on is False:
         return None
     if on is True:
         return {"slots": 1, "long": None}
     if isinstance(on, dict) and set(on) <= {"slots", "long"}:
-        slots, long = on.get("slots", 2), on.get("long")
+        slots, long = on.get("slots", default("checks.lock.slots")), on.get("long")
         if (isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1
                 and (long is None or isinstance(long, (int, float)) and not isinstance(long, bool) and long > 0)):
             return {"slots": slots, "long": float(long) if long is not None else None}
@@ -4805,7 +4980,7 @@ def parallel_blocker(project: Project, plan: list):
 
 
 def jobs_for(project: Project, wanted, controls: int) -> int:
-    setting = wanted if wanted is not None else project.config.get("falsify", {}).get("parallel", False)
+    setting = wanted if wanted is not None else project.config.get("falsify", {}).get("parallel", default("falsify.parallel"))
     if setting is True:
         setting = max(2, (os.cpu_count() or 2) // 2)
     try:
@@ -4873,7 +5048,7 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         whole = left
     plan = [e for e in whole if not e["_unnamed"]]
     table = runners(project)
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
     unnamed = {id(e): (e, "survived", f"no test names {source_name(e['file'])}") for e in whole if e["_unnamed"]}
     for entry, _result, note in unnamed.values():
@@ -4989,7 +5164,7 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
         return out
     say(f"before · {len(again)} survivor{'s' if len(again) != 1 else ''} again at {ref} ({fork[:9]})")
     table = runners(project)
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
     plan = [e for _n, e in again]
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
     whole, resolved, stopped = [], set(), False
@@ -5213,7 +5388,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     import queue
 
     commit = commit or git(project.root, "rev-parse", "HEAD").stdout.strip()
-    home = falsify_home(project) if project.config.get("falsify", {}).get("keep_worktrees", True) is not False else None
+    home = falsify_home(project) if project.config.get("falsify", {}).get("keep_worktrees", default("falsify.keep_worktrees")) is not False else None
     held = take_home(home) if home else None
     if home and not held:
         say("another run holds the kept worktrees — fresh ones for this run")
@@ -5623,7 +5798,7 @@ FALLBACK_CONTROLS = 5
 
 
 def control_rule(project: Project) -> str:
-    rule = project.config.get("falsify", {}).get("controls", "guards")
+    rule = project.config.get("falsify", {}).get("controls", default("falsify.controls"))
     if rule not in CONTROL_RULES:
         raise PlanError(f"falsify.controls must be one of {', '.join(CONTROL_RULES)}, not {rule!r}")
     return rule
@@ -6068,7 +6243,7 @@ def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = N
     whole — reading the lcov file each run writes there."""
     cover = coverage_config(project) or {}
     table = runners(project)
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
     reached: dict = {}
     notes = []
     for (index, cwd), files in group_files(project, list(tests)).items():
@@ -6133,7 +6308,7 @@ def scratch_tree(project: Project, commit: str, say=print):
             if not os.path.exists(native(link)):
                 os.makedirs(native(os.path.dirname(link)), exist_ok=True)
                 borrow(os.path.join(project.root, rel), link, rel, pnpm)
-        prepare_slot(project, inner, env, int(project.config.get("falsify", {}).get("timeout", 600)), say)
+        prepare_slot(project, inner, env, int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout"))), say)
         yield inner, env
     finally:
         if all(unborrow(os.path.join(inner, rel)) for rel in share):
@@ -6447,7 +6622,7 @@ def cmd_falsify(project, args) -> int:
             print("\n".join(falsify_estimate_tests(project, args.tests)))
             return 0
         if args.action == "suggest":
-            base = args.base or project.config.get("main_branch", "main")
+            base = args.base or project.config.get("main_branch", default("main_branch"))
             notes: list = []
             plan = falsify_suggest(project, args.slice, base, notes=notes, whole=args.whole)
             out = args.out or os.path.join(project.root, ".spry", "falsify", f"{args.slice}.json")
@@ -7111,7 +7286,7 @@ command("draw", "a replayable choice for an exploratory walk", args_draw, cmd_dr
 # ---------------------------------------------------------------- tidy (§28)
 
 TIDY_KINDS = ("code", "tests", "split")
-TIDY_DEFAULTS = {"falsify_cap": 30, "tests": []}
+TIDY_DEFAULTS = defaults("tidy", "falsify_cap", "tests")
 # Where a name is defined, by file extension — what `tidy-signals` counts copies of. `tidy.definitions`
 # ({".ext": pattern with one group per name}) adds to it or replaces a row.
 DEFINITIONS = {
@@ -7416,14 +7591,14 @@ def split_check(project: Project, slice_id: str, base: str | None = None, say=pr
                         "(`vitest list {files}`, `pytest --collect-only -q {files}`)")
     if current_branch(project) not in (branch_of(item), slice_branch(item)):
         raise PlanError(f"switch to {slice_branch(item)} first: the tests now are listed in this tree")
-    base = base or project.config.get("main_branch", "main")
+    base = base or project.config.get("main_branch", default("main_branch"))
     fork = fork_point(project, base)
     prefix = git_prefix(project.root)
     tests = project._test_globs()
     touched = [p for p in diff_files(project, base) if any(g.match(p) for g in tests)]
     before = [p for p in touched if git(project.root, "cat-file", "-e", f"{fork}:{prefix}{p}").returncode == 0]
     after = [p for p in touched if os.path.isfile(native(os.path.join(project.root, p)))]
-    timeout = int(project.config.get("falsify", {}).get("timeout", 600))
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
 
     def listed(tree, files, env=None):
         if not files:
@@ -8234,7 +8409,7 @@ def serve_page(project: Project, title: str, main: str, current: Item | None = N
     nav = [("Home", os.path.join(s, "README.md")), ("Roadmap", os.path.join(project.plan_dir, "README.md")),
            ("Backlog", os.path.join(s, "BACKLOG.md")), ("Coverage", os.path.join(s, "COVERAGE.md")),
            ("Done", os.path.join(s, "DONE.md")), ("Knowledge", os.path.join(s, "knowledge")),
-           ("Glossary", os.path.join(project.root, project.config.get("glossary", "spry/knowledge/glossary.md"))),
+           ("Glossary", os.path.join(project.root, project.config.get("glossary", default("glossary")))),
            ("AGENTS.md", os.path.join(project.root, "AGENTS.md"))]
     links = "".join(f'<a href="{serve_href(project, p)}{"/" if os.path.isdir(native(p)) else ""}">{label}</a>'
                     for label, p in nav if os.path.exists(native(p)))
@@ -9436,7 +9611,7 @@ def take(project: Project, slice_id: str, part: str = "build", force: bool = Fal
 
 RUN_ENV = "SPRY_RUN"   # set for every session `run` starts; the merge hook and `merge-finish` refuse under it
 RUN_NO_MERGE = "this session was started by `spry.py run`, with nobody at the keyboard: the merge is the person's — they run /spry:merge"
-RUN_DEFAULTS = {"command": ["claude"], "args": [], "models": {}, "review": "ask", "timeout": 90, "max_sessions": 12}
+RUN_DEFAULTS = defaults("run", "command", "args", "models", "review", "timeout", "max_sessions")
 RUN_SKILL = {"plan": "slice-plan", "build": "slice-build", "close": "slice-close"}
 RUN_ASKS = re.compile(r"^\W*(ASK|BLOCKED)\W*$", re.M)
 RUN_NOTE = ("This session was started by `spry.py run`: nobody is at the keyboard, and each skill runs in a session of "
@@ -9590,7 +9765,7 @@ def run_slice(project: Project, slice_id: str, answer: str | None = None, dry_ru
 
 STEP_HEAD = re.compile(r"^Step\s+(\d+)\s*(?:·|—|–|-|:)\s*(\S.*)$")
 STEP_COVERS = re.compile(r"^\s*(?:-\s*)?Covers:\s*(.*)$", re.I)
-STEP_DEFAULTS = {"max": 5, "max_lines": 800, "step_lines": 0}
+STEP_DEFAULTS = defaults("slices.steps", "max", "max_lines", "step_lines")
 # Only `fixup!`: a `squash!` fold keeps its own message after the step's, so `Step:` is no longer
 # the last paragraph and git stops reading it as a trailer.
 FIXUP_SUBJECT = ("fixup! ",)
@@ -10356,9 +10531,9 @@ def gate_steps(project: Project, fast: bool = False, changed_tests: list | None 
     return steps
 
 
-DEFAULT_RETRY_WHEN = r"timed? ?out|timeout|ETIMEDOUT"
+DEFAULT_RETRY_WHEN = default("tests.retry_when")
 # Output of a run that broke from the machine, not the code: a rerun is what it needs.
-LOAD_FAILURE = r"Failed to start forks worker|EADDRINUSE|EMFILE|ENOMEM|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|command not found"
+LOAD_FAILURE = default("tests.load_when")
 GATE_LOG = ".spry/gate/last.log"
 GATE_KEEP_GOING = ("fast", "all", "off")
 # A failed test's file, as the runner prints it: vitest and jest (`FAIL [project|\|project\|] path`), pytest (`FAILED path::test`, `ERROR path` for one that would not load).
@@ -10510,7 +10685,7 @@ def red_steps(last: dict) -> list:
 
 
 def gate_keep_going(project: Project) -> str:
-    keep = str((project.config.get("gate") or {}).get("keep_going") or "fast")
+    keep = str((project.config.get("gate") or {}).get("keep_going") or default("gate.keep_going"))
     if keep not in GATE_KEEP_GOING:
         raise SystemExit(f"spry.config.json: gate.keep_going is `{keep}` — use one of {', '.join(GATE_KEEP_GOING)}")
     return keep
@@ -11022,8 +11197,7 @@ PACE_GROUPS = (("agent", ("agent",)), ("checks", ("gate", "falsify", "tests", "f
                ("you", ("you", "question")), ("you elsewhere", ("elsewhere",)),
                ("waits", ("background", "session", "lock", "wake")))
 PACE_PHASES = ("open", "build", "close", "review", "fixes", "merge", "other")
-PACE_FLAGS = {"falsify_share": 0.2, "session_share": 0.2, "lock_share": 0.15, "merge_wait_share": 0.5, "review_agents": 3,
-              "lone_share": 0.15}
+PACE_FLAGS = default("pace.flags")
 PACE_LONE_MIN = 20   # requests that called a tool, before the share of reads in a row is worth a flag
 PACE_LIMIT = 590       # a tool call this long ran into the agent's 10-minute limit
 PACE_OTHER = re.compile(r'^\{"type":\s*"(?!(?:user|assistant|system)")')  # a record pace never reads, by its first key
@@ -11032,8 +11206,8 @@ PACE_RUNNERS = {"pytest", "vitest", "jest", "playwright", "mocha", "ava"}
 PACE_ORDER = ("gate", "falsify", "tests", "fast", "polling", "spry", "stack", "gh", "git")
 # Spend is in input-token equivalents: what each kind of token costs against one fresh input token.
 # These are the usual price ratios, not looked-up prices — `pace.token_weights` replaces any of them.
-PACE_WEIGHTS = {"input": 1.0, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2.0, "output": 5.0}
-PACE_BUCKETS = (300, 700, 1300, 2500)   # changed lines: where one size bucket ends and the next starts
+PACE_WEIGHTS = default("pace.token_weights")
+PACE_BUCKETS = tuple(default("pace.buckets"))   # changed lines: where one size bucket ends and the next starts
 PACE_AGENTS = ("build", "design review", "review", "fix", "tests", "other")   # what a subagent was for
 PACE_LAUNCHED = re.compile(r"async agent launched.*?\bagentId:\s*([\w-]+)", re.I | re.S)
 PACE_HAND_BACK = "[Subagent hand-back]"
@@ -11048,7 +11222,7 @@ def pace_config(project: Project) -> dict:
     except (TypeError, ValueError, AttributeError):
         raise SystemExit("spry.config.json: pace.token_weights takes a number for each kind of token, "
                          "and pace.buckets a list of line counts")
-    return {"away": float(conf.get("away", 30)) * 60, "logs": list(conf.get("logs") or []), "flags": flags,
+    return {"away": float(conf.get("away", default("pace.away"))) * 60, "logs": list(conf.get("logs") or []), "flags": flags,
             "weights": weights, "buckets": buckets or list(PACE_BUCKETS)}
 
 
@@ -12817,7 +12991,7 @@ command("pace", "where slices' time and tokens went — the agent, checks, waiti
 # an index (MEMORY.md, loaded into every session) and one file per fact. `memory-check` finds what
 # can be told for certain — the index against the files, dates gone by, and the IDs, pull requests,
 # commits and paths the memories name — and leaves what a claim means to `/spry:memory-check`.
-MEMORY_DEFAULTS = {"index_lines": 60, "index_bytes": 8000, "line_chars": 200, "stale_days": 30}
+MEMORY_DEFAULTS = defaults("memory", "index_lines", "index_bytes", "line_chars", "stale_days")
 # Claude Code loads the index's first 200 lines or 25 KB, whichever comes first; a session never sees the rest.
 MEMORY_LOADED, MEMORY_LOADED_BYTES = 200, 25_000
 MEMORY_TYPES = ("user", "feedback", "project", "reference")
@@ -13282,8 +13456,7 @@ command("memory-check", "Claude Code's memory for this checkout: index against f
 # (a database, ports, an `.env`) — the project's `worktrees.setup` does that. Claims and the progress
 # log live in the main checkout's `.spry/`, so every worktree of one clone reads and writes the same.
 
-WORKTREE_DEFAULTS = {"dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 4, "setup": "", "share": [],
-                     "stale_after": 12}
+WORKTREE_DEFAULTS = defaults("worktrees", "dir", "home_branch", "max", "setup", "share", "stale_after")
 SESSION_ENV = ("SPRY_SESSION", "CLAUDE_CODE_SESSION_ID")
 AGENT_PID_ENV = ("SPRY_SESSION_PID", "CLAUDE_PID")
 AGENT_PROCESS = re.compile(r"(?:^|[/\\\s])(?:claude(?:\.exe)?|claude-code)(?:\s|$)|@anthropic-ai[/\\]claude-code", re.I)
@@ -14221,7 +14394,7 @@ def hook_cited_criteria(project: Project, payload: dict) -> dict | None:
 
 def check_file(project: Project, path: str, text: str) -> list:
     """`check` of one document by its text: front-matter, budget, guides and placeholders, links, glossary."""
-    gloss = os.path.join(project.root, project.config.get("glossary", "spry/knowledge/glossary.md"))
+    gloss = os.path.join(project.root, project.config.get("glossary", default("glossary")))
     terms = glossary_terms(read(gloss)) if os.path.isfile(native(gloss)) else []
     project.problems = []
     fm = {}

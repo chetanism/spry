@@ -569,14 +569,14 @@ MAIN_TRIES = 5
 
 
 def mint_mode(project: Project) -> str:
-    mode = project.config.get("mint", "local")
+    mode = project.config.get("mint", default("mint"))
     if mode not in ("main", "local"):
         raise SystemExit(f"`mint` is `{mode}` in spry/spry.config.json — one of main, local")
     return mode
 
 
 def main_branch(project: Project) -> str:
-    return project.config.get("main_branch", "main")
+    return project.config.get("main_branch", default("main_branch"))
 
 
 def remote_tip(project: Project, main: str) -> str | None:
@@ -745,7 +745,7 @@ def plan_new(project: Project, names: Names, entries: list, missing) -> list:
 def check_new(project: Project, names: Names, files: dict):
     """`check` of the files about to be written, by their text, before anything is written: the rest
     of the plan is not loaded, and a template, title or glossary that fails stops here."""
-    gloss = project.config.get("glossary", "spry/knowledge/glossary.md")
+    gloss = project.config.get("glossary", default("glossary"))
     text = names.read(gloss)
     banned_res = banned_patterns(glossary_terms(text) if text else [])
     budgets = budget_patterns(project)
@@ -1120,7 +1120,7 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     return f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n{review}{body}\n"
 
 
-FRESH_CONTEXT = 150_000   # `slices.fresh_context`: tokens of context above which a skill, or a slice's next step, starts in a fresh session
+FRESH_CONTEXT = default("slices.fresh_context")   # `slices.fresh_context`: tokens of context above which a skill, or a slice's next step, starts in a fresh session
 
 
 def fresh_context(project: Project) -> int:
@@ -1153,7 +1153,7 @@ def context_stop(project: Project, then: str) -> str | None:
 # ---------------------------------------------------------------- rigor (§25): level 0, light
 
 RIGOR_LEVELS = (0, 1)   # 1 is spry as it was; 0 is light; 2–5 are a draft
-LIGHT_DEFAULTS = {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]}
+LIGHT_DEFAULTS = defaults("slices.light", "max_lines", "never")
 
 
 def rigor_of(project: Project, item: Item) -> int:

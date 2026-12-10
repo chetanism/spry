@@ -70,6 +70,7 @@ from __future__ import annotations
 import argparse
 import collections
 import contextlib
+import copy
 import filecmp
 import glob
 import hashlib
@@ -94,18 +95,12 @@ from dataclasses import dataclass, field, replace
 
 VERSION = "0.117.0"
 
-DEFAULT_LEVELS = ["milestone", "epic", "feature", "story"]
-DEFAULT_IDS = {"milestone": "M", "epic": "E", "feature": "F", "story": "S",
-               "slice": "SL", "task": "T", "bug": "B", "decision": "D"}
-DEFAULT_TEST_MATCH = ["**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*.py", "**/tests/**"]
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
 # helper its package shares unnamed — may feed tests that never mention it.
 TEST_FILE_NAME = re.compile(r"^(test_.+\.py|.+_test\.py|.+\.(test|spec)\.[^./]+)$")
 SKIP_DIRS = {".git", "node_modules", ".spry", "dist", "build", "__pycache__", ".venv", "venv",
              ".idea", ".turbo", "coverage", ".next", "target"}
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
-# A change to these alone never needs a test run: the gate skips, and CI skips its test jobs.
-DEFAULT_DOCS = ["spry/**", "**/*.md"]
 # A repository path longer than this leaves under 60 characters for the clone's own folder on Windows.
 LONG_PATH = 200
 
