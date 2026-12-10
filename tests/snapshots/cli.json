@@ -1,0 +1,2306 @@
+{
+ "cli": [
+  {
+   "choices": null,
+   "const": "None",
+   "default": "None",
+   "dest": "root",
+   "flags": [
+    "--root"
+   ],
+   "help": "project root (default: nearest folder holding spry/spry.config.json)",
+   "kind": "_StoreAction",
+   "metavar": null,
+   "nargs": null,
+   "required": false
+  },
+  {
+   "choices": null,
+   "const": "None",
+   "default": "'==SUPPRESS=='",
+   "dest": "version",
+   "flags": [
+    "--version"
+   ],
+   "help": "show program's version number and exit",
+   "kind": "_VersionAction",
+   "metavar": null,
+   "nargs": 0,
+   "required": false
+  },
+  {
+   "commands": {
+    "agent-hook": {
+     "args": [
+      {
+       "choices": [
+        "session",
+        "link_fields",
+        "cited_criteria",
+        "check_edit",
+        "merge",
+        "check_stop",
+        "step_commit",
+        "session_end",
+        "long_checks"
+       ],
+       "const": "None",
+       "default": "None",
+       "dest": "name",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      }
+     ],
+     "help": "for Claude Code's hooks: one hook call, its payload on stdin (hooks/hooks.json)"
+    },
+    "backlog": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "section",
+       "flags": [
+        "--section"
+       ],
+       "help": "only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone); repeatable",
+       "kind": "_AppendAction",
+       "metavar": "NAME",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "rows",
+       "flags": [
+        "--rows"
+       ],
+       "help": "at most N rows of each table",
+       "kind": "_StoreAction",
+       "metavar": "N",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "plain",
+       "flags": [
+        "--plain"
+       ],
+       "help": "links as their text alone, without the paths — for an agent choosing a slice",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "what is being built, what to build next, and what stands in the way"
+    },
+    "brief": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "diff",
+       "flags": [
+        "--diff"
+       ],
+       "help": "for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": [
+        "slice-open",
+        "slice-plan",
+        "slice-build",
+        "slice-close"
+       ],
+       "const": "None",
+       "default": "None",
+       "dest": "skill",
+       "flags": [
+        "--as"
+       ],
+       "help": "the skill this session runs: the context check names it, and the brief ends with what it reads before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer"
+    },
+    "changed": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "base",
+       "flags": [
+        "--base"
+       ],
+       "help": "git ref to compare with",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      }
+     ],
+     "help": "for CI: prints code=true when files outside checks.docs changed since --base"
+    },
+    "check": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "base",
+       "flags": [
+        "--base"
+       ],
+       "help": "git ref the branch merges into: warns on cited criteria that changed, refuses generated blocks the branch changed",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "consistency of the plan, knowledge and links"
+    },
+    "claim": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "owner",
+       "flags": [
+        "--owner"
+       ],
+       "help": "who will build it, when known: a team.members name or login (the claim names you as its planner)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "no_switch",
+       "flags": [
+        "--no-switch"
+       ],
+       "help": "make the branch without switching to it (for a worktree)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "take a slice before opening it: on the main branch with `mint: main`, then cut its branch"
+    },
+    "codeowners": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "check",
+       "flags": [
+        "--check"
+       ],
+       "help": "change nothing; exit 1 if it is stale",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "write .github/CODEOWNERS from team.review"
+    },
+    "coverage": {
+     "args": [],
+     "help": "defined vs done for the whole plan, and what is built but not proven"
+    },
+    "done": {
+     "args": [],
+     "help": "finished stories, tasks and bugs, newest first, with the day each closed"
+    },
+    "draw": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "seed",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "counter",
+       "flags": [],
+       "help": "the step number; add 1 on every draw",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "new_seed",
+       "flags": [
+        "--seed"
+       ],
+       "help": "print a fresh seed",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "pick",
+       "flags": [
+        "--pick"
+       ],
+       "help": "one line from stdin",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "sample",
+       "flags": [
+        "--sample"
+       ],
+       "help": "K distinct lines from stdin",
+       "kind": "_StoreAction",
+       "metavar": "K",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "shuffle",
+       "flags": [
+        "--shuffle"
+       ],
+       "help": "every line from stdin, reordered",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "int",
+       "flags": [
+        "--int"
+       ],
+       "help": "a number from 0 to N-1",
+       "kind": "_StoreAction",
+       "metavar": "N",
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "a replayable choice for an exploratory walk"
+    },
+    "falsify": {
+     "args": [
+      {
+       "commands": {
+        "estimate": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "tests",
+           "flags": [
+            "--tests"
+           ],
+           "help": "test files, or tests in them by name",
+           "kind": "_StoreAction",
+           "metavar": "FILE[::NAME]",
+           "nargs": "+",
+           "required": true
+          }
+         ],
+         "help": "what proving a change to these tests would cost, before it is made (/spry:test-review, /spry:tidy)"
+        },
+        "run": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "plan",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "dry_run",
+           "flags": [
+            "--dry-run"
+           ],
+           "help": "validate and list what would run",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "record",
+           "flags": [
+            "--record"
+           ],
+           "help": "write the results into this slice's Falsify table; rows of controls not run stay",
+           "kind": "_StoreAction",
+           "metavar": "SLICE",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "replace",
+           "flags": [
+            "--replace"
+           ],
+           "help": "with --record: drop the rows this run did not write",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "before",
+           "flags": [
+            "--before"
+           ],
+           "help": "run each survivor again where the branch left REF: caught there means the branch lost the test that noticed",
+           "kind": "_StoreAction",
+           "metavar": "REF",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "jobs",
+           "flags": [
+            "--jobs"
+           ],
+           "help": "worktrees to run in parallel (default: falsify.parallel; 1 = serial)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "span",
+           "flags": [
+            "--for"
+           ],
+           "help": "a run in pieces: start no control after TIME (30m, 1h, 1h30m) and record what ran; the next run skips every control with a row (needs --record)",
+           "kind": "_StoreAction",
+           "metavar": "TIME",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "again",
+           "flags": [
+            "--again"
+           ],
+           "help": "with --for: run the controls that have a row too",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "remove each control, run the tests that should notice, restore"
+        },
+        "suggest": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "branch to diff against (default: main_branch in config)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "out",
+           "flags": [
+            "--out"
+           ],
+           "help": "where to write the plan (default: .spry/falsify/<slice>.json)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "whole",
+           "flags": [
+            "--whole"
+           ],
+           "help": "for a branch that changed only tests: the guards of the code its changed tests import, expected of those tests (/spry:test-review)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "draft a plan from the source lines this branch added"
+        }
+       },
+       "dest": "action",
+       "required": true
+      }
+     ],
+     "help": "prove a slice's tests notice its safeguards"
+    },
+    "find": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "query",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "+",
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "10",
+       "dest": "limit",
+       "flags": [
+        "--limit"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "rebuild",
+       "flags": [
+        "--rebuild"
+       ],
+       "help": "rebuild the local index from scratch",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "search spry/ and AGENTS.md"
+    },
+    "gate": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "force",
+       "flags": [
+        "--force"
+       ],
+       "help": "run everything even if the code is unchanged",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "fast",
+       "flags": [
+        "--fast"
+       ],
+       "help": "spry check and the fast checks only, no tests; stamps nothing",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "full",
+       "flags": [
+        "--full"
+       ],
+       "help": "the affected tests even when the branch changes only test files",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "failed",
+       "flags": [
+        "--failed"
+       ],
+       "help": "only the test files the last red gate named; stamps nothing",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "spry check, fast checks, affected tests — skipped while no code changed since green"
+    },
+    "hooks": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "remove",
+       "flags": [
+        "--remove"
+       ],
+       "help": "remove the hooks spry wrote",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "git hooks that refresh .spry/view/ after a checkout or a pull"
+    },
+    "index": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "check",
+       "flags": [
+        "--check"
+       ],
+       "help": "change nothing; exit 1 if anything is stale",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "restore",
+       "flags": [
+        "--restore"
+       ],
+       "help": "on a branch: put back BASE's copy of every generated block it changed",
+       "kind": "_StoreAction",
+       "metavar": "BASE",
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "regenerate marker blocks and INDEX.md files"
+    },
+    "install": {
+     "args": [
+      {
+       "choices": [
+        "generic"
+       ],
+       "const": "None",
+       "default": "'generic'",
+       "dest": "agent",
+       "flags": [
+        "--agent"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "install_root",
+       "flags": [
+        "--root"
+       ],
+       "help": "the project (default: current folder)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "put the skills in spry/skills/ and list them in AGENTS.md, for another agent (run the plugin's copy)"
+    },
+    "issues": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "sync",
+       "flags": [
+        "--sync"
+       ],
+       "help": "set each open issue's spry: label, and comment when its stage changes",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "dry_run",
+       "flags": [
+        "--dry-run"
+       ],
+       "help": "with --sync: say what would change, change nothing",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "offline",
+       "flags": [
+        "--offline"
+       ],
+       "help": "do not ask gh: the stages from the plan alone",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "json",
+       "flags": [
+        "--json"
+       ],
+       "help": null,
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "legacy",
+       "flags": [
+        "--legacy"
+       ],
+       "help": "issues spry once made one per slice that are still open",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "close",
+       "flags": [
+        "--close"
+       ],
+       "help": "with --legacy: close them, each with a comment",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "the GitHub issues plan items came from, and the stage each is at"
+    },
+    "link": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": "item",
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "branch",
+       "flags": [
+        "--branch"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "pr",
+       "flags": [
+        "--pr"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "issue",
+       "flags": [
+        "--issue"
+       ],
+       "help": "a plan item only: the GitHub issue it came from, added to `issues:`",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "''",
+       "default": "None",
+       "dest": "owner",
+       "flags": [
+        "--owner"
+       ],
+       "help": "who is building it: a team.members name or login; bare, the person git says is at this clone",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      }
+     ],
+     "help": "set a slice's branch, pr or owner, or add a GitHub issue to a plan item's `issues:`"
+    },
+    "memory-check": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "dir",
+       "flags": [
+        "--dir"
+       ],
+       "help": "the memory folder (default: this checkout's, under ~/.claude/projects/)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "offline",
+       "flags": [
+        "--offline"
+       ],
+       "help": "do not ask gh about pull requests and issues",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "json",
+       "flags": [
+        "--json"
+       ],
+       "help": null,
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "Claude Code's memory for this checkout: index against files, dates gone by, and the IDs, pull requests, commits and paths it names"
+    },
+    "merge-check": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "base",
+       "flags": [
+        "--base"
+       ],
+       "help": "git ref the PR merges into, to catch cited criteria that changed",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "is a closed slice ready to merge? exit 1 if anything blocks it"
+    },
+    "merge-finish": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "target",
+       "flags": [],
+       "help": "PR number or slice ID (default: the current branch's slice)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "ci_local",
+       "flags": [
+        "--ci-local"
+       ],
+       "help": "CI never ran, for this reason; merge-ready's gate stood in",
+       "kind": "_StoreAction",
+       "metavar": "REASON",
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "on the person's yes: squash, the main branch, CI there, tables, issues, unblocked"
+    },
+    "merge-message": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "ci_local",
+       "flags": [
+        "--ci-local"
+       ],
+       "help": "CI never ran, for this reason; the gate stood in for it",
+       "kind": "_StoreAction",
+       "metavar": "REASON",
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "the squash commit for a slice: subject, summary, trailers"
+    },
+    "merge-ready": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "target",
+       "flags": [],
+       "help": "PR number or slice ID (default: the current branch's slice)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "30.0",
+       "default": "None",
+       "dest": "wait",
+       "flags": [
+        "--wait"
+       ],
+       "help": "wait for pending checks on this machine, up to MINUTES (default 30), instead of stopping",
+       "kind": "_StoreAction",
+       "metavar": "MINUTES",
+       "nargs": "?",
+       "required": false
+      }
+     ],
+     "help": "merging.md steps 1–5: checks, merge-check, PR body, approval, base — then the ask"
+    },
+    "new": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "type",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "parent",
+       "flags": [
+        "--parent"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "title",
+       "flags": [
+        "--title"
+       ],
+       "help": "repeat for several items of one type under one parent",
+       "kind": "_AppendAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "batch",
+       "flags": [
+        "--batch"
+       ],
+       "help": "a JSON list of {type, title, parent, owner, key}, or - for stdin; a parent may be the key of an earlier entry",
+       "kind": "_StoreAction",
+       "metavar": "FILE",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "owner",
+       "flags": [
+        "--owner"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "dependency",
+       "flags": [
+        "--dependency"
+       ],
+       "help": "external: the service the behaviour belongs to",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "create items from their templates, with the next IDs, in the right folders"
+    },
+    "next": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "type",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      }
+     ],
+     "help": "next free ID for a type"
+    },
+    "pace": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": "one slice in detail",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "since",
+       "flags": [
+        "--since"
+       ],
+       "help": "slices active since this day",
+       "kind": "_StoreAction",
+       "metavar": "YYYY-MM-DD",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "last",
+       "flags": [
+        "--last"
+       ],
+       "help": "the last N slices",
+       "kind": "_StoreAction",
+       "metavar": "N",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "compare",
+       "flags": [
+        "--compare"
+       ],
+       "help": "before and after a date, a CH-n or a commit",
+       "kind": "_StoreAction",
+       "metavar": "POINT",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "summary",
+       "flags": [
+        "--summary"
+       ],
+       "help": "print the head, the limits loosened, the flags counted, the size table and before/after — not a row for each slice",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "where slices' time and tokens went — the agent, checks, waiting on you — from this clone's logs"
+    },
+    "pr-body": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "base",
+       "flags": [
+        "--base"
+       ],
+       "help": "git ref the PR merges into, to show criteria the branch changed",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "a slice's work order and close summary, for its pull request"
+    },
+    "proc": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "file",
+       "flags": [],
+       "help": "e.g. slicing (spry/process/slicing.md)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "section",
+       "flags": [],
+       "help": "`##` headings to print, by their first words; none prints the whole file",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "*",
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "list",
+       "flags": [
+        "--list"
+       ],
+       "help": "the headings and their sizes",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "skill",
+       "flags": [
+        "--for"
+       ],
+       "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review-slice, review-plan, review-other)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "a process file, or only the sections a skill needs"
+    },
+    "publish": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": [
+        "open",
+        "review",
+        "ready"
+       ],
+       "const": "None",
+       "default": "None",
+       "dest": "stage",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "owner",
+       "flags": [
+        "--owner"
+       ],
+       "help": "open: who builds it, a team.members name or login (default: nobody yet — `take` sets it)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "build",
+       "flags": [
+        "--build"
+       ],
+       "help": "open: you build it next, in this session (`slice-open`)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "a slice's PR bookkeeping: open (commit, push, draft PR), review (push, body), ready (close, gate, ready)"
+    },
+    "related": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "file",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      }
+     ],
+     "help": "conflict-check candidates for a document"
+    },
+    "release": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      }
+     ],
+     "help": "give back a claimed slice nobody is building: planned again, branch cleared"
+    },
+    "review-check": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "payload",
+       "flags": [],
+       "help": "the review's JSON: commit_id, event, body, comments",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "diff",
+       "flags": [
+        "--diff"
+       ],
+       "help": "the pull request's diff (`gh pr diff <n>`), or - for stdin",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "own",
+       "flags": [
+        "--own"
+       ],
+       "help": "the reviewer wrote the pull request",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "would GitHub take this review as it stands? exit 1 if not"
+    },
+    "run": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "answer",
+       "flags": [
+        "--answer"
+       ],
+       "help": "your answer to the session that stopped with a question; the run goes on from there",
+       "kind": "_StoreAction",
+       "metavar": "TEXT",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "dry_run",
+       "flags": [
+        "--dry-run"
+       ],
+       "help": "say which phase is next and the command it would start",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "plan, build and close a slice, each in a fresh headless session; stops when one needs you, and before the merge"
+    },
+    "runs": {
+     "args": [],
+     "help": "the heavy runs in this clone — gates, falsify — each with its step and about how long is left"
+    },
+    "scrub": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "file",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      }
+     ],
+     "help": "private words still in a file meant to leave the project"
+    },
+    "serve": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "port",
+       "flags": [
+        "--port"
+       ],
+       "help": "default: the first free one from 8765",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "no_open",
+       "flags": [
+        "--no-open"
+       ],
+       "help": "do not open a browser",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "browse the plan and knowledge in a browser, read-only, on this machine"
+    },
+    "status": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "id",
+       "flags": [],
+       "help": "only this item's branch",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "level",
+       "flags": [
+        "--level"
+       ],
+       "help": "stop at this level, e.g. feature",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "all",
+       "flags": [
+        "--all"
+       ],
+       "help": "every level, however long",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "done vs total at every level"
+    },
+    "statusline": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "after",
+       "flags": [
+        "--after"
+       ],
+       "help": "a status line to run first, whose line is kept",
+       "kind": "_StoreAction",
+       "metavar": "COMMAND",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "install",
+       "flags": [
+        "--install"
+       ],
+       "help": "set Claude Code's status line to this, in .claude/settings.local.json",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "remove",
+       "flags": [
+        "--remove"
+       ],
+       "help": "take it out again, putting back the status line you had",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)"
+    },
+    "step": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "commit",
+       "flags": [
+        "--commit"
+       ],
+       "help": "run `gate --fast` — and, with `slices.steps.tests`, the test files the step touched — then commit the step with its `Step:` trailer",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "ranges",
+       "flags": [
+        "--ranges"
+       ],
+       "help": "each committed step's diff, and the whole one, for the review",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "squash",
+       "flags": [
+        "--squash"
+       ],
+       "help": "fold `fixup!` commits into their steps",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "base",
+       "flags": [
+        "--base"
+       ],
+       "help": "the ref the branch merges into (default origin/<main>)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "head",
+       "flags": [
+        "--head"
+       ],
+       "help": "with --ranges: where the slice's commits are (default HEAD on its branch, else origin/<branch>)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "a slice's next step, or --commit it after the fast checks"
+    },
+    "take": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": [
+        "build",
+        "close"
+       ],
+       "const": "None",
+       "default": "'build'",
+       "dest": "part",
+       "flags": [
+        "--for"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "force",
+       "flags": [
+        "--force"
+       ],
+       "help": "take it over from whoever holds it — only on the person's yes",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "''",
+       "dest": "owner",
+       "flags": [
+        "--owner"
+       ],
+       "help": "who takes it: a team.members name or login (default: the person git names)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "hold a slice's next stage: build (owner) or close (closed_by) — commits and pushes the claim"
+    },
+    "tests": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "slowest",
+       "flags": [
+        "--slowest"
+       ],
+       "help": "the slowest tests and files",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "record",
+       "flags": [
+        "--record"
+       ],
+       "help": "/spry:test-all: the whole suite's time, each part's (and total= when the parts overlap), into the step log for the upkeep line",
+       "kind": "_StoreAction",
+       "metavar": "PART=SECONDS",
+       "nargs": "+",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "junit",
+       "flags": [
+        "--junit"
+       ],
+       "help": "report file, folder or glob (default: tests.junit)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "10",
+       "dest": "limit",
+       "flags": [
+        "--limit"
+       ],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "test-suite reports"
+    },
+    "tidy-signals": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "scope",
+       "flags": [],
+       "help": "folders or files (default: what changed since the last tidy in spry/knowledge/tidy.md, else the repository)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "*",
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "since",
+       "flags": [
+        "--since"
+       ],
+       "help": "the files changed since DATE instead of a scope",
+       "kind": "_StoreAction",
+       "metavar": "DATE",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "15",
+       "dest": "top",
+       "flags": [
+        "--top"
+       ],
+       "help": "rows in each list (default 15)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "what /spry:tidy reads to find mess: names defined twice, churn, size, the test files the gate picks, and the files slices in progress hold (§28)"
+    },
+    "tidy-split": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "base",
+       "flags": [
+        "--base"
+       ],
+       "help": "branch to diff against (default: main_branch in config)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "a split's proof: tests.list names the same tests before and after (§28)"
+    },
+    "vendor": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "force",
+       "flags": [
+        "--force"
+       ],
+       "help": "overwrite an existing spry/process/",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "vendor_root",
+       "flags": [
+        "--root"
+       ],
+       "help": "the project to copy into (default: current folder)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "diff",
+       "flags": [
+        "--diff"
+       ],
+       "help": "change nothing; list what differs from the plugin",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "copy process/ and the tool into a project (run the plugin's copy)"
+    },
+    "view": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "since",
+       "flags": [
+        "--since"
+       ],
+       "help": "only when the plan or a test changed since this commit (for git hooks)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      }
+     ],
+     "help": "write the backlog, coverage and done pages for this working tree to .spry/view/"
+    },
+    "work": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "owner",
+       "flags": [],
+       "help": "a slice owner: a team.members name or GitHub login",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "since",
+       "flags": [
+        "--since"
+       ],
+       "help": "first day, YYYY-MM-DD",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "until",
+       "flags": [
+        "--until"
+       ],
+       "help": "last day, YYYY-MM-DD (default: today)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "json",
+       "flags": [
+        "--json"
+       ],
+       "help": "for /spry:work-report: with each file's path",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "what one person built in a date range: their closed slices under each story, task or bug"
+    },
+    "worktree": {
+     "args": [
+      {
+       "commands": {
+        "claim": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "name",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": "name|index",
+           "nargs": null,
+           "required": true
+          }
+         ],
+         "help": "take a worktree for this session; refuses one a live session holds"
+        },
+        "home": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "name",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          }
+         ],
+         "help": "put the worktree back on its home branch at the main branch's head"
+        },
+        "list": {
+         "args": [],
+         "help": "every worktree: index, branch, claim, its slice's step, what its session is doing"
+        },
+        "new": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "name",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          }
+         ],
+         "help": "make one under worktrees.dir on its home branch at the main branch's head, then set it up"
+        },
+        "prune": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "kept",
+           "flags": [
+            "--kept"
+           ],
+           "help": "also the slot trees kept warm between runs",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "remove falsify slot trees no run owns, and records of worktrees that are gone"
+        },
+        "release": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "name",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "force",
+           "flags": [
+            "--force"
+           ],
+           "help": "drop a claim another live session holds",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "give back this worktree's claim (or the one named)"
+        }
+       },
+       "dest": "action",
+       "required": true
+      }
+     ],
+     "help": "the worktrees sessions build in: list, make, claim, release, home, prune (§24)"
+    }
+   },
+   "dest": "command",
+   "required": true
+  }
+ ],
+ "example": {
+  "backlog": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "### In progress\n\nBeing worked on now — open, or on a branch named for the slice. *Stage* is read from the slice file at its branch's tip. Pick up those that *need a builder* (`/spry:slice-build SL-n`); leave the rest to whoever holds them.\n\n| # | Slice | Type | Part of | Stage | Who | Where | Unblocks |\n|--:|---|---|---|---|---|---|---|\n| 1 | [SL-2 Refuse a loan over the limit](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/SL-2-refuse-over-limit.md) | story | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) › [E-1 Lending](plan/M-1-members-borrow-books/E-1-lending/README.md) › [F-1 Lend at the desk](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md) › [S-2 Loan limit](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/README.md) | building | Ravi | `sl-2-refuse-over-limit` · PR #14 | — |\n\n### Slices\n\nPlanned slices: those ready to build first — the first row is next, and `/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named with where it stands and who owns it. *Unblocks* is what waits on the slice, or on something it is part of — between two ready rows, the one that frees more.\n\n| # | Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |\n|--:|---|---|---|---|---|---|---|\n| 1 | [SL-4 Due date in the library's time zone](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/SL-4-due-date-in-library-time-zone.md) | bug | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) › [E-1 Lending](plan/M-1-members-borrow-books/E-1-lending/README.md) › [F-1 Lend at the desk](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md) › [B-1 Due date a day early on evening receipts](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/README.md) | — | Ravi | — | [SL-5 Correct due dates on loans already made](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/SL-5-correct-loans-already-made.md), [T-2 Loans API for members](plan/M-2-members-see-their-loans/tasks/T-2-loans-api/README.md) |\n| 2 | [SL-5 Correct due dates on loans already made](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/SL-5-correct-loans-already-made.md) | bug | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) › [E-1 Lending](plan/M-1-members-borrow-books/E-1-lending/README.md) › [F-1 Lend at the desk](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md) › [B-1 Due date a day early on evening receipts](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/README.md) | — | Ravi | [SL-4 Due date in the library's time zone](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/SL-4-due-date-in-library-time-zone.md) · ready to build (Ravi) | — |\n| 3 | [SL-6 Member loans endpoint](plan/M-2-members-see-their-loans/tasks/T-2-loans-api/SL-6-member-loans-endpoint.md) | task | [M-2 Members see their loans online](plan/M-2-members-see-their-loans/README.md) › [T-2 Loans API for members](plan/M-2-members-see-their-loans/tasks/T-2-loans-api/README.md) | — | Ravi | [SL-4 Due date in the library's time zone](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/SL-4-due-date-in-library-time-zone.md) · ready to build (Ravi) | — |\n\n### Needs slicing\n\nReady, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. Those *Blocked by* unfinished work come last.\n\n_None._\n\n### Needs planning\n\nProduct's next step: finish a draft, or add what an item is still missing.\n\n| # | Item | Type | Part of | Needs | Owner |\n|--:|---|---|---|---|---|\n| 1 | [F-2 Return a book](plan/M-1-members-borrow-books/E-1-lending/F-2-return-a-book/README.md) | feature | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) › [E-1 Lending](plan/M-1-members-borrow-books/E-1-lending/README.md) | finishing — it is a draft | Asha |\n| 2 | [M-2 Members see their loans online](plan/M-2-members-see-their-loans/README.md) | milestone | — | epics | Asha |\n"
+  },
+  "backlog --plain": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "### In progress\n\nBeing worked on now — open, or on a branch named for the slice. *Stage* is read from the slice file at its branch's tip. Pick up those that *need a builder* (`/spry:slice-build SL-n`); leave the rest to whoever holds them.\n\n| # | Slice | Type | Part of | Stage | Who | Where | Unblocks |\n|--:|---|---|---|---|---|---|---|\n| 1 | SL-2 Refuse a loan over the limit | story | M-1 Members can borrow books › E-1 Lending › F-1 Lend at the desk › S-2 Loan limit | building | Ravi | `sl-2-refuse-over-limit` · PR #14 | — |\n\n### Slices\n\nPlanned slices: those ready to build first — the first row is next, and `/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named with where it stands and who owns it. *Unblocks* is what waits on the slice, or on something it is part of — between two ready rows, the one that frees more.\n\n| # | Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |\n|--:|---|---|---|---|---|---|---|\n| 1 | SL-4 Due date in the library's time zone | bug | M-1 Members can borrow books › E-1 Lending › F-1 Lend at the desk › B-1 Due date a day early on evening receipts | — | Ravi | — | SL-5 Correct due dates on loans already made, T-2 Loans API for members |\n| 2 | SL-5 Correct due dates on loans already made | bug | M-1 Members can borrow books › E-1 Lending › F-1 Lend at the desk › B-1 Due date a day early on evening receipts | — | Ravi | SL-4 Due date in the library's time zone · ready to build (Ravi) | — |\n| 3 | SL-6 Member loans endpoint | task | M-2 Members see their loans online › T-2 Loans API for members | — | Ravi | SL-4 Due date in the library's time zone · ready to build (Ravi) | — |\n\n### Needs slicing\n\nReady, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. Those *Blocked by* unfinished work come last.\n\n_None._\n\n### Needs planning\n\nProduct's next step: finish a draft, or add what an item is still missing.\n\n| # | Item | Type | Part of | Needs | Owner |\n|--:|---|---|---|---|---|\n| 1 | F-2 Return a book | feature | M-1 Members can borrow books › E-1 Lending | finishing — it is a draft | Asha |\n| 2 | M-2 Members see their loans online | milestone | — | epics | Asha |\n"
+  },
+  "check": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "0 errors, 0 warnings\n"
+  },
+  "codeowners --check": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "up to date\n"
+  },
+  "coverage": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "### Totals\n\nIn progress: not done, and some slice under it is open or closed. A criterion is proven or not.\n\n| | Done | In progress | Defined | |\n|---|--:|--:|--:|--:|\n| Milestones | 0 | 1 | 2 | 0% |\n| Epics | 0 | 1 | 1 | 0% |\n| Features | 0 | 1 | 2 | 0% |\n| Stories | 0 | 2 | 2 | 0% |\n| Acceptance criteria proven | 2 | — | 5 | 40% |\n| Slices closed | 2 | 1 | 6 | 33% |\n| Tasks | 1 | 0 | 2 | 50% |\n| Bugs fixed | 0 | 0 | 1 | 0% |\n| All work: stories, tasks and bugs | 1 | 2 | 5 | 20% |\n\n### By milestone\n\n#### [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) — ready\n\n| | Done | In progress | Defined | |\n|---|--:|--:|--:|--:|\n| Epics | 0 | 1 | 1 | 0% |\n| Features | 0 | 1 | 2 | 0% |\n| Stories | 0 | 2 | 2 | 0% |\n| Acceptance criteria proven | 2 | — | 5 | 40% |\n| Slices closed | 2 | 1 | 5 | 40% |\n| Tasks | 1 | 0 | 1 | 100% |\n| Bugs fixed | 0 | 0 | 1 | 0% |\n| All work: stories, tasks and bugs | 1 | 2 | 4 | 25% |\n\n#### [M-2 Members see their loans online](plan/M-2-members-see-their-loans/README.md) — ready\n\n| | Done | In progress | Defined | |\n|---|--:|--:|--:|--:|\n| Epics | 0 | 0 | 0 | — |\n| Features | 0 | 0 | 0 | — |\n| Stories | 0 | 0 | 0 | — |\n| Acceptance criteria proven | 0 | — | 0 | — |\n| Slices closed | 0 | 0 | 1 | 0% |\n| Tasks | 0 | 0 | 1 | 0% |\n| Bugs fixed | 0 | 0 | 0 | — |\n| All work: stories, tasks and bugs | 0 | 0 | 1 | 0% |\n\n### Built, not proven\n\nEvery slice is closed and these criteria still have no passing proof — no test names them in its title, and no manual check passed.\n\n| Story | Not proven |\n|---|---|\n| [S-1 Lend a book](plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-1-lend-a-book/README.md) | AC-2 |\n\n### Cited outside a test's name\n\nNot proven, and cited only in a comment or in code. Moving the ID into the test's title string proves it.\n\n_None._\n"
+  },
+  "done": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "| # | Item | Type | Part of | Closed |\n|--:|---|---|---|---|\n| 1 | [T-1 Set up CI](plan/M-1-members-borrow-books/tasks/T-1-set-up-ci/README.md) | task | [M-1 Members can borrow books](plan/M-1-members-borrow-books/README.md) | 2026-10-01 |\n"
+  },
+  "find acceptance criteria": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "spry/plan/M-1-members-borrow-books/tasks/T-1-set-up-ci/README.md:12 · T-1 Set up CI › Why\n    - No slice can prove its [acceptance] [criteria] until tests run on every…\nspry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/README.md:18 · S-2 Loan limit › Acceptance criteria\n    | AC | Given | When | Then | |---|---|---|---| | AC-1 | a member with 3 books on…\nspry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-1-lend-a-book/README.md:18 · S-1 Lend a book › Acceptance criteria\n    | AC | Given | When | Then | |---|---|---|---| | AC-1 | a member with fewer than 3…\n"
+  },
+  "index --check": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "up to date\n"
+  },
+  "issues --offline": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "#3 ready: B-1 Due date a day early on evening receipts\n"
+  },
+  "next slice": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "SL-7\n"
+  },
+  "next story": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "S-4\n"
+  },
+  "related docs/example/spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "## Parents\n- E-1 Lending — spry/plan/M-1-members-borrow-books/E-1-lending/README.md\n- M-1 Members can borrow books — spry/plan/M-1-members-borrow-books/README.md\n\n## Siblings\n- F-2 Return a book (draft) — spry/plan/M-1-members-borrow-books/E-1-lending/F-2-return-a-book/README.md\n\n## Similar text\n- S-1 Lend a book (ready) — spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-1-lend-a-book/README.md · 0.49\n- S-2 Loan limit (ready) — spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/README.md · 0.47\n- SL-1 Record a loan (closed) — spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-1-lend-a-book/SL-1-record-a-loan.md · 0.31\n- SL-2 Refuse a loan over the limit (open) — spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/SL-2-refuse-over-limit.md · 0.24\n- S-3 Lend a book by phone (dropped) — spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-3-lend-by-phone/README.md · 0.21\n- B-1 Due date a day early on evening receipts (ready) — spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/bugs/B-1-due-date-a-day-early/README.md · 0.21\n- M-2 Members see their loans online (ready) — spry/plan/M-2-members-see-their-loans/README.md · 0.18\n- T-2 Loans API for members (ready) — spry/plan/M-2-members-see-their-loans/tasks/T-2-loans-api/README.md · 0.16\n\n## Glossary terms used\n- Desk\n- Due date\n- Lend\n- Librarian\n- Library card\n- Loan\n- Member\n- Overdue\n\n## Always check\n- spry/knowledge/security.md\n- spry/knowledge/performance.md\n- spry/knowledge/decisions/INDEX.md\n\n## Decisions affecting this\n- D-1 Store the due date on the loan — spry/knowledge/decisions/D-1-store-the-due-date.md\n"
+  },
+  "status": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Upkeep: 2 slices merged and no tidy yet · 0 tidy tasks open · whole suite not timed yet — /spry:test-all\n\nM-1 Members can borrow books                                  0 of 1 epics done · stories 0 of 2 · all work 1 of 4 · 1 open bug\n  E-1 Lending                                                 0 of 2 features done · stories 0 of 2 · all work 0 of 3 · 1 open bug\n    F-1 Lend at the desk                                      0 of 2 stories done · all work 0 of 3 · 1 open bug\n      S-1 Lend a book                                         not proven · 1 of 1 slices · 2 of 3 criteria proven\n        slice SL-1 Record a loan                              done · PR #9\n      S-2 Loan limit                                          in progress · 0 of 1 slices · 0 of 2 criteria proven\n        slice SL-2 Refuse a loan over the limit               open · PR #14\n      S-3 Lend a book by phone                                dropped\n      bug B-1 Due date a day early on evening receipts        0 of 2 slices done\n        slice SL-4 Due date in the library's time zone        planned\n        slice SL-5 Correct due dates on loans already made    planned\n    F-2 Return a book                                         no stories yet\n  task T-1 Set up CI                                          done\n    slice SL-3 CI pipeline                                    done · PR #7\nM-2 Members see their loans online                            no epics yet · stories 0 of 0 · all work 0 of 1\n  task T-2 Loans API for members                              0 of 1 slices done\n    slice SL-6 Member loans endpoint                          planned\n"
+  },
+  "status --all": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "Upkeep: 2 slices merged and no tidy yet · 0 tidy tasks open · whole suite not timed yet — /spry:test-all\n\nM-1 Members can borrow books                                  0 of 1 epics done · stories 0 of 2 · all work 1 of 4 · 1 open bug\n  E-1 Lending                                                 0 of 2 features done · stories 0 of 2 · all work 0 of 3 · 1 open bug\n    F-1 Lend at the desk                                      0 of 2 stories done · all work 0 of 3 · 1 open bug\n      S-1 Lend a book                                         not proven · 1 of 1 slices · 2 of 3 criteria proven\n        slice SL-1 Record a loan                              done · PR #9\n      S-2 Loan limit                                          in progress · 0 of 1 slices · 0 of 2 criteria proven\n        slice SL-2 Refuse a loan over the limit               open · PR #14\n      S-3 Lend a book by phone                                dropped\n      bug B-1 Due date a day early on evening receipts        0 of 2 slices done\n        slice SL-4 Due date in the library's time zone        planned\n        slice SL-5 Correct due dates on loans already made    planned\n    F-2 Return a book                                         no stories yet\n  task T-1 Set up CI                                          done\n    slice SL-3 CI pipeline                                    done · PR #7\nM-2 Members see their loans online                            no epics yet · stories 0 of 0 · all work 0 of 1\n  task T-2 Loans API for members                              0 of 1 slices done\n    slice SL-6 Member loans endpoint                          planned\n"
+  },
+  "status S-1": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "S-1 Lend a book                                               not proven · 1 of 1 slices · 2 of 3 criteria proven\n  slice SL-1 Record a loan                                    done · PR #9\n"
+  },
+  "work Ravi --since 2026-01-01 --until 2026-12-01": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "# Work by Ravi · 2026-01-01 to 2026-12-01\n\n2 slices closed, under 2 items.\n\n## S-1 Lend a book\n\nstory · not proven · 1 of 1 slices · 2 of 3 criteria proven · M-1 Members can borrow books › E-1 Lending › F-1 Lend at the desk\n\n- SL-1 Record a loan — closed 2026-10-03\n\n## T-1 Set up CI\n\ntask · done · M-1 Members can borrow books\n\n- SL-3 CI pipeline — closed 2026-10-01\n\n## In progress now\n\n- SL-2 Refuse a loan over the limit — open · S-2 Loan limit\n"
+  }
+ }
+}
