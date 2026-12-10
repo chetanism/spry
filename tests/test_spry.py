@@ -3270,6 +3270,46 @@ class Falsify(unittest.TestCase):
         self.assertNotIn("pending", text)
         self.assertIn("| survived — survived at sl-1 too |", text)
 
+    def test_a_stopped_run_records_the_controls_that_finished(self):
+        """CH-145: Ctrl-C or SIGTERM mid-run records what finished, serial or in worktrees; a survivor
+        `--before` had not checked yet is pending, and the run still exits 130."""
+        both = [self.guard("    if overdue:", ["S-1/AC-2"]), self.guard("    if count >= 3:", ["S-1/AC-1"])]
+        for jobs in (1, 2):
+            calls = []
+
+            def stop():
+                calls.append(1)
+                if len(calls) > 1:
+                    raise KeyboardInterrupt()
+                return False
+            with self.assertRaises(spry.Interrupted) as stopped:
+                spry.falsify_run(spry.Project(self.root), self.plan(both), say=lambda *_: None, stop=stop, jobs=jobs)
+            self.assertEqual([(e["control"], r) for e, r, _ in stopped.exception.results], [("if overdue:", "survived")],
+                             f"jobs={jobs}")
+            self.assertEqual(self.source(), LOANS_AFTER)
+        self.git("checkout", "-q", "-b", "merge-tests")
+        self.write({"tests/test_other.py": '"""S-1/AC-2 elsewhere"""\nassert True\n'})
+        self.commit("a test")
+        real, ran = spry.run_control, []
+
+        def second_stops(*a, **kw):
+            ran.append(1)
+            if len(ran) == 2:
+                raise KeyboardInterrupt()
+            return real(*a, **kw)
+        err = io.StringIO()
+        with unittest.mock.patch.object(spry, "run_control", second_stops), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            code = spry.main(["--root", self.root, "falsify", "run", self.plan(both), "--jobs", "1", "--before", "sl-1",
+                              "--record", "SL-1"])
+        self.assertEqual(code, 130)
+        self.assertIn("the 1 control that finished are recorded", err.getvalue())
+        with open(self.slice_doc) as handle:
+            text = handle.read()
+        self.assertIn("| survived — pending: not yet checked at sl-1", text)
+        self.assertEqual(spry.falsify_keys(spry.Project(self.root).items["SL-1"]),
+                         {spry.control_key("src/loans.py", "    if overdue:")}, "the control it was running has no row")
+
     def test_a_run_in_pieces_records_each_piece(self):
         """CH-107: `--for` needs `--record` — a piece not kept is lost — and refuses `--replace`."""
         path = self.plan([self.guard("    if count >= 3:", ["S-1/AC-1"]), self.guard("    if overdue:", ["S-1/AC-2"])])

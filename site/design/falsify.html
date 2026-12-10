@@ -192,7 +192,8 @@ So:</p>
   <li><strong>It refuses</strong> a mutation that changes nothing, a file with uncommitted changes, and an
   <code>expect</code> no test cites, or a path that is not a test file.</li>
   <li><strong>It always restores</strong> the code — after an error, Ctrl-C or a kill signal too — and
-  checks the files are exactly as committed afterwards.</li>
+  checks the files are exactly as committed afterwards. Stopped part-way, it still records the controls
+  that finished, so an hour's work isn't lost to one Ctrl-C.</li>
   <li><strong>A runner that times out is stopped with its whole process group</strong>, so no stray test
   process keeps running.</li>
   <li><strong>It works on Windows:</strong> paths are quoted for <code>cmd</code>, <code>taskkill /T</code> stops a

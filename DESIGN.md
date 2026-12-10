@@ -736,6 +736,9 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `worktree prune` leaves it alone while it lasts.
 - **Refuses** no-op mutations, files with uncommitted changes, and `expect`s with no test.
 - **Always restores**, including on error, Ctrl-C and SIGTERM; checks the files are as committed after.
+  A stopped run records the controls that finished (`--record`) and exits 130 (CH-145); a survivor
+  `--before` had not checked is `pending`. Before, the stop returned before any row was written
+  (#101: 18 finished controls lost).
 - **Every write gets a fresh, increasing mtime.** Two same-size mutations written in one second
   otherwise let size-and-mtime build caches (Python's `.pyc`) run the previous mutation's code — a
   false `caught`, found while building this.
