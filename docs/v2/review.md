@@ -53,7 +53,7 @@ Chetan, 2026-12-09, after the comparison with other tools (§0 *Other tools*):
   gate status all go through `gh`, and no adopter has asked for another host. Trial works with no
   host, by hand or with `gh`.
 - **A skill a person starts is user-invoked; one a request, an answer to an ask or a subagent starts
-  stays model-started** (§3 *Skills and process files*). Counted 2026-12-10: 18 stay, 10 become
+  stays model-started** (§3 *Skills and process files*). Counted 2026-12-10: 19 stay, 9 become
   user-invoked, `retro` is cut.
 
 Chetan, 2026-12-10:
@@ -1134,22 +1134,23 @@ of every session. Line counts after release 8 are estimates.
 | `pace` | 1 / 2 typed | keep, trim | user | 94 → 60 | the tool prints which flags are findings; the skill keeps the judgment (5) |
 | `memory-check` | 1 / 2 typed | keep, trim | user | 60 → 45 | (8) |
 | `retro` | never run | cut | — | 48 → 0 | 2b |
-| `tidy`, `test-review`, `test-all` | 1 / 1, —, —; `test-all` 12 model starts, 3 after a background task | keep | user | 14, 14, 16 | `test-all`'s "only when a person asks" becomes mechanical (2b) |
+| `tidy`, `test-review`, `test-all` | 1 / 1, —, —; `test-all` 12 model starts, 3 after a background task | keep | user, user, model | 14, 14, 16 | `test-all` stays model-started: both projects' catch-up mode starts it before merging shared code |
 | `worktree` | used in pulse-v2 | keep, trim | model until 8 | 33 → 25 | `slicing.md` *Build* and *Slices side by side* start it by name (8) |
 | `explore`, `test-scenarios` | never run | QA add-on | user | 15, 12 | as planned |
 | `security-audit`, `prelaunch` | never run, — | merge → `audit`, an add-on | user | 26 → 16 | 8 |
 
-- **Descriptions in every session:** about 1,030 tokens now; about 560 after release 2b, with 18
+- **Descriptions in every session:** about 1,030 tokens now; about 640 after release 2b, with 19
   model-started:
   - `status`, `bug` and `merge`, which a request names;
   - `review`, `record`, `compact`, `task`, `process-change` and `worktree`, which a process file
     starts by name;
   - `slice`, `slice-open`, `slice-plan`, `slice-build`, `slice-close`, `milestone`, `epic`,
-    `feature` and `story`, which an ask offers, a person names and a subagent runs.
+    `feature` and `story`, which an ask offers, a person names and a subagent runs;
+  - `test-all`, which both projects' catch-up mode starts before merging shared code.
 
-  The ten user-invoked are `test-all`, `pace`, `tidy`, `test-review`, `memory-check`,
-  `work-report`, `explore`, `test-scenarios`, `security-audit` and `tone`: reports and settings a
-  person starts, 20 model starts between them. Release 8b counts again once `next` carries the
+  The nine user-invoked are `pace`, `tidy`, `test-review`, `memory-check`, `work-report`,
+  `explore`, `test-scenarios`, `security-audit` and `tone`: reports and settings a person starts,
+  8 model starts between them. Release 8b counts again once `next` carries the
   chains.
 - **The first plan, nine model-started, is withdrawn** (2026-12-10). Its count before 2b found
   that the slice and planning skills are started by the model about 340 times, wanted: a "1a"
@@ -1334,7 +1335,7 @@ of every session. Line counts after release 8 are estimates.
 | 1 | **CH cleanup, outcomes and the spike** | connect and pulse-v2 at CH-119 first; freeze CH-1 to CH-120 into `changelog/0.x.md`, entries grouped by release from here (§4); pace value columns (survivor → test or accepted, finding → fixed or rejected, Blocker → plan changed — only the first shipped; the rest move to 2a); the claim spike | every later row can be measured; every v2 entry in the new format |
 | 2 | **Cut** | §1 removals; the contradictions; README status; DESIGN §22/§23 → decisions and changelog; CH citations out of DESIGN and the site (§4) | process and DESIGN lines; nothing a project uses lost |
 | 2a | **What a slice writes** | release 1's missing value columns, finding fixed or rejected and Blocker changed the plan; every spry update always a change point on the page; the one-call flag counting only lone reads and searches that could have been batched; the full-gate flag leaving out gates after the code changed, which go to *gates after a rebase*; pace columns computed from history: document lines per 100 code lines (the falsify sidecar counted as its slice's), test lines per source line, by one test/source classifier that 5c's size cap and pace's dated split reuse; gates after a rebase and knowledge lines a brief reads, where the logs allow; pace's *tests lost* counting only the tool's own row | baselines for 4a, 5a, 5b and 5c on both projects, from before them; every flag one a project can act on |
-| 2b | **Context** | ten skills a person starts made user-invoked, 18 left model-started (§3 *Skills and process files*, from the count of 2026-12-10), `test-all`'s "only when a person asks" with them; `retro` cut, offered alone since `chat.md` names it | description tokens a session (~1,030 → ~560); the model's starts of the 18 unchanged; of `test-all`, none |
+| 2b | **Context** | nine skills a person starts made user-invoked, 19 left model-started (§3 *Skills and process files*, from the count of 2026-12-10); `retro` cut, offered alone since `chat.md` names it | description tokens a session (~1,030 → ~640); the model's starts of the 19 unchanged |
 | 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; commands grouped, every old name an alias, vendored text keeping the old names until 8c; the test suite split per module and run in parallel; a Windows run of the tool's tests; the duplicate functions merged; the built file marking where each module starts (`# module: gate.py`), which 3b reads; nothing else changes, every test green | not by `pace`: a control expecting no change; test time; size of later diffs |
 | 3b | **Patches a project carries** | `patch save` and `patch apply`, `tool.stock` and `tool.patched` in config, `check` failing on an unsaved edit, `/spry:update` merging each patch with `git merge-file` and giving each a verdict, the `PATCHES` line so hooks run the patched tool, the tool saying it is patched (`--version`, `status`, `check`, `vendor --diff`, contribute issues, pace shares), a patch that changes a check named; the never-edit text replaced in its six places and DESIGN §3 and §19, `updating.md` with no line added — offered alone, *skip*: the project's copy of `updating.md` keeps the old line, and an edit to the tool is still overwritten | not by `pace`, since no slice changes: tests across two real release files (applies, held, partly held, conflict, shallow clone, unsaved edit); a patch made at 3b merges at 4a or stops on its conflict, none lost without a word |
 | 4a | **Gates** | queue on by default with background gates, reading and writing 0.113.0's `.spry/runs/` files, so `runs` and the status line show a run's place in the queue, when it starts and who holds each slot, and `gate --fast` waiting for a slot shows (#91); mend lint; refuse reruns; `falsify run` and the full gate pull in the main branch first when it changed the slice's files; the first failing run's log kept; `status`'s upkeep line saying when `test-all` last ran | full gates with tests a slice (→ 1); gates after a rebase; quiet retries; how far the gate's `expected` time was off |
@@ -1347,7 +1348,7 @@ of every session. Line counts after release 8 are estimates.
 | 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
 | 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays and `proc --file` for readers outside spry — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
-| 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` | requests a slice; description tokens (from ~560) |
+| 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` | requests a slice; description tokens (from ~640) |
 | 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
 
 The riskiest is 8c, which changes every project's files. It comes last, after the measured releases
