@@ -1470,6 +1470,48 @@ days old):
 Along the way the tests stopped git's background maintenance in their repositories, which had failed
 one to three tests a run at random.
 
+### Releases 2a and 2b, and the fixes between them, as built
+
+All shipped 2026-12-09 to 12-10. Each updated DESIGN.md and the site in the same pull request.
+
+| Version | PR | Release | Entries |
+|---|---|---|---|
+| 0.112.0 | #97 | **2a, what a slice writes**, with three contributions | CH-131 `gate --fast` runs each `fix` first (pulse-v2); CH-132 `merge-ready` in the `long_checks` hook (connect, #91 — its lock-waiting `gate --fast` half waits for 4a's queue); CH-133 a green stamp counts in every worktree, the full gates repeated on code that had passed (both); CH-134 `gh` read and written as UTF-8; CH-135 to CH-141 the 2a row |
+| 0.113.0 | #100 | between releases | CH-142 a heavy run's progress in `.spry/runs/`, `spry.py runs` and the status line (`statusline --install`); 4a's queue reads and writes the same files |
+| 0.114.0 | #102 | between releases | CH-143 to CH-146 falsify `--whole` runs the changed tests at the fork before any whole file, keeps unfinished survivors `pending`, records what finished on a stop, keeps its estimate per mode (#101) |
+| 0.115.0 | #106 | between releases | CH-147 to CH-149 falsify names a test whose name is on the line after `it(`, ignores comment and imported-name lines outside a test, says when coverage ran files whole (#104, #105) |
+| 0.116.0 | #108, #109 | **2b, context** | CH-150 nine skills user-invoked; CH-151 `retro` cut (offered) |
+
+**2a, measured 2026-12-10** (`pace --compare` at 0.112.0; 15 slices a side in connect, 19 in
+pulse-v2):
+
+| A slice | connect before → after | pulse-v2 before → after |
+|---|---|---|
+| full gates repeated on code that had passed | 0.20 → 0.13 | 0.42 → 0.00 |
+| fast checks failed | 1.33 → 0.47 | 4.58 → 2.11 |
+| full gates failed | 0.33 → 0.13 | 0.53 → 0.21 |
+| quiet retries | 0.07 → 0.00 | 0.58 → 0.21 (with pulse-v2's own sign-in fix) |
+
+- **Every flag is one a project can act on:** the one-call flag fell from about 95% of slices to
+  one slice; no flag is on more than a third of the slices since 0.112.0.
+- **Readings for later releases:** connect's review at close found 893 fixed against 989 rejected,
+  and all 57 answered design-review Blockers changed the plan (5a); falsify spent 59 hours in
+  connect for 15 survivors made tests, of 10,996 controls (5b); knowledge lines read, median
+  160–217 in connect and 0 in pulse-v2, whose slices rarely read a knowledge file (5a's baseline).
+- **Not a gain:** median active time halved, because the after side is mostly small slices; per
+  100 lines it rose.
+
+**2b, as built:** the count of the model's Skill-tool starts (§3 *Skills and process files*)
+changed the row. Nine skills went user-invoked, not all but nine; `test-all` stayed model-started,
+since both projects' catch-up mode starts it before merging shared code. Its measure — the model's
+starts of the 19 unchanged — is read after a few slices on 0.116.0.
+
+**Waiting, outside the rows:** the falsify helper rule (#107), a changed helper naming only the
+tests that call it, after 0.115.0's `--whole` times show in pace; #91's second half, with 4a.
+
+**Where the projects are:** both on 0.114.0 (2026-12-10, evening), 26 and 21 slices since 0.112.0.
+Next: both take 0.116.0, then release 3.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
