@@ -340,6 +340,7 @@ Format:
   `spry/tool/spry.py` in `spry/tool/patches/`; `patch apply`, run by `/spry:update`, puts a new release
   in place and merges each patch back with `git merge-file`, giving each a verdict (kept, partly
   upstream, upstream has it) and stopping on a conflict for `--continue`, `--drop` or `--abort`.
-  `check` fails an edit not saved; a patched tool says so in `--version`, `status`, `check` and
-  `vendor --diff`, runs its own hooks, and names a patch that changes a check. With no record yet,
+  `check` fails an edit not saved; a patched tool says so in `--version`, `status`, `check`,
+  `vendor --diff` and serve's patches page (each patch's reason, upstream and diff), runs its own
+  hooks, and names a patch that changes a check. With no record yet,
   `patch apply` refuses to overwrite a tool that differs from a plugin copy of its own version.

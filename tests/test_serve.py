@@ -103,6 +103,26 @@ class Serve(Base):
         self.assertIn("no estimate yet", rendered)
         self.assertNotIn("Time:", self.get(few, f"/{S}/README.md")[2].decode(), "no range below 30 measured slices")
 
+    def test_the_patches_page_shows_each_patch_and_what_check_says_of_the_tool(self):
+        tool = 'VERSION = "0.120.0"\nPATCHES = 1\nx = 3\n'
+        patch = ("Why: our words\nUpstream: not yet\nModules: falsify.py\n\n--- a/spry/tool/spry.py\n"
+                 "+++ b/spry/tool/spry.py\n@@ -1,3 +1,3 @@\n VERSION = \"0.120.0\"\n PATCHES = 0\n-x = 2\n+x = 3\n")
+        config = dict(CONFIG, tool={"stock": "0" * 16, "patched": spry.tool_hash(tool)})
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "spry__tool__spry.py": tool,
+                         "spry__tool__patches__01-three.patch": patch})
+        page = self.get(t, "/-/patches")[2].decode()
+        self.assertIn("Tool: <strong>0.120.0 +1 local patch</strong>", page)
+        self.assertIn('<h2 id="three">01 · three <span class="badge open">changes a check</span> '
+                      '<span class="badge open">not contributed yet</span></h2>', page)
+        self.assertIn("<dt>Why</dt><dd>our words</dd>", page)
+        self.assertIn('<span class="ddel">-x = 2</span>\n<span class="dadd">+x = 3</span>', page)
+        self.assertIn('<a href="/-/patches">Patches</a>', page)
+        self.assertNotIn('class="warn"', page)
+        with open(os.path.join(t.root, "spry", "tool", "spry.py"), "a", encoding="utf-8") as handle:
+            handle.write("y = 1\n")
+        self.assertIn('<p class="warn">spry/tool/spry.py: edited and not saved as a patch', self.get(t, "/-/patches")[2].decode())
+        self.assertNotIn("/-/patches", self.get(self.tree(), f"/{F}/README.md")[2].decode(), "no patches: no link")
+
     def test_the_qa_page_says_what_to_test_next(self):
         checks = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n"
                   "### AC-1 · One\n\n**Type** happy path · **Where** desk · **Ready** yes\n\n1. a → b\n\n"

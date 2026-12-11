@@ -326,6 +326,9 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   (`Ready no`), then each story criterion by criterion; a scenario links to its heading
   (`/-/item/TS-1-2`), and one covering another story's criterion shows there too. Built from the
   plan on each request; a run is still a row in `checks.md`.
+  **The patches page** (`/-/patches`, linked when the project has patches or its tool has a problem)
+  shows the tool's version and patch count, what `check` says of the tool, and each patch: why,
+  upstream, the modules it changes (flagged when it changes a check) and its diff (§19).
   **Never a second way to write:** edits go through the skills, which run the conflict check and
   `check`. **The files stay the only source** — no database holds a document; SQLite is the
   `find` cache only, deletable at any time. Reading a big plan takes seconds on a slow disk (5 s for
@@ -1111,7 +1114,8 @@ did it differently. A conflict, or a merge that does not compile, stops it with 
 `--continue` once redone, `--drop` on a yes, or `--abort`, which puts the tool, its patch files and
 the config back as they were; nothing is dropped without a word. The
 tool's `PATCHES = <n>` line, the one line no patch carries, makes a patched copy say so —
-`--version`, `status`, `check`'s summary, `vendor --diff`, contribute issues — and run its own hooks.
+`--version`, `status`, `check`'s summary, `vendor --diff`, serve's patches page, contribute issues —
+and run its own hooks.
 A patch with a hunk in `check`, `merge`, `gate` or `falsify` is named in `status`: it changes what a
 check proves. spry does not test a project's patches; a patch can merge cleanly and still be wrong.
 Hooks for each command and overrides by name were weighed and not taken: a hook makes every

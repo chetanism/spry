@@ -523,7 +523,8 @@ main{padding:24px 40px 80px;max-width:1200px}.path{font-family:var(--mono);font-
 dt{color:var(--dim)}dd{margin:0}h1,h2,h3{line-height:1.25}h1{font-size:28px;margin:12px 0 8px}h2{margin-top:32px;
 padding-bottom:4px;border-bottom:1px solid var(--line)}code{font-family:var(--mono);font-size:.9em;background:var(--code);
 padding:1px 4px;border-radius:4px}pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow:auto}
-pre code{padding:0;background:none}.gk{color:var(--accent);font-weight:600}.gs{color:var(--note)}.gc{color:var(--dim)}.gp{color:var(--dim)}.table{overflow:auto;margin:12px 0}table{border-collapse:collapse;width:100%}
+pre code{padding:0;background:none}.dadd{color:var(--accent)}.ddel{color:var(--warn)}.dhunk{color:var(--note)}
+.dhead{color:var(--dim)}p.warn{background:var(--warn-soft);color:var(--warn);padding:8px 12px;border-radius:8px}.gk{color:var(--accent);font-weight:600}.gs{color:var(--note)}.gc{color:var(--dim)}.gp{color:var(--dim)}.table{overflow:auto;margin:12px 0}table{border-collapse:collapse;width:100%}
 th,td{border:1px solid var(--line);padding:5px 10px;text-align:left;vertical-align:top}th{background:var(--soft)}td:first-child{white-space:nowrap}
 blockquote{margin:12px 0;padding:4px 14px;border-left:3px solid var(--note);background:var(--note-soft)}
 li.task{list-style:none}li.task input{margin-left:-20px}mark{background:var(--warn-soft);color:inherit}
@@ -589,6 +590,41 @@ def qa_rows(project: Project) -> list:
                 row["list"] = "ready"
             out.append(row)
     return out
+
+
+def patches_html(project: Project) -> str:
+    """The project's own patches to the tool: why each, whether it went upstream, what it changes and
+    its diff — and what `check` says of the tool. Read-only: `spry patch` saves and applies them."""
+    import html
+    esc = html.escape
+    patches, problem = read_patches(project), unsaved_edit(project)
+    path = tool_path(project)
+    version = tool_line(tool_text(path), "VERSION") if os.path.isfile(native(path)) else "?"
+    out = ["<h1>Tool patches</h1>",
+           f"<p>Tool: <strong>{esc(version_said(version, len(patches)))}</strong>. A patch is this project's own "
+           "change to <code>spry/tool/spry.py</code>, kept across updates: <code>spry patch save</code> keeps one, "
+           "and <code>/spry:update</code> merges each back onto the new release.</p>"]
+    if problem:
+        out.append(f'<p class="warn">spry/tool/spry.py: {esc(problem)}</p>')
+    if not patches:
+        out.append("<p>No local patches: the tool is as spry shipped it.</p>")
+    for p in patches:
+        flags = [f for f, on in (("changes a check", changes_a_check(p)), ("not contributed yet", upstream_open(p))) if on]
+        lines = []
+        for line in p.body:
+            kind = ("dhead" if line.startswith(("--- ", "+++ ")) else "dhunk" if line.startswith("@@")
+                    else "dadd" if line.startswith("+") else "ddel" if line.startswith("-") else "")
+            lines.append(f'<span class="{kind}">{esc(line)}</span>' if kind else esc(line))
+        changed = len(patch_changes(p.body))
+        out.append(f'<h2 id="{esc(p.name)}">{p.number:02d} · {esc(p.name)}'
+                   + "".join(f' <span class="badge open">{esc(f)}</span>' for f in flags) + "</h2>"
+                   f"<dl><dt>Why</dt><dd>{esc(p.header.get('Why', 'no reason given'))}</dd>"
+                   f"<dt>Upstream</dt><dd>{esc(p.header.get('Upstream', 'not yet'))}</dd>"
+                   f"<dt>Changes</dt><dd>{esc(p.header.get('Modules', '?'))}</dd>"
+                   f"<dt>File</dt><dd><code>{esc(project.rel(p.path))}</code></dd></dl>"
+                   f"<details><summary>The diff<small>{changed} line{'s' if changed != 1 else ''} changed</small></summary>"
+                   f'<pre><code>{chr(10).join(lines).rstrip()}</code></pre></details>')
+    return "".join(out)
 
 
 def qa_html(project: Project) -> str:
@@ -731,6 +767,8 @@ def serve_page(project: Project, title: str, main: str, current: Item | None = N
         links += '<a href="/-/qa">QA</a>'
     if os.path.isfile(native(os.path.join(project.root, ".spry", "view", "pace.md"))):
         links += '<a href="/-/pace">Pace</a>'
+    if read_patches(project) or unsaved_edit(project):
+        links += '<a href="/-/patches">Patches</a>'
     product = html.escape(project.config.get("product") or "spry")
     page = (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -800,6 +838,8 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
         return 200, "text/html; charset=utf-8", serve_page(project, "Pace", md_html(text)), {}
     if url.path == "/-/qa":
         return 200, "text/html; charset=utf-8", serve_page(project, "QA", qa_html(project)), {}
+    if url.path == "/-/patches":
+        return 200, "text/html; charset=utf-8", serve_page(project, "Patches", patches_html(project)), {}
     if url.path.startswith("/-/item/"):
         ident = url.path[len("/-/item/"):]
         item, ts = project.items.get(ident), TS_ID.fullmatch(ident.upper())
