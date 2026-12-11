@@ -37,6 +37,72 @@ class Serve(Base):
         self.assertIn(">SL-2 Slice SL-2</a>", page)
         self.assertNotIn('class="pick"', self.get(t, f"/{F}/README.md")[2].decode())
 
+    def estimated_tree(self, measured=40):
+        """`measured` closed slices whose active time is a minute a word of their work order, kept by pace;
+        SL-90 planned with a work order of 50 words, SL-91 planned with none."""
+        files = {"spry__BACKLOG.md": BACKLOG_PAGE}
+        for n in range(1, measured + 1):
+            files[self.key(f"{S}/SL-{n}-a.md")] = slice_(f"SL-{n}", plan=" ".join(["word"] * (10 + 5 * n)))
+            files[f".spry__pace__slices__SL-{n}.json"] = json.dumps({"kinds": {"agent": 60.0 * (14 + 5 * n), "away": 9999}})
+        files[self.key(f"{S}/SL-90-a.md")] = slice_("SL-90", state="planned", plan=" ".join(["word"] * 46))
+        files[self.key(f"{S}/SL-91-a.md")] = slice_("SL-91", state="planned").split("## Work order")[0]
+        return self.tree(**files)
+
+    def test_a_time_range_shows_where_a_person_picks_work_and_nowhere_else(self):
+        """#112: from the slices pace keeps, a range on each slice row of the backlog in `serve` and the local
+        view, and on the item's page; never in the committed block, `backlog` or `status`, which the agent
+        reads. Below 30 measured slices: no estimate yet. The estimate made at `publish open` is kept once,
+        and pace says how often the real time fell inside it."""
+        t = self.estimated_tree()
+        p = t.project()
+        about, low, high = spry.pace_estimate(p, p.items["SL-90"])
+        self.assertAlmostEqual(about / 60, 50, delta=5, msg="a minute a word, its four heading words counted")
+        self.assertTrue(low <= about <= high)
+        typical = spry.pace_estimator(p)["rigor"][1]
+        self.assertEqual(spry.pace_estimate(p, p.items["SL-91"]), (typical[1], typical[0], typical[2]),
+                         "no work order: the typical slice of its rigor")
+        self.assertIsNone(spry.pace_estimate(p, p.items["SL-3"]), "closed")
+        self.assertIsNone(spry.pace_estimate(p, p.items["S-1"]), "SL-91 has no work order yet")
+        self.assertEqual([spry.rough_time(s) for s in (100, 3599, 5400, 36000)], ["5m", "1h", "1h30", "10h"])
+        rendered = spry.backlog_times(p, spry.backlog_block(p, os.path.join(p.spry, "BACKLOG.md")))
+        self.assertIn("| Unblocks | Time |", rendered)
+        self.assertIn(spry.estimate_text((about, low, high)), rendered)
+        self.assertIn("40 slices", rendered)
+        if os.name != "nt":  # serve builds no generated block on Windows yet (test_item_page_has_fresh_blocks_and_links)
+            page = self.get(t, "/spry/BACKLOG.md")[2].decode()
+            self.assertIn("<th>Time</th>", page)
+            self.assertIn(spry.estimate_text((about, low, high)), page)
+            self.assertIn("Time: about", self.get(t, f"/{S}/SL-90-a.md")[2].decode())
+        spry.view(p)
+        with open(os.path.join(t.root, ".spry", "view", "BACKLOG.md"), encoding="utf-8") as handle:
+            self.assertIn(spry.estimate_text((about, low, high)), handle.read())
+        for text in (spry.backlog_block(p, os.path.join(p.spry, "BACKLOG.md")), spry.status(p, None)):
+            self.assertNotIn("about ", text)
+        spry.index(p, dry=False)
+        with open(os.path.join(t.root, "spry", "BACKLOG.md"), encoding="utf-8") as handle:
+            self.assertNotIn("Time", handle.read(), "the committed block stays as it is")
+        spry.pace_record_estimate(p, "SL-90")
+        path = os.path.join(t.root, ".spry", "pace", "estimates.json")
+        with open(path, encoding="utf-8") as handle:
+            kept = json.load(handle)["SL-90"]
+        self.assertEqual(kept["about"], round(about))
+        with open(os.path.join(t.root, f"{S}/SL-90-a.md"), "a", encoding="utf-8") as handle:
+            handle.write("\n" + " ".join(["more"] * 200) + "\n")
+        spry.pace_record_estimate(t.project(), "SL-90")
+        with open(path, encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["SL-90"], kept, "the first estimate is kept")
+        held = spry.pace_estimates_held(p, [{"id": "SL-90", "kinds": {"agent": about}}])
+        self.assertIn("1 slices; the real time inside the range in 100%", held[0])
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("[]")
+        self.assertEqual(spry.pace_estimates_held(p, [{"id": "SL-90", "kinds": {"agent": about}}]), [], "not an object")
+        few = self.estimated_tree(measured=29)
+        self.assertIsNone(spry.pace_estimate(few.project(), few.project().items["SL-90"]))
+        rendered = spry.backlog_times(few.project(), spry.backlog_block(few.project(), os.path.join(few.project().spry, "BACKLOG.md")))
+        self.assertNotIn("| Time |", rendered)
+        self.assertIn("no estimate yet", rendered)
+        self.assertNotIn("Time:", self.get(few, f"/{S}/README.md")[2].decode(), "no range below 30 measured slices")
+
     def test_the_qa_page_says_what_to_test_next(self):
         checks = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n"
                   "### AC-1 · One\n\n**Type** happy path · **Where** desk · **Ready** yes\n\n1. a → b\n\n"

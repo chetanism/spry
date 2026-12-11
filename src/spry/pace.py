@@ -1507,6 +1507,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                     + (f", {pace_tokens(per100)} per 100 lines" if per100 is not None else "")
                     + f"; median peak context {pace_tokens(pace_median([t['peak'] for t in counted]))}"
                     + f"; subagents {pace_share(sum(t['sub'] for t in counted), sum(t['spend'] for t in counted))} of the spend")
+    rows += pace_estimates_held(project, chosen)
     rows.append("")
     rows += pace_guards(project, chosen, numbers)
     rows += ["## Where the time went", "", "| | time | share |", "|---|---:|---:|"]
@@ -1769,6 +1770,211 @@ def pace(project: Project, slice_id: str | None = None, since: str | None = None
     say("\n".join(line for line in head if line.startswith("- ")))
     say(f"page: {project.rel(target)} — `spry serve` shows it at /-/pace; `pace --summary` prints what a reader judges from")
     return 0
+
+
+# ---------------------------------------------------------------- a time range for picking work up (§17)
+# A hint for the person choosing what to pick up — never part of development. Only `serve` and the local
+# `view` show it; no command a skill or process file runs prints it, and it is written into no plan file.
+
+ESTIMATE_MIN = 30        # measured slices with a work order before any estimate
+ESTIMATE_KIND_MIN = 10   # finished items of a kind before its typical range is given
+ESTIMATES = "estimates.json"
+
+
+def order_size(item: Item) -> tuple | None:
+    """(words in its `## Work order`, its steps — one without `### Steps`) for a slice whose work order
+    is written; else None."""
+    lines = item.text.split("\n")
+    found = next(((at, end) for level, title, at, end in sections(item.text) if level == 2 and title == "Work order"), None)
+    if found is None:
+        return None
+    return len(" ".join(lines[found[0] + 1:found[1]]).split()), max(1, len(slice_steps(item.text)))
+
+
+def estimate_kind(item: Item) -> str:
+    return item.parent.type if item.parent and item.parent.type in ("task", "bug") else "story"
+
+
+def estimate_row(size: tuple, rigor: int, kind: str) -> list:
+    return [1.0, math.log(max(size[0], 1)), float(size[1]), float(rigor), float(kind == "task"), float(kind == "bug")]
+
+
+def solve(a: list, b: list) -> list | None:
+    """x with a·x = b, by elimination with partial pivoting; None when `a` is singular."""
+    k = len(b)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(k):
+        pivot = max(range(c, k), key=lambda r: abs(m[r][c]))
+        if abs(m[pivot][c]) < 1e-12:
+            return None
+        m[c], m[pivot] = m[pivot], m[c]
+        for r in range(k):
+            if r != c:
+                factor = m[r][c] / m[c][c]
+                m[r] = [x - factor * y for x, y in zip(m[r], m[c])]
+    return [m[i][k] / m[i][i] for i in range(k)]
+
+
+def pace_estimator(project: Project) -> dict:
+    """What `pace_estimate` reads, made once a project: from the closed slices pace keeps
+    (`.spry/pace/slices/`), a log-linear fit of active time on the work order's words, its steps, its
+    rigor and its item's kind, with the middle half of actual ÷ estimate — each slice estimated from the
+    others only; the typical time of a slice of each rigor, and of a finished story, task and bug.
+    `fit` is None below `ESTIMATE_MIN` measured slices."""
+    if getattr(project, "_estimator", None) is not None:
+        return project._estimator
+    kept = {}
+    for path in glob.glob(os.path.join(glob.escape(os.path.join(pace_home(project), "slices")), "*.json")):
+        try:
+            kept[os.path.basename(path)[:-5]] = pace_active(json.loads(read(path)))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+    rows, ys, by_rigor = [], [], {0: [], 1: []}
+    for slice_id, active in kept.items():
+        item = project.items.get(slice_id)
+        if item is None or item.type != "slice" or item.state != "closed" or active < 60:
+            continue
+        rigor = rigor_of(project, item)
+        by_rigor[rigor].append(active)
+        size = order_size(item)
+        if size:
+            rows.append(estimate_row(size, rigor, estimate_kind(item)))
+            ys.append(math.log(active))
+    out = {"measured": len(rows), "fit": None, "rigor": {r: pace_quartiles(v) for r, v in by_rigor.items() if len(v) >= ESTIMATE_KIND_MIN}}
+    kinds = {}
+    for item in project.items.values():
+        if item.type in ("story", "task", "bug") and project.done(item) and not gone(item):
+            parts = [kept.get(s.id) for s in project.counted(item, "slice")]
+            if parts and all(parts):
+                kinds.setdefault(item.type, []).append(sum(parts))
+    out["kinds"] = {k: pace_quartiles(v) for k, v in kinds.items() if len(v) >= ESTIMATE_KIND_MIN}
+    if len(rows) >= ESTIMATE_MIN:
+        k = len(rows[0])
+        ridge = [[1e-3 if i == j and i else 0.0 for j in range(k)] for i in range(k)]
+        xtx = [[sum(r[i] * r[j] for r in rows) + ridge[i][j] for j in range(k)] for i in range(k)]
+        xty = [sum(r[i] * y for r, y in zip(rows, ys)) for i in range(k)]
+        coef = solve(xtx, xty)
+        ratios = []
+        for r, y in zip(rows, ys):   # each slice from the others only
+            own = solve([[xtx[i][j] - r[i] * r[j] for j in range(k)] for i in range(k)], [xty[i] - r[i] * y for i in range(k)])
+            if own:
+                ratios.append(math.exp(y - sum(c * x for c, x in zip(own, r))))
+        middle = pace_quartiles(ratios)
+        if coef and middle:
+            out["fit"] = (coef, middle[0], middle[2])
+    project._estimator = out
+    return out
+
+
+def pace_estimate(project: Project, item: Item) -> tuple | None:
+    """(about, low, high) in seconds for a slice, story, task or bug not yet done; None when there is
+    none. A slice with its work order: the fit; without one, the typical slice of its rigor. A story, task
+    or bug: the sum of its unfinished slices once every one has its work order — else None, and its
+    kind's typical range is given once, in the backlog's legend (`estimate_legend`)."""
+    if item is None or project.done(item) or gone(item):
+        return None
+    est = pace_estimator(project)
+    if est["fit"] is None:
+        return None
+    if item.type == "slice":
+        size = order_size(item)
+        if size is None:
+            typical = est["rigor"].get(rigor_of(project, item))
+            return (typical[1], typical[0], typical[2]) if typical else None
+        coef, low, high = est["fit"]
+        about = math.exp(sum(c * x for c, x in zip(coef, estimate_row(size, rigor_of(project, item), estimate_kind(item)))))
+        return about, about * low, about * high
+    if item.type not in ("story", "task", "bug"):
+        return None
+    left = [s for s in project.counted(item, "slice") if not project.done(s) and not gone(s)]
+    if not left or any(order_size(s) is None for s in left):
+        return None
+    parts = [pace_estimate(project, s) for s in left]
+    return None if None in parts else tuple(sum(p[i] for p in parts) for i in range(3))
+
+
+def rough_time(seconds: float) -> str:
+    """5m steps under an hour, 15m steps under ten hours, whole hours after: 45m, 1h30, 12h."""
+    minutes, quarters = int(round(seconds / 300)) * 5, int(round(seconds / 900))
+    if minutes < 60:
+        return f"{max(5, minutes)}m"
+    if quarters < 40:
+        return f"{quarters // 4}h" + (f"{quarters % 4 * 15:02d}" if quarters % 4 else "")
+    return f"{int(round(seconds / 3600))}h"
+
+
+def estimate_text(found: tuple) -> str:
+    return f"about {rough_time(found[0])}, likely {rough_time(found[1])}–{rough_time(found[2])}"
+
+
+def estimate_legend(project: Project) -> str:
+    est = pace_estimator(project)
+    if est["fit"] is None:
+        return (f"*Time*: no estimate yet — this clone's pace history holds {est['measured']} measured slice"
+                f"{'s' if est['measured'] != 1 else ''} with a work order; estimates start at {ESTIMATE_MIN}.")
+    kinds = [f"a {kind} {rough_time(q[0])}–{rough_time(q[2])} (median {rough_time(q[1])})"
+             for kind in ("story", "task", "bug") for q in [est["kinds"].get(kind)] if q]
+    return (f"*Time*: a rough range of active time from this clone's pace history ({est['measured']} slices) — a hint "
+            "for picking work up, never a target; half of past slices landed inside their range."
+            + (f" Typically, {', '.join(kinds)}." if kinds else ""))
+
+
+def backlog_times(project: Project, text: str) -> str:
+    """The backlog block with a *Time* column on each slice table and the legend after it — added when a
+    page is rendered (`serve`, `view`), never to the committed block."""
+    est = pace_estimator(project)
+    out, table = [], False
+    for line in text.split("\n"):
+        if est["fit"] is not None and line.startswith("| # | Slice |"):
+            table = True
+            out.append(line + " Time |")
+        elif table and line.startswith("|--:|"):
+            out.append(line + "---|")
+        elif table and line.startswith("| "):
+            found = re.match(r"\| \d+ \| \[([A-Z]+-\d+) ", line)
+            got = pace_estimate(project, project.items.get(found.group(1))) if found else None
+            out.append(line + f" {estimate_text(got) if got else '—'} |")
+        else:
+            table = False
+            out.append(line)
+    return "\n".join(out) + "\n\n" + estimate_legend(project)
+
+
+def pace_record_estimate(project: Project, slice_id: str) -> None:
+    """Keep the estimate made when a slice's work order is first published, in `.spry/pace/estimates.json`
+    (never committed), so `pace` can show whether estimates hold. Never fails, never prints."""
+    try:
+        got = pace_estimate(project, project.items.get(slice_id))
+        if got is None:
+            return
+        path = os.path.join(pace_home(project), ESTIMATES)
+        kept = json.loads(read(path)) if os.path.isfile(native(path)) else {}
+        if slice_id in kept:
+            return
+        kept[slice_id] = {"at": round(time.time()), "about": round(got[0]), "low": round(got[1]), "high": round(got[2])}
+        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+        write(path, json.dumps(kept, indent=1, sort_keys=True) + "\n")
+    except Exception:  # noqa: BLE001 — an estimate never stands in a slice's way
+        pass
+
+
+def pace_estimates_held(project: Project, chosen: list) -> list:
+    """The page's line on the estimates recorded for these slices: how often the real time fell inside
+    the range, and within twice the estimate either way."""
+    try:
+        kept = json.loads(read(os.path.join(pace_home(project), ESTIMATES)))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(kept, dict):
+        return []
+    pairs = [(kept[s["id"]], pace_active(s)) for s in chosen if isinstance(kept.get(s["id"]), dict) and pace_active(s) > 0]
+    pairs = [(e, real) for e, real in pairs if all(isinstance(e.get(k), (int, float)) and e[k] > 0 for k in ("about", "low", "high"))]
+    if not pairs:
+        return []
+    inside = sum(1 for e, real in pairs if e["low"] <= real <= e["high"])
+    within = sum(1 for e, real in pairs if e["about"] / 2 <= real <= e["about"] * 2)
+    return [f"- time estimates, recorded when a work order was first published: {len(pairs)} slices; the real time inside "
+            f"the range in {pace_share(inside, len(pairs))}, within 2× of the estimate in {pace_share(within, len(pairs))}"]
 
 
 def pace_on_merge_check(project: Project, slice_id: str) -> None:

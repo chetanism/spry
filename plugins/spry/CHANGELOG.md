@@ -308,3 +308,6 @@ Format:
 - CH-160 · `falsify --whole`: a changed helper names only the tests that call it — any change outside
   a test sent its whole file; now a function or constant at the left edge names the tests that call
   it, through other helpers, and anything else still falls back to the whole file (#107).
+- CH-161 · A time range when picking work up, in `serve` and the local `view` — "about 1h30, likely
+  1h–2h" on each slice of the backlog and on an item's page, from this clone's pace history; never in
+  `status`, the committed backlog or any plan file, so it is never part of development (#112).

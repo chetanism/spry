@@ -92,7 +92,9 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
             commit_docs(project, [rel], f"docs(slice): {slice_id} PR #{pr}", say)
             push_branch(project, branch, say)
         claim_touch(project)
-        built_by = owner_of(Project(project.root).items[slice_id])
+        fresh = Project(project.root)
+        pace_record_estimate(fresh, slice_id)   # silent: a hint for people, never told to the agent
+        built_by = owner_of(fresh.items[slice_id])
         say(f"next: build {slice_id}" + (f" — `step {slice_id}`" if slice_steps(item.text) else "")
             + ("" if built_by else f" — it needs a builder: `/spry:slice-build {slice_id}` takes it"))
         return 0

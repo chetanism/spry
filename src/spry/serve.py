@@ -23,6 +23,8 @@ def view(project: Project, since: str | None = None) -> list:
     for name, block, make in VIEWS:
         target = os.path.join(folder, name)
         content = make(project, target)
+        if block == "backlog":
+            content = backlog_times(project, content)   # this clone's hint: in the local page only
         source = os.path.join(project.spry, name)
         frame = read(source) if os.path.isfile(native(source)) else f"# {name[:-3].title()}\n\n<!-- spry:{block} -->\n<!-- /spry:{block} -->\n"
         text = replace_block(frame, block, content) or frame
@@ -847,11 +849,21 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     for name, make, _required in (block_makers(project) if makers is None else makers).get(doc, []):
         if name == "backlog" and hide:
             make = lambda: backlog_block(project, doc, hide=hide)  # noqa: E731
-        text = replace_block(text, name, make()) or text
+        made = make()
+        if name == "backlog" and doc == os.path.join(project.spry, "BACKLOG.md"):
+            made = backlog_times(project, made)   # this clone's hint, rendered only: never in the file
+        text = replace_block(text, name, made) or text
     item = next((i for i in project.items.values() if i.doc == doc), None)
     fm, start, _ = parse_front_matter(text)
     body = "\n".join(text.split("\n")[start:]) if fm is not None else text
     meta = serve_meta(project, item, repo) if item else ""
+    if item is not None and item.type in ("slice", "story", "task", "bug") and not project.done(item) and not gone(item) \
+            and pace_estimator(project)["fit"] is not None:
+        got = pace_estimate(project, item)
+        kind = (pace_estimator(project)["kinds"].get(item.type) if item.type != "slice" and got is None else None)
+        said = estimate_text(got) if got else f"a {item.type} typically {rough_time(kind[0])}–{rough_time(kind[2])}" if kind else ""
+        if said:
+            meta += f'<p class="upkeep">Time: {html.escape(said)} — a hint from this clone\'s pace history, never a target</p>'
     if doc in (os.path.join(project.spry, "BACKLOG.md"), os.path.join(project.spry, "README.md")):
         meta += f'<p class="upkeep">{html.escape(upkeep_line(project))}</p>'  # this checkout's: never in the file
     if doc == os.path.join(project.spry, "BACKLOG.md") and len(project.top) > 1:
