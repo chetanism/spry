@@ -34,9 +34,10 @@ addressed to whoever prepares the environment — never into a scenario.
      write a case to a guess.
    - **Where** — the part of the product, as a person would say it; never a link or a route.
    - **Ready** — `yes`, or `no` and what it waits for (a story, a slice).
-7. Then numbered steps, each `<what to do> → <what you should see>`, with the exact data to use.
+7. Then numbered steps, each `<what to do> → <what you should see>`, with the exact data to use —
+   or a ```` ```gherkin ```` block, `Given / When / Then`, where the team reads Gherkin; never both.
    - **Say what to achieve, not what to press.** *Lend the book to Kiran* survives a redesign;
-     *press Lend* is wrong the week the button moves.
+     *press Lend* is wrong the week the button moves. No tags, slice IDs, routes or commands.
    - **What you should see** must be something you could be wrong about — never "it works". For a
      refusal, name what must **not** happen too: a refusal that half-saved the record is a bug.
    - Start from a state the tester can reach; never "assume". Each scenario stands on its own. A

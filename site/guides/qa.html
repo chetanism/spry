@@ -51,7 +51,7 @@ can't set up goes under <em>Before you start</em>, addressed to whoever prepares
   <li><strong>Before you start</strong> is written: what is needed and who provides it — accounts and what each
   may do, data that must exist, equipment, a second browser. A tester who learns three scenarios in
   that they needed a second account has lost the session.</li>
-  <li><strong>The scenarios</strong>, at least one covering each criterion, each with numbered steps.</li>
+  <li><strong>The scenarios</strong>, at least one covering each criterion, each with numbered steps or a Gherkin block.</li>
   <li><strong>Read back with QA</strong>, adjusted, and committed as <code>docs(qa): scenarios for S-&lt;n&gt;</code>.</li>
 </ol>
 
@@ -82,7 +82,9 @@ can't set up goes under <em>Before you start</em>, addressed to whoever prepares
   paths, the agent asks the owner for the missing criterion rather than guessing one.</li>
   <li><strong>Where</strong> — the part of the product, as a person would say it. Never a link or a route.</li>
   <li><strong>Ready</strong> — <code>yes</code>, or <code>no</code> and what it waits for.</li>
-  <li><strong>Steps</strong> — <code>what to do → what you should see</code>, with the exact data to use.</li>
+  <li><strong>Steps</strong> — <code>what to do → what you should see</code>, with the exact data to use.
+  Where the team reads Gherkin, a <code>```gherkin</code> block (<code>Given / When / Then</code>) replaces
+  them; <code>spry serve</code> highlights it. The same rules hold inside it.</li>
 </ul>
 
 <p><strong>Scenarios from before IDs</strong>, headed <code>### AC-1 · …</code>, still work.
