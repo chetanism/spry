@@ -484,6 +484,7 @@ def new_document(project: Project, kind: str, parent_id: str | None, title: str,
             raise SystemExit("checks need --parent: a story")
         path = os.path.join(story.folder, "checks.md")
         text = template.replace("S-<n>", story.id).replace("<story title>", story.title)
+        text = re.sub(r"(?m)^(#+ )TS-<story>-<n>", lambda m: f"{m.group(1)}TS-{story.id.split('-', 1)[-1]}-1", text)
     elif kind == "convention":
         folder = os.path.join(knowledge, "conventions")
         os.makedirs(native(folder), exist_ok=True)
@@ -1471,6 +1472,60 @@ def cmd_next(project, args) -> int:
 
 
 command("next", "next free ID for a type", args_next, cmd_next)
+
+
+def qa_ids(project: Project, story: Item) -> list:
+    """Give each scenario of a story's checks.md that has no ID the next one: `### AC-1 · name`
+    becomes `### TS-<story>-<n> · name`, its criteria moved to a `**Covers**` line. Names stay, so
+    the check log's rows still read. Returns a line per scenario changed."""
+    path = os.path.join(story.folder, "checks.md")
+    if not os.path.isfile(native(path)):
+        raise SystemExit(f"{story.id} has no checks.md — python3 spry/tool/spry.py new checks --parent {story.id} --title x")
+    text = read(path)
+    lines, number, said, inserts = text.split("\n"), story.id.split("-", 1)[-1], [], []
+    scenarios = checks_scenarios(text, story.id)
+    n = max((int(sc["id"].split("-")[2]) for sc in scenarios if sc["id"].split("-")[1:2] == [number]), default=0)
+    for sc in scenarios:
+        if sc["id"]:
+            continue
+        n += 1
+        ident, was = f"TS-{number}-{n}", lines[sc["start"]].strip()
+        lines[sc["start"]] = f"{HEADING.match(was).group(1)} {ident}" + (f" · {sc['name']}" if sc["name"] else "")
+        covers = "**Covers** " + ", ".join(f"{o}/{a}" if o else a for o, a in sc["covers"])
+        if sc["covers_line"] is not None:   # the heading's criteria join its Covers line; the rest of it stays
+            at = sc["covers_line"]
+            listed = re.search(r"\*\*Covers\*\*\s*([^·]*)", lines[at]).group(1)
+            missing = [a for o, a in sc["covers"] if not o and not re.search(r"(?<![/\w])" + a + r"\b", listed)]
+            if missing:
+                lines[at] = re.sub(r"\*\*Covers\*\*\s*", lambda _m: "**Covers** " + ", ".join(missing) + ", ", lines[at], count=1)
+        elif sc["meta_line"] is not None:
+            lines[sc["meta_line"]] = covers + " · " + lines[sc["meta_line"]]
+        else:
+            inserts.append((sc["start"], covers))
+        said.append(f"{ident} · {sc['name'] or '(no name)'} — was `{was}`")
+    for at, covers in reversed(inserts):
+        lines[at + 1:at + 1] = ["", covers]
+    if said:
+        write(path, "\n".join(lines))
+    return said
+
+
+def args_qa_id(p):
+    p.add_argument("story", help="the story whose checks.md gets scenario IDs, e.g. S-12")
+
+
+def cmd_qa_id(project, args) -> int:
+    story = project.items.get(args.story)
+    if story is None or story.type != "story":
+        raise SystemExit(f"{args.story} is not a story")
+    said = qa_ids(project, story)
+    for line in said:
+        print(line)
+    print(f"{len(said)} scenario{'s' if len(said) != 1 else ''} given an ID" if said else "every scenario has an ID")
+    return 0
+
+
+command("qa-id", "give each scenario of a story's checks.md that has none its TS-<story>-<n> ID", args_qa_id, cmd_qa_id)
 
 
 def args_new(p):

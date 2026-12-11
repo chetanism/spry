@@ -262,3 +262,16 @@ Format:
 - CH-154 · `check` knows every config key — a key of `spry.config.json` spry never had, a typo
   usually, is an error naming the keys of its block; until now it was ignored without a word. A
   value of the wrong kind is a warning. Every key and its default is in one table in the tool.
+
+## 0.118.0 · 2026-12-12
+
+### CH-155 · Scenarios have IDs, cover criteria across stories, and the log names them
+
+- **Touches:** `process/qa.md` (*Write them*, *Log a check*), `templates/checks.md`
+- **Why:** a heading tied a scenario to its own story's criteria, so one end-to-end scenario could
+  not say it checks a related story's too; every log row repeated the criterion, and a scenario had
+  no ID to link to or name in a bug. From pulse-v2's testers (#114).
+- **Adapt:** nothing.
+- **Migrate:** nothing at once — `### AC-n · …` headings and logs with an `AC` column still read.
+  Run `python3 spry/tool/spry.py qa-id S-<n>` on a story's `checks.md` the next time it is touched:
+  IDs given, criteria moved to `**Covers**`, names kept, so old log rows still read.

@@ -49,6 +49,81 @@ class Item:
         return out
 
 
+TS_ID = re.compile(r"^TS-(\d+)-(\d+)\b")                      # `### TS-1-2 · …`: scenario 2 of S-1
+COVERS_REF = re.compile(r"(?:\b([A-Z]+-\d+)/)?\b(AC-\d+)\b")       # `AC-1`, or another story's `S-2/AC-2`
+SCENARIO_META = re.compile(r"\*\*(Covers|Type|Where|Ready)\*\*\s*([^·]*)")
+
+
+def checks_scenarios(text: str, story_id: str) -> list:
+    """Each scenario of a story's checks.md, in order. A scenario is a heading that starts with its ID
+    (`### TS-1-2 · …`) or, before IDs, with its criteria (`### AC-1, AC-3 · …`), or one with a
+    `**Covers**` line — anywhere but under `## Check log` and `## Runs under writ`. Covers names its
+    criteria, another story's as `S-2/AC-2`; `covers` holds (story, AC), the story `""` for this one.
+    `key` is what a check-log row runs: the ID, else the name. `text` is what a reader checks: the name
+    and the body, without the heading's form or Covers, so giving IDs changes no scenario's text."""
+    lines, heads, out = text.split("\n"), sections(text), []
+    skip = [(at, end) for _l, title, at, end in heads if title.lower() in ("check log", "runs under writ")]
+    fixed = [at for _l, title, at, _e in heads if TS_ID.match(title) or SCENARIO_ACS.match(title)]
+    for _level, title, at, end in heads:
+        if any(s <= at < e for s, e in skip):
+            continue
+        ts, legacy = TS_ID.match(title), SCENARIO_ACS.match(title)
+        # a scenario runs to the next scenario heading; a heading that is one only by its Covers line,
+        # to the next heading of any kind — so `## Scenarios` never takes a Covers line below it
+        end = min([end] + [h[2] for h in heads if h[2] > at and (h[2] in fixed or not (ts or legacy))])
+        meta, meta_line, fence = {}, None, False
+        for i in range(at + 1, end):
+            if FENCE.match(lines[i]):
+                fence = not fence
+            if fence or FENCE.match(lines[i]):
+                continue
+            for key, value in SCENARIO_META.findall(lines[i]):
+                meta.setdefault(key, (value.strip(), i))
+                meta_line = i if meta_line is None else meta_line
+        if not (ts or legacy or "Covers" in meta):
+            continue
+        name = (title[(ts or legacy).end():] if ts or legacy else title).strip(" ·-—")
+        covers = [("", ac) for ac in re.findall(r"AC-\d+", legacy.group(1))] if legacy and not ts else []
+        for story, ac in COVERS_REF.findall(meta.get("Covers", ("", 0))[0]):
+            ref = ("" if story in ("", story_id) else story, ac)
+            if ref not in covers:
+                covers.append(ref)
+        ready = meta.get("Ready", ("yes", 0))[0]
+        out.append({"id": ts.group(0) if ts else "", "name": name, "title": title, "covers": covers,
+                    "key": ts.group(0) if ts else "name:" + scenario_key(name),
+                    "type": meta.get("Type", ("", 0))[0], "where": meta.get("Where", ("", 0))[0],
+                    "ready": ready.lower().startswith("yes"),
+                    "waits": ready[2:].strip(" —-–:,") if ready.lower().startswith("no") else "",
+                    "line": at + 1, "start": at, "end": end, "meta_line": meta_line,
+                    "covers_line": meta["Covers"][1] if "Covers" in meta else None})
+    for n, sc in enumerate(out):
+        sc["stop"] = min(out[n + 1]["start"] if n + 1 < len(out) else len(lines), sc.pop("end"))
+        body = [re.sub(r"\*\*Covers\*\*\s*[^·]*·?\s*", "", line).rstrip() for line in lines[sc["start"] + 1:sc["stop"]]]
+        sc["text"] = "\n".join([sc["name"]] + body).strip()
+    return out
+
+
+def check_log_rows(text: str):
+    """(line index, {column: cell}) for each dated row of `## Check log`, its columns read from the
+    header row: `Date | AC | Scenario | Build | By | Result | Notes`, the AC and Scenario columns
+    each optional. A log with no header reads as `Date | AC | Build | By | Result | Notes`."""
+    cols = ["date", "ac", "build", "by", "result", "notes"]
+    for i, cells in table_rows(section_lines(text, "Check log") or []):
+        if cells and cells[0].lower() == "date":
+            cols = [c.lower() for c in cells]
+            continue
+        if "result" in cols and cells and DATE.match(cells[0]) and len(cells) > cols.index("result"):
+            yield i, {c: (cells[n] if n < len(cells) else "") for n, c in enumerate(cols)}
+
+
+def find_scenario(scenarios: list, named: str, ac: str = "") -> list:
+    """The scenarios a check-log row names, by ID or by name (case and spacing do not matter) —
+    only those covering `ac` of their own story when the row names one."""
+    want = named.strip().upper() if TS_ID.match(named.strip().upper()) else None
+    found = [sc for sc in scenarios if (sc["id"] == want if want else scenario_key(sc["name"]) == scenario_key(named))]
+    return [sc for sc in found if ("", ac) in sc["covers"]] if ac else found
+
+
 class Project:
     def __init__(self, root: str, load: bool = True, config: dict | None = None):
         """`load=False` reads the config alone — or takes `config`, read from another commit — for
@@ -81,7 +156,7 @@ class Project:
         self._load_plan()
         self._load_decisions()
         self.tests = self._scan_tests()
-        self.manual = {s.id: self._manual_checks(s) for s in self.of_type("story")}
+        self.manual = self._load_checks()
 
     # -- paths
 
@@ -308,68 +383,96 @@ class Project:
         self.item_unproving.sort(key=lambda t: (t[0], t[1]))
         return found
 
-    def _manual_checks(self, story: Item):
-        """{"AC-1": (date, build, by, result, line)} — the row that decides each criterion. A run is
-        kept per scenario (`Scenario` column), a row naming none being a run of the whole criterion:
-        `fail` while the latest run of any scenario failed, and that row; else the latest row. Fills
-        `self.scenarios` and `self.runs` for the QA page."""
-        self.scenarios[story.id], self.runs[story.id] = [], []
+    def _load_checks(self) -> dict:
+        """{story ID: {"AC-1": (date, build, by, result, line, checks.md path)}} — the row that decides
+        each criterion. Every story's checks.md is read first, since a scenario may cover another
+        story's criterion (`S-2/AC-2`) and its runs count there too. A run is kept per scenario, a row
+        naming none being a run of the whole criterion: `fail` while the latest run of any scenario
+        failed, and that row; else the latest row. Fills `self.scenarios` and `self.runs`, filed under
+        each story they cover, for the QA page."""
+        stories = self.of_type("story")
+        for story in stories:
+            self.scenarios[story.id], self.runs[story.id] = [], []
+        for story in stories:
+            self._read_checks(story)
+        manual = {}
+        for story in stories:
+            decided = manual[story.id] = {}
+            for ac in dict.fromkeys(r["ac"] for r in self.runs[story.id]):
+                rows = sorted((r for r in self.runs[story.id] if r["ac"] == ac), key=lambda r: (r["date"], r["path"], r["line"]))
+                latest = {}
+                for r in rows:
+                    if not r["key"]:
+                        latest = {}
+                    latest[r["key"]] = r
+                failed = [r for r in latest.values() if r["result"] == "fail"]
+                r = max(failed, key=lambda r: (r["date"], r["path"], r["line"])) if failed else rows[-1]
+                decided[ac] = (r["date"], r["build"], r["by"], "fail" if failed else r["result"], r["line"], r["path"])
+        return manual
+
+    def _read_checks(self, story: Item) -> None:
+        """One story's checks.md: its scenarios, checked — an ID of this story and unique, criteria
+        that exist — and its check-log rows, each filed under every criterion it runs."""
         path = os.path.join(story.folder, "checks.md")
         if not os.path.isfile(native(path)):
-            return {}
+            return
         text = read(path)
-        lines, names = text.split("\n"), {}
-        for _level, title, at, end in sections(text):
-            m = SCENARIO_ACS.match(title)
-            for ac in re.findall(r"AC-\d+", m.group(1)) if m else []:
-                if ac not in story.acs:
-                    self.problem(path, at + 1, f"scenario for {ac}, which {story.id} does not have")
-            if not m:
-                continue
-            name = title[m.end():].strip(" ·-—")
-            meta = dict(re.findall(r"\*\*(Type|Where|Ready)\*\*\s*([^·]*)",
-                                   next((lines[i] for i in range(at + 1, end) if "**Ready**" in lines[i]), "")))
-            ready = meta.get("Ready", "yes").strip()
-            acs = re.findall(r"AC-\d+", m.group(1))
-            self.scenarios[story.id].append({"acs": acs, "name": name, "type": meta.get("Type", "").strip(),
-                                             "where": meta.get("Where", "").strip(), "line": at + 1,
-                                             "ready": ready.lower().startswith("yes"),
-                                             "waits": ready[2:].strip(" —-–:,") if ready.lower().startswith("no") else ""})
-            for ac in acs:
-                names.setdefault(ac, set()).add(scenario_key(name))
-        cols = {"date": 0, "ac": 1, "build": 2, "by": 3, "result": 4, "notes": 5}
-        for i, cells in table_rows(section_lines(text, "Check log") or []):
-            if cells and cells[0].lower() == "date":
-                cols = {c.lower(): n for n, c in enumerate(cells)}
-                continue
-            if len(cells) <= max(cols.get("result", 4), cols.get("ac", 1)) or not DATE.match(cells[cols.get("date", 0)]):
-                continue
-            cell = lambda key: cells[cols[key]] if key in cols and cols[key] < len(cells) else ""  # noqa: E731
-            ac = cell("ac")
-            if not re.fullmatch(r"AC-\d+", ac):
+        scenarios, number, seen = checks_scenarios(text, story.id), story.id.split("-", 1)[-1], {}
+        for sc in scenarios:
+            if sc["id"]:
+                if sc["id"].split("-")[1] != number:
+                    self.problem(path, sc["line"], f"{sc['id']} is not an ID of {story.id}'s scenarios — they are TS-{number}-<n>")
+                if sc["id"] in seen:
+                    self.problem(path, sc["line"], f"{sc['id']} is already the scenario at line {seen[sc['id']]}")
+                seen.setdefault(sc["id"], sc["line"])
+            if not sc["covers"]:
+                self.problem(path, sc["line"], f"scenario `{sc['title']}` covers no criterion — add `**Covers** AC-n`")
+            filed = {story.id: []}   # a scenario is listed in its own story even when it covers only another's
+            for other, ac in sc["covers"]:
+                target = self.items.get(other) if other else story
+                if target is None or target.type != "story":
+                    self.problem(path, sc["line"], f"scenario covers {other}/{ac}, and {other} is not a story")
+                elif ac not in target.acs:
+                    self.problem(path, sc["line"], f"scenario for {ac}, which {target.id} does not have"
+                                 if target is story else f"scenario covers {other}/{ac}, which {other} does not have")
+                else:
+                    filed.setdefault(target.id, []).append(ac)
+            for target_id, acs in filed.items():
+                self.scenarios[target_id].append({**sc, "acs": acs, "home": story})
+        for i, row in check_log_rows(text):
+            ac, named = row.get("ac", ""), row.get("scenario", "")
+            if "ac" in row and ac and not re.fullmatch(r"AC-\d+", ac):
                 self.problem(path, i + 1, f"check log row names `{ac}`, not an AC")
                 continue
-            if ac not in story.acs:
+            if not ac and re.fullmatch(r"AC-\d+", named):
+                ac, named = named, ""   # a log with no AC column runs a whole criterion by naming it
+            if ac and ac not in story.acs:
                 self.problem(path, i + 1, f"{story.id} has no {ac}")
-            result, scenario = cell("result").lower(), cell("scenario")
-            if result not in ("pass", "fail"):
-                self.problem(path, i + 1, f"result `{cell('result')}` is not pass or fail")
-            if scenario and scenario_key(scenario) not in names.get(ac, set()):
-                self.problem(path, i + 1, f"check log row names scenario `{scenario}`, and no scenario for {ac} has that name")
-            self.runs[story.id].append({"date": cell("date"), "ac": ac, "scenario": scenario, "build": cell("build"),
-                                        "by": cell("by"), "result": result, "notes": cell("notes"), "line": i + 1})
-        decided = {}
-        for ac in dict.fromkeys(r["ac"] for r in self.runs[story.id]):
-            rows = sorted((r for r in self.runs[story.id] if r["ac"] == ac), key=lambda r: (r["date"], r["line"]))
-            latest = {}
-            for r in rows:
-                if not r["scenario"]:
-                    latest = {}
-                latest[scenario_key(r["scenario"])] = r
-            failed = [r for r in latest.values() if r["result"] == "fail"]
-            r = max(failed, key=lambda r: (r["date"], r["line"])) if failed else rows[-1]
-            decided[ac] = (r["date"], r["build"], r["by"], "fail" if failed else r["result"], r["line"])
-        return decided
+            if row["result"].lower() not in ("pass", "fail"):
+                self.problem(path, i + 1, f"result `{row['result']}` is not pass or fail")
+            found = find_scenario(scenarios, named, ac) if named else []
+            if named and not found:
+                self.problem(path, i + 1, f"check log row names scenario `{named}`, and no scenario for {ac} has that name"
+                             if ac else f"check log row names scenario `{named}`, and no scenario has that ID or name")
+            elif named and not ac and len(found) > 1:
+                self.problem(path, i + 1, f"check log row names `{named}`, the name of {len(found)} scenarios — name it by ID")
+            if not ac and not found:
+                if not named:
+                    self.problem(path, i + 1, "check log row names neither a scenario nor an AC")
+                continue
+            # named by ID, a run counts for every criterion its scenario covers, an AC column or not;
+            # by name, as before IDs: for the row's criterion
+            by_id = bool(found) and found[0]["id"] == named.strip().upper()
+            runs = [(story, ac)] if ac and not by_id else [
+                (t, a) for o, a in found[0]["covers"] if (t := self.items.get(o) if o else story) and t.type == "story" and a in t.acs]
+            key = found[0]["key"] if found else ("name:" + scenario_key(named) if named else "")
+            if key.startswith("name:"):
+                key = f"{story.id}:{key}"   # names are a story's own: another checks.md may use the same one
+            for target, run_ac in runs:
+                self.runs[target.id].append({"date": row["date"], "ac": run_ac, "scenario": named, "key": key,
+                                             "build": row.get("build", ""), "by": row.get("by", ""),
+                                             "result": row["result"].lower(), "notes": row.get("notes", ""),
+                                             "line": i + 1, "path": path, "home": story})
 
     # -- derived status
 
@@ -380,8 +483,9 @@ class Project:
         manual = self.manual.get(story.id, {}).get(ac)
         parts = [f"test `{path}`" + (f' — "{name}"' if name else "") for path, _, name in tests]
         if manual:
-            date, _build, by, result, _line = manual
-            parts.append(f"manual check {date} · {by} · {result} ([checks](checks.md))")
+            date, _build, by, result, _line, path = manual
+            link = os.path.relpath(path, story.folder).replace(os.sep, "/")
+            parts.append(f"manual check {date} · {by} · {result} ([checks]({link}))")
         if manual and manual[3] == "fail":
             return False, " · ".join(parts)
         return bool(tests or manual), " · ".join(parts) or "not yet"

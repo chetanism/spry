@@ -40,17 +40,18 @@ for its reader</a>) — screens, fields and messages, nothing internal.</p>
 A scenario never asks a tester to "insert a row" or "set the clock". Anything the product itself
 can't set up goes under <em>Before you start</em>, addressed to whoever prepares the environment.</p>
 
+
 <h2>How the session goes</h2>
 
 <ol class="steps">
   <li><strong>The agent reads</strong> the story, its feature's rules, and the story's notes for test data.</li>
-  <li><strong>The list first, steps later.</strong> You see one line per scenario — its criterion, type and
+  <li><strong>The list first, steps later.</strong> You see one line per scenario — its ID, what it covers, type and
   whether it's ready — and cut it down with the agent before any steps are written. A session nobody
   finishes is not coverage.</li>
   <li><strong>Before you start</strong> is written: what is needed and who provides it — accounts and what each
   may do, data that must exist, equipment, a second browser. A tester who learns three scenarios in
   that they needed a second account has lost the session.</li>
-  <li><strong>The scenarios</strong>, at least one per criterion, each with numbered steps.</li>
+  <li><strong>The scenarios</strong>, at least one covering each criterion, each with numbered steps.</li>
   <li><strong>Read back with QA</strong>, adjusted, and committed as <code>docs(qa): scenarios for S-&lt;n&gt;</code>.</li>
 </ol>
 
@@ -58,9 +59,9 @@ can't set up goes under <em>Before you start</em>, addressed to whoever prepares
 
 <p>From the worked example's <code>checks.md</code>:</p>
 
-<pre data-label="checks.md"><code>### AC-3 · Book already on loan
+<pre data-label="checks.md"><code>### TS-1-3 · Book already on loan
 
-**Type** negative · **Where** the desk · **Ready** yes
+**Covers** AC-3 · **Type** negative · **Where** the desk · **Ready** yes
 
 1. Signed in at the desk as the librarian, lend Ravi (card 1005) Persuasion (9780141439686)
    → "Lent to Ravi".
@@ -70,9 +71,11 @@ can't set up goes under <em>Before you start</em>, addressed to whoever prepares
    on loan to Ravi.</code></pre>
 
 <ul>
-  <li><strong>Heading</strong> — the criterion it checks, then a short name. One scenario may check several:
-  <code>### AC-1, AC-3 · …</code>. <code>spry check</code> fails on a scenario for a criterion the story
-  doesn't have.</li>
+  <li><strong>Heading</strong> — the scenario's ID, <code>TS-&lt;story&gt;-&lt;n&gt;</code>, never reused,
+  then a short name. <code>/-/item/TS-1-3</code> in <code>spry serve</code> opens it, and a bug can name it.</li>
+  <li><strong>Covers</strong> — the criteria it checks: <code>AC-3</code>, <code>AC-1, AC-3</code>, or another
+  story's, <code>S-2/AC-1</code>, for one end-to-end scenario that checks both. <code>spry check</code> fails
+  on a criterion that doesn't exist, and on a duplicate ID.</li>
   <li><strong>Type</strong> — <code>happy path</code>, <code>negative</code>, <code>permission</code>,
   <code>another organisation</code>, <code>repeat</code>, <code>at once</code> or <code>boundary</code>. The ways
   somebody gets it wrong are most of what a session is for. If a story's criteria only describe happy
@@ -81,6 +84,11 @@ can't set up goes under <em>Before you start</em>, addressed to whoever prepares
   <li><strong>Ready</strong> — <code>yes</code>, or <code>no</code> and what it waits for.</li>
   <li><strong>Steps</strong> — <code>what to do → what you should see</code>, with the exact data to use.</li>
 </ul>
+
+<p><strong>Scenarios from before IDs</strong>, headed <code>### AC-1 · …</code>, still work.
+<code>python3 spry/tool/spry.py qa-id S-1</code> gives each an ID and moves its criteria to a
+<code>Covers</code> line, keeping its name, so the check log's old rows still read. Convert a story's
+file the next time you touch it.</p>
 
 <h3>Writing good steps</h3>
 
@@ -105,15 +113,15 @@ can't set up goes under <em>Before you start</em>, addressed to whoever prepares
 of the story's <code>checks.md</code> — and commit it (or ask the agent to add the row for them). Rows are never
 edited.</p>
 
-<pre data-label="checks.md — Check log (excerpt: two of S-1's four rows)"><code>| Date       | AC   | Scenario                   | Build   | By    | Result | Notes                                          |
-|------------|------|----------------------------|---------|-------|--------|------------------------------------------------|
-| 2026-10-04 | AC-2 | Receipt shows the due date | a1c9e02 | Meera | pass   | printed at 11:20                               |
-| 2026-10-06 | AC-2 | Receipt shows the due date | a1c9e02 | Meera | fail   | printed at 19:05, due date one day early → B-1 |</code></pre>
+<pre data-label="checks.md — Check log (excerpt: two of S-1's four rows)"><code>| Date       | Scenario | Build   | By    | Result | Notes                                          |
+|------------|----------|---------|-------|--------|------------------------------------------------|
+| 2026-10-04 | TS-1-2   | a1c9e02 | Meera | pass   | printed at 11:20                               |
+| 2026-10-06 | TS-1-2   | a1c9e02 | Meera | fail   | printed at 19:05, due date one day early → B-1 |</code></pre>
 
 <ul>
-  <li><strong>Scenario</strong> is the scenario's name, the words after <code>AC-n ·</code> in its heading, so a
-  criterion with three scenarios shows which of them ran. Left empty, the row is a run of the whole
-  criterion. A log without the column, written before spry 0.70, still works.</li>
+  <li><strong>Scenario</strong> is the scenario's ID, and the run counts for every criterion it covers, another
+  story's too. <code>AC-2</code> there is a run of the whole criterion. A log with an <code>AC</code> column,
+  naming scenarios by name, still works.</li>
   <li><strong>Build</strong> is what was tested — a version, a commit, a deploy.</li>
   <li><strong>A fail says what happened.</strong> A result nobody can act on is not a run.</li>
   <li><strong>The latest run of each scenario decides.</strong> A criterion is proven by hand when no
@@ -145,14 +153,15 @@ row in the check log.</p>
   <li><strong>Needs scenarios</strong> — no scenario and no test: nothing checks it.</li>
   <li><strong>Waiting</strong> — scenarios marked <code>Ready no</code>, and what each waits for.</li>
   <li><strong>By story</strong> — every ready story, criterion by criterion: what built it, whether a test
-  cites it, its scenarios, its last run and result.</li>
+  cites it, its scenarios, its last run and result. A scenario of another story that covers one of its
+  criteria shows here too.</li>
 </ul>
 
 <h2>When a criterion is reworded</h2>
 
 <p>If a pull request changes a criterion's wording, <code>spry check --base</code> (which compares the
 branch with where it started; CI runs it on every pull request) names each scenario and
-check-log row that relied on the old wording and that the branch left as it was. Re-read them in the
+check-log row that relied on the old wording, in any story's <code>checks.md</code>, and that the branch left as it was. Re-read them in the
 same pull request: a scenario updated to fit drops off the list, and a new run of the criterion logged
 since the branch started clears them all. A warning that stays is accepted by a person at merge.</p>
 

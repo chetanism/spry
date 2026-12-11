@@ -83,8 +83,8 @@ and spry checks you stick to it.</p>
 
   <dt>Check log</dt>
   <dd>The table at the bottom of a story's <code>checks.md</code> where QA appends one row per
-  scenario run: date, criterion, scenario, build, who, pass or fail. The latest run of each scenario
-  decides; one failing un-proves the criterion. The QA page of <code>spry serve</code> reads it. <a href="../guides/qa.html">Checks for QA</a>.</dd>
+  scenario run: date, the scenario's ID, build, who, pass or fail. A run counts for every criterion
+  its scenario covers; the latest run of each scenario decides, and one failing un-proves the criterion. The QA page of <code>spry serve</code> reads it. <a href="../guides/qa.html">Checks for QA</a>.</dd>
 
   <dt>Checks file</dt>
   <dd>A story's <code>checks.md</code>: the scenarios QA follows by hand, and the check log.
@@ -334,8 +334,9 @@ and spry checks you stick to it.</p>
 <h2>S–Z</h2>
 <dl class="terms">
   <dt>Scenario</dt>
-  <dd>The steps QA follows by hand for one or more criteria, in a story's <code>checks.md</code>: type,
-  where, whether it is ready to run, then numbered steps with what you should see.
+  <dd>The steps QA follows by hand for one or more criteria, in a story's <code>checks.md</code>: its ID
+  (<code>TS-1-2</code>), the criteria it covers, another story's too, its type, where, whether it is ready
+  to run, then numbered steps with what you should see.
   <a href="../guides/qa.html">Checks for QA</a>.</dd>
 
   <dt>Skill</dt>

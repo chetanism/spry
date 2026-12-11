@@ -62,6 +62,33 @@ class Serve(Base):
         for h, body in lists.items():
             self.assertEqual(body.count("<tr>") - 1, 1, h)
 
+    def qa_tree(self, checks, s2_checks=None):
+        s2 = f"{F}/S-2-t"
+        return self.tree(**{self.key(f"{S}/README.md"): story("S-1", acs=("AC-1", "AC-2", "AC-3")),
+                            self.key(f"{S}/SL-1-a.md"): slice_("SL-1", covers="[AC-1, AC-2, AC-3]"),
+                            self.key(f"{S}/checks.md"): "---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n" + checks,
+                            self.key(f"{s2}/README.md"): story("S-2", acs=("AC-1",)),
+                            self.key(f"{s2}/checks.md"): s2_checks, "src/a.test.ts": 'test("S-1/AC-2", () => {})\n'})
+
+    def lists(self, page, *heads):
+        return {h: page.split(f"<h2>{h}</h2>")[1].split("<h2>")[0] for h in heads}
+
+    def test_a_scenario_shows_by_id_in_every_story_it_covers(self):
+        t = self.qa_tree("### TS-1-1 · Lend and see it\n\n**Covers** AC-1, S-2/AC-1 · **Ready** yes\n\n1. a → b\n")
+        page = self.get(t, "/-/qa")[2].decode()
+        self.assertIn('checks.md#ts-1-1--lend-and-see-it">TS-1-1 · Lend and see it</a></td>', self.lists(page, "Ready to test")["Ready to test"])
+        s2_box = self.lists(page, "By story")["By story"].split("<b>S-2</b>")[1]
+        self.assertIn('checks.md#ts-1-1--lend-and-see-it">TS-1-1 · Lend and see it</a> <small>in S-1</small>', s2_box,
+                      "a scenario of S-1 that covers S-2's criterion shows there, linked")
+        self.assertEqual(self.get(t, "/-/item/TS-1-1")[3], {"Location": f"/{S}/checks.md#ts-1-1--lend-and-see-it"})
+        self.assertEqual(self.get(t, "/-/item/TS-1-9")[0], 404)
+
+    def test_a_scenario_covering_only_another_story_is_found_in_its_own(self):
+        t = self.qa_tree("### TS-1-4 · Limit at the desk\n\n**Covers** S-2/AC-1 · **Ready** no — waits on SL-2\n\n1. a → b\n")
+        self.assertEqual(self.get(t, "/-/item/TS-1-4")[3], {"Location": f"/{S}/checks.md#ts-1-4--limit-at-the-desk"})
+        waiting = self.lists(self.get(t, "/-/qa")[2].decode(), "Waiting")["Waiting"]
+        self.assertIn("TS-1-4 · Limit at the desk</a></td><td>S-2/AC-1</td>", waiting)
+
     def key(self, rel):
         return rel.replace("/", "__")
 

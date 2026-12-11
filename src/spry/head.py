@@ -15,6 +15,7 @@
     python3 spry/tool/spry.py related <file>     # candidates for a conflict check
     python3 spry/tool/spry.py next <type>        # next free ID: milestone, story, slice, decision …
     python3 spry/tool/spry.py new <type> --parent <ID> --title "…" [--owner …]   # mint: main → ID taken on the main branch
+    python3 spry/tool/spry.py qa-id <story>      # give each scenario of its checks.md that has none its TS-<story>-<n> ID
     python3 spry/tool/spry.py claim <slice> [--owner …] [--no-switch]   # take a slice, then cut its branch
     python3 spry/tool/spry.py release <slice>    # give back a claimed slice nobody is building
     python3 spry/tool/spry.py pr-body <slice ID> [--base origin/main]   # for the PR: reviewer page + work order
@@ -60,8 +61,8 @@ sit in a `tasks/` folder and bugs in a `bugs/` folder under their parent. The pa
 
 **Status is derived, never typed** (DESIGN.md §6). A slice is done when `closed`. A story is done
 when every slice is done and every acceptance criterion is proven — by a test whose source line
-contains `S-1/AC-1`, or by the story's `checks.md` check log reading `pass` for it — no scenario's
-latest run failed; a later `fail` row un-proves it, test or not. Anything above a story is done when every
+contains `S-1/AC-1`, or by a `checks.md` check log reading `pass` for a scenario covering it — no
+such scenario's latest run failed; a later `fail` row un-proves it, test or not. Anything above a story is done when every
 counted child is.
 """
 
@@ -93,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.117.0"
+VERSION = "0.118.0"
 
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
 # helper its package shares unnamed — may feed tests that never mention it.

@@ -151,9 +151,13 @@ spry/
 - **Slice** done = `closed`. `slice-close` sets it in the PR's last commit, so on `main` it means merged.
 - **Acceptance criterion** proven = a test whose name contains `S-1/AC-1` — inside a string on the
   line (a title, a docstring, a parametrize id), never a comment or code, which `check` warns about
-  — or a `pass` as the latest row for it in the story's `checks.md`, read per scenario: the log's
-  optional `Scenario` column names which one ran, and the criterion fails while the latest run of
-  any of its scenarios failed (an empty cell is a run of the whole criterion, resetting them all).
+  — or a `pass` as the latest row for it in a `checks.md`, read per scenario. Each scenario has an
+  ID, `TS-<story>-<n>`, and a `**Covers**` line naming its criteria, another story's too
+  (`S-2/AC-2`); a log row names the scenario that ran and counts for every criterion it covers. The
+  criterion fails while the latest run of any scenario covering it failed (`AC-n` in the row's
+  Scenario cell, or an empty one beside an `AC` column, is a run of the whole criterion, resetting
+  them all). Scenarios from before IDs (`### AC-1 · …`, rows naming them by name) still read;
+  `qa-id` gives them IDs.
   A line that skips the test or leaves it to do
   (`it.skip`, `test.todo`, `xit`, `@pytest.mark.skip`) proves nothing. A later `fail` row un-proves it, test or not — a person
   saw it broken.
@@ -171,8 +175,8 @@ spry/
   row; `serve` draws it as one bar (§13).
 - **Editing a story after slicing has started is allowed** — git history is the record. `spry check`
   warns (`check --base <ref>`, which CI passes on pull requests) when a change edits the text of an
-  AC that a test already cites, or that its story's `checks.md` scenarios or check-log rows
-  relied on and the branch left as they were. A branch that changes an AC **and** code is blocked by
+  AC that a test already cites, or that scenarios or check-log rows covering it, in any story's
+  `checks.md`, relied on and the branch left as they were. A branch that changes an AC **and** code is blocked by
   `merge-check` until the slice carries `criteria_approved_by:` the story's owner — the quiet way
   to "pass" is to weaken the criterion to fit the code.
 - **A test gains, never loses**. A criterion is cited by a new test or an existing one
@@ -310,7 +314,8 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   **The QA page** (`/-/qa`) answers what to test next, per ready story's criterion: *ready to
   test* (a closed slice built it, a scenario is ready, no run yet), *failing*, *run again* (a slice
   covering it, or of a bug that breaks it, closed after its last pass), *needs scenarios* (no
-  scenario, no test), *waiting* (`Ready no`), then each story criterion by criterion. Built from the
+  scenario, no test), *waiting* (`Ready no`), then each story criterion by criterion; a scenario links to its heading
+  (`/-/item/TS-1-2`), and one covering another story's criterion shows there too. Built from the
   plan on each request; a run is still a row in `checks.md`.
   **Never a second way to write:** edits go through the skills, which run the conflict check and
   `check`. **The files stay the only source** — no database holds a document; SQLite is the
@@ -1085,6 +1090,7 @@ until it is removed.
 | `related <file>` | conflict-check candidates (§10) |
 | `next <type>` | next free ID |
 | `new <type> --parent --title…` · `new --batch <file>` | create items from their templates, next IDs, right folders — several in one call, all or none; with `mint: main` the IDs are taken on the main branch in one push (§22) |
+| `qa-id <story>` | give each scenario of a story's `checks.md` that has none its `TS-<story>-<n>` ID, criteria moved to `**Covers**`; names kept, so old log rows read |
 | `claim <slice>` · `release <slice>` | take a slice before opening it — on the main branch with `mint: main`, refused when someone holds it, with its `planned_by` (and `owner` only with `--owner`) — and cut its branch; give it back |
 | `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |

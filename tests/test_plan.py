@@ -3,6 +3,9 @@ from common import *  # noqa: F401,F403
 
 
 class Status(Base):
+    def key(self, rel):
+        return rel.replace("/", "__")
+
     def done(self, t, ident):
         p = t.project()
         return p.done(p.items[ident])
@@ -44,6 +47,82 @@ class Status(Base):
         self.assertTrue(self.done(t, "S-1"), "a row naming no scenario is a run of the whole criterion")
         t = self.tree(**{key: head + "| 2026-10-03 | AC-1 | By bus | y | Q | pass | |\n"})
         self.assertTrue(any("scenario `By bus`, and no scenario for AC-1" in p for p in t.problems()))
+
+    def test_a_scenario_id_runs_every_criterion_it_covers(self):
+        s2 = f"{F}/S-2-t"
+        checks = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n### Before you start\n\nx\n\n"
+                  "### TS-1-1 · Lend and see it on the card\n\n**Covers** AC-1, S-2/AC-2 · **Type** happy path · **Ready** yes\n\n"
+                  "```gherkin\nScenario: lend\n  Given a member\n```\n\n"
+                  "### TS-1-2 · Refused\n\n**Covers** AC-1 · **Ready** yes\n\n1. a → b\n\n"
+                  "## Check log\n\n| Date | Scenario | Build | By | Result | Notes |\n|---|---|---|---|---|---|\n"
+                  "| 2026-10-01 | TS-1-1 | x | Q | pass | |\n| 2026-10-01 | ts-1-2 | x | Q | fail | B-9 |\n")
+        files = {"src/a.test.ts": "nothing\n", self.key(f"{S}/checks.md"): checks,
+                 self.key(f"{s2}/README.md"): story("S-2", acs=("AC-1", "AC-2"))}
+        t = self.tree(**files)
+        p = t.project()
+        self.assertEqual(t.problems(), [])
+        self.assertEqual(p.manual["S-2"]["AC-2"][:4], ("2026-10-01", "x", "Q", "pass"), "a run counts in the other story too")
+        self.assertEqual(p.manual["S-1"]["AC-1"][3], "fail", "the latest run of each scenario decides")
+        self.assertEqual([(sc["id"], sc["acs"], sc["home"].id) for sc in p.scenarios["S-2"]], [("TS-1-1", ["AC-2"], "S-1")])
+        self.assertIn("([checks](../S-1-s/checks.md))", p.proof(p.items["S-2"], "AC-2")[1])
+        t = self.tree(**{**files, self.key(f"{S}/checks.md"): checks + "| 2026-10-02 | AC-1 | y | Q | pass | |\n"})
+        self.assertTrue(self.done(t, "S-1"), "AC-n in the Scenario column runs the whole criterion")
+        bad = (checks.replace("TS-1-2 · Refused", "TS-1-1 · Refused").replace("S-2/AC-2", "S-2/AC-7, S-9/AC-1")
+               .replace("### Before you start", "### TS-3-1 · Elsewhere\n\n**Covers** AC-1\n\n### Nothing\n\n**Covers** none\n\n### Before you start")
+               + "| 2026-10-03 | TS-1-9 | y | Q | pass | |\n| 2026-10-03 | | y | Q | pass | |\n")
+        problems = self.tree(**{**files, self.key(f"{S}/checks.md"): bad}).problems()
+        for said in ("TS-1-1 is already the scenario at line", "TS-3-1 is not an ID of S-1's scenarios — they are TS-1-<n>",
+                     "scenario `Nothing` covers no criterion", "scenario covers S-2/AC-7, which S-2 does not have",
+                     "scenario covers S-9/AC-1, and S-9 is not a story", "names scenario `TS-1-9`, and no scenario has that ID or name",
+                     "names neither a scenario nor an AC"):
+            self.assertTrue(any(said in x for x in problems), (said, problems))
+
+    def test_qa_id_gives_each_scenario_an_id_and_old_rows_still_read(self):
+        checks = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n### Before you start\n\nx\n\n"
+                  "### TS-1-4 · Already\n\n**Covers** AC-1 · **Ready** yes\n\n1. a → b\n\n"
+                  "### AC-1 · At the desk\n\n**Type** happy path · **Ready** yes\n\n1. a → b\n\n"
+                  "### AC-1, AC-2 · Bare\n\n1. a → b\n\n### By post\n\n**Covers** AC-2 · **Ready** no — S-3\n\n1. a → b\n\n"
+                  "### AC-1 · Noted\n\n**Covers** AC-2 (and the overdue rule) · **Ready** yes\n\n"
+                  "## Check log\n\n| Date | AC | Scenario | Build | By | Result | Notes |\n|---|---|---|---|---|---|---|\n"
+                  "| 2026-10-01 | AC-1 | at the desk | x | Q | pass | |\n| 2026-10-02 | AC-2 | By post | x | Q | fail | |\n")
+        t = self.tree(**{self.key(f"{S}/README.md"): story("S-1", acs=("AC-1", "AC-2")), self.key(f"{S}/checks.md"): checks})
+        said = spry.qa_ids(t.project(), t.project().items["S-1"])
+        self.assertEqual([x.split(" — ")[0] for x in said], ["TS-1-5 · At the desk", "TS-1-6 · Bare", "TS-1-7 · By post", "TS-1-8 · Noted"])
+        with open(os.path.join(t.root, S, "checks.md"), encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("### TS-1-5 · At the desk\n\n**Covers** AC-1 · **Type** happy path · **Ready** yes\n", text)
+        self.assertIn("### TS-1-6 · Bare\n\n**Covers** AC-1, AC-2\n\n1. a → b", text)
+        self.assertIn("### TS-1-7 · By post\n\n**Covers** AC-2 · **Ready** no — S-3", text)
+        self.assertIn("### TS-1-8 · Noted\n\n**Covers** AC-1, AC-2 (and the overdue rule) · **Ready** yes", text, "a note on Covers stays")
+        self.assertEqual(t.problems(), [])
+        p = t.project()
+        self.assertEqual((p.manual["S-1"]["AC-1"][3], p.manual["S-1"]["AC-2"][3]), ("pass", "fail"), "rows naming the old names still read")
+        self.assertEqual(spry.qa_ids(p, p.items["S-1"]), [], "a second run changes nothing")
+
+    def test_scenarios_read_as_before_ids_wherever_they_sit(self):
+        s2 = f"{F}/S-2-t"
+        mine = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n### Happy path\n\n**Covers** S-2/AC-1\n\n1. a → b\n\n"
+                "### TS-1-4 · Both\n\n**Covers** AC-1, S-2/AC-1\n\n1. a → b\n\n"
+                "## Edge cases\n\n### AC-1 · At closing time\n\n1. a → b\n\n**Type** negative · **Ready** no — waits on SL-2\n\n"
+                "## Check log\n\n| Date | AC | Scenario | Build | By | Result | Notes |\n|---|---|---|---|---|---|---|\n"
+                "| 2026-10-07 | | Happy path | x | M | fail | B-9 |\n| 2026-10-04 | AC-1 | at closing time | x | M | pass | |\n")
+        theirs = ("---\ntitle: c\naudience: 4\n---\n# c\n\n## Scenarios\n\n### AC-1 · Happy path\n\n1. a → b\n\n"
+                  "## Check log\n\n| Date | AC | Scenario | Build | By | Result | Notes |\n|---|---|---|---|---|---|---|\n"
+                  "| 2026-10-08 | AC-1 | Happy path | x | M | pass | |\n")
+        files = {self.key(f"{S}/checks.md"): mine, self.key(f"{s2}/README.md"): story("S-2"), self.key(f"{s2}/checks.md"): theirs}
+        t = self.tree(**files)
+        p = t.project()
+        self.assertEqual(t.problems(), [])
+        self.assertEqual(p.manual["S-2"]["AC-1"][3], "fail", "S-2's own Happy path passing does not hide S-1's failing")
+        late = [sc for sc in p.scenarios["S-1"] if sc["name"] == "At closing time"][0]
+        self.assertFalse(late["ready"], "Ready after the steps, and outside ## Scenarios, still read")
+        self.assertIn("Happy path", [sc["name"] for sc in p.scenarios["S-1"]], "listed in its own story though it covers only S-2's")
+        t = self.tree(**{**files, self.key(f"{S}/checks.md"): mine + "| 2026-10-09 | AC-1 | TS-1-4 | x | M | pass | |\n",
+                         self.key(f"{s2}/checks.md"): theirs.replace("| pass |", "| fail |")})
+        p = t.project()
+        self.assertEqual([r["date"] for r in p.runs["S-2"]], ["2026-10-07", "2026-10-09", "2026-10-08"],
+                         "named by ID, a row with an AC column still counts for every criterion its scenario covers")
+        self.assertEqual(p.manual["S-2"]["AC-1"][:4], ("2026-10-08", "x", "M", "fail"), "the latest failing scenario decides")
 
     def test_dropped_children_are_not_counted(self):
         t = self.tree(**{f"{F}/S-2-x/README.md".replace("/", "__"): story("S-2", state="dropped")})
@@ -378,8 +457,10 @@ class New(Base):
         p = t.project()
         checks = spry.new_item(p, "checks", "S-1", "x")
         self.assertEqual(os.path.relpath(checks, t.root), f"{S}/checks.md")
-        with open(checks) as handle:
-            self.assertIn("# Checks · S-1 · Title of S-1", handle.read())
+        with open(checks, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("# Checks · S-1 · Title of S-1", text)
+        self.assertIn("### TS-1-1 · <short name>", text, "the first scenario gets its ID")
         conv = spry.new_item(p, "convention", None, "Domain code")
         self.assertEqual(os.path.relpath(conv, t.root), "spry/knowledge/conventions/domain-code.md")
         self.assertTrue(os.path.isfile(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md")))
