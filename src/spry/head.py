@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.118.0"
+VERSION = "0.119.0"
 
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
 # helper its package shares unnamed — may feed tests that never mention it.

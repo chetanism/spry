@@ -231,8 +231,11 @@ up every other session.</p>
 <code>falsify.coverage</code> set, <code>--whole</code> finds the tests the branch changed — the declaration each
 changed line sits under (its name may be on the line after <code>it(</code>, where a formatter wraps a long
 call), or the table test (<code>it.each([…])('name', …)</code>) whose rows or body
-hold it, or the test its closing <code>});</code> ends. Any other change outside a test sends its whole file,
-since a helper or a set-up may change every test — but not a comment, or an import line that only
+hold it, or the test its closing <code>});</code> ends. A change to a helper at the file's left edge — a
+function, or a constant whose value runs no code — names the tests that call it, through any helper
+that calls it in turn, as long as every use of it is a call inside a test or such a helper. Any
+other change outside a test sends its whole file, since a set-up hook, the top level or a helper
+passed around may change every test — but not a comment, or an import line that only
 brings in another name from a module already imported. It runs those tests once with coverage, as they were before, and drafts only the
 guards they reached. One merge of tests had drafted about 21 hours of falsify, most of it guards no
 changed test reached.
