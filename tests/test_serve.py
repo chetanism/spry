@@ -95,6 +95,15 @@ class Serve(Base):
         self.assertIn('<span class="gc"># a note</span>\n<span class="gk">Scenario:</span> lend\n  <span class="gk">Given</span> '
                       '<span class="gs">&quot;Kiran&quot;</span> <span class="gp">|</span> 2 <span class="gp">|</span>', doc)
 
+    def test_the_qa_page_tells_a_test_from_nothing(self):
+        page = self.get(self.qa_tree("### TS-1-1 · Lend\n\n**Covers** AC-1\n"), "/-/qa")[2].decode()
+        lists = self.lists(page, "Needs scenarios", "No scenario, a test proves it")
+        self.assertIn("AC-3</td>", lists["Needs scenarios"])
+        self.assertNotIn("AC-2</td>", lists["Needs scenarios"], "a test proves it")
+        self.assertIn("AC-2</td>", lists["No scenario, a test proves it"])
+        self.assertIn("<code>src/a.test.ts</code>", lists["No scenario, a test proves it"])
+        self.assertIn("<strong>2</strong> need scenarios, <strong>1</strong> more a test proves", page, "S-1/AC-3 and S-2/AC-1")
+
     def key(self, rel):
         return rel.replace("/", "__")
 

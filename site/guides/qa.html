@@ -161,6 +161,9 @@ row in the check log.</p>
   <li><strong>Run again</strong> — passed by hand, then built again: a slice covering it, or a slice of a bug
   that breaks it, closed after the last run.</li>
   <li><strong>Needs scenarios</strong> — no scenario and no test: nothing checks it.</li>
+  <li><strong>No scenario, a test proves it</strong> — a test cites it and no scenario checks it by hand.
+  Folded, so a long list doesn't bury the rest, but a tester still sees every criterion nobody checks
+  by hand.</li>
   <li><strong>Waiting</strong> — scenarios marked <code>Ready no</code>, and what each waits for.</li>
   <li><strong>By story</strong> — every ready story, criterion by criterion: what built it, whether a test
   cites it, its scenarios, its last run and result. A scenario of another story that covers one of its

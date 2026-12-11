@@ -8454,8 +8454,8 @@ def qa_built(project: Project, story: Item) -> dict:
 
 def qa_rows(project: Project) -> list:
     """One dict per live criterion of a ready story: what built it, what proves it, its scenarios,
-    its runs, and the one list of the QA page it belongs on (`ready`, `failing`, `retest`, `needs`),
-    or `""` when nothing is due."""
+    its runs, and the one list of the QA page it belongs on (`ready`, `failing`, `retest`, `needs`;
+    `tested` when no scenario checks it but a test does), or `""` when nothing is due."""
     out = []
     stories = sorted((s for s in project.of_type("story") if s.state == "ready" and not gone(s)),
                      key=lambda s: natural_key(s.id))
@@ -8473,8 +8473,8 @@ def qa_rows(project: Project) -> list:
                 row["list"] = "failing"
             elif decided and when > decided[0]:
                 row["list"] = "retest"
-            elif not mine and not row["tests"]:
-                row["list"] = "needs"
+            elif not mine:
+                row["list"] = "tested" if row["tests"] else "needs"
             elif when and not decided and any(sc["ready"] for sc in mine):
                 row["list"] = "ready"
             out.append(row)
@@ -8537,14 +8537,15 @@ def qa_html(project: Project) -> str:
                            if sc["ready"] or not ready_only) or "—"
 
     ready = sorted(of("ready"), key=lambda r: r["built"][0], reverse=True)
-    failing, retest, needs = of("failing"), of("retest"), of("needs")
+    failing, retest, needs, tested = of("failing"), of("retest"), of("needs"), of("tested")
     waiting = [(story, sc) for story in dict.fromkeys(r["story"] for r in rows)
                for sc in project.scenarios.get(story.id, []) if not sc["ready"] and sc["home"] is story]
     out = ["<h1>QA</h1>",
            "<p>Manual testing, from each ready story's <code>checks.md</code>, its slices and the tests that cite "
            "its criteria. Log a run in the story's <code>checks.md</code>; this page reads it. "
            f"<strong>{len(ready)}</strong> to test · <strong>{len(failing)}</strong> failing · "
-           f"<strong>{len(retest)}</strong> to run again · <strong>{len(needs)}</strong> need scenarios · "
+           f"<strong>{len(retest)}</strong> to run again · <strong>{len(needs)}</strong> need scenarios, "
+           f"<strong>{len(tested)}</strong> more a test proves · "
            f"<strong>{len(waiting)}</strong> waiting.</p>"]
     out += ["<h2>Ready to test</h2><p>Built, with a scenario that is ready, and never checked by hand. Newest first.</p>",
             table(["Criterion", "Story", "Built", "Scenarios", "Test"],
@@ -8562,16 +8563,23 @@ def qa_html(project: Project) -> str:
     out += ["<h2>Needs scenarios</h2><p>No scenario in <code>checks.md</code> and no test cites it: nothing checks it. "
             "<code>/spry:test-scenarios</code> writes them.</p>",
             table(["Criterion", "Story", "Built"], [[ref(r), esc(r["story"].title), built(r)] for r in needs])]
+    tests = lambda r: "<br>".join(f'<code>{esc(path)}</code>' for path in dict.fromkeys(t[0] for t in r["tests"]))  # noqa: E731
+    out += ["<h2>No scenario, a test proves it</h2><p>A test cites it, and no scenario checks it by hand. Write one "
+            "when a person should see it work too.</p>",
+            f"<details><summary>{len(tested)} criteri{'on' if len(tested) == 1 else 'a'}</summary>"
+            + table(["Criterion", "Story", "Built", "Tests"], [[ref(r), esc(r["story"].title), built(r), tests(r)] for r in tested])
+            + "</details>" if tested else "<p>Nothing.</p>"]
     out += ["<h2>Waiting</h2><p>Scenarios written but not ready to run, and what each waits for.</p>",
             table(["Story", "Scenario", "Criteria", "Waits for"],
                   [[f'<a href="{href(story)}">{esc(story.label)}</a>', scenario(sc),
                     esc(", ".join(f"{o}/{a}" if o else a for o, a in sc["covers"])), ids(sc["waits"]) or "—"]
                    for story, sc in waiting])]
     out.append("<h2>By story</h2>")
-    words = {"ready": "to test", "failing": "failing", "retest": "run again", "needs": "needs scenarios"}
+    words = {"ready": "to test", "failing": "failing", "retest": "run again", "needs": "needs scenarios",
+             "tested": "no scenario · a test proves it"}
     for story in dict.fromkeys(r["story"] for r in rows):
         mine = [r for r in rows if r["story"] is story]
-        due = sum(1 for r in mine if r["list"])
+        due = sum(1 for r in mine if r["list"] not in ("", "tested"))
         body = []
         for r in mine:
             d = r["decided"]

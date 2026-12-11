@@ -61,7 +61,7 @@ the code passes the bug it should catch.
   scenario covering it failed — a whole-criterion row resets them all — and a `fail` un-proves it
   even where a test passes; record a bug (`/spry:bug`) and put its ID in the notes.
 - **What to test next** is the QA page of `spry serve` (`/-/qa`): ready to test, failing, run again
-  (built since its last pass), needs scenarios, waiting, then each ready story.
+  (built since its last pass), needs scenarios, a test proves it, waiting, then each ready story.
 - **A criterion reworded under its scenarios:** `check --base` names each scenario and check-log row
   that relied on the old wording, in any story's `checks.md`, and is as it was where the branch
   started. Re-read them in the same PR: a scenario changed to fit is off the list, and a run logged

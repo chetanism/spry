@@ -314,7 +314,8 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   **The QA page** (`/-/qa`) answers what to test next, per ready story's criterion: *ready to
   test* (a closed slice built it, a scenario is ready, no run yet), *failing*, *run again* (a slice
   covering it, or of a bug that breaks it, closed after its last pass), *needs scenarios* (no
-  scenario, no test), *waiting* (`Ready no`), then each story criterion by criterion; a scenario links to its heading
+  scenario, no test), *no scenario, a test proves it* (folded, so a tester still sees it), *waiting*
+  (`Ready no`), then each story criterion by criterion; a scenario links to its heading
   (`/-/item/TS-1-2`), and one covering another story's criterion shows there too. Built from the
   plan on each request; a run is still a row in `checks.md`.
   **Never a second way to write:** edits go through the skills, which run the conflict check and
