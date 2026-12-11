@@ -1550,9 +1550,33 @@ so a project never vendors it.
   neither. connect's slices since are mostly test rework (3.75 test lines a source line, 0.39
   before), so it is read again before anything changes.
 
-**Next, standalone, before release 4a:** 0.118.0 *QA scenarios*, from pulse-v2's #2455 as split on
-it, after its three contributions are filed; the falsify helper rule (#107); a time-range hint in
-`serve` and `.spry/view`, never in development (#112).
+### 0.118.0, QA scenarios, as built
+
+#117, shipped 2026-12-12, standalone between releases 3 and 4a. It takes the generic parts of
+pulse-v2's #2455, a 949-line local edit to the tool that the next update would have wiped. The three
+contributions were filed as #114–#116 from its drafts and linked on it. Built in the modules from
+release 3, so the change was written once.
+
+| Entry | What |
+|---|---|
+| CH-155 | scenario IDs `TS-<story>-<n>`; `**Covers**`, another story's criteria too (`S-2/AC-2`); a log row names the scenario by ID and counts for every criterion it covers, the AC column optional, `AC-n` in the Scenario cell a whole-criterion run; `qa-id <story>` converts a file, names kept; `/-/item/TS-…`; `check --base` follows Covers into every story's file (#114) |
+| CH-156 | Gherkin in place of numbered steps, never required, highlighted in serve (#115) |
+| CH-157 | `qa.md`: a testability pass, the cases to look for beyond one per criterion, and the oracle rule — what you should see never comes from the code (#116); `qa.md` at its 70 lines |
+| CH-158 | the QA page lists *no scenario, a test proves it*, folded — decided here, not in #2455, which wanted every such criterion under *needs scenarios* |
+| CH-159 | an empty `checks.md` is no longer "no checks.md" on the QA page |
+
+- **Old files read as before:** old headings, logs with an `AC` column, with no header, and
+  whole-criterion rows, run through 0.117.0's tool and this one, give the same decisions. A
+  fresh-eye review found nine issues before merge, each fixed with a test; the worst, a failed run
+  hidden by another story's pass of a scenario with the same name.
+- **Not taken from #2455:** the log form and the migration panel (serve stays read-only); the
+  coverage drilldown, bar and urgency order go to release 8's QA add-on, with pulse's own page as
+  evidence; the test-design skill, whose techniques went into `qa.md` instead.
+- **Pulse's part:** retire its antigravity note now; convert each `checks.md` with `qa-id` when it is
+  next touched, S-145 first; build its own QA page outside `spry.py`.
+
+**Next, standalone, before release 4a:** 0.119.0 — the falsify helper rule (#107) and a time-range
+hint in `serve` and `.spry/view`, never in development (#112).
 
 ## 7. What the fresh review changed
 
