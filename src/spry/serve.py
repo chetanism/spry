@@ -697,7 +697,7 @@ def qa_html(project: Project) -> str:
                          result, esc(words.get(r["list"], ""))])
         open_ = " open" if due else ""
         out.append(f"<details{open_}><summary><b>{esc(story.id)}</b> {esc(story.title)} "
-                   f"<small>{due} due · {checks(story, 'checks.md') if project.scenarios.get(story.id) else 'no checks.md'}"
+                   f"<small>{due} due · {checks(story, 'checks.md') if os.path.isfile(native(os.path.join(story.folder, 'checks.md'))) else 'no checks.md'}"
                    f"</small></summary>"
                    + table(["AC", "Built", "Test", "Scenarios", "Last run", "Result", "Due"], body) + "</details>")
     if not rows:

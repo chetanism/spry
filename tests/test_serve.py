@@ -104,6 +104,10 @@ class Serve(Base):
         self.assertIn("<code>src/a.test.ts</code>", lists["No scenario, a test proves it"])
         self.assertIn("<strong>2</strong> need scenarios, <strong>1</strong> more a test proves", page, "S-1/AC-3 and S-2/AC-1")
 
+    def test_an_empty_checks_file_is_still_a_checks_file(self):
+        page = self.get(self.qa_tree("", s2_checks="---\ntitle: c\naudience: 4\n---\n# c\n"), "/-/qa")[2].decode()
+        self.assertIn('S-2-t/checks.md">checks.md</a>', self.lists(page, "By story")["By story"].split("<b>S-2</b>")[1])
+
     def key(self, rel):
         return rel.replace("/", "__")
 
