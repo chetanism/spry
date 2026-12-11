@@ -40,11 +40,19 @@ for its reader</a>) — screens, fields and messages, nothing internal.</p>
 A scenario never asks a tester to "insert a row" or "set the clock". Anything the product itself
 can't set up goes under <em>Before you start</em>, addressed to whoever prepares the environment.</p>
 
+<p><strong>What you should see comes from the story, its feature's rules and the glossary — never from
+the code.</strong> A scenario read off the code passes the very bug it should catch.</p>
 
 <h2>How the session goes</h2>
 
 <ol class="steps">
   <li><strong>The agent reads</strong> the story, its feature's rules, and the story's notes for test data.</li>
+  <li><strong>Can each criterion be tested as written?</strong> One with no unit, no anchor ("soon",
+  "large"), no default, or that collides with another rule goes to its owner as a question. No scenario
+  is written to a guess.</li>
+  <li><strong>Cases beyond one per criterion</strong>: equivalence classes and their boundaries, state
+  transitions, a decision table where rules combine, dates and times, permissions, another
+  organisation.</li>
   <li><strong>The list first, steps later.</strong> You see one line per scenario — its ID, what it covers, type and
   whether it's ready — and cut it down with the agent before any steps are written. A session nobody
   finishes is not coverage.</li>
