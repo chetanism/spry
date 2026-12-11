@@ -314,7 +314,8 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   never part of development: a *Time* column on the backlog's slice tables, here and in the local
   `view`, and a line on an unfinished slice's, story's, task's or bug's page — "about 1h30, likely
   1h–2h", from this clone's pace history (§17). Never in the committed block, `backlog` or `status`,
-  which the agent reads, nor written into any plan file. Dot-folders and `SKIP_DIRS` are never served.
+  which the agent reads, nor written into any plan file; `slicing.md` sends the agent to `backlog`
+  and `coverage` for fresh pages, never `view` (CH-162). Dot-folders and `SKIP_DIRS` are never served.
   **The QA page** (`/-/qa`) answers what to test next, per ready story's criterion: *ready to
   test* (a closed slice built it, a scenario is ready, no run yet), *failing*, *run again* (a slice
   covering it, or of a bug that breaks it, closed after its last pass), *needs scenarios* (no

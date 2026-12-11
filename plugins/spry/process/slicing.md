@@ -231,8 +231,8 @@ Run on whichever model the person chose; the work order holds what this session 
 - **Never run `spry.py index` on a branch.** Generated blocks are written only on the main branch —
   by CI, or by `/spry:merge` when CI left them stale (`merging.md` step 8); `check --base` refuses a
   branch that changed one, and `index --restore origin/<main>` puts them back. For fresh pages,
-  `spry.py backlog`, `spry.py coverage`, or `spry.py view` (writes both to `.spry/view/`, never
-  committed); `spry.py serve` shows them, and the whole plan, in a browser.
+  `spry.py backlog` or `spry.py coverage`. `view` and `serve` are for people: their backlog carries
+  a time range, a hint for picking work up that never steers a slice.
 - A test that proves a criterion has `<story>/AC-<n>` in its name — the title string, docstring or
   parametrize id. A citation in a comment or in code proves nothing.
 - A departure from the plan → note it for `What changed`; a new rule learned → `/spry:record` later.

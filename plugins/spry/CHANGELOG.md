@@ -303,6 +303,14 @@ Format:
 
 ## 0.119.0 · 2026-12-12
 
+### CH-162 · The agent reads fresh pages from `backlog` and `coverage`, not `view`
+
+- **Touches:** `process/slicing.md` (*While building*: generated blocks)
+- **Why:** `view` now writes a time range into `.spry/view/BACKLOG.md` (CH-161), a hint for people
+  picking work up. An agent that read it could plan or cut a slice to the estimate.
+- **Adapt:** nothing.
+- **Migrate:** nothing.
+
 ### Taken with the tool
 
 - CH-160 · `falsify --whole`: a changed helper names only the tests that call it — any change outside
