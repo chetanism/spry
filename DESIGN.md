@@ -310,7 +310,11 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   path to the page open, nor a done item with unfinished work under it;
   the backlog has a box per top-level item, a GET form: unticked, its rows go, a blocker under it still named;
   an item gets its breadcrumbs and front-matter as badges (PR, issue, `covers`, `blocked_by`,
-  `related` as links); search is `find`. Dot-folders and `SKIP_DIRS` are never served.
+  `related` as links); search is `find`. **A time range** (CH-161) for the person picking work up —
+  never part of development: a *Time* column on the backlog's slice tables, here and in the local
+  `view`, and a line on an unfinished slice's, story's, task's or bug's page — "about 1h30, likely
+  1h–2h", from this clone's pace history (§17). Never in the committed block, `backlog` or `status`,
+  which the agent reads, nor written into any plan file. Dot-folders and `SKIP_DIRS` are never served.
   **The QA page** (`/-/qa`) answers what to test next, per ready story's criterion: *ready to
   test* (a closed slice built it, a scenario is ready, no run yet), *failing*, *run again* (a slice
   covering it, or of a bug that breaks it, closed after its last pass), *needs scenarios* (no
@@ -914,6 +918,16 @@ it never changes anything.
   `cleanupPeriodDays` (30 by default), but the numbers outlive them. Only logs that are new or
   changed (by size and mtime) are read. The prototype took 1.5–2.5 min to read 750 logs; one
   slice's logs take under a second.
+- **Time estimates** (CH-161), a hint for people only: from the kept summaries, a log-linear fit of a
+  closed slice's active time on its work order's words, its steps, its rigor and its item's kind;
+  the range is the middle half of actual ÷ estimate, each slice estimated from the others only
+  (connect and pulse-v2: 0.73–1.42 and 0.68–1.39, about half inside by construction). A slice
+  without a work order gets the typical slice of its rigor; a story, task or bug the sum of its
+  unfinished slices once each has a work order, else its kind's typical range, once, in the
+  backlog's legend. Below 30 measured slices: "no estimate yet". `publish open` keeps the estimate
+  made then in `.spry/pace/estimates.json`, silently and once; the page's headline says how often
+  the real time fell inside the range and within 2× — read by `/spry:pace`, never by a skill that
+  plans or builds. No process file, check or gate reads it.
 - **The page**, `.spry/view/pace.md` (also in `serve`):
   - **Headline:** slices in the range, the median and slowest quarter of active time, real time
     against summed time, and each category's share.
