@@ -54,10 +54,14 @@ The agent then makes it <em>complete</em>:</p>
 
 <p>Documents already written to an older template change only if you ask.</p>
 
-<div class="callout warn">
-  <span class="callout-title">The tool is never edited locally</span>
-  <p><code>spry/tool/spry.py</code> is replaced whole on every update. A change that needs the tool is
-  contributed instead, and worked around in the process text meanwhile.</p>
+<div class="callout">
+  <span class="callout-title">Your own changes to the tool are kept too</span>
+  <p>A change that needs <code>spry/tool/spry.py</code> is best contributed, so every project gets it.
+  Until it ships, edit your copy and save the edit:
+  <code>python3 spry/tool/spry.py patch save utf8-gh --why "gh prints UTF-8 here"</code>. It goes to
+  <code>spry/tool/patches/</code>, and every update merges it back onto the new release, telling you
+  when spry shipped it and the patch is no longer needed. <code>check</code> fails an edit left
+  unsaved, so none is ever lost.</p>
 </div>
 
 <h2>Take updates — /spry:update</h2>

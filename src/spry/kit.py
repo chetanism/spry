@@ -348,6 +348,22 @@ def vendor(root: str, force: bool = False) -> list:
     return ["spry/process/", "spry/tool/spry.py"]
 
 
+def vendor_tool_said(plugin: str, target: str) -> str:
+    """` (release + 2 local patches)` when the project's tool is this release with its saved patches."""
+    try:
+        config = json.loads(read(os.path.join(target, "spry.config.json")))
+        record = config.get("tool") or {}
+        mine, theirs = tool_text(os.path.join(target, "tool", "spry.py")), tool_text(os.path.join(plugin, "tool", "spry.py"))
+    except (OSError, ValueError, AttributeError):
+        return ""
+    n = int(tool_line(mine, "PATCHES") or 0)
+    if not n:
+        return ""
+    if tool_hash(mine) == record.get("patched") and tool_hash(without_count(theirs)) == record.get("stock"):
+        return f" (release {patches_said(n)})"
+    return f" ({tool_line(mine, 'VERSION')} {patches_said(n)}; the plugin is {tool_line(theirs, 'VERSION')})"
+
+
 def vendor_diff(root: str) -> list:
     """['changed: process/chat.md', 'new in spry: …', 'only in project: …'] — plugin vs project."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -367,7 +383,8 @@ def vendor_diff(root: str) -> list:
         return out
 
     ours, theirs = files(plugin), files(target)
-    lines = [f"changed: {f}" for f in sorted(ours & theirs)
+    lines = [f"changed: {f}" + (vendor_tool_said(plugin, target) if f == "tool/spry.py" else "")
+             for f in sorted(ours & theirs)
              if not filecmp.cmp(os.path.join(plugin, f), os.path.join(target, f), shallow=False)]
     lines += [f"new in spry: {f}" for f in sorted(ours - theirs)]
     lines += [f"only in project: {f}" for f in sorted(theirs - ours)]

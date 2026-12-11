@@ -141,6 +141,9 @@ def check(project: Project):
                 project.problem(path, line, message)
         check_text(project, path, text, fm or {}, banned_res, budgets, gloss_path)
 
+    edited = unsaved_edit(project)
+    if edited:
+        project.problem(tool_path(project), 1, edited)
     for _key, message, level in config_problems(project.config):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1, message, level)
     if "issue" in (project.config.get("slices") or {}):
@@ -1084,7 +1087,10 @@ def cmd_check(project, args) -> int:
     for p in problems:
         print(p)
     errors = sum(1 for p in problems if p.level == "error")
-    print(f"{errors} error{'s' if errors != 1 else ''}, {len(problems) - errors} warning{'s' if len(problems) - errors != 1 else ''}")
+    patched = len(read_patches(project))
+    own = tool_line(tool_text(tool_path(project)), "VERSION") if patched and os.path.isfile(native(tool_path(project))) else ""
+    print(f"{errors} error{'s' if errors != 1 else ''}, {len(problems) - errors} warning{'s' if len(problems) - errors != 1 else ''}"
+          + (f" · tool {version_said(own or '?', patched)}" if patched else ""))
     pace_log(project, "check", time.time() - started, errors=errors)
     return 1 if errors else 0
 

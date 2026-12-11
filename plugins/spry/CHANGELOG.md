@@ -319,3 +319,15 @@ Format:
 - CH-161 · A time range when picking work up, in `serve` and the local `view` — "about 1h30, likely
   1h–2h" on each slice of the backlog and on an item's page, from this clone's pace history; never in
   `status`, the committed backlog or any plan file, so it is never part of development (#112).
+
+## 0.120.0 · 2026-12-12
+
+### Taken with the tool
+
+- CH-163 · Patches a project carries to the tool — `patch save <name> --why` keeps an edit to
+  `spry/tool/spry.py` in `spry/tool/patches/`; `patch apply`, run by `/spry:update`, puts a new release
+  in place and merges each patch back with `git merge-file`, giving each a verdict (kept, partly
+  upstream, upstream has it) and stopping on a conflict for `--continue`, `--drop` or `--abort`.
+  `check` fails an edit not saved; a patched tool says so in `--version`, `status`, `check` and
+  `vendor --diff`, runs its own hooks, and names a patch that changes a check. With no record yet,
+  `patch apply` refuses to overwrite a tool that differs from a plugin copy of its own version.

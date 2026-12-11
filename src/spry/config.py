@@ -8,6 +8,9 @@
 CONFIG = [
     ("spry", "text", None, "the spry version vendored into this project"),
     ("spry_baseline", "text", None, "the last changelog entry (CH-n) this project considered"),
+    ("tool", "object", None, "the tool's hashes, written by `patch`: never edited by hand"),
+    ("tool.stock", "text", None, "the release as spry shipped it"),
+    ("tool.patched", "text", None, "the tool with the project's patches (spry/tool/patches/); check fails on any other"),
     ("product", "text", None, "the product's name; scrub treats it as a private word"),
     ("levels", "list", ["milestone", "epic", "feature", "story"], "the planning levels, biggest first"),
     ("ids", "map", {"milestone": "M", "epic": "E", "feature": "F", "story": "S", "slice": "SL", "task": "T",

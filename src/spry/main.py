@@ -1,7 +1,7 @@
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
 COMMAND_ORDER = ["check", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
                  "statusline", "hooks", "index", "related", "link", "claim", "release", "next",
-                 "new", "qa-id", "issues", "brief", "pr-body", "vendor", "scrub", "proc", "find", "install",
+                 "new", "qa-id", "issues", "brief", "pr-body", "vendor", "patch", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "run", "step", "gate", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "falsify", "agent-hook", "worktree",
@@ -16,7 +16,7 @@ def main(argv=None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     parser = argparse.ArgumentParser(prog="spry", description="spry project tool")
     parser.add_argument("--root", help="project root (default: nearest folder holding spry/spry.config.json)")
-    parser.add_argument("--version", action="version", version=VERSION)
+    parser.add_argument("--version", action="version", version=version_said())
     sub = parser.add_subparsers(dest="command", required=True)
     for name in COMMAND_ORDER:
         c = COMMANDS[name]

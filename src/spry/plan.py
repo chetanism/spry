@@ -1359,6 +1359,9 @@ def args_status(p):
 def cmd_status(project, args) -> int:
     if not args.id:
         print(upkeep_line(project) + "\n")
+        patched = patch_status(project)
+        if patched:
+            print(patched + "\n")
     print(status(project, args.level, args.id, args.all))
     return 0
 

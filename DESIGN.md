@@ -52,7 +52,9 @@ docs/                             # how to use spry; docs/example/ is a worked p
   among them) can run them. Skills that need the plugin itself (`init`, `adopt`, `update`, `contribute`) point at the path
   `install` ran from.
 - **`process/` and the tool are vendored into the project** (`spry/process/`, `spry/tool/spry.py`)
-  so any agent reads the same rules and CI runs without any agent. `/spry:update` keeps them current.
+  so any agent reads the same rules and CI runs without any agent. `/spry:update` keeps them current:
+  the process files entry by entry, keeping the project's own changes; the tool whole, with the
+  project's own patches to it merged back (§19).
 
 ## 4. A project's layout
 
@@ -88,7 +90,8 @@ spry/
   history/writ/slices/            # writ's slice summaries, as written; check skips, find lists last
   history/writ/requirements/      # writ's requirement details, as written; their content is in stories
   process/                        # vendored from the plugin: rules + templates
-  tool/spry.py
+  tool/spry.py                    # vendored; the project's own patches applied (§19)
+  tool/patches/                   # <n>-<name>.patch: the project's changes to the tool, kept across updates
 .spry/                            # gitignored: search index, personal tone, gate stamp, caches, view/, pace/
 ```
 
@@ -1091,6 +1094,29 @@ file is checked in; `build.py --check` fails a hand edit. Each command registers
 code — its arguments, its handler, and whether it needs no project, only the files it touches, or
 the plan — and `main` is the table.
 
+**Patches a project carries:** a project that needs a tool change contributes it, and until it
+ships may edit its copy and save the edit, `patch save <name> --why "…"`, as
+`spry/tool/patches/<n>-<name>.patch`: a diff against the release with the patches before it, under
+a header saying why, whether it went upstream (`contributed #n`, `declined #n`, `this project only`,
+`not yet`) and which source modules it changes. Two hashes in config say what is true —
+`tool.stock`, the release as shipped, and `tool.patched`, with every patch — so no second copy is
+kept and no history is read; the release is rebuilt by taking the patches back, or found in a
+plugin's copy or the copy last committed, each checked by its hash. `check` fails an edit not saved;
+setup records the tool as shipped (`patch apply`), and a project from before has its record from
+its next update, which first refuses to overwrite a tool that differs from a plugin copy of its version.
+`/spry:update` runs `patch apply` with the plugin's tool: the new release in place, each patch merged
+back by `git merge-file` (no repository needed, so a shallow clone works) and given a verdict — kept,
+partly upstream, upstream has it (dropped), or, for a contributed patch whose issue shipped, upstream
+did it differently. A conflict, or a merge that does not compile, stops it with the tool marked, for
+`--continue` once redone, `--drop` on a yes, or `--abort`, which puts the tool, its patch files and
+the config back as they were; nothing is dropped without a word. The
+tool's `PATCHES = <n>` line, the one line no patch carries, makes a patched copy say so —
+`--version`, `status`, `check`'s summary, `vendor --diff`, contribute issues — and run its own hooks.
+A patch with a hunk in `check`, `merge`, `gate` or `falsify` is named in `status`: it changes what a
+check proves. spry does not test a project's patches; a patch can merge cleanly and still be wrong.
+Hooks for each command and overrides by name were weighed and not taken: a hook makes every
+function a contract and breaks without a word when its meaning changes; a patch applies or stops.
+
 **Config:** every key of `spry.config.json` is in one table, `CONFIG` (`src/spry/config.py`): its
 kind, its default — the only place a default is written — and what it means; the site's
 configuration page lists the same keys. `check` refuses a key that is not in it, naming the keys
@@ -1129,7 +1155,8 @@ until it is removed.
 | `publish <slice> open\|review\|ready [--owner] [--build]` | a slice's pull request, filed: `open` — `state: open`, branch, `planned_by`, and `owner` only with `--build` or `--owner` (§27), refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
 | `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (a run that started no step never ran, and the gate on the PR's head stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
 | `merge-finish [<pr>\|<slice>] [--ci-local]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables when CI left them stale, `issues --sync`, what is unblocked |
-| `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs |
+| `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches" |
+| `patch list \| save <name> [--why] [--upstream] \| apply [--continue \| --drop \| --abort]` | the project's own patches to the tool (above): list them; save an edit as one, or the last one again; apply them to the plugin's tool, run with the plugin's copy by `/spry:update` |
 | `scrub <file>` | private words (product, people, glossary terms, emails, URLs) left in text about to leave the project |
 | `proc <file> [<section>…] [--list]` | a process file's opening and only the `##` sections named, matched by their first words — what a skill reads instead of the whole file; `--list` the headings and their sizes. `proc --for <skill>` prints all a skill reads before it starts — its sections, then `chat.md`, `writing.md` and `conflicts.md` where it reads them, and *Steps* in a steps project — from one table in the tool (`PROC_FOR`: `slice-open`, `slice-plan`, `slice-build`, `slice-close`, `merge`, and a reviewer's `review-slice`, `review-plan`, `review-other`) |
 | `find <query>` | full-text search, best sections first (§11) |
