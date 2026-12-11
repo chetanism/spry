@@ -19,8 +19,7 @@ changelog read in §2 is the installed one — so "nothing new" means nothing un
    - A newer version installed → **the plugin root for the rest of this procedure is
      `…/plugins/cache/<marketplace>/spry/<new version>`**. Read this file again from there, and every
      plugin file after it. No reload is needed for that.
-   - Tell the person to run `/reload-plugins` when the update is done, so the other skills run the
-     new copy too.
+   - Tell the person to run `/reload-plugins` when done, so the other skills run the new copy.
 3. **A git checkout** (`claude --plugin-dir`, or `spry.py install` run from a clone):
    `git -C <checkout> fetch`; behind its upstream → ask to `git pull --ff-only` first.
 4. **Cannot tell** (no network, another agent) → say which version runs, and go on.
@@ -63,8 +62,9 @@ For each entry, read the files it touches in the plugin and in the project, and 
 ## 5. Port what was chosen
 
 - **Process files:** apply the entry's change to the project's copy; keep every local change.
-- **Tool:** replace `spry/tool/spry.py` whole — the tool is never changed locally; a project that
-  needs a tool change contributes it (`contributing.md`).
+- **Tool:** `python3 <plugin>/tool/spry.py patch apply --root .` puts the new tool in place and merges
+  the project's patches (`spry/tool/patches/`) back. Show each verdict. On a conflict: redo the patch
+  with the person, then `--continue`; or `--drop` it on a yes.
 - **Templates:** update the template only. Existing documents change only if the entry's `Migrate`
   says so — then migrate each, and show the list.
 - **Adapt, never transplant:** the project's paths, commands, IDs and words.
