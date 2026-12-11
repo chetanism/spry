@@ -322,6 +322,18 @@ Format:
 
 ## 0.120.0 · 2026-12-12
 
+### CH-164 · `/spry:update` keeps a project's own patches to the tool
+
+- **Touches:** `process/updating.md` (§0, §5 *Tool*), `process/changing.md` (step 3),
+  `process/contributing.md` (§1, §4), `process/setup.md` (§0: the tool recorded as shipped),
+  `skills/process-change`
+- **Why:** a tool change a project needed had two routes: contribute it and wait, or edit
+  `spry/tool/spry.py` and lose the edit to the next update without a word. An edit is now saved as a
+  patch and merged back on every update (CH-163).
+- **Adapt:** nothing.
+- **Migrate:** nothing. Skip: the project's `changing.md` still says never to edit the tool. Updates
+  merge patches either way, since `/spry:update` reads the plugin's `updating.md`.
+
 ### Taken with the tool
 
 - CH-163 · Patches a project carries to the tool — `patch save <name> --why` keeps an edit to

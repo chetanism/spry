@@ -12,8 +12,9 @@ change complete and keeps it through `/spry:update`.
 2. **Find every file it touches:** `spry/process/*.md`, `spry/process/templates/*`,
    `spry/spry.config.json`, `AGENTS.md`, the CI workflow, and the skills when the project has its
    own copies. Search for the words the change alters (`grep -rn`), not only the obvious file.
-3. **Never edit `spry/tool/spry.py`.** It is replaced whole on update. A change that needs the tool →
-   `/spry:contribute` it, and work around it in the process text meanwhile.
+3. **A change the tool needs:** `/spry:contribute` it. Until it ships, edit `spry/tool/spry.py` and
+   save the edit: `spry.py patch save <name> --why "…"`. Updates merge it back; `check` fails an edit
+   left unsaved.
 4. **Show the list**: one line per file and what changes in it. Apply only on a yes.
 5. **Apply all of it** in one change; documents already written to an older template change only
    if the person asks — list them.

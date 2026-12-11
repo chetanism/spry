@@ -13,6 +13,8 @@ The person may name one (`$ARGUMENTS`). Otherwise look at:
 
 - `spry/knowledge/process-changes.md` — rows of kind `local`;
 - `python3 <plugin>/tool/spry.py vendor --diff --root .` — files changed or added in the project;
+- `spry/tool/patches/` — a patch whose `Upstream:` is `not yet`: its diff is the change, and
+  `Modules:` names the source file in spry (`src/spry/<module>`);
 - the project's own skills and commands (e.g. `.claude/skills/`), and `AGENTS.md` rules about *how
   work is done* rather than about this product;
 - a stack this project set up that `<plugin>/stacks/` has no profile for.
@@ -41,6 +43,8 @@ The person may name one (`$ARGUMENTS`). Otherwise look at:
 - **Title:** `contribute: <what it does, in a few words>`
 - **Sections:** Problem · What we did · The change (the generalised text or diff) · Evidence ·
   Cost and risks · What a project would adapt.
+- **Version:** `spry.py --version`, which names any local patches the tool carries.
+- **From a patch:** set its `Upstream:` to `contributed #n` once filed.
 
 ## 5. File it — only on an explicit yes
 
