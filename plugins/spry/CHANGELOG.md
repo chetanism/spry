@@ -298,3 +298,5 @@ Format:
 - CH-158 · The QA page tells "a test proves it" from "nothing proves it" — a criterion with no
   scenario but a test citing it was left off *Needs scenarios* and shown nowhere, so a tester could
   not see it was never checked by hand; it now has its own list, folded, with its tests.
+- CH-159 · An empty `checks.md` is no longer "no checks.md" — the QA page's story list decided by
+  whether the file had scenarios, not whether it existed.
