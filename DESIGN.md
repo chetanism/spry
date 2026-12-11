@@ -668,7 +668,13 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   indentation — its name may be on the line after a bare `it(`, where a formatter wraps it (CH-147) —
   or the table test — `it.each([…])('name', …)` — whose rows or body hold it;
   a test's closing `});` → the declaration at its own indentation;
-  a line outside any test → the whole file, unless no test can notice it: a comment alone, not a
+  a line in a function or constant at the file's left edge → the tests that call it, through any such
+  helper that calls it in turn, when every use of it in the file is a call (any use, for a constant
+  whose value runs no code) inside a named test or such a helper — a use anywhere else, a set-up hook,
+  the top level, an `export`, a value passed on, two declarations of one name, `let`, a decorated `def`,
+  a line that binds two names, a helper with no use (the framework may call it by name: `setup_module`,
+  `init`), a test whose name is built or `TestMain` → the whole file (CH-160);
+  any other line outside a test → the whole file, unless no test can notice it: a comment alone, not a
   pragma, or an ES import line that only adds or drops a name from a module imported on both sides
   (CH-148)), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.

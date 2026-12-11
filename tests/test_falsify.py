@@ -1087,6 +1087,80 @@ class Falsify(unittest.TestCase):
         self.commit("a pragma")
         self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], (None, None))
 
+    HELPERS = ("import { a } from './x';\n\n"
+               "const LIMIT = 3;\n"
+               "const make = (n: number) => ({ n, limit: LIMIT });\n"
+               "function build(n) {\n  return make(n);\n}\n"
+               "function Card() {\n  return <div />;\n}\n"
+               "function other() {\n  return 2;\n}\n\n"
+               "describe('d', () => {\n"
+               "  it('t1', () => {\n    expect(build(1).n).toBe(1);\n  });\n"
+               "  it('t2', () => {\n    expect(other()).toBe(2);\n  });\n"
+               "  it('t3', () => {\n    expect(make(3).limit).toBe(LIMIT);\n    render(<Card />);\n  });\n"
+               "});\n")
+
+    def test_a_changed_helper_names_only_the_tests_that_call_it(self):
+        """#107: a line in a function or constant at the left edge names the tests that call it, through the
+        helpers that call it in turn; a component rendered in JSX is called. Every other use falls back to
+        the whole file: passed on as a value, in a set-up hook, at the top level, exported, declared twice,
+        `let`, a value that runs code when the file loads, a decorated `def` (a pytest fixture)."""
+        lines, at = self.HELPERS.split("\n"), lambda text: self.HELPERS.split("\n").index(text)
+        reach = lambda text, path="w.test.tsx", src=lines: spry.helper_tests(src, src.index(text), path)
+        self.assertEqual(reach("const LIMIT = 3;"), {"t1", "t3"}, "LIMIT → make → build → t1, and t3 itself")
+        self.assertEqual(reach("  return make(n);"), {"t1"})
+        self.assertEqual(reach("  return <div />;"), {"t3"}, "rendered as <Card />")
+        self.assertIsNone(reach("  return <div />;", "w.test.ts"), "`<Card` is no call outside JSX")
+        self.assertEqual(reach("  return 2;"), {"t2"})
+        self.assertIsNone(spry.helper_tests(lines, at("describe('d', () => {"), "w.test.tsx"), "not in a helper")
+        fallbacks = {"passed on as a value": "const helpers = { other };\n",
+                     "a set-up hook": "beforeEach(() => {\n  other();\n});\n",
+                     "the top level": "const two = other();\n",
+                     "exported": "export { other };\n",
+                     "declared twice": "function other() {\n  return 3;\n}\n"}
+        for why, extra in fallbacks.items():
+            src = (self.HELPERS + extra).split("\n")
+            self.assertIsNone(reach("  return 2;", src=src), why)
+        for why, decl in {"let": "let LIMIT = 3;", "a value that runs code": "const LIMIT = limit();",
+                          "exported": "export const LIMIT = 3;"}.items():
+            src = self.HELPERS.replace("const LIMIT = 3;", decl).split("\n")
+            self.assertIsNone(spry.helper_tests(src, src.index(decl), "w.test.tsx"), why)
+        py = ("import pytest\n\nLIMIT = 3\n\n\ndef make(n):\n    return {'n': n, 'limit': LIMIT}\n\n\n"
+              "def test_one():\n    assert make(2)['n'] == 2\n\n\nclass TestX:\n    def test_two(self):\n"
+              "        assert LIMIT == 3\n").split("\n")
+        self.assertEqual(reach("LIMIT = 3", "test_x.py", py), {"test_one", "test_two"})
+        fixture = py + ["@pytest.fixture", "def user():", "    return make(1)"]
+        self.assertIsNone(reach("    return {'n': n, 'limit': LIMIT}", "test_x.py", fixture), "a fixture calls it")
+        self.assertIsNone(reach("LIMIT = 3", "test_x.py", py + ["NAME = f'{LIMIT}'"]), "an f-string runs code")
+        framework = {"setup_module": ["def setup_module():", "    make(1)"], "unused": ["def unused():", "    make(1)"],
+                     "a fixture over lines": ["@pytest.fixture(", "    autouse=True,", ")", "# seeds", "def seed():",
+                                              "    make(1)"],
+                     "a default on a test's def line": ["def test_three(n=make(1)):", "    assert n"]}
+        for why, extra in framework.items():
+            self.assertIsNone(reach("    return {'n': n, 'limit': LIMIT}", "test_x.py", py + extra), why)
+        self.assertIsNone(reach("LIMIT = DEFAULT = 3", "test_x.py", [l.replace("LIMIT = 3", "LIMIT = DEFAULT = 3") for l in py]),
+                          "two names bound")
+        self.assertEqual(spry.file_helpers(["try:", "    x = 1", "else: LIMIT = 3"], "test_x.py"), {})
+        go = ["func make() int {", "\treturn 1", "}", "func init() {", "\tmake()", "}", "func TestA(t *testing.T) {",
+              "\tmake()", "}"]
+        self.assertIsNone(reach("\treturn 1", "x_test.go", go), "init calls it, by no name a test runs")
+        self.assertEqual(reach("\treturn 1", "x_test.go", go[:3] + go[6:]), {"TestA"})
+        two = self.HELPERS.replace("const LIMIT = 3;", "const LIMIT = 3, OTHER = 4;").split("\n")
+        self.assertIsNone(spry.helper_tests(two, two.index("const LIMIT = 3, OTHER = 4;"), "w.test.tsx"), "two names bound")
+        built = (self.HELPERS + "it(`limit is ${LIMIT}`, () => {});\n").split("\n")
+        self.assertIsNone(spry.helper_tests(built, built.index("const LIMIT = 3;"), "w.test.tsx"), "a test whose name is built")
+        p, fork = self.ts_repo(self.HELPERS)
+        self.write({"tests/w.test.ts": self.HELPERS.replace("  return 2;", "  return 1 + 1;")
+                                                   .replace("const LIMIT = 3;", "const LIMIT = 4;")})
+        self.commit("two helpers changed")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], ({"t1", "t2", "t3"}, {"t1", "t2", "t3"}))
+        self.write({"tests/w.test.ts": self.HELPERS.replace("  return 2;", "  return 1 + 1;")})
+        self.commit("other alone")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], ({"t2"}, {"t2"}))
+        self.write({"tests/w.test.ts": self.HELPERS.replace("  return 2;", "  return 1 + 1;")
+                                                   + "beforeEach(() => {\n  other();\n});\n"})
+        self.commit("a set-up hook calls other")
+        self.assertEqual(spry.touched_tests(p, fork)["tests/w.test.ts"], (None, None))
+
     def test_coverage_says_when_it_ran_named_tests_whole(self):
         """CH-149: with no coverage command by name, coverage runs the changed tests' files whole; its note
         says so, and `check` warns a runner that runs tests by name."""

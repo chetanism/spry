@@ -300,3 +300,11 @@ Format:
   not see it was never checked by hand; it now has its own list, folded, with its tests.
 - CH-159 · An empty `checks.md` is no longer "no checks.md" — the QA page's story list decided by
   whether the file had scenarios, not whether it existed.
+
+## 0.119.0 · 2026-12-12
+
+### Taken with the tool
+
+- CH-160 · `falsify --whole`: a changed helper names only the tests that call it — any change outside
+  a test sent its whole file; now a function or constant at the left edge names the tests that call
+  it, through other helpers, and anything else still falls back to the whole file (#107).

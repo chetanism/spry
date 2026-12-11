@@ -94,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.118.0"
+VERSION = "0.119.0"
 
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
 # helper its package shares unnamed — may feed tests that never mention it.
@@ -6268,11 +6268,160 @@ def inert_lines(before: list, after: list, path: str) -> tuple:
     return (quiet[0] | {n for n, m in was.items() if m in both}, quiet[1] | {n for n, m in now.items() if m in both})
 
 
+# A helper at the file's left edge, outside any test: a function (JS, TypeScript, Python, Go) or a
+# `const` — what `helper_tests` follows to the tests that call it. `export`, `let`, `var`, a method and a
+# decorated `def` are not among them: something outside the tests may reach those.
+HELPER_FUNCTION = re.compile(r"^(?:async\s+)?(?:function\s*\*?\s*([A-Za-z_$][\w$]*)\s*[<(]|def\s+([A-Za-z_]\w*)\s*\("
+                             r"|func\s+([A-Za-z_]\w*)\s*[\[(])")
+HELPER_CONST = re.compile(r"^const\s+([A-Za-z_$][\w$]*)\s*(?::[^=]*)?=(?![=>])")
+PY_CONST = re.compile(r"^(?!(?:else|try|finally|if|elif|while|for|with|except|match|case|lambda|class|def)\b)"
+                      r"([A-Za-z_]\w*)\s*(?::[^=]*)?=(?!=)")
+ARROW = re.compile(r"\s*(?:async\s+)?(?:function\b|[A-Za-z_$][\w$]*\s*=>|(?:<[^>()]*>\s*)?\()")
+# What a constant's value may hold to be computed when the file loads with no code of its own run:
+# strings, numbers, names and brackets — never a call, a template, a getter's `.`, `await` or `new`.
+RUNS_CODE = re.compile(r"[(`.@\\]|=>|\b(?:await|new|yield|function|class|import|require|lambda|async|for)\b")
+STRING = re.compile(r"""([A-Za-z_]*)(?:'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")""")
+
+
+def helper_end(lines: list, start: int, python: bool) -> int:
+    """The last line (from 0) of what starts at the left edge on line `start`: the lines indented under
+    it, and in a language with braces the closing line back at the edge (`}`, `});`). A line of its own
+    back at the edge ends it early — never late."""
+    end = start
+    for k in range(start + 1, len(lines)):
+        if not lines[k].strip():
+            continue
+        if indent_of(lines[k]) > 0:
+            end = k
+            continue
+        return k if not python and CLOSER.match(lines[k]) else end
+    return end
+
+
+def literal_value(text: str, python: bool = False) -> bool:
+    """Whether a constant's value runs no code when the file loads (`RUNS_CODE`)."""
+    if any("f" in found.group(1).lower() for found in STRING.finditer(text)):  # an f-string runs code
+        return False
+    bare = re.sub(r"\b\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?\b", "0", STRING.sub("''", text))
+    return not RUNS_CODE.search(re.sub(r"#.*" if python else r"//.*", "", bare))
+
+
+def binds_more(value: str) -> bool:
+    """Whether a declaration's value binds another name too — `A = B = 3`, `const A = 1, B = 2` — which
+    `file_helpers` would file under the first name only: an `=` that compares or points (`==`, `=>`) aside,
+    or a comma outside every bracket."""
+    bare = STRING.sub("''", value)
+    if re.search(r"(?<![=!<>])=(?![=>])", bare):
+        return True
+    depth = 0
+    for c in bare:
+        depth += c in "([{"
+        depth -= c in ")]}"
+        if c == "," and depth == 0:
+            return True
+    return False
+
+
+def decorated(lines: list, n: int) -> bool:
+    """Whether the Python `def` on line `n` has a decorator above it, over comments and a decorator's
+    own lines (`@pytest.fixture(\n    autouse=True\n)`)."""
+    k = n - 1
+    while k >= 0 and (not lines[k].strip() or lines[k].lstrip().startswith("#") or indent_of(lines[k]) > 0
+                      or lines[k].lstrip().startswith(")")):
+        k -= 1
+    return k >= 0 and lines[k].startswith("@")
+
+
+def file_helpers(lines: list, path: str) -> dict:
+    """{name: (first line, last line, "function" or "const")} for each helper at the left edge
+    (`HELPER_FUNCTION`, `HELPER_CONST`): a `const` that holds a function counts as one; one whose value
+    runs code when the file loads (`literal_value`) is no helper. A name declared twice maps to None."""
+    python = path.endswith(".py")
+    out: dict = {}
+    for n, line in enumerate(lines):
+        if not line[:1].strip() or test_decl(line) or (python and decorated(lines, n)):
+            continue
+        found = HELPER_FUNCTION.match(line)
+        kind, name = "function", next((g for g in found.groups() if g), None) if found else None
+        if name is None:
+            const = (PY_CONST if python else HELPER_CONST).match(line)
+            if const is None:
+                continue
+            name, end = const.group(1), helper_end(lines, n, python)
+            value = "\n".join([line[const.end():]] + lines[n + 1:end + 1])
+            arrow = None if python else ARROW.match(value)
+            if arrow and arrow.group(0).rstrip().endswith("("):
+                close = skip_code(value, arrow.end(), ")")
+                arrow = arrow if close and re.match(r"\s*(?::[^=]*?)?=>", value[close:]) else None
+            kind = None if binds_more(value) else "function" if arrow else "const" if literal_value(value, python) else None
+            if kind is None:
+                out[name] = None if name in out else (n, end, None)
+                continue
+        out[name] = None if name in out else (n, helper_end(lines, n, python), kind)
+    return out
+
+
+def helper_tests(lines: list, n: int, path: str, tables=None, helpers=None, memo=None):
+    """The names of the tests a change to line `n` (from 0) can reach when it sits in a helper at the
+    left edge (`file_helpers`): the tests that call it, through any helper that calls it in turn.
+    None — the whole file — unless every use of each such helper in the file is a call (any use of a
+    constant) inside a named test or another such helper: a use anywhere else — a set-up hook, the
+    file's top level, a value passed on — may reach any test."""
+    tables = table_tests(lines) if tables is None else tables
+    helpers = file_helpers(lines, path) if helpers is None else helpers
+    spans = {name: h for name, h in helpers.items() if h}
+    start = next((name for name, h in spans.items() if h[0] <= n <= h[1]), None)
+    if start is None or spans[start][2] is None:
+        return None
+    memo = {} if memo is None else memo
+    if start not in memo:
+        memo[start] = callers(lines, path, tables, spans, start)
+    return memo[start]
+
+
+def callers(lines: list, path: str, tables: list, spans: dict, start: str):
+    """`helper_tests` for the helper `start`: the tests that reach it, or None. A helper with no use in
+    the file may be called by the framework by its name — `setup_module`, `init`, `FuzzX` — so it
+    reaches every test; so does a test whose name is built (`${…}`) or `TestMain`, which no name runs."""
+    quiet, jsx = comment_lines(lines, path), path.endswith((".jsx", ".tsx"))
+    names, seen, todo = set(), {start}, [start]
+    while todo:
+        name = todo.pop()
+        first, last, kind = spans[name]
+        used = False
+        for k, line in enumerate(lines):
+            if first <= k <= last or k in quiet:
+                continue
+            for found in re.finditer(r"(?<![\w$])" + re.escape(name) + r"(?![\w$])", line):
+                call = re.match(r"\s*(?:<[^()<>]*>\s*)?\(", line[found.end():]) or \
+                    (jsx and re.search(r"</?$", line[:found.start()]))
+                if kind == "function" and not call:
+                    return None
+                used = True
+                if path.endswith(".py") and test_decl(line):
+                    return None  # a default value on a test's `def` line runs when the file loads
+                test = test_around(lines, k, tables)
+                if test is not None and ("${" in test or test == "TestMain"):
+                    return None
+                if test is not None:
+                    names.add(test)
+                    continue
+                around = next((g for g, h in spans.items() if h[0] <= k <= h[1]), None)
+                if around is None or spans[around][2] is None:
+                    return None
+                if around not in seen:
+                    seen.add(around)
+                    todo.append(around)
+        if not used:
+            return None
+    return names
+
+
 def touched_tests(project: Project, fork: str) -> dict:
     """{test file: (names at `fork`, names now)} — the tests a branch changed since `fork`, by the
-    declaration above each line it removed or added. Both None — the whole file — when a change sits
-    outside any test, or the file is new or gone; a line no test can notice (`inert_lines`) is not such
-    a change. A test added since `fork` is not among the names
+    declaration above each line it removed or added; a line in a helper names the tests that call it
+    (`helper_tests`). Both None — the whole file — when a change sits outside any test and any such
+    helper, or the file is new or gone; a line no test can notice (`inert_lines`) is not such a change. A test added since `fork` is not among the names
     there; a test the branch removed is not among the names now."""
     done = git(project.root, "diff", "--relative", "--no-renames", "-U0", f"{fork}..HEAD", "--", ".", ":(exclude)spry")
     if done.returncode != 0:
@@ -6308,12 +6457,16 @@ def touched_tests(project: Project, fork: str) -> dict:
         quiet = inert_lines(before, after, f["new"])
 
         def owners(lines, numbers, side):
-            tables, out = table_tests(lines), []
+            tables, helpers, memo, out = table_tests(lines), None, {}, []
             for n in numbers:
                 if 0 < n <= len(lines) and lines[n - 1].strip():
                     name = test_around(lines, n - 1, tables)
-                    if name is not None or n - 1 not in quiet[side]:
+                    if name is not None:
                         out.append(name)
+                    elif n - 1 not in quiet[side]:  # in a helper: the tests that call it, else the whole file
+                        helpers = file_helpers(lines, f["new"]) if helpers is None else helpers
+                        reached = helper_tests(lines, n - 1, f["new"], tables, helpers, memo)
+                        out.extend([None] if reached is None else reached)
             return out
         gone, came = owners(before, f["removed"], 0), owners(after, f["added"], 1)
         if None in gone or None in came:
