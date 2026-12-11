@@ -28,6 +28,16 @@ def vendored_version(path: str) -> tuple | None:
     return version_tuple(m.group(1)) if m else None
 
 
+def vendored_patches(path: str) -> int:
+    """How many local patches a copy of this tool carries (`PATCHES`): a patched copy runs its own hooks."""
+    try:
+        with open(native(path), encoding="utf-8") as handle:
+            m = re.search(r"^PATCHES = (\d+)", handle.read(32768), re.M)
+    except OSError:
+        return 0
+    return int(m.group(1)) if m else 0
+
+
 def edited_text(payload: dict, before: str | None) -> str | None:
     """The file as an Edit or Write in the payload would leave it — None when it cannot be known."""
     given = payload.get("tool_input") or {}
@@ -366,7 +376,8 @@ AGENT_HOOK_RUN = {"session": hook_session, "link_fields": hook_link_fields, "cit
 
 def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
     """(exit code, JSON to print or None) for one hook call. The project's own copy of the tool runs
-    it when that copy is another version, so a hook follows the rules the project took."""
+    it when that copy is another version or carries local patches, so a hook follows the rules the
+    project took."""
     if os.environ.get("SPRY_HOOKS", "").lower() in ("off", "0", "false", "no"):
         return 0, None
     try:
@@ -385,7 +396,7 @@ def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
     own = os.path.join(root, "spry", "tool", "spry.py")
     if os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__):
         version = vendored_version(own)
-        if version != version_tuple(VERSION):
+        if version != version_tuple(VERSION) or vendored_patches(own):
             if version is None or version < HOOKS_SINCE:
                 return 0, None
             done = subprocess.run([sys.executable, own, "agent-hook", name], input=stdin.encode("utf-8"),

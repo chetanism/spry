@@ -628,10 +628,33 @@ handles, glossary terms, emails and URLs. Used by <code>/spry:contribute</code>.
 <code>spry/tool/</code>. Run the plugin's copy.</p>
 <pre><code>spry vendor [--force] [--root VENDOR_ROOT] [--diff]</code></pre>
 <ul>
-  <li><code>--diff</code> — change nothing; list what differs from the plugin.</li>
+  <li><code>--diff</code> — change nothing; list what differs from the plugin. A tool with your own
+  patches shows as <code>changed: tool/spry.py (release +1 local patch)</code>.</li>
   <li><code>--force</code> — overwrite an existing <code>spry/process/</code>.</li>
   <li><code>--root</code> — the project to copy into (default: the current folder).</li>
 </ul>
+
+<h3 id="patch">patch</h3>
+<p>Your project's own changes to its copy of the tool, kept across updates. Edit
+<code>spry/tool/spry.py</code>, then save the edit as a patch in <code>spry/tool/patches/</code>;
+<code>/spry:update</code> merges every patch back onto the new release.</p>
+<pre><code>spry patch list
+spry patch save NAME --why "…" [--upstream "contributed #12"]
+spry patch apply [--continue | --drop | --abort]</code></pre>
+<ul>
+  <li><code>save</code> — a new patch, or the last one again under its name. <code>--upstream</code>:
+  <code>contributed #n</code>, <code>declined #n</code> or <code>this project only</code>; until then
+  <code>status</code> lists it as not contributed yet.</li>
+  <li><code>apply</code> — run with the plugin's copy, as <code>/spry:update</code> does: puts the
+  plugin's tool in place and merges each patch back, saying of each whether it was kept, partly
+  shipped upstream, or shipped (and dropped). A patch that conflicts stops it, marked in the tool:
+  redo it and <code>--continue</code>, <code>--drop</code> it, or <code>--abort</code> to put
+  everything back.</li>
+</ul>
+<p><code>check</code> fails when the tool was edited and the edit not saved, so an update never
+overwrites it. A patched tool says so — <code>spry --version</code> prints
+<code>0.120.0 +1 local patch</code> — and <code>status</code> names a patch that changes what a check
+proves (<code>check</code>, <code>merge-check</code>, <code>gate</code>, <code>falsify</code>).</p>
 
 <h3 id="install">install</h3>
 <p>Puts the skills where another agent finds them: in <code>spry/skills/</code>, listed in a generated

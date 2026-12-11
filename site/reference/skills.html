@@ -418,7 +418,7 @@ touches at once, and records it so a later <code>/spry:update</code> keeps it.</
   <li><strong>When:</strong> part of the process does not fit the team.</li>
   <li><strong>Arguments:</strong> the change, in a sentence.</li>
   <li><strong>Audience:</strong> 7.</li>
-  <li><strong>Writes:</strong> the process files, templates, config, <code>AGENTS.md</code> or CI it touches, plus a row in <code>spry/knowledge/process-changes.md</code>. It never edits the tool — a tool change is offered to spry with <code>contribute</code>.</li>
+  <li><strong>Writes:</strong> the process files, templates, config, <code>AGENTS.md</code> or CI it touches, plus a row in <code>spry/knowledge/process-changes.md</code>. A tool change is offered to spry with <code>contribute</code>; until it ships, an edit to the tool is saved with <code>spry patch save</code>.</li>
   <li><strong>Guide:</strong> <a href="../guides/maintaining.html">Keep spry yours</a>.</li>
 </ul>
 
@@ -431,7 +431,7 @@ itself are listed together and taken without asking. Your own process changes ar
   <li><strong>When:</strong> whenever you want what is new — it changes nothing until you have answered every ask.</li>
   <li><strong>Arguments:</strong> none.</li>
   <li><strong>Audience:</strong> 7.</li>
-  <li><strong>Writes:</strong> the chosen changes to <code>spry/process/</code>, a whole new <code>spry/tool/spry.py</code>, the config's <code>spry</code> and <code>spry_baseline</code>, and one row per entry in <code>process-changes.md</code>.</li>
+  <li><strong>Writes:</strong> the chosen changes to <code>spry/process/</code>, a new <code>spry/tool/spry.py</code> with your own patches merged back (<code>spry patch apply</code>), the config's <code>spry</code> and <code>spry_baseline</code>, and one row per entry in <code>process-changes.md</code>.</li>
   <li><strong>Guide:</strong> <a href="../guides/maintaining.html">Keep spry yours</a>.</li>
 </ul>
 

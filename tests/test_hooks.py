@@ -157,6 +157,10 @@ class AgentHooks(Base):
         with open(own, "w", encoding="utf-8") as handle:
             handle.write('import json, sys\nVERSION = "9.0.0"\nprint(json.dumps({"from": sys.argv[1:]}))\n')
         self.assertEqual(self.edit("link_fields", self.slice, "pr: 1", "pr: 7"), {"from": ["agent-hook", "link_fields"]})
+        with open(own, "w", encoding="utf-8") as handle:
+            handle.write(f'import json, sys\nVERSION = "{spry.VERSION}"\nPATCHES = 1\nprint(json.dumps({{"patched": 1}}))\n')
+        self.assertEqual(self.edit("link_fields", self.slice, "pr: 1", "pr: 7"), {"patched": 1},
+                         "the same version with local patches runs its own hooks")
 
     def test_a_long_check_runs_in_the_background(self):
         """CH-95, #91: a gate, a falsify run, a step's commit or `merge-ready` in the foreground is refused; fast ones and

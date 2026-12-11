@@ -1270,6 +1270,109 @@
      ],
      "help": "where slices' time and tokens went — the agent, checks, waiting on you — from this clone's logs"
     },
+    "patch": {
+     "args": [
+      {
+       "choices": [
+        "list",
+        "save",
+        "apply"
+       ],
+       "const": "None",
+       "default": "None",
+       "dest": "action",
+       "flags": [],
+       "help": "list the project's patches; save an edit to spry/tool/spry.py as one; apply them to the plugin's tool (run the plugin's copy, as /spry:update does)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "name",
+       "flags": [],
+       "help": "save: the patch's name, e.g. utf8-gh; the last patch's name saves it again",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "''",
+       "dest": "why",
+       "flags": [
+        "--why"
+       ],
+       "help": "save: why the project needs it",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "''",
+       "dest": "upstream",
+       "flags": [
+        "--upstream"
+       ],
+       "help": "save: `contributed #n`, `declined #n` or `this project only` (default: not yet)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "resume",
+       "flags": [
+        "--continue"
+       ],
+       "help": "apply: go on once the stopped patch is redone",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "drop",
+       "flags": [
+        "--drop"
+       ],
+       "help": "apply: drop the stopped patch (on the person's yes) and go on",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "abort",
+       "flags": [
+        "--abort"
+       ],
+       "help": "apply: put the tool back as it was before",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "the project's own patches to the tool, kept across updates"
+    },
     "pr-body": {
      "args": [
       {
