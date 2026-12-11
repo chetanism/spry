@@ -1608,6 +1608,45 @@ release 3, so the change was written once.
 both projects run slices on 0.119.0. 4a, with #91's second half, follows once each has about 15
 slices there to compare against.
 
+### Release 3b (0.120.0), patches a project carries, as built
+
+#120, shipped 2026-12-12.
+
+| Entry | What |
+|---|---|
+| CH-163 | `patch save <name> --why` keeps an edit to `spry/tool/spry.py` in `spry/tool/patches/<n>-<name>.patch` (header: `Why`, `Upstream`, `Modules`); `patch apply`, run with the plugin's copy, puts a release in place and merges each patch back with `git merge-file`, a verdict for each (kept, partly upstream, upstream has it, upstream did it differently), stopping on a conflict or a merge that does not compile for `--continue`, `--drop` or `--abort`; `tool.stock` and `tool.patched` in config; `check` fails an unsaved edit, a release copied over the patched tool, or a missing patch file; `PATCHES = <n>` in the tool, shown in `--version`, `status`, `check`, `vendor --diff` and serve's `/-/patches` page; a patched copy runs its own hooks; a patch in `check`, `merge`, `gate` or `falsify` named |
+| CH-164 | offered: `updating.md` runs `patch apply`; `changing.md`, `contributing.md` and the `process-change` skill no longer say the tool is never edited; `setup.md` records the tool as shipped |
+
+- **Beyond the design, from building it and a fresh-eye review:**
+  - The release is found by taking the patches back, in a plugin's copy (the one running, the
+    plugin cache's of that version), or in the copy last committed — a blob, so a shallow clone has
+    it — each checked by its hash. Taking patches back from an edited tool alone cannot work.
+  - A release copied over a patched tool (an update done the old way, `vendor --force`) gets its
+    patches back from the commit; `patch save` on it is refused, since it would save a "patch" that
+    undoes the others.
+  - With no record yet — every project adopted before, until its next update — `patch apply`
+    refuses to overwrite a tool that differs from a plugin copy of its own version, and setup
+    records the tool as shipped.
+  - `--abort` puts back the tool, every patch file and the config; new patch files are written
+    before old ones go, and the tool is written whole or not at all.
+  - `git merge-file` runs with the default conflict style, whatever the user's git config says.
+  - Serve's patches page (asked for 2026-12-12): each patch's reason, upstream, modules and diff,
+    and what `check` says of the tool.
+- **Decided while building** (Chetan, 2026-12-12): a patch marked `this project only` is not listed
+  as "not contributed yet" in `status`; it is already decided.
+- **Not built, for want of anything to change:** pace shares (release 7) carry no patch count yet;
+  4b's floor guard is not built. Whether the tool ships a self-test for after an update (§8) stays
+  open: `patch apply` compiles the result, and the update runs `check` and `index --check`.
+- **Line budgets:** `setup.md` (115), `updating.md` (80), `changing.md` (25) and `contributing.md`
+  (55) are each at their budget; none was raised.
+- **Tests:** 17 in `test_patch.py` on synthetic releases, two across 0.118.0 and 0.119.0 as shipped
+  (applies, held, partly upstream, conflict), the hook hand-off and the page. No project carries a
+  patch yet, so a patch's first real update is still to come.
+
+**Next:** both projects take 0.120.0 — the first update records the tool's hashes, and neither
+carries an edit, so nothing stops — then 4a, with #91's second half, once each has about 15 slices
+on 0.119.0 or later to compare against.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
