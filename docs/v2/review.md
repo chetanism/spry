@@ -1575,8 +1575,36 @@ release 3, so the change was written once.
 - **Pulse's part:** retire its antigravity note now; convert each `checks.md` with `qa-id` when it is
   next touched, S-145 first; build its own QA page outside `spry.py`.
 
-**Next, standalone, before release 4a:** 0.119.0 — the falsify helper rule (#107) and a time-range
-hint in `serve` and `.spry/view`, never in development (#112).
+### 0.119.0, the helper rule and a time range, as built
+
+#118, shipped 2026-12-12, standalone before release 4a.
+
+| Entry | What |
+|---|---|
+| CH-160 | `falsify --whole`: a line in a function or constant at a test file's left edge names the tests that call it, through other such helpers, when every use is a call inside a named test or such a helper; any other shape — a hook, the top level, `export`, `let`, a value passed on, two names on one line, a decorated `def`, a helper no line calls (`setup_module`, `init`), a built test name, `TestMain` — sends the whole file (#107) |
+| CH-161 | a time range, "about 1h30, likely 1h–2h", on the backlog's slice rows in `serve` and `.spry/view/BACKLOG.md` and on an unfinished item's page, from the clone's kept pace summaries; never in `status`, `backlog`, the committed block or a plan file; `publish open` keeps the estimate made then, and pace says how often it held (#112) |
+| CH-162 | offered: `slicing.md` sends the building agent to `backlog` and `coverage` for fresh pages, no longer `view`, which now carries the range |
+
+- **The helper rule's real gain** is below the issue's simulation. Changed test files run by name over
+  the last 600 commits:
+
+  | | before | after | simulated |
+  |---|---:|---:|---:|
+  | connect | 24% | 29% | 38% |
+  | pulse-v2 | 31% | 34% | 55% |
+
+  The rules stay strict because a missed test turns into "nothing lost". A fresh-eye review found
+  three such holes in the first version (helpers the framework calls by name, two names on one line,
+  tests named by a template), each fixed with a test. Helpers inside a `describe` and Python class
+  methods still send the whole file: widening to them is where more gain lies, if pace shows
+  `--whole` time still matters.
+- **The estimate's fit**, measured with rigor in place of `### Lane`: the middle half of
+  leave-one-out actual ÷ estimate is 0.73–1.42 in connect (332 slices) and 0.68–1.39 in pulse-v2
+  (377). Connect has one rigor throughout, so rigor adds nothing there yet.
+- **Windows:** `serve` builds no generated block on Windows (56 tests fail on main, non-blocking);
+  the new test checks the column through `backlog_times` so it adds no failure.
+
+**Next:** release 4a, with #91's second half.
 
 ## 7. What the fresh review changed
 
