@@ -190,6 +190,26 @@ def starts_block(lines: list, i: int) -> bool:
                 or ("|" in s and i + 1 < len(lines) and "-" in lines[i + 1] and TABLE_SEP.match(lines[i + 1])))
 
 
+GHERKIN_KEYWORD = re.compile(r"^(\s*)(Feature:|Rule:|Background:|Scenario Outline:|Scenario Template:|Scenario:|Examples:|"
+                             r"Example:|Scenarios:|Given\b|When\b|Then\b|And\b|But\b|\*)")
+
+
+def gherkin_html(lines: list) -> str:
+    """A Gherkin block, escaped, its keywords, quoted values, table bars and comments marked."""
+    import html
+    out = []
+    for line in (line.rstrip("\r") for line in lines):   # a CRLF file, as a Windows checkout writes it
+        if line.lstrip().startswith("#"):
+            out.append(f'<span class="gc">{html.escape(line)}</span>')
+            continue
+        m = GHERKIN_KEYWORD.match(line)
+        head, rest = (m.group(1) + f'<span class="gk">{html.escape(m.group(2))}</span>', line[m.end():]) if m else ("", line)
+        rest = re.sub(r"&quot;.*?&quot;|\|", lambda q: f'<span class="gp">|</span>' if q.group(0) == "|"
+                      else f'<span class="gs">{q.group(0)}</span>', html.escape(rest))
+        out.append(head + rest)
+    return "\n".join(out)
+
+
 def md_html(text: str, slugs: dict | None = None, tight: bool = False) -> str:
     """Markdown to HTML, standard library only: what spry's documents use — headings, paragraphs,
     lists (nested, tasks), tables, quotes, code fences, rules, and the raw tags GitHub allows.
@@ -214,7 +234,8 @@ def md_html(text: str, slugs: dict | None = None, tight: bool = False) -> str:
                 i += 1
             i += 1
             cls = f' class="language-{html.escape(lang)}"' if lang else ""
-            out.append(f"<pre><code{cls}>{html.escape(chr(10).join(body))}</code></pre>")
+            code = gherkin_html(body) if lang.lower() == "gherkin" else html.escape(chr(10).join(body))
+            out.append(f"<pre><code{cls}>{code}</code></pre>")
             continue
         if s.startswith("<!--"):
             while i < n and "-->" not in lines[i]:
@@ -500,7 +521,7 @@ main{padding:24px 40px 80px;max-width:1200px}.path{font-family:var(--mono);font-
 dt{color:var(--dim)}dd{margin:0}h1,h2,h3{line-height:1.25}h1{font-size:28px;margin:12px 0 8px}h2{margin-top:32px;
 padding-bottom:4px;border-bottom:1px solid var(--line)}code{font-family:var(--mono);font-size:.9em;background:var(--code);
 padding:1px 4px;border-radius:4px}pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow:auto}
-pre code{padding:0;background:none}.table{overflow:auto;margin:12px 0}table{border-collapse:collapse;width:100%}
+pre code{padding:0;background:none}.gk{color:var(--accent);font-weight:600}.gs{color:var(--note)}.gc{color:var(--dim)}.gp{color:var(--dim)}.table{overflow:auto;margin:12px 0}table{border-collapse:collapse;width:100%}
 th,td{border:1px solid var(--line);padding:5px 10px;text-align:left;vertical-align:top}th{background:var(--soft)}td:first-child{white-space:nowrap}
 blockquote{margin:12px 0;padding:4px 14px;border-left:3px solid var(--note);background:var(--note-soft)}
 li.task{list-style:none}li.task input{margin-left:-20px}mark{background:var(--warn-soft);color:inherit}

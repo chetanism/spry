@@ -89,6 +89,12 @@ class Serve(Base):
         waiting = self.lists(self.get(t, "/-/qa")[2].decode(), "Waiting")["Waiting"]
         self.assertIn("TS-1-4 · Limit at the desk</a></td><td>S-2/AC-1</td>", waiting)
 
+    def test_a_gherkin_block_is_highlighted(self):
+        t = self.qa_tree("### TS-1-1 · Lend\n\n**Covers** AC-1\n\n```gherkin\n# a note\r\nScenario: lend\r\n  Given \"Kiran\" | 2 |\n```\n")
+        doc = self.get(t, f"/{S}/checks.md")[2].decode()
+        self.assertIn('<span class="gc"># a note</span>\n<span class="gk">Scenario:</span> lend\n  <span class="gk">Given</span> '
+                      '<span class="gs">&quot;Kiran&quot;</span> <span class="gp">|</span> 2 <span class="gp">|</span>', doc)
+
     def key(self, rel):
         return rel.replace("/", "__")
 

@@ -275,3 +275,11 @@ Format:
 - **Migrate:** nothing at once — `### AC-n · …` headings and logs with an `AC` column still read.
   Run `python3 spry/tool/spry.py qa-id S-<n>` on a story's `checks.md` the next time it is touched:
   IDs given, criteria moved to `**Covers**`, names kept, so old log rows still read.
+
+### CH-156 · A scenario may be written in Gherkin
+
+- **Touches:** `process/qa.md` (*Write them*: the steps), `templates/checks.md`
+- **Why:** teams whose testers, POs and BAs read `Given / When / Then` could only write numbered
+  steps, and `serve` showed a Gherkin block as plain text (#115).
+- **Adapt:** nothing — numbered steps stay the default.
+- **Migrate:** nothing.
