@@ -1604,7 +1604,9 @@ release 3, so the change was written once.
 - **Windows:** `serve` builds no generated block on Windows (56 tests fail on main, non-blocking);
   the new test checks the column through `backlog_times` so it adds no failure.
 
-**Next:** release 4a, with #91's second half.
+**Next:** 3b, patches a project carries, which changes no slice and so needs no measuring, while
+both projects run slices on 0.119.0. 4a, with #91's second half, follows once each has about 15
+slices there to compare against.
 
 ## 7. What the fresh review changed
 
