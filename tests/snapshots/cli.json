@@ -1419,6 +1419,23 @@
      ],
      "help": "a slice's PR bookkeeping: open (commit, push, draft PR), review (push, body), ready (close, gate, ready)"
     },
+    "qa-id": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "story",
+       "flags": [],
+       "help": "the story whose checks.md gets scenario IDs, e.g. S-12",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      }
+     ],
+     "help": "give each scenario of a story's checks.md that has none its TS-<story>-<n> ID"
+    },
     "related": {
      "args": [
       {

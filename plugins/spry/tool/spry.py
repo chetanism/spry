@@ -15,6 +15,7 @@
     python3 spry/tool/spry.py related <file>     # candidates for a conflict check
     python3 spry/tool/spry.py next <type>        # next free ID: milestone, story, slice, decision …
     python3 spry/tool/spry.py new <type> --parent <ID> --title "…" [--owner …]   # mint: main → ID taken on the main branch
+    python3 spry/tool/spry.py qa-id <story>      # give each scenario of its checks.md that has none its TS-<story>-<n> ID
     python3 spry/tool/spry.py claim <slice> [--owner …] [--no-switch]   # take a slice, then cut its branch
     python3 spry/tool/spry.py release <slice>    # give back a claimed slice nobody is building
     python3 spry/tool/spry.py pr-body <slice ID> [--base origin/main]   # for the PR: reviewer page + work order
@@ -60,8 +61,8 @@ sit in a `tasks/` folder and bugs in a `bugs/` folder under their parent. The pa
 
 **Status is derived, never typed** (DESIGN.md §6). A slice is done when `closed`. A story is done
 when every slice is done and every acceptance criterion is proven — by a test whose source line
-contains `S-1/AC-1`, or by the story's `checks.md` check log reading `pass` for it — no scenario's
-latest run failed; a later `fail` row un-proves it, test or not. Anything above a story is done when every
+contains `S-1/AC-1`, or by a `checks.md` check log reading `pass` for a scenario covering it — no
+such scenario's latest run failed; a later `fail` row un-proves it, test or not. Anything above a story is done when every
 counted child is.
 """
 
@@ -93,7 +94,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.117.0"
+VERSION = "0.118.0"
 
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
 # helper its package shares unnamed — may feed tests that never mention it.
@@ -619,6 +620,81 @@ class Item:
         return out
 
 
+TS_ID = re.compile(r"^TS-(\d+)-(\d+)\b")                      # `### TS-1-2 · …`: scenario 2 of S-1
+COVERS_REF = re.compile(r"(?:\b([A-Z]+-\d+)/)?\b(AC-\d+)\b")       # `AC-1`, or another story's `S-2/AC-2`
+SCENARIO_META = re.compile(r"\*\*(Covers|Type|Where|Ready)\*\*\s*([^·]*)")
+
+
+def checks_scenarios(text: str, story_id: str) -> list:
+    """Each scenario of a story's checks.md, in order. A scenario is a heading that starts with its ID
+    (`### TS-1-2 · …`) or, before IDs, with its criteria (`### AC-1, AC-3 · …`), or one with a
+    `**Covers**` line — anywhere but under `## Check log` and `## Runs under writ`. Covers names its
+    criteria, another story's as `S-2/AC-2`; `covers` holds (story, AC), the story `""` for this one.
+    `key` is what a check-log row runs: the ID, else the name. `text` is what a reader checks: the name
+    and the body, without the heading's form or Covers, so giving IDs changes no scenario's text."""
+    lines, heads, out = text.split("\n"), sections(text), []
+    skip = [(at, end) for _l, title, at, end in heads if title.lower() in ("check log", "runs under writ")]
+    fixed = [at for _l, title, at, _e in heads if TS_ID.match(title) or SCENARIO_ACS.match(title)]
+    for _level, title, at, end in heads:
+        if any(s <= at < e for s, e in skip):
+            continue
+        ts, legacy = TS_ID.match(title), SCENARIO_ACS.match(title)
+        # a scenario runs to the next scenario heading; a heading that is one only by its Covers line,
+        # to the next heading of any kind — so `## Scenarios` never takes a Covers line below it
+        end = min([end] + [h[2] for h in heads if h[2] > at and (h[2] in fixed or not (ts or legacy))])
+        meta, meta_line, fence = {}, None, False
+        for i in range(at + 1, end):
+            if FENCE.match(lines[i]):
+                fence = not fence
+            if fence or FENCE.match(lines[i]):
+                continue
+            for key, value in SCENARIO_META.findall(lines[i]):
+                meta.setdefault(key, (value.strip(), i))
+                meta_line = i if meta_line is None else meta_line
+        if not (ts or legacy or "Covers" in meta):
+            continue
+        name = (title[(ts or legacy).end():] if ts or legacy else title).strip(" ·-—")
+        covers = [("", ac) for ac in re.findall(r"AC-\d+", legacy.group(1))] if legacy and not ts else []
+        for story, ac in COVERS_REF.findall(meta.get("Covers", ("", 0))[0]):
+            ref = ("" if story in ("", story_id) else story, ac)
+            if ref not in covers:
+                covers.append(ref)
+        ready = meta.get("Ready", ("yes", 0))[0]
+        out.append({"id": ts.group(0) if ts else "", "name": name, "title": title, "covers": covers,
+                    "key": ts.group(0) if ts else "name:" + scenario_key(name),
+                    "type": meta.get("Type", ("", 0))[0], "where": meta.get("Where", ("", 0))[0],
+                    "ready": ready.lower().startswith("yes"),
+                    "waits": ready[2:].strip(" —-–:,") if ready.lower().startswith("no") else "",
+                    "line": at + 1, "start": at, "end": end, "meta_line": meta_line,
+                    "covers_line": meta["Covers"][1] if "Covers" in meta else None})
+    for n, sc in enumerate(out):
+        sc["stop"] = min(out[n + 1]["start"] if n + 1 < len(out) else len(lines), sc.pop("end"))
+        body = [re.sub(r"\*\*Covers\*\*\s*[^·]*·?\s*", "", line).rstrip() for line in lines[sc["start"] + 1:sc["stop"]]]
+        sc["text"] = "\n".join([sc["name"]] + body).strip()
+    return out
+
+
+def check_log_rows(text: str):
+    """(line index, {column: cell}) for each dated row of `## Check log`, its columns read from the
+    header row: `Date | AC | Scenario | Build | By | Result | Notes`, the AC and Scenario columns
+    each optional. A log with no header reads as `Date | AC | Build | By | Result | Notes`."""
+    cols = ["date", "ac", "build", "by", "result", "notes"]
+    for i, cells in table_rows(section_lines(text, "Check log") or []):
+        if cells and cells[0].lower() == "date":
+            cols = [c.lower() for c in cells]
+            continue
+        if "result" in cols and cells and DATE.match(cells[0]) and len(cells) > cols.index("result"):
+            yield i, {c: (cells[n] if n < len(cells) else "") for n, c in enumerate(cols)}
+
+
+def find_scenario(scenarios: list, named: str, ac: str = "") -> list:
+    """The scenarios a check-log row names, by ID or by name (case and spacing do not matter) —
+    only those covering `ac` of their own story when the row names one."""
+    want = named.strip().upper() if TS_ID.match(named.strip().upper()) else None
+    found = [sc for sc in scenarios if (sc["id"] == want if want else scenario_key(sc["name"]) == scenario_key(named))]
+    return [sc for sc in found if ("", ac) in sc["covers"]] if ac else found
+
+
 class Project:
     def __init__(self, root: str, load: bool = True, config: dict | None = None):
         """`load=False` reads the config alone — or takes `config`, read from another commit — for
@@ -651,7 +727,7 @@ class Project:
         self._load_plan()
         self._load_decisions()
         self.tests = self._scan_tests()
-        self.manual = {s.id: self._manual_checks(s) for s in self.of_type("story")}
+        self.manual = self._load_checks()
 
     # -- paths
 
@@ -878,68 +954,96 @@ class Project:
         self.item_unproving.sort(key=lambda t: (t[0], t[1]))
         return found
 
-    def _manual_checks(self, story: Item):
-        """{"AC-1": (date, build, by, result, line)} — the row that decides each criterion. A run is
-        kept per scenario (`Scenario` column), a row naming none being a run of the whole criterion:
-        `fail` while the latest run of any scenario failed, and that row; else the latest row. Fills
-        `self.scenarios` and `self.runs` for the QA page."""
-        self.scenarios[story.id], self.runs[story.id] = [], []
+    def _load_checks(self) -> dict:
+        """{story ID: {"AC-1": (date, build, by, result, line, checks.md path)}} — the row that decides
+        each criterion. Every story's checks.md is read first, since a scenario may cover another
+        story's criterion (`S-2/AC-2`) and its runs count there too. A run is kept per scenario, a row
+        naming none being a run of the whole criterion: `fail` while the latest run of any scenario
+        failed, and that row; else the latest row. Fills `self.scenarios` and `self.runs`, filed under
+        each story they cover, for the QA page."""
+        stories = self.of_type("story")
+        for story in stories:
+            self.scenarios[story.id], self.runs[story.id] = [], []
+        for story in stories:
+            self._read_checks(story)
+        manual = {}
+        for story in stories:
+            decided = manual[story.id] = {}
+            for ac in dict.fromkeys(r["ac"] for r in self.runs[story.id]):
+                rows = sorted((r for r in self.runs[story.id] if r["ac"] == ac), key=lambda r: (r["date"], r["path"], r["line"]))
+                latest = {}
+                for r in rows:
+                    if not r["key"]:
+                        latest = {}
+                    latest[r["key"]] = r
+                failed = [r for r in latest.values() if r["result"] == "fail"]
+                r = max(failed, key=lambda r: (r["date"], r["path"], r["line"])) if failed else rows[-1]
+                decided[ac] = (r["date"], r["build"], r["by"], "fail" if failed else r["result"], r["line"], r["path"])
+        return manual
+
+    def _read_checks(self, story: Item) -> None:
+        """One story's checks.md: its scenarios, checked — an ID of this story and unique, criteria
+        that exist — and its check-log rows, each filed under every criterion it runs."""
         path = os.path.join(story.folder, "checks.md")
         if not os.path.isfile(native(path)):
-            return {}
+            return
         text = read(path)
-        lines, names = text.split("\n"), {}
-        for _level, title, at, end in sections(text):
-            m = SCENARIO_ACS.match(title)
-            for ac in re.findall(r"AC-\d+", m.group(1)) if m else []:
-                if ac not in story.acs:
-                    self.problem(path, at + 1, f"scenario for {ac}, which {story.id} does not have")
-            if not m:
-                continue
-            name = title[m.end():].strip(" ·-—")
-            meta = dict(re.findall(r"\*\*(Type|Where|Ready)\*\*\s*([^·]*)",
-                                   next((lines[i] for i in range(at + 1, end) if "**Ready**" in lines[i]), "")))
-            ready = meta.get("Ready", "yes").strip()
-            acs = re.findall(r"AC-\d+", m.group(1))
-            self.scenarios[story.id].append({"acs": acs, "name": name, "type": meta.get("Type", "").strip(),
-                                             "where": meta.get("Where", "").strip(), "line": at + 1,
-                                             "ready": ready.lower().startswith("yes"),
-                                             "waits": ready[2:].strip(" —-–:,") if ready.lower().startswith("no") else ""})
-            for ac in acs:
-                names.setdefault(ac, set()).add(scenario_key(name))
-        cols = {"date": 0, "ac": 1, "build": 2, "by": 3, "result": 4, "notes": 5}
-        for i, cells in table_rows(section_lines(text, "Check log") or []):
-            if cells and cells[0].lower() == "date":
-                cols = {c.lower(): n for n, c in enumerate(cells)}
-                continue
-            if len(cells) <= max(cols.get("result", 4), cols.get("ac", 1)) or not DATE.match(cells[cols.get("date", 0)]):
-                continue
-            cell = lambda key: cells[cols[key]] if key in cols and cols[key] < len(cells) else ""  # noqa: E731
-            ac = cell("ac")
-            if not re.fullmatch(r"AC-\d+", ac):
+        scenarios, number, seen = checks_scenarios(text, story.id), story.id.split("-", 1)[-1], {}
+        for sc in scenarios:
+            if sc["id"]:
+                if sc["id"].split("-")[1] != number:
+                    self.problem(path, sc["line"], f"{sc['id']} is not an ID of {story.id}'s scenarios — they are TS-{number}-<n>")
+                if sc["id"] in seen:
+                    self.problem(path, sc["line"], f"{sc['id']} is already the scenario at line {seen[sc['id']]}")
+                seen.setdefault(sc["id"], sc["line"])
+            if not sc["covers"]:
+                self.problem(path, sc["line"], f"scenario `{sc['title']}` covers no criterion — add `**Covers** AC-n`")
+            filed = {story.id: []}   # a scenario is listed in its own story even when it covers only another's
+            for other, ac in sc["covers"]:
+                target = self.items.get(other) if other else story
+                if target is None or target.type != "story":
+                    self.problem(path, sc["line"], f"scenario covers {other}/{ac}, and {other} is not a story")
+                elif ac not in target.acs:
+                    self.problem(path, sc["line"], f"scenario for {ac}, which {target.id} does not have"
+                                 if target is story else f"scenario covers {other}/{ac}, which {other} does not have")
+                else:
+                    filed.setdefault(target.id, []).append(ac)
+            for target_id, acs in filed.items():
+                self.scenarios[target_id].append({**sc, "acs": acs, "home": story})
+        for i, row in check_log_rows(text):
+            ac, named = row.get("ac", ""), row.get("scenario", "")
+            if "ac" in row and ac and not re.fullmatch(r"AC-\d+", ac):
                 self.problem(path, i + 1, f"check log row names `{ac}`, not an AC")
                 continue
-            if ac not in story.acs:
+            if not ac and re.fullmatch(r"AC-\d+", named):
+                ac, named = named, ""   # a log with no AC column runs a whole criterion by naming it
+            if ac and ac not in story.acs:
                 self.problem(path, i + 1, f"{story.id} has no {ac}")
-            result, scenario = cell("result").lower(), cell("scenario")
-            if result not in ("pass", "fail"):
-                self.problem(path, i + 1, f"result `{cell('result')}` is not pass or fail")
-            if scenario and scenario_key(scenario) not in names.get(ac, set()):
-                self.problem(path, i + 1, f"check log row names scenario `{scenario}`, and no scenario for {ac} has that name")
-            self.runs[story.id].append({"date": cell("date"), "ac": ac, "scenario": scenario, "build": cell("build"),
-                                        "by": cell("by"), "result": result, "notes": cell("notes"), "line": i + 1})
-        decided = {}
-        for ac in dict.fromkeys(r["ac"] for r in self.runs[story.id]):
-            rows = sorted((r for r in self.runs[story.id] if r["ac"] == ac), key=lambda r: (r["date"], r["line"]))
-            latest = {}
-            for r in rows:
-                if not r["scenario"]:
-                    latest = {}
-                latest[scenario_key(r["scenario"])] = r
-            failed = [r for r in latest.values() if r["result"] == "fail"]
-            r = max(failed, key=lambda r: (r["date"], r["line"])) if failed else rows[-1]
-            decided[ac] = (r["date"], r["build"], r["by"], "fail" if failed else r["result"], r["line"])
-        return decided
+            if row["result"].lower() not in ("pass", "fail"):
+                self.problem(path, i + 1, f"result `{row['result']}` is not pass or fail")
+            found = find_scenario(scenarios, named, ac) if named else []
+            if named and not found:
+                self.problem(path, i + 1, f"check log row names scenario `{named}`, and no scenario for {ac} has that name"
+                             if ac else f"check log row names scenario `{named}`, and no scenario has that ID or name")
+            elif named and not ac and len(found) > 1:
+                self.problem(path, i + 1, f"check log row names `{named}`, the name of {len(found)} scenarios — name it by ID")
+            if not ac and not found:
+                if not named:
+                    self.problem(path, i + 1, "check log row names neither a scenario nor an AC")
+                continue
+            # named by ID, a run counts for every criterion its scenario covers, an AC column or not;
+            # by name, as before IDs: for the row's criterion
+            by_id = bool(found) and found[0]["id"] == named.strip().upper()
+            runs = [(story, ac)] if ac and not by_id else [
+                (t, a) for o, a in found[0]["covers"] if (t := self.items.get(o) if o else story) and t.type == "story" and a in t.acs]
+            key = found[0]["key"] if found else ("name:" + scenario_key(named) if named else "")
+            if key.startswith("name:"):
+                key = f"{story.id}:{key}"   # names are a story's own: another checks.md may use the same one
+            for target, run_ac in runs:
+                self.runs[target.id].append({"date": row["date"], "ac": run_ac, "scenario": named, "key": key,
+                                             "build": row.get("build", ""), "by": row.get("by", ""),
+                                             "result": row["result"].lower(), "notes": row.get("notes", ""),
+                                             "line": i + 1, "path": path, "home": story})
 
     # -- derived status
 
@@ -950,8 +1054,9 @@ class Project:
         manual = self.manual.get(story.id, {}).get(ac)
         parts = [f"test `{path}`" + (f' — "{name}"' if name else "") for path, _, name in tests]
         if manual:
-            date, _build, by, result, _line = manual
-            parts.append(f"manual check {date} · {by} · {result} ([checks](checks.md))")
+            date, _build, by, result, _line, path = manual
+            link = os.path.relpath(path, story.folder).replace(os.sep, "/")
+            parts.append(f"manual check {date} · {by} · {result} ([checks]({link}))")
         if manual and manual[3] == "fail":
             return False, " · ".join(parts)
         return bool(tests or manual), " · ".join(parts) or "not yet"
@@ -1971,20 +2076,21 @@ def code_changed(project: Project, base: str) -> list:
     return [line for line in done.stdout.split("\n") if line.strip()] if done.returncode == 0 else []
 
 
-def manual_reliance(text: str, ac: str) -> list:
-    """[(line, what)] in a checks.md that rely on `ac`: each scenario under `## Scenarios` whose
-    heading starts with it (`### AC-1 · …`, `### AC-1, AC-3 · …`), as its text with its
-    sub-headings up to the next scenario, and each dated check-log row that names it."""
-    lines, out = text.split("\n"), []
-    heads = sections(text)
-    scenarios = next(((at, end) for _l, title, at, end in heads if title.lower() == "scenarios"), None)
-    for n, (_level, title, at, end) in enumerate(heads):
-        m = SCENARIO_ACS.match(title)
-        if scenarios and scenarios[0] < at < scenarios[1] and m and ac in re.findall(r"AC-\d+", m.group(1)):
-            stop = next((h[2] for h in heads[n + 1:] if h[2] < end and SCENARIO_ACS.match(h[1])), end)
-            out.append((at + 1, "\n".join(line.rstrip() for line in lines[at:stop]).strip()))
-    for i, cells in table_rows(section_lines(text, "Check log") or []):
-        if len(cells) >= 5 and DATE.match(cells[0]) and cells[1] == ac:
+def manual_reliance(text: str, home: str, story: str, ac: str) -> list:
+    """[(line, what)] in `home`'s checks.md that rely on `story`'s `ac`: each scenario under
+    covering it (`### AC-1 · …`, or `**Covers**`, another story's as `S-2/AC-2`), as its name and body
+    up to the next scenario — so giving it an ID is no re-read — and each dated check-log row that runs it."""
+    lines, want = text.split("\n"), ("" if story == home else story, ac)
+    scenarios = checks_scenarios(text, home)
+    mine = [sc for sc in scenarios if want in sc["covers"]]
+    out = [(sc["line"], sc["text"]) for sc in mine]
+    for i, row in check_log_rows(text):
+        named, row_ac = row.get("scenario", ""), row.get("ac", "")
+        if not row_ac and re.fullmatch(r"AC-\d+", named):
+            row_ac, named = named, ""
+        by_id = bool(TS_ID.match(named.strip().upper()))
+        runs = (row_ac == ac and story == home) if row_ac and not by_id else any(sc in mine for sc in find_scenario(scenarios, named))
+        if runs:
             out.append((i + 1, "log:" + lines[i].strip()))
     return out
 
@@ -2005,7 +2111,8 @@ def changed_criteria(project: Project, base: str):
         if before.returncode != 0:
             continue
         old, new = ac_texts(before.stdout), ac_texts(story.text)
-        checks, checks_then = os.path.join(story.folder, "checks.md"), None
+        homes = [story] + [h for h in dict.fromkeys(sc["home"] for sc in project.scenarios.get(story.id, [])) if h is not story]
+        then_texts = {}
         for ac, text in new.items():
             ref = f"{story.id}/{ac}"
             if ac not in old or old[ac] == text:
@@ -2015,21 +2122,27 @@ def changed_criteria(project: Project, base: str):
                 project.problem(story.doc, story.acs[ac]["line"],
                                 f"{ref} changed since {base}, and {tests} cite it — check they still prove it",
                                 "warning")
-            if story.acs[ac]["dropped"] or not os.path.isfile(native(checks)):
+            if story.acs[ac]["dropped"]:
                 continue
-            if checks_then is None:
-                checks_then = git(project.root, "show", f"{fork}:./{project.rel(checks)}").stdout
-            then, now = {w for _, w in manual_reliance(checks_then, ac)}, manual_reliance(read(checks), ac)
-            rerun = any(w.startswith("log:") and w not in then and w[4:].strip("| ")[:10] >= forked_on
-                        for _, w in now)
-            stale = [(n, w) for n, w in now if w in then]
-            if stale and not rerun:
-                at = ", ".join(str(n) for n, _ in stale)
-                todo = "log a new run" if all(w.startswith("log:") for _, w in stale) else \
-                    "re-read those scenarios and change them, or log a new run"
-                project.problem(story.doc, story.acs[ac]["line"],
-                                f"{ref} changed since {base}, and checks.md:{at} still check the old wording — "
-                                f"{todo}", "warning")
+            for home in homes:
+                checks = os.path.join(home.folder, "checks.md")
+                if not os.path.isfile(native(checks)):
+                    continue
+                if checks not in then_texts:
+                    then_texts[checks] = git(project.root, "show", f"{fork}:./{project.rel(checks)}").stdout
+                then = {w for _, w in manual_reliance(then_texts[checks], home.id, story.id, ac)}
+                now = manual_reliance(read(checks), home.id, story.id, ac)
+                rerun = any(w.startswith("log:") and w not in then and w[4:].strip("| ")[:10] >= forked_on
+                            for _, w in now)
+                stale = [(n, w) for n, w in now if w in then]
+                if stale and not rerun:
+                    at = ", ".join(str(n) for n, _ in stale)
+                    where = "checks.md" if home is story else project.rel(checks)
+                    todo = "log a new run" if all(w.startswith("log:") for _, w in stale) else \
+                        "re-read those scenarios and change them, or log a new run"
+                    project.problem(story.doc, story.acs[ac]["line"],
+                                    f"{ref} changed since {base}, and {where}:{at} still check the old wording — "
+                                    f"{todo}", "warning")
 
 
 # What a test asserts with — a line holding one, removed or changed, may have loosened the test.
@@ -2699,6 +2812,7 @@ def new_document(project: Project, kind: str, parent_id: str | None, title: str,
             raise SystemExit("checks need --parent: a story")
         path = os.path.join(story.folder, "checks.md")
         text = template.replace("S-<n>", story.id).replace("<story title>", story.title)
+        text = re.sub(r"(?m)^(#+ )TS-<story>-<n>", lambda m: f"{m.group(1)}TS-{story.id.split('-', 1)[-1]}-1", text)
     elif kind == "convention":
         folder = os.path.join(knowledge, "conventions")
         os.makedirs(native(folder), exist_ok=True)
@@ -3686,6 +3800,60 @@ def cmd_next(project, args) -> int:
 
 
 command("next", "next free ID for a type", args_next, cmd_next)
+
+
+def qa_ids(project: Project, story: Item) -> list:
+    """Give each scenario of a story's checks.md that has no ID the next one: `### AC-1 · name`
+    becomes `### TS-<story>-<n> · name`, its criteria moved to a `**Covers**` line. Names stay, so
+    the check log's rows still read. Returns a line per scenario changed."""
+    path = os.path.join(story.folder, "checks.md")
+    if not os.path.isfile(native(path)):
+        raise SystemExit(f"{story.id} has no checks.md — python3 spry/tool/spry.py new checks --parent {story.id} --title x")
+    text = read(path)
+    lines, number, said, inserts = text.split("\n"), story.id.split("-", 1)[-1], [], []
+    scenarios = checks_scenarios(text, story.id)
+    n = max((int(sc["id"].split("-")[2]) for sc in scenarios if sc["id"].split("-")[1:2] == [number]), default=0)
+    for sc in scenarios:
+        if sc["id"]:
+            continue
+        n += 1
+        ident, was = f"TS-{number}-{n}", lines[sc["start"]].strip()
+        lines[sc["start"]] = f"{HEADING.match(was).group(1)} {ident}" + (f" · {sc['name']}" if sc["name"] else "")
+        covers = "**Covers** " + ", ".join(f"{o}/{a}" if o else a for o, a in sc["covers"])
+        if sc["covers_line"] is not None:   # the heading's criteria join its Covers line; the rest of it stays
+            at = sc["covers_line"]
+            listed = re.search(r"\*\*Covers\*\*\s*([^·]*)", lines[at]).group(1)
+            missing = [a for o, a in sc["covers"] if not o and not re.search(r"(?<![/\w])" + a + r"\b", listed)]
+            if missing:
+                lines[at] = re.sub(r"\*\*Covers\*\*\s*", lambda _m: "**Covers** " + ", ".join(missing) + ", ", lines[at], count=1)
+        elif sc["meta_line"] is not None:
+            lines[sc["meta_line"]] = covers + " · " + lines[sc["meta_line"]]
+        else:
+            inserts.append((sc["start"], covers))
+        said.append(f"{ident} · {sc['name'] or '(no name)'} — was `{was}`")
+    for at, covers in reversed(inserts):
+        lines[at + 1:at + 1] = ["", covers]
+    if said:
+        write(path, "\n".join(lines))
+    return said
+
+
+def args_qa_id(p):
+    p.add_argument("story", help="the story whose checks.md gets scenario IDs, e.g. S-12")
+
+
+def cmd_qa_id(project, args) -> int:
+    story = project.items.get(args.story)
+    if story is None or story.type != "story":
+        raise SystemExit(f"{args.story} is not a story")
+    said = qa_ids(project, story)
+    for line in said:
+        print(line)
+    print(f"{len(said)} scenario{'s' if len(said) != 1 else ''} given an ID" if said else "every scenario has an ID")
+    return 0
+
+
+command("qa-id", "give each scenario of a story's checks.md that has none its TS-<story>-<n> ID", args_qa_id, cmd_qa_id)
 
 
 def args_new(p):
@@ -8301,11 +8469,17 @@ def qa_html(project: Project) -> str:
     rows = qa_rows(project)
     href = lambda item: serve_href(project, item.doc)  # noqa: E731
 
-    def checks(story: Item, text: str) -> str:
+    def checks(story: Item, text: str, anchor: str = "") -> str:
         path = os.path.join(story.folder, "checks.md")
         if not os.path.isfile(native(path)):
             return esc(text)
-        return f'<a href="{serve_href(project, path)}">{esc(text)}</a>'
+        return f'<a href="{serve_href(project, path)}{"#" + esc(anchor) if anchor else ""}">{esc(text)}</a>'
+
+    def scenario(sc: dict, fallback: str = "", story: Item | None = None) -> str:
+        """A scenario as a link into the checks.md that holds it — another story's, when it covers `story`'s."""
+        label = " · ".join(x for x in (sc["id"], sc["name"]) if x) or fallback
+        return checks(sc["home"], label, heading_slug(sc["title"])) + (
+            f' <small>in {esc(sc["home"].id)}</small>' if story and sc["home"] is not story else "")
 
     def ids(text: str) -> str:
         """Plan IDs in a note as links — the bug a `fail` names."""
@@ -8338,13 +8512,13 @@ def qa_html(project: Project) -> str:
         return [r for r in rows if r["list"] == name]
 
     def names(r: dict, ready_only: bool = False) -> str:
-        return "<br>".join(checks(r["story"], sc["name"] or r["ac"]) for sc in r["scenarios"]
+        return "<br>".join(scenario(sc, r["ac"], r["story"]) for sc in r["scenarios"]
                            if sc["ready"] or not ready_only) or "—"
 
     ready = sorted(of("ready"), key=lambda r: r["built"][0], reverse=True)
     failing, retest, needs = of("failing"), of("retest"), of("needs")
     waiting = [(story, sc) for story in dict.fromkeys(r["story"] for r in rows)
-               for sc in project.scenarios.get(story.id, []) if not sc["ready"]]
+               for sc in project.scenarios.get(story.id, []) if not sc["ready"] and sc["home"] is story]
     out = ["<h1>QA</h1>",
            "<p>Manual testing, from each ready story's <code>checks.md</code>, its slices and the tests that cite "
            "its criteria. Log a run in the story's <code>checks.md</code>; this page reads it. "
@@ -8357,7 +8531,7 @@ def qa_html(project: Project) -> str:
     out += ["<h2>Failing</h2><p>The latest run of one of its scenarios failed. The criterion is not proven until it passes.</p>",
             table(["Criterion", "Story", "Failed", "Notes", "Built since"],
                   [[ref(r), esc(r["story"].title), run(r["decided"]),
-                    ids(next((x["notes"] for x in r["runs"] if x["line"] == r["decided"][4]), "")),
+                    ids(next((x["notes"] for x in r["runs"] if (x["line"], x["path"]) == r["decided"][4:6]), "")),
                     built(r) + " — run it again" if r["built"] and r["built"][0] > r["decided"][0] else "—"]
                    for r in failing])]
     out += ["<h2>Run again</h2><p>Passed by hand, then built again: a slice covering it, or a fix for a bug that "
@@ -8369,8 +8543,9 @@ def qa_html(project: Project) -> str:
             table(["Criterion", "Story", "Built"], [[ref(r), esc(r["story"].title), built(r)] for r in needs])]
     out += ["<h2>Waiting</h2><p>Scenarios written but not ready to run, and what each waits for.</p>",
             table(["Story", "Scenario", "Criteria", "Waits for"],
-                  [[f'<a href="{href(story)}">{esc(story.label)}</a>', checks(story, sc["name"]),
-                    esc(", ".join(sc["acs"])), ids(sc["waits"]) or "—"] for story, sc in waiting])]
+                  [[f'<a href="{href(story)}">{esc(story.label)}</a>', scenario(sc),
+                    esc(", ".join(f"{o}/{a}" if o else a for o, a in sc["covers"])), ids(sc["waits"]) or "—"]
+                   for story, sc in waiting])]
     out.append("<h2>By story</h2>")
     words = {"ready": "to test", "failing": "failing", "retest": "run again", "needs": "needs scenarios"}
     for story in dict.fromkeys(r["story"] for r in rows):
@@ -8487,8 +8662,16 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     if url.path == "/-/qa":
         return 200, "text/html; charset=utf-8", serve_page(project, "QA", qa_html(project)), {}
     if url.path.startswith("/-/item/"):
-        item = project.items.get(url.path[len("/-/item/"):])
-        return redirect("/" + project.rel(item.doc)) if item else (404, "text/plain", b"no such item", {})
+        ident = url.path[len("/-/item/"):]
+        item, ts = project.items.get(ident), TS_ID.fullmatch(ident.upper())
+        if item:
+            return redirect("/" + project.rel(item.doc))
+        story = project.items.get(f"{project.ids['story']}-{ts.group(1)}") if ts else None
+        found = [sc for sc in project.scenarios.get(story.id, []) if sc["id"] == ts.group(0) and sc["home"] is story] if story else []
+        if found:
+            return 302, "text/plain", b"", {"Location": quote("/" + project.rel(os.path.join(story.folder, "checks.md")))
+                                            + "#" + quote(heading_slug(found[0]["title"]))}
+        return 404, "text/plain", b"no such item", {}
     rel = unquote(url.path).lstrip("/")
     parts = [p for p in rel.split("/") if p]
     doc = os.path.join(project.root, *parts)
@@ -14660,7 +14843,7 @@ command("agent-hook", "for Claude Code's hooks: one hook call, its payload on st
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
 COMMAND_ORDER = ["check", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
                  "statusline", "hooks", "index", "related", "link", "claim", "release", "next",
-                 "new", "issues", "brief", "pr-body", "vendor", "scrub", "proc", "find", "install",
+                 "new", "qa-id", "issues", "brief", "pr-body", "vendor", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "run", "step", "gate", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "falsify", "agent-hook", "worktree",

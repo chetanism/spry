@@ -577,11 +577,17 @@ def qa_html(project: Project) -> str:
     rows = qa_rows(project)
     href = lambda item: serve_href(project, item.doc)  # noqa: E731
 
-    def checks(story: Item, text: str) -> str:
+    def checks(story: Item, text: str, anchor: str = "") -> str:
         path = os.path.join(story.folder, "checks.md")
         if not os.path.isfile(native(path)):
             return esc(text)
-        return f'<a href="{serve_href(project, path)}">{esc(text)}</a>'
+        return f'<a href="{serve_href(project, path)}{"#" + esc(anchor) if anchor else ""}">{esc(text)}</a>'
+
+    def scenario(sc: dict, fallback: str = "", story: Item | None = None) -> str:
+        """A scenario as a link into the checks.md that holds it — another story's, when it covers `story`'s."""
+        label = " · ".join(x for x in (sc["id"], sc["name"]) if x) or fallback
+        return checks(sc["home"], label, heading_slug(sc["title"])) + (
+            f' <small>in {esc(sc["home"].id)}</small>' if story and sc["home"] is not story else "")
 
     def ids(text: str) -> str:
         """Plan IDs in a note as links — the bug a `fail` names."""
@@ -614,13 +620,13 @@ def qa_html(project: Project) -> str:
         return [r for r in rows if r["list"] == name]
 
     def names(r: dict, ready_only: bool = False) -> str:
-        return "<br>".join(checks(r["story"], sc["name"] or r["ac"]) for sc in r["scenarios"]
+        return "<br>".join(scenario(sc, r["ac"], r["story"]) for sc in r["scenarios"]
                            if sc["ready"] or not ready_only) or "—"
 
     ready = sorted(of("ready"), key=lambda r: r["built"][0], reverse=True)
     failing, retest, needs = of("failing"), of("retest"), of("needs")
     waiting = [(story, sc) for story in dict.fromkeys(r["story"] for r in rows)
-               for sc in project.scenarios.get(story.id, []) if not sc["ready"]]
+               for sc in project.scenarios.get(story.id, []) if not sc["ready"] and sc["home"] is story]
     out = ["<h1>QA</h1>",
            "<p>Manual testing, from each ready story's <code>checks.md</code>, its slices and the tests that cite "
            "its criteria. Log a run in the story's <code>checks.md</code>; this page reads it. "
@@ -633,7 +639,7 @@ def qa_html(project: Project) -> str:
     out += ["<h2>Failing</h2><p>The latest run of one of its scenarios failed. The criterion is not proven until it passes.</p>",
             table(["Criterion", "Story", "Failed", "Notes", "Built since"],
                   [[ref(r), esc(r["story"].title), run(r["decided"]),
-                    ids(next((x["notes"] for x in r["runs"] if x["line"] == r["decided"][4]), "")),
+                    ids(next((x["notes"] for x in r["runs"] if (x["line"], x["path"]) == r["decided"][4:6]), "")),
                     built(r) + " — run it again" if r["built"] and r["built"][0] > r["decided"][0] else "—"]
                    for r in failing])]
     out += ["<h2>Run again</h2><p>Passed by hand, then built again: a slice covering it, or a fix for a bug that "
@@ -645,8 +651,9 @@ def qa_html(project: Project) -> str:
             table(["Criterion", "Story", "Built"], [[ref(r), esc(r["story"].title), built(r)] for r in needs])]
     out += ["<h2>Waiting</h2><p>Scenarios written but not ready to run, and what each waits for.</p>",
             table(["Story", "Scenario", "Criteria", "Waits for"],
-                  [[f'<a href="{href(story)}">{esc(story.label)}</a>', checks(story, sc["name"]),
-                    esc(", ".join(sc["acs"])), ids(sc["waits"]) or "—"] for story, sc in waiting])]
+                  [[f'<a href="{href(story)}">{esc(story.label)}</a>', scenario(sc),
+                    esc(", ".join(f"{o}/{a}" if o else a for o, a in sc["covers"])), ids(sc["waits"]) or "—"]
+                   for story, sc in waiting])]
     out.append("<h2>By story</h2>")
     words = {"ready": "to test", "failing": "failing", "retest": "run again", "needs": "needs scenarios"}
     for story in dict.fromkeys(r["story"] for r in rows):
@@ -763,8 +770,16 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     if url.path == "/-/qa":
         return 200, "text/html; charset=utf-8", serve_page(project, "QA", qa_html(project)), {}
     if url.path.startswith("/-/item/"):
-        item = project.items.get(url.path[len("/-/item/"):])
-        return redirect("/" + project.rel(item.doc)) if item else (404, "text/plain", b"no such item", {})
+        ident = url.path[len("/-/item/"):]
+        item, ts = project.items.get(ident), TS_ID.fullmatch(ident.upper())
+        if item:
+            return redirect("/" + project.rel(item.doc))
+        story = project.items.get(f"{project.ids['story']}-{ts.group(1)}") if ts else None
+        found = [sc for sc in project.scenarios.get(story.id, []) if sc["id"] == ts.group(0) and sc["home"] is story] if story else []
+        if found:
+            return 302, "text/plain", b"", {"Location": quote("/" + project.rel(os.path.join(story.folder, "checks.md")))
+                                            + "#" + quote(heading_slug(found[0]["title"]))}
+        return 404, "text/plain", b"no such item", {}
     rel = unquote(url.path).lstrip("/")
     parts = [p for p in rel.split("/") if p]
     doc = os.path.join(project.root, *parts)

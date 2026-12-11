@@ -35,7 +35,7 @@ and counts.</p>
 <thead><tr><th>Level</th><th>Done when</th></tr></thead>
 <tbody>
 <tr><td><strong>Slice</strong></td><td><code>state: closed</code>. <code>/spry:slice-close</code> sets it in the pull request's last commit, so on the main branch "closed" means merged.</td></tr>
-<tr><td><strong>Acceptance criterion</strong></td><td><em>Proven</em>: a test whose name contains <code>S-1/AC-1</code>, or a <code>pass</code> in the story's <code>checks.md</code>, with no scenario's latest run for it failed.</td></tr>
+<tr><td><strong>Acceptance criterion</strong></td><td><em>Proven</em>: a test whose name contains <code>S-1/AC-1</code>, or a <code>pass</code> in a <code>checks.md</code> for a scenario covering it, with no such scenario's latest run failed.</td></tr>
 <tr><td><strong>Story</strong></td><td>All its slices are done <strong>and</strong> every criterion is proven.</td></tr>
 <tr><td><strong>Feature, epic, milestone</strong></td><td>All counted children are done. Dropped ones are left out; bugs and tasks never count.</td></tr>
 </tbody></table></div>
@@ -66,8 +66,8 @@ proof goes with it; delete it and the proof disappears, visibly.</p>
 
 <h3>A QA check</h3>
 <p>Some criteria are checked by a person — a printed receipt, a layout on a real device. QA logs each
-run as a row in the story's <code>checks.md</code>: date, criterion, build, who, <code>pass</code> or
-<code>fail</code>. <a href="../guides/qa.html">Checks for QA →</a></p>
+run as a row in the story's <code>checks.md</code>: date, the scenario's ID, build, who, <code>pass</code> or
+<code>fail</code>. The run counts for every criterion the scenario covers, another story's too. <a href="../guides/qa.html">Checks for QA →</a></p>
 
 <h3>A later fail un-proves it — test or not</h3>
 <p>When the latest check-log row for a criterion is <code>fail</code>, the criterion is unproven even if
@@ -106,7 +106,7 @@ to pick up next. The same numbers also appear on the <a href="pages.html">genera
 danger: <strong>the quiet way to "pass" is to weaken the criterion to fit the code.</strong></p>
 <ul>
   <li><strong>A warning</strong> when a branch edits the text of a criterion that a test already cites,
-  or that its story's <code>checks.md</code> scenarios or check-log rows relied on and the branch left
+  or that scenarios or check-log rows covering it, in any story's <code>checks.md</code>, relied on and the branch left
   as they were. (<code>check --base</code>, which CI runs on every pull request, compares against the main
   branch.)</li>
   <li><strong>A block</strong> when a branch changes a criterion <strong>and</strong> code together:

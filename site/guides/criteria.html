@@ -146,7 +146,7 @@ only reformatted) is not flagged.</p>
 <h3>By a QA check</h3>
 
 <p>Some criteria are best checked by a person — a printed receipt, a layout on a real device. A
-<code>pass</code> in the story's <code>checks.md</code> proves it, as long as no scenario's latest run for it failed.
+<code>pass</code> for a scenario covering it, in a <code>checks.md</code>, proves it, as long as no such scenario's latest run failed.
 See <a href="qa.html">Checks for QA</a>.</p>
 
 <div class="callout note">
@@ -163,7 +163,7 @@ criterion under its tests is also the quiet way to make failing work "pass", so 
 
 <ul>
   <li><strong>A warning on the pull request</strong> when a branch changes the text of a criterion that a test
-  already cites, or that the story's QA scenarios or check-log rows relied on and the branch left
+  already cites, or that QA scenarios or check-log rows covering it, in any story, relied on and the branch left
   as they were. Re-read those scenarios in the same pull request.</li>
   <li><strong>A block at merge</strong> when the same branch changes a criterion <em>and</em> code. The merge
   waits until the slice carries <code>criteria_approved_by:</code> with the name of the story's owner. The

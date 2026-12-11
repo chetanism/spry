@@ -905,20 +905,21 @@ def code_changed(project: Project, base: str) -> list:
     return [line for line in done.stdout.split("\n") if line.strip()] if done.returncode == 0 else []
 
 
-def manual_reliance(text: str, ac: str) -> list:
-    """[(line, what)] in a checks.md that rely on `ac`: each scenario under `## Scenarios` whose
-    heading starts with it (`### AC-1 · …`, `### AC-1, AC-3 · …`), as its text with its
-    sub-headings up to the next scenario, and each dated check-log row that names it."""
-    lines, out = text.split("\n"), []
-    heads = sections(text)
-    scenarios = next(((at, end) for _l, title, at, end in heads if title.lower() == "scenarios"), None)
-    for n, (_level, title, at, end) in enumerate(heads):
-        m = SCENARIO_ACS.match(title)
-        if scenarios and scenarios[0] < at < scenarios[1] and m and ac in re.findall(r"AC-\d+", m.group(1)):
-            stop = next((h[2] for h in heads[n + 1:] if h[2] < end and SCENARIO_ACS.match(h[1])), end)
-            out.append((at + 1, "\n".join(line.rstrip() for line in lines[at:stop]).strip()))
-    for i, cells in table_rows(section_lines(text, "Check log") or []):
-        if len(cells) >= 5 and DATE.match(cells[0]) and cells[1] == ac:
+def manual_reliance(text: str, home: str, story: str, ac: str) -> list:
+    """[(line, what)] in `home`'s checks.md that rely on `story`'s `ac`: each scenario under
+    covering it (`### AC-1 · …`, or `**Covers**`, another story's as `S-2/AC-2`), as its name and body
+    up to the next scenario — so giving it an ID is no re-read — and each dated check-log row that runs it."""
+    lines, want = text.split("\n"), ("" if story == home else story, ac)
+    scenarios = checks_scenarios(text, home)
+    mine = [sc for sc in scenarios if want in sc["covers"]]
+    out = [(sc["line"], sc["text"]) for sc in mine]
+    for i, row in check_log_rows(text):
+        named, row_ac = row.get("scenario", ""), row.get("ac", "")
+        if not row_ac and re.fullmatch(r"AC-\d+", named):
+            row_ac, named = named, ""
+        by_id = bool(TS_ID.match(named.strip().upper()))
+        runs = (row_ac == ac and story == home) if row_ac and not by_id else any(sc in mine for sc in find_scenario(scenarios, named))
+        if runs:
             out.append((i + 1, "log:" + lines[i].strip()))
     return out
 
@@ -939,7 +940,8 @@ def changed_criteria(project: Project, base: str):
         if before.returncode != 0:
             continue
         old, new = ac_texts(before.stdout), ac_texts(story.text)
-        checks, checks_then = os.path.join(story.folder, "checks.md"), None
+        homes = [story] + [h for h in dict.fromkeys(sc["home"] for sc in project.scenarios.get(story.id, [])) if h is not story]
+        then_texts = {}
         for ac, text in new.items():
             ref = f"{story.id}/{ac}"
             if ac not in old or old[ac] == text:
@@ -949,21 +951,27 @@ def changed_criteria(project: Project, base: str):
                 project.problem(story.doc, story.acs[ac]["line"],
                                 f"{ref} changed since {base}, and {tests} cite it — check they still prove it",
                                 "warning")
-            if story.acs[ac]["dropped"] or not os.path.isfile(native(checks)):
+            if story.acs[ac]["dropped"]:
                 continue
-            if checks_then is None:
-                checks_then = git(project.root, "show", f"{fork}:./{project.rel(checks)}").stdout
-            then, now = {w for _, w in manual_reliance(checks_then, ac)}, manual_reliance(read(checks), ac)
-            rerun = any(w.startswith("log:") and w not in then and w[4:].strip("| ")[:10] >= forked_on
-                        for _, w in now)
-            stale = [(n, w) for n, w in now if w in then]
-            if stale and not rerun:
-                at = ", ".join(str(n) for n, _ in stale)
-                todo = "log a new run" if all(w.startswith("log:") for _, w in stale) else \
-                    "re-read those scenarios and change them, or log a new run"
-                project.problem(story.doc, story.acs[ac]["line"],
-                                f"{ref} changed since {base}, and checks.md:{at} still check the old wording — "
-                                f"{todo}", "warning")
+            for home in homes:
+                checks = os.path.join(home.folder, "checks.md")
+                if not os.path.isfile(native(checks)):
+                    continue
+                if checks not in then_texts:
+                    then_texts[checks] = git(project.root, "show", f"{fork}:./{project.rel(checks)}").stdout
+                then = {w for _, w in manual_reliance(then_texts[checks], home.id, story.id, ac)}
+                now = manual_reliance(read(checks), home.id, story.id, ac)
+                rerun = any(w.startswith("log:") and w not in then and w[4:].strip("| ")[:10] >= forked_on
+                            for _, w in now)
+                stale = [(n, w) for n, w in now if w in then]
+                if stale and not rerun:
+                    at = ", ".join(str(n) for n, _ in stale)
+                    where = "checks.md" if home is story else project.rel(checks)
+                    todo = "log a new run" if all(w.startswith("log:") for _, w in stale) else \
+                        "re-read those scenarios and change them, or log a new run"
+                    project.problem(story.doc, story.acs[ac]["line"],
+                                    f"{ref} changed since {base}, and {where}:{at} still check the old wording — "
+                                    f"{todo}", "warning")
 
 
 # What a test asserts with — a line holding one, removed or changed, may have loosened the test.

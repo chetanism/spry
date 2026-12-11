@@ -370,7 +370,7 @@ class Falsify(unittest.TestCase):
                   "### Limit, unlike AC-2\n\n1. x → y\n\n"
                   "## Check log\n\n| Date | AC | Build | By | Result | Notes |\n|---|---|---|---|---|---|\n"
                   "| 2026-10-01 | AC-2 | b1 | Q | pass | |\n| x | AC-2 |\n\n## Runs under writ\n\n### AC-2 run\n")
-        self.assertEqual({ac: [n for n, _ in spry.manual_reliance(checks, ac)] for ac in ("AC-1", "AC-2", "AC-3")},
+        self.assertEqual({ac: [n for n, _ in spry.manual_reliance(checks, "S-1", "S-1", ac)] for ac in ("AC-1", "AC-2", "AC-3")},
                          {"AC-1": [9, 13], "AC-2": [13, 25], "AC-3": []},
                          "only scenarios whose heading starts with the AC, and dated log rows")
         self.git("checkout", "-q", "main")
@@ -419,7 +419,18 @@ class Falsify(unittest.TestCase):
 
     def test_a_scenario_ends_at_the_next_heading(self):
         text = "## Scenarios\n\n### AC-1 · a\n\n1. x → y\n\n#### AC-2 · variant\n\n1. z → w\n"
-        self.assertEqual(spry.manual_reliance(text, "AC-1"), [(3, "### AC-1 · a\n\n1. x → y")])
+        self.assertEqual(spry.manual_reliance(text, "S-1", "S-1", "AC-1"), [(3, "a\n\n1. x → y")])
+        ided = "## Scenarios\n\n### TS-1-1 · a\n\n**Covers** AC-1\n1. x → y\n\n#### AC-2 · variant\n\n1. z → w\n"
+        self.assertEqual(spry.manual_reliance(ided, "S-1", "S-1", "AC-1")[0][1].replace("\n", ""), "a1. x → y",
+                         "qa-id's new heading and Covers line are no re-read")
+
+    def test_another_storys_criterion_relies_on_a_scenario_that_covers_it(self):
+        text = ("## Scenarios\n\n### TS-1-1 · both\n\n**Covers** AC-1, S-2/AC-1\n\n1. x → y\n\n### TS-1-2 · mine\n\n**Covers** AC-1\n\n"
+                "## Check log\n\n| Date | Scenario | Build | By | Result | Notes |\n|---|---|---|---|---|---|\n"
+                "| 2026-10-01 | TS-1-1 | b | Q | pass | |\n| 2026-10-01 | TS-1-2 | b | Q | pass | |\n| 2026-10-02 | AC-1 | b | Q | pass | |\n")
+        self.assertEqual([n for n, _ in spry.manual_reliance(text, "S-1", "S-2", "AC-1")], [3, 17])
+        self.assertEqual([n for n, _ in spry.manual_reliance(text, "S-1", "S-1", "AC-1")], [3, 9, 17, 18, 19],
+                         "a row names its scenario, and AC-1 in the Scenario column runs the whole criterion")
 
     def test_check_base_ignores_scenarios_the_branch_wrote(self):
         story = "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s"

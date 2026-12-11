@@ -4,7 +4,7 @@ audience: 4
 ---
 # Checks · S-<n> · <story title>
 
-<!-- guide: Reader: QA. Audience 4/10 — screens, fields, messages; nothing internal. Scenarios are written by /spry:test-scenarios; the log is appended to by whoever runs them. A `pass` row proves its AC when no automated test does. A tester has what a user has — for most products a browser and an account, no terminal and no database (`spry/process/qa.md`). -->
+<!-- guide: Reader: QA. Audience 4/10 — screens, fields, messages; nothing internal. Scenarios are written by /spry:test-scenarios; the log is appended to by whoever runs them. A `pass` row proves the criteria its scenario covers when no automated test does. A tester has what a user has — for most products a browser and an account, no terminal and no database (`spry/process/qa.md`). -->
 
 ## Scenarios
 
@@ -18,17 +18,17 @@ audience: 4
 
 **Not through the screen:** <what the product cannot set up, and why>
 
-### <AC-1> · <short name>
+### TS-<story>-<n> · <short name>
 
-<!-- guide: several scenarios may check one AC; each heading starts with it, and `AC-1, AC-3 · …` checks both. Type: one of the types in `spry/process/qa.md`. Where: the part of the product, as a person would say it. Ready: yes, or no and what it waits for. Each step says what to achieve, not what to press, with the data to use; what you should see must be something you could be wrong about. -->
+<!-- guide: each scenario has its own ID, TS-<story>-<n>, never reused; `python3 spry/tool/spry.py qa-id S-<n>` gives one to each scenario that has none. Covers: the criteria it checks — `AC-1`, `AC-1, AC-3`, or another story's `S-2/AC-2`. Type: one of the types in `spry/process/qa.md`. Where: the part of the product, as a person would say it. Ready: yes, or no and what it waits for. Each step says what to achieve, not what to press, with the data to use; what you should see must be something you could be wrong about. -->
 
-**Type** <happy path> · **Where** <the part of the product> · **Ready** <yes>
+**Covers** <AC-1> · **Type** <happy path> · **Where** <the part of the product> · **Ready** <yes>
 
 1. <what to achieve> → <what you should see>
 
 ## Check log
 
-<!-- guide: append only; never edit a past row. One row per scenario run: `Scenario` is the scenario's name, the words after `AC-n ·` in its heading; left empty, the row is a run of the whole criterion. `build` is the version, commit or deploy that was tested. A `fail` says what happened in Notes, with its bug's ID. -->
+<!-- guide: append only; never edit a past row. One row per scenario run: `Scenario` is its ID, and the run counts for every criterion it covers; `AC-n` there is a run of the whole criterion. `Build` is the version, commit or deploy that was tested. A `fail` says what happened in Notes, with its bug's ID. -->
 
-| Date | AC | Scenario | Build | By | Result | Notes |
-|---|---|---|---|---|---|---|
+| Date | Scenario | Build | By | Result | Notes |
+|---|---|---|---|---|---|
