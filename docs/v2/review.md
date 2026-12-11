@@ -1507,14 +1507,52 @@ pulse-v2):
 
 **2b, as built:** the count of the model's Skill-tool starts (§3 *Skills and process files*)
 changed the row. Nine skills went user-invoked, not all but nine; `test-all` stayed model-started,
-since both projects' catch-up mode starts it before merging shared code. Its measure — the model's
-starts of the 19 unchanged — is read after a few slices on 0.116.0.
+since both projects' catch-up mode starts it before merging shared code.
+
+**2b, measured 2026-12-11** (16 slices a side in each project; the model's Skill-tool starts from
+this machine's session logs, 5 days before against the time since):
+
+| The model's starts, a slice | connect before → after | pulse-v2 before → after |
+|---|---|---|
+| the 19 model-started | 2.09 → 1.56 | 2.14 → 1.57 |
+| the nine made user-invoked | 0.01 → 0 | 0 → 0 |
+
+- **The measure holds:** the whole fall is one subagent batch of tidy tasks on 12-08, which
+  started `slice`, `slice-open`, `slice-close` and `review` 19 times each in connect and about 7 in
+  pulse-v2. Main sessions start `merge`, `review`, `bug`, `record` and `task` as often as before,
+  and no Skill call failed on a skill made user-invoked.
+- **`slice-close` straight after `slice-open`:** none since, too few slices to call it fixed.
 
 **Waiting, outside the rows:** the falsify helper rule (#107), a changed helper naming only the
 tests that call it, after 0.115.0's `--whole` times show in pace; #91's second half, with 4a.
 
-**Where the projects are:** both on 0.114.0 (2026-12-10, evening), 26 and 21 slices since 0.112.0.
-Next: both take 0.116.0, then release 3.
+**Where the projects were:** both took 0.116.0 on 2026-12-10, evening, and ran 16 slices each on
+it before release 3 merged.
+
+### Release 3, as built
+
+0.117.0, #111, shipped 2026-12-11, with DESIGN.md (§3, §19) and the site's tool and config pages.
+Decided while building: the grouped command names move to 8b, where `next` and the merges are, so
+release 3 changes no command a person types; the source lives at `src/spry/`, outside the plugin,
+so a project never vendors it.
+
+| Entry | What |
+|---|---|
+| CH-152 | falsify keeps a line whose quoted string holds a bracket; a second `QUOTED` pattern had replaced the first since CH-101. Found while splitting. |
+| CH-153 | the tool's source in 19 modules under `src/spry/`, built into the one shipped file by `src/build.py`; `--check` fails on a hand edit; each part starts `# module: <name>.py`, which 3b reads; `main` a dispatch table, each command beside its code; the four names defined twice, once each |
+| CH-154 | one `CONFIG` schema, 111 keys with kind, default and meaning; `check` errors on an unknown key, naming its block's keys, and warns on a wrong kind |
+| not offered | `tests/snapshots/cli.json`, every command's arguments and the example's output, unchanged by the split; the tests split per module and run in parallel, about 213 s → 37 s; a Windows CI job, not blocking, failing 56 tests |
+
+- **Measured as the row says:** the snapshot is the control and did not change; test time fell to a
+  sixth; the size of later diffs is read from the next releases built in modules.
+- **Readings for later:** connect, since 0.116.0, repeats a full gate on code that had passed 0.56
+  times a slice (0.12 before) and runs one after a rebase 0.29 times (0 before); pulse-v2 shows
+  neither. connect's slices since are mostly test rework (3.75 test lines a source line, 0.39
+  before), so it is read again before anything changes.
+
+**Next, standalone, before release 4a:** 0.118.0 *QA scenarios*, from pulse-v2's #2455 as split on
+it, after its three contributions are filed; the falsify helper rule (#107); a time-range hint in
+`serve` and `.spry/view`, never in development (#112).
 
 ## 7. What the fresh review changed
 
