@@ -4,7 +4,7 @@ audience: 4
 ---
 # Checks · S-<n> · <story title>
 
-<!-- guide: Reader: QA. Audience 4/10 — screens, fields, messages; nothing internal. Scenarios are written by /spry:test-scenarios; the log is appended to by whoever runs them. A `pass` row proves the criteria its scenario covers when no automated test does. A tester has what a user has — for most products a browser and an account, no terminal and no database (`spry/process/qa.md`). -->
+<!-- guide: Reader: QA. Audience 4/10 — screens, fields, messages; nothing internal. Scenarios are written by /spry:test-scenarios; the log is appended to by whoever runs them. A `pass` row proves the criteria its scenario covers when no automated test does. What you should see comes from the story, its feature's rules and the glossary — never from the code. A tester has what a user has — for most products a browser and an account, no terminal and no database (`spry/process/qa.md`). -->
 
 ## Scenarios
 

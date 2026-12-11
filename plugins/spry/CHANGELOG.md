@@ -283,3 +283,12 @@ Format:
   steps, and `serve` showed a Gherkin block as plain text (#115).
 - **Adapt:** nothing — numbered steps stay the default.
 - **Migrate:** nothing.
+
+### CH-157 · Scenarios start from testable criteria and look past one per criterion
+
+- **Touches:** `process/qa.md` (the opening, *Write them*), `templates/checks.md`
+- **Why:** scenarios written straight from the criteria copied each once as a happy path; a criterion
+  with no unit or default got a scenario written to a guess, and expected results were read off the
+  code (#116).
+- **Adapt:** nothing.
+- **Migrate:** nothing.

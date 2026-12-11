@@ -9,32 +9,37 @@ Run by `test-scenarios`. Tone: audience 4 — the reader is QA: screens, fields,
 
 **A tester has what a user has.** For most products that is a browser and an account: no terminal,
 no database, no server. A precondition the product cannot reach goes under *Before you start*,
-addressed to whoever prepares the environment — never into a scenario.
+addressed to whoever prepares the environment — never into a scenario. **What you should see comes
+from the story, its feature's rules and the glossary — never from the code**: a scenario read off
+the code passes the bug it should catch.
 
 ## Write them
 
 1. The story must be `ready`. Read it, its feature's rules, and its `Notes` (test data).
-2. `python3 spry/tool/spry.py new checks --parent S-<n> --title x` creates `checks.md` from the
+2. **Can each criterion be tested as written?** One with no unit, no anchor ("soon", "large"), no
+   default, or that collides with another rule, goes to its owner as a question; never write a
+   scenario to a guess.
+3. `python3 spry/tool/spry.py new checks --parent S-<n> --title x` creates `checks.md` from the
    template; an existing one is extended, never rewritten. Each scenario is `### TS-<story>-<n> ·
    <short name>`, its ID never reused; `python3 spry/tool/spry.py qa-id S-<n>` gives one to each
    scenario that has none, `### AC-n · …` included, keeping its name, so old log rows still read.
-3. At least one scenario covers each criterion that is not dropped, in criterion order; one may cover
+4. At least one scenario covers each criterion that is not dropped, in criterion order; one may cover
    several, another story's too (`S-2/AC-2`). `spry check` fails on a criterion that does not exist.
-   Add a scenario for a boundary only when the criterion has one ("3 books" → also 2 and 4).
-4. **Read the list back first**, one line per scenario — its ID, Covers, Type and Ready — and cut it
+   Add a case only where the criterion has one: a boundary ("3 books" → also 2 and 4), a state
+   change, rules that combine, a date or time edge, a permission, another organisation.
+5. **Read the list back first**, one line per scenario — its ID, Covers, Type and Ready — and cut it
    with QA before writing any steps. A session nobody finishes is not coverage.
-5. **Before you start**, first, when the scenarios need anything: *What is needed | Who provides it*
+6. **Before you start**, first, when the scenarios need anything: *What is needed | Who provides it*
    — accounts and what each may do, data that must exist, equipment, a second browser — then the
    **Not through the screen** line, or no line when everything can be set up through the product.
    Scenarios that change data use their own, so they run in any order.
-6. Each scenario starts with one line: `**Covers** … · **Type** … · **Where** … · **Ready** …`.
+7. Each scenario starts with one line: `**Covers** … · **Type** … · **Where** … · **Ready** …`.
    - **Type** — `happy path`, `negative`, `permission`, `another organisation`, `repeat`, `at
      once` or `boundary`. The ways somebody gets it wrong are most of what a session is for. When a
-     story's criteria give only happy paths, ask its owner for the missing criterion; never
-     write a case to a guess.
+     story's criteria give only happy paths, ask its owner for the missing criterion.
    - **Where** — the part of the product, as a person would say it; never a link or a route.
    - **Ready** — `yes`, or `no` and what it waits for (a story, a slice).
-7. Then numbered steps, each `<what to do> → <what you should see>`, with the exact data to use —
+8. Then numbered steps, each `<what to do> → <what you should see>`, with the exact data to use —
    or a ```` ```gherkin ```` block, `Given / When / Then`, where the team reads Gherkin; never both.
    - **Say what to achieve, not what to press.** *Lend the book to Kiran* survives a redesign;
      *press Lend* is wrong the week the button moves. No tags, slice IDs, routes or commands.
@@ -42,7 +47,7 @@ addressed to whoever prepares the environment — never into a scenario.
      refusal, name what must **not** happen too: a refusal that half-saved the record is a bug.
    - Start from a state the tester can reach; never "assume". Each scenario stands on its own. A
      step with nothing to check stops at what to do.
-8. Read them back with QA; adjust; commit `docs(qa): scenarios for S-<n>`.
+9. Read them back with QA; adjust; commit `docs(qa): scenarios for S-<n>`.
 
 ## Log a check
 
