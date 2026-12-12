@@ -1467,11 +1467,13 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                 slot = envs[tree]["SPRY_FALSIFY_SLOT"]
 
                 def told(line):
-                    if tree == live[0] or "cold" in line:
+                    if tree == live[0] or "cold" in line or line.startswith("map ·"):
                         with lock:
                             say(line if tree == live[0] else f"slot {slot} · {line}")
+                # every slot knows the `"parallel": false` groups: if the first slot is left out, the next
+                # runs their cold baseline before running them
                 return warm_slot(project, table, commands, tree, envs[tree], timeout, writer, told,
-                                 groups if tree == live[0] else apart, reds[tree], plan)
+                                 groups, reds[tree], plan, groups if tree == live[0] else apart, len(live))
 
             with ThreadPoolExecutor(max_workers=len(live)) as pool:
                 futures = {tree: pool.submit(set_up, tree) for tree in live}

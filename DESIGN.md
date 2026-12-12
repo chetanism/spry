@@ -769,7 +769,10 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     Running both on every run paid for the tests twice before the first control; agreement is
     `warm-check`'s job, once. A driver that stops partway through a control leaves the rest of that
     control's runs of its group `broken`: a cold run with no cold baseline proves nothing. In a
-    parallel run, a group red cold in one slot where another is green leaves that slot out, as today.
+    parallel run, a group red cold in one slot where another is green at warm setup leaves that slot
+    out, as today; one that goes cold later runs its cold baseline in its own slot only, and red there,
+    that slot's controls on it are `unreliable`. Every slot knows the `"parallel": false` groups, so
+    if the first slot is left out, the next runs their cold baseline before running them.
   - **Every fall-back is today's path, read against the cold baseline,** and none stops a run: a
     driver that will not start or refuses, a warm baseline that disagrees, a failed self-check, a
     driver that dies or times out twice, a runner with its own `failed` pattern (its output decides
@@ -794,14 +797,20 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
       instrumented line above it: reached when that ran, else unknown, and unknown with a function
       starting between them — never inferred unrun. Every file runs for a person's mutation (not
       what `suggest` writes for its `find`), one that binds a name (deleting it can change a name
-      where the line never runs), a group whose tests start a process (coverage cannot see it), a
-      file only a fresh driver sees, and `run --before`. A file red with coverage and green without
-      has no map. Each slot builds its own.
+      where the line never runs), a group whose tests, the files they import by a relative path or
+      the plan's sources start a process or a thread (coverage cannot see it; a helper imported by a
+      package name is not followed), a file only a fresh driver sees, and `run --before`. After the
+      pass, all the group's files run together once without coverage: that is the warm baseline, since
+      files green alone may not be together. A file red with coverage has no map. Each slot builds its
+      own.
     - **`fresh-by-run` (CH-168):** the driver turns on precise coverage of its own process before
       vitest starts; `fresh` then also returns, for each fresh file, the lines that process never ran,
-      mapped through the module's inline source map. A control whose lines are all among them stays
-      warm: the stale copy that process holds never ran them. A line the map does not place counts
-      as run. connect's integration `globalSetup` loads 588 files and runs about 30% of their
+      mapped through the module's inline source map, measured once, after the warm baseline — so code
+      that process ran serving the tests (a server `globalSetup` started) counts as run. A control
+      whose lines are all among them stays warm: the stale copy that process holds never ran them. A
+      line the map does not place counts as run. Not covered: a test whose mutated line changes what
+      it sends a server in that process, which then runs the same line on a path the baseline never
+      took — stale warm, mutated cold. `--compare` is how a project finds out. connect's integration `globalSetup` loads 588 files and runs about 30% of their
       functions.
 - **Only the tests that can notice.** `suggest` drafts each control's `files`: the tests citing its
   `expect` that also name its source file. A control with `files` runs only those — a survivor

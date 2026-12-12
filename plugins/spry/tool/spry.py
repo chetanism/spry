@@ -5727,11 +5727,13 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                 slot = envs[tree]["SPRY_FALSIFY_SLOT"]
 
                 def told(line):
-                    if tree == live[0] or "cold" in line:
+                    if tree == live[0] or "cold" in line or line.startswith("map ·"):
                         with lock:
                             say(line if tree == live[0] else f"slot {slot} · {line}")
+                # every slot knows the `"parallel": false` groups: if the first slot is left out, the next
+                # runs their cold baseline before running them
                 return warm_slot(project, table, commands, tree, envs[tree], timeout, writer, told,
-                                 groups if tree == live[0] else apart, reds[tree], plan)
+                                 groups, reds[tree], plan, groups if tree == live[0] else apart, len(live))
 
             with ThreadPoolExecutor(max_workers=len(live)) as pool:
                 futures = {tree: pool.submit(set_up, tree) for tree in live}
@@ -7243,7 +7245,8 @@ WARM_MARGIN = 2.0    # warm only where the start-ups it saves come to twice its 
 WARM_NO_TEST = "^@@spry: no test has this name@@$"  # the self-check's: the file loads, no test runs
 WARM_MAP_OFF = [False]   # `run --before`: every survivor runs on all its files at the fork (the map's rule)
 # A test file that starts a child process: v8 coverage in the test's process cannot see a line run there.
-WARM_SPAWNS = re.compile(r"child_process|\bspawn(?:Sync)?\(|\bexec(?:Sync|File)?\(|\bfork\(|\bexeca\b|\bsubprocess\b")
+WARM_SPAWNS = re.compile(r"child_process|worker_threads|\bnew Worker\(|\bspawn(?:Sync)?\(|\bexec(?:Sync|File(?:Sync)?)\(|"
+                         r"(?<![.\w])exec\(|\bfork\(|\bexeca\b|\bsubprocess\b")
 # Words on a mutated line that bind a name: deleting one can change what a name means where the line never runs.
 WARM_BINDS = re.compile(r"(?:^|[^=!<>])=(?:$|[^=])|:=|\b(?:import|from|def|class|for|with|except|del|global|nonlocal|"
                         r"var|let|const|function|export|as)\b")
@@ -7457,6 +7460,7 @@ class Warm:
         self.unran: dict = {}                    # key → {fresh file: lines its main process never ran} (fresh-by-run)
         self.trials = warm_trials(project)
         self.force = False                       # warm-check: start every driver, paying or not
+        self.slots = 1                           # live slots sharing the plan's controls (`pays`)
         self.covering: set = set()               # map: keys whose first driver gathers coverage
         self.passed: set = set()                 # map: keys whose pass ran — a restarted driver gathers none
         self.include: list = []                  # map: the plan's sources, the only files coverage names
@@ -7595,14 +7599,15 @@ class Warm:
         red.update(baseline(self.project, {key: self.groups[key]}, self.table, self.timeout, self.tree,
                             lambda line: self.say(f"warm · {label} · cold {line}"), self.env))
 
-    def setup(self, groups: dict, red: dict, plan: list, unbased=()):
+    def setup(self, groups: dict, red: dict, plan: list, unbased=(), serve: dict | None = None):
         """For each group a warm runner serves: its driver, a warm baseline that must pass — and agree
         with the cold one where that ran — the files only a fresh driver sees, and the self-check. One
         driver at a time, every file at its committed state. A group in `unbased` skipped its cold
         baseline: it runs here if the group goes cold."""
         self.groups, self.unbased = dict(groups), set(unbased)
-        self.setup_each(groups, red, plan)
-        for key in groups:
+        serve = groups if serve is None else serve
+        self.setup_each(serve, red, plan)
+        for key in serve:
             if key not in self.proven:
                 self.cold_baseline(key, red)
 
@@ -7612,25 +7617,35 @@ class Warm:
         return os.path.join(self.project.root, ".spry", "falsify", "cover", slot, f"{key[0] + 1}-{folder}")
 
     def pass_(self, key, files: list) -> tuple:
-        """map: each test file once, alone, with coverage — the warm baseline and the map at once. A file
-        red with coverage runs again without: green, instrumentation broke it and it has no map; red, the
-        baseline is red."""
+        """map: each test file once, alone, with coverage, for the map; then all of them together without,
+        the warm baseline. A file red with coverage has no map, so it always runs."""
         cwd = in_tree(self.project, self.tree, key[1])
-        maps, red = {}, []
+        maps = {}
         for f in files:
             reply = self.ask(key, {"op": "cover", "file": os.path.realpath(os.path.join(self.tree, f)),
                                    "dir": self.cover_dir(key)})
-            outcome, _note = warm_outcome(reply, 1, False)
-            if outcome != "pass":
-                red.append(f)
-            elif reply.get("lcov"):
-                maps[f] = read_lcov_map(reply["lcov"], cwd)
+            if warm_outcome(reply, 1, False)[0] == "pass" and reply.get("lcov"):
+                maps[f] = read_lcov_map(reply["lcov"], cwd)  # red with coverage: no map for that file
         self.ask(key, {"op": "nocover"})
+        shutil.rmtree(native(self.cover_dir(key)), ignore_errors=True)
         self.passed.add(key)
         self.maps[key] = maps
-        if red:
-            return warm_outcome(self.run_raw(key, red), len(red), False)
-        return "pass", ""
+        # files that pass alone may not pass together (a shared table, a port): the baseline is all of them at once
+        return warm_outcome(self.run_raw(key, files), len(files), False)
+
+    def spawns(self, files: list, plan: list) -> bool:
+        """map: might a line run in another process or thread, where coverage cannot see it? The group's
+        test files, the project files they import by a relative path (up to 300), and the plan's sources."""
+        seen, todo = set(), list(files) + [e["file"] for e in plan]
+        while todo and len(seen) < 300:
+            rel = todo.pop()
+            if rel in seen:
+                continue
+            seen.add(rel)
+            if WARM_SPAWNS.search(read_or_empty(os.path.join(self.tree, rel))):
+                return True
+            todo.extend(imported_sources(self.project, rel))
+        return False
 
     def pays(self, key, files: list, plan: list) -> str:
         """Does this group's warm runner pay for itself in this plan? "" when it does, else why not — counted
@@ -7639,6 +7654,8 @@ class Warm:
         each file once more, with coverage. The tests citing criteria, run once unmutated, are left out:
         they are paid back by the controls they catch early (pulse-v2's SL-1205, 86 s → 58 s)."""
         runs = sum(1 for entry in plan if group_files(self.project, entry.get("_tests") or []).get(key))
+        if self.table[key[0]].get("parallel") is not False:  # the slots share these controls; a pinned group's are all here
+            runs = -(-runs // max(self.slots, 1))
         setup = 2 * WARM_START
         if key in self.covering:
             usual = usual_file_seconds(self.project)
@@ -7656,7 +7673,7 @@ class Warm:
             if key[0] not in self.commands or key in red:
                 continue
             started = time.time()
-            if self.include and not any(WARM_SPAWNS.search(read_or_empty(os.path.join(self.tree, f))) for f in files):
+            if self.include and not self.spawns(files, plan):
                 self.covering.add(key)
             why = "" if self.force or WARM_COMPARE[0] is not None else self.pays(key, files, plan)
             if why:
@@ -7712,7 +7729,8 @@ class Warm:
                 size = os.path.getsize(native(os.path.join(self.tree, test)))
             except OSError:
                 size = 0
-            return (file_seconds(usual, test) or 0, size)
+            seconds = file_seconds(usual, test)
+            return (seconds is None, seconds or 0, size)  # an untimed test after every timed one
 
         found = []
         for entry in plan:
@@ -7931,13 +7949,16 @@ def find_lines(path: str, find: str):
 
 
 def warm_slot(project: Project, table: list, commands: dict, tree: str, env: dict | None, timeout: int, writer, say,
-              groups: dict, red: dict, plan: list):
-    """A slot's warm runners, set up — or None when no runner in this plan runs warm."""
+              groups: dict, red: dict, plan: list, serve: dict | None = None, slots: int = 1):
+    """A slot's warm runners, set up — or None when no runner in this plan runs warm. `serve`: the groups
+    whose drivers start here (the rest of a parallel run's first slot holds the `"parallel": false` ones);
+    every warm group, served or not, runs its cold baseline here before this slot runs it cold."""
     if not any(key[0] in commands for key in groups):
         return None
     warm = Warm(project, table, commands, tree, env, timeout, writer, say)
+    warm.slots = slots
     try:
-        warm.setup(groups, red, plan, set(groups) - set(cold_first(groups, commands)))
+        warm.setup(groups, red, plan, set(groups) - set(cold_first(groups, commands)), serve)
     except BaseException:
         warm.close()
         raise
@@ -8132,7 +8153,7 @@ VITEST_DRIVER = r"""// spry's vitest driver (CH-165), written by spry from the t
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const PREFIX = '@@spry@@ ';
@@ -8373,12 +8394,13 @@ function evaluatedCode(file) {
 // when the source map gives it a place in the evaluated code and every such place has a count of 0.
 // Any file left out counts as run, whole.
 async function unran(files) {
-  const { result } = await profiler('Profiler.takePreciseCoverage');  // takes, and resets the counts
+  const { result } = await profiler('Profiler.takePreciseCoverage');
+  await profiler('Profiler.stopPreciseCoverage').catch(() => {});  // once is enough: the rest of the run unmeasured
   const scripts = new Map();
   for (const s of result) {
     if (!s.url.startsWith('file://')) continue;
     let file;
-    try { file = real(new URL(s.url).pathname); } catch { continue; }
+    try { file = real(fileURLToPath(s.url)); } catch { continue; }
     if (files.has(file)) (scripts.get(file) || scripts.set(file, []).get(file)).push(s);
   }
   await profiler('Debugger.enable');
@@ -8447,7 +8469,9 @@ for await (const line of rl) {
     }
     else if (msg.op === 'fresh') {
       const files = fresh();
-      say(profiler ? { fresh: [...files], unran: await unran(files) } : { fresh: [...files] });
+      const reply = profiler ? { fresh: [...files], unran: await unran(files) } : { fresh: [...files] };
+      profiler = null;  // measured once, after the warm baseline; a later `fresh` says only the files
+      say(reply);
     }
     else say({ error: `unknown op ${msg.op}` });
   } catch (e) {
