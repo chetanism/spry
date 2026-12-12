@@ -56,7 +56,20 @@ def in_line_endings(data: bytes, snippet: str) -> str:
     return snippet.replace("\r\n", "\n").replace("\n", "\r\n") if b"\r\n" in data else snippet
 
 
+WARM_TRIALS = ("fresh-by-run", "map")
+
+
+def warm_trials(project: Project) -> set:
+    """`falsify.experimental`: the warm runner's trials this project turned on (CH-167, CH-168). Each is
+    off unless named, and taking its name out puts the run back as it was."""
+    given = project.config.get("falsify", {}).get("experimental") or []
+    if not isinstance(given, list) or any(t not in WARM_TRIALS for t in given):
+        raise PlanError(f"falsify.experimental lists warm-runner trials, of {', '.join(WARM_TRIALS)}: {json.dumps(given)}")
+    return set(given)
+
+
 def runners(project: Project) -> list:
+    warm_trials(project)
     table = project.config.get("falsify", {}).get("runners") or []
     if not table:
         raise PlanError("spry.config.json has no falsify.runners — say how to run a list of test files")
@@ -734,6 +747,9 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
     `caught` only when a test failed: a run that broke before any test did proves nothing. `warm`: the
     slot's warm runners (CH-165), which run the groups they are ready for."""
     outcomes, notes = [], []
+    if warm is not None and warm.left_out(entry):  # map: no test file ran its lines, so none can notice it
+        warm.say(f"map · `{entry['control']}` — no test ran its lines: survived, not run")
+        return "survived", ""
     if entry.get("names"):  # the tests a change touched, by name: a catch there spares the whole files
         named = []
         for key, files in group_files(project, entry.get("_tests") or []).items():
@@ -753,7 +769,8 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
     elif warm is not None:  # on a warm runner, the tests citing its criteria first — when they pass unmutated
         ids = warm_ids(project, entry["expect"])
         for key, files in group_files(project, entry.get("_tests") or []).items() if ids else ():
-            if key not in red and warm.ready(key) and warm.cites_green(key, files, ids):
+            files = warm.narrow(key, files)
+            if files and key not in red and warm.ready(key) and warm.cites_green(key, files, ids):
                 outcome, tail = run_group(project, table, key, files, timeout, root, env, warm, cite=ids)
                 if outcome == "fail":
                     return "caught", ""
@@ -765,6 +782,10 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
                 outcomes.append("unreliable")
                 notes.append(red[key])
                 continue
+            if warm is not None:
+                files = warm.narrow(key, files)
+                if not files:  # map: no file of this group ran the control's lines in this tier
+                    continue
             outcome, tail = run_group(project, table, key, files, timeout, root, env, warm)
             outcomes.append({"fail": "caught", "pass": "survived"}.get(outcome, "unreliable"))
             if outcome == "timeout":
@@ -1182,6 +1203,7 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
                     else (entry, got[1], got[2])
                 resolved.add(n)
 
+    WARM_MAP_OFF[0] = True  # a test the branch removed may be what reached a line: every file runs at the fork
     try:
         with term_as_interrupt(), heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
             jobs = jobs_for(project, jobs, len(plan))
@@ -1207,6 +1229,8 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
                 here(ran)
     except KeyboardInterrupt:
         stopped = True
+    finally:
+        WARM_MAP_OFF[0] = False
     for n, _e in again:  # the time was up, or the run stopped: a row that blocks, which the next run checks again
         if n not in resolved:
             out[n] = (results[n][0], "survived", PENDING.format(ref=ref))
@@ -2893,6 +2917,7 @@ def cmd_falsify(project, args) -> int:
                      **({"waited": waited} if waited >= 0.1 else {}),
                      **({"cpu": round(spent - cpu, 1)} if cpu is not None and spent is not None else {}),
                      **({"mode": dict(sorted(WARM_MODES.items()))} if WARM_MODES else {}),
+                     **({"trials": sorted(warm_trials(project))} if WARM_MODES and warm_trials(project) else {}),
                      **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
             claim_touch(project)
     except PlanError as e:

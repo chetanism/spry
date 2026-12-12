@@ -1,6 +1,6 @@
 {
   "spry": "0.121.0",
-  "spry_baseline": "CH-166",
+  "spry_baseline": "CH-168",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -72,6 +72,7 @@
     "runners": [
       {"match": ["<glob of test files>"], "cwd": "package", "command": "<runner with fail-fast flag> {files}", "named": "", "warm": "", "coverage": "", "coverage_named": ""}
     ],
+    "experimental": [],
     "coverage": {"command": "", "named": "", "lcov": ""}
   },
   "pace": {
