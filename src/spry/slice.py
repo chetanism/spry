@@ -488,7 +488,7 @@ def step_fix_first(project: Project, paths: list, say) -> None:
         command = fix.replace("{files}", " ".join(shell_quote(p) for p in here))
         at = time.time()
         done = subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
+                              encoding="utf-8", errors="replace")
         if done.returncode != 0:
             say(f"✗ {name}, fix · {time.time() - at:.1f}s — {command}")
             say("\n".join("  " + line for line in (done.stdout + done.stderr).rstrip().split("\n")[-10:]))

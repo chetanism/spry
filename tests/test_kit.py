@@ -69,6 +69,64 @@ class Draw(unittest.TestCase):
         self.assertEqual(out.stdout.strip(), spry.draw("abc", "3", ["a", "b", "c"], "pick")[0])
 
 
+from unittest import mock  # noqa: E402
+
+
+class WindowsShell(unittest.TestCase):
+    """Which shell a configured command runs in on Windows (CH-169), found on any machine."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        for patcher in (mock.patch.object(spry, "BASH", []), mock.patch.dict(os.environ, {"SPRY_SHELL": ""})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def file(self, *parts):
+        path = os.path.join(self.dir, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w", encoding="utf-8").close()
+        return path
+
+    def found(self, which):
+        with mock.patch.object(spry.shutil, "which", lambda name: which.get(name)):
+            return spry.windows_bash()
+
+    def test_git_for_windows_bash_is_found_beside_git(self):
+        git = self.file("Git", "cmd", "git.exe")
+        bash = self.file("Git", "bin", "bash.exe")
+        self.assertEqual(self.found({"git": git}), bash)
+
+    def test_wsl_bash_is_never_taken_and_without_a_bash_it_is_cmd(self):
+        wsl = self.file("Windows", "System32", "bash.exe")
+        self.assertEqual(self.found({"bash": wsl}), "")
+        spry.BASH.clear()
+        self.assertEqual(self.found({}), "")
+
+    def test_spry_shell_names_another_or_cmd_and_a_missing_file_stops(self):
+        own = self.file("tools", "bash.exe")
+        with mock.patch.dict(os.environ, {"SPRY_SHELL": f'"{own}"'}):
+            self.assertEqual(self.found({}), own, "the quotes a cmd user adds are taken off")
+        spry.BASH.clear()
+        with mock.patch.dict(os.environ, {"SPRY_SHELL": "cmd.exe"}):
+            self.assertEqual(self.found({"git": self.file("Git", "cmd", "git.exe"), "bash": own}), "")
+        spry.BASH.clear()
+        with mock.patch.dict(os.environ, {"SPRY_SHELL": os.path.join(self.dir, "nope.exe")}):
+            with self.assertRaises(SystemExit) as stopped:
+                self.found({})
+        self.assertIn("is not a file", str(stopped.exception))
+
+    def test_a_command_runs_in_bash_on_windows_and_in_sh_elsewhere(self):
+        self.assertEqual(spry.shell("a; b"), {"args": "a; b", "shell": True} if os.name != "nt" else spry.shell("a; b"))
+        spry.BASH.append("C:/Git/bin/bash.exe")
+        with mock.patch.object(spry.os, "name", "nt"):
+            self.assertEqual(spry.shell("a; b"), {"args": ["C:/Git/bin/bash.exe", "-c", "a; b"], "shell": False})
+            self.assertEqual(spry.shell_quote("tests/a b.py"), "'tests/a b.py'", "bash takes POSIX quoting")
+        spry.BASH[0] = ""
+        with mock.patch.object(spry.os, "name", "nt"):
+            self.assertEqual(spry.shell("a; b"), {"args": "a; b", "shell": True}, "cmd.exe, as shell=True runs it")
+
+
 class Windows(unittest.TestCase):
     """The Windows paths, taken on any machine by setting `spry.WINDOWS`."""
 
