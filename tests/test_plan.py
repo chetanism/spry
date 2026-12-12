@@ -462,7 +462,7 @@ class New(Base):
         self.assertIn("# Checks · S-1 · Title of S-1", text)
         self.assertIn("### TS-1-1 · <short name>", text, "the first scenario gets its ID")
         conv = spry.new_item(p, "convention", None, "Domain code")
-        self.assertEqual(os.path.relpath(conv, t.root), "spry/knowledge/conventions/domain-code.md")
+        self.assertEqual(os.path.relpath(conv, t.root).replace(os.sep, "/"), "spry/knowledge/conventions/domain-code.md")
         self.assertTrue(os.path.isfile(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md")))
         ext = spry.new_item(p, "external", None, "Lookups are rate-limited", dependency="Open Library", today="2026-10-08")
         self.assertEqual(os.path.relpath(ext, t.root), "spry/knowledge/external/open-library/lookups-are-rate.md")

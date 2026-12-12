@@ -567,7 +567,7 @@ class Falsify(unittest.TestCase):
         config["falsify"]["setup"] = "python3 -c \"raise SystemExit('the old name is not used')\""
         config["worktrees"] = {"setup": "python3 -c \"import os; e = os.environ; open('.slot-' + e['SPRY_FALSIFY_SLOT'], 'w'); "
                                "open('LOG', 'a').write(e['SPRY_WORKTREE'] + '/' + e['SPRY_WORKTREE_NAME'] + '/' "
-                               "+ e['SPRY_FALSIFY_SLOT'] + '\\n')\"".replace("LOG", log)}
+                               "+ e['SPRY_FALSIFY_SLOT'] + '\\n')\"".replace("LOG", log.replace(os.sep, "/"))}
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         self.commit("worktrees.setup")
@@ -1395,8 +1395,9 @@ class Falsify(unittest.TestCase):
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
-        config["checks"] = {"fast": [{"name": "lint", "run": fast.replace("LOG", log)}]}
-        config["tests"]["affected"] = f"{affected} && echo t >> {log}"
+        slashed = log.replace(os.sep, "/")  # bash takes `\` as an escape
+        config["checks"] = {"fast": [{"name": "lint", "run": fast.replace("LOG", slashed)}]}
+        config["tests"]["affected"] = f"{affected} && echo t >> {slashed}"
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         with open(self.slice_doc, encoding="utf-8") as handle:
@@ -2255,7 +2256,7 @@ class Controls(unittest.TestCase):
         self.assertEqual(result[0], "unreliable")
 
     def test_pnpm_package_links_resolve_inside_the_worktree(self):
-        root = tempfile.mkdtemp()
+        root = os.path.realpath(tempfile.mkdtemp())  # Windows: the long name, not RUNNER~1
         self.addCleanup(rmtree, root)
         main, tree = os.path.join(root, "main"), os.path.join(root, "tree")
         for folder in ("main/node_modules/.pnpm", "main/packages/dom", "main/apps/api/node_modules",
@@ -2264,8 +2265,8 @@ class Controls(unittest.TestCase):
         os.symlink("../../../packages/dom", os.path.join(main, "apps/api/node_modules/dom"))
         spry.borrow(os.path.join(main, "apps/api/node_modules"), os.path.join(tree, "apps/api/node_modules"),
                     "apps/api/node_modules", True)
-        self.assertTrue(os.path.samefile(os.path.join(tree, "apps/api/node_modules/dom"),
-                                         os.path.join(tree, "packages/dom")))
+        self.assertEqual(os.path.realpath(os.path.join(tree, "apps/api/node_modules/dom")),
+                         os.path.realpath(os.path.join(tree, "packages/dom")))
 
 
 if __name__ == "__main__":

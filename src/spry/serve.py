@@ -886,14 +886,16 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
                                                            f"{head}<pre><code>{html.escape(text)}</code></pre>"), {}
     query = parse_qs(url.query)
     hide = ({m.id for m in project.top} - set(query.get("show", []))) if "pick" in query else set()
-    for name, make, _required in (block_makers(project) if makers is None else makers).get(doc, []):
+    same = lambda p: os.path.normcase(os.path.normpath(p))  # noqa: E731 — Windows: `/` and `\` name one file
+    makers = {same(k): v for k, v in (block_makers(project) if makers is None else makers).items()}
+    for name, make, _required in makers.get(same(doc), []):
         if name == "backlog" and hide:
             make = lambda: backlog_block(project, doc, hide=hide)  # noqa: E731
         made = make()
-        if name == "backlog" and doc == os.path.join(project.spry, "BACKLOG.md"):
+        if name == "backlog" and same(doc) == same(os.path.join(project.spry, "BACKLOG.md")):
             made = backlog_times(project, made)   # this clone's hint, rendered only: never in the file
         text = replace_block(text, name, made) or text
-    item = next((i for i in project.items.values() if i.doc == doc), None)
+    item = next((i for i in project.items.values() if same(i.doc) == same(doc)), None)
     fm, start, _ = parse_front_matter(text)
     body = "\n".join(text.split("\n")[start:]) if fm is not None else text
     meta = serve_meta(project, item, repo) if item else ""
