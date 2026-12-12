@@ -334,7 +334,8 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
             command = runner_command(project, table[index], cwd, group)
             label = f"failed files{'' if cwd == project.root else ' in ' + os.path.relpath(cwd, project.root).replace(os.sep, '/')}"
             started = time.time()
-            done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True)
+            done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             say(f"{'✓' if done.returncode == 0 else '✗'} {label} · {time.time() - started:.1f}s")
             seen["steps"].append([label, round(time.time() - started, 1), done.returncode == 0])
             if done.returncode != 0:
@@ -461,7 +462,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                      left=None if name not in usual or None in later else usual[name] + sum(later))
             say(f"→ {name}" + (f" · usually {duration(usual[name])}" if name in usual else ""))
             started = time.time()
-            done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True)
+            done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
             if done.returncode != 0 and name == "affected tests" and retry and retry_when.search(done.stdout + done.stderr):
                 # A test that times out under load and passes on a quiet machine is load, not code.
@@ -469,7 +471,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 say(f"  timed out under load — once more, quietly: {retry}")
                 seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
                 started = time.time()
-                done = subprocess.run(retry, shell=True, cwd=project.root, capture_output=True, text=True)
+                done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
                 say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])

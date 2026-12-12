@@ -382,7 +382,7 @@ def pace_read_log(path: str, away: float, suite: list) -> dict:
                     background.add(block.get("id"))
                     kind = "tool"
                 head = pace_head(command) or block.get("name", "")
-                if PACE_KNOWLEDGE.search(str(given.get("file_path", "")) if block.get("name") == "Read" else
+                if PACE_KNOWLEDGE.search(str(given.get("file_path", "")).replace("\\", "/") if block.get("name") == "Read" else
                                          command if block.get("name") == "Bash" and pace_bash_reads(command) else ""):
                     knowledge.add(block.get("id"))
                 gate_fast = ("--fast" in command or "--failed" in command) if kind == "gate" else None

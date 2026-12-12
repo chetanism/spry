@@ -29,7 +29,7 @@ class Issues(Base):
         spry.link_issue(t.project(), "S-1", "#5")
         path = spry.link_issue(t.project(), "S-1", "5")
         spry.link_issue(t.project(), "S-1", "6")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             self.assertIn("issues: [5, 6]\n", handle.read())
         with self.assertRaises(SystemExit):
             spry.link_issue(t.project(), "S-1", "next")

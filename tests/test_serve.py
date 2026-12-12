@@ -231,7 +231,7 @@ class Serve(Base):
     def test_nothing_outside_the_project_or_hidden(self):
         t = self.tree(**{".env": "SECRET=1"})
         os.makedirs(os.path.join(t.root, ".git"))
-        with open(os.path.join(t.root, ".git", "config"), "w") as handle:
+        with open(os.path.join(t.root, ".git", "config"), "w", encoding="utf-8") as handle:
             handle.write("x")
         os.symlink(os.path.join(t.root, ".git"), os.path.join(t.root, "gitlink"))
         os.symlink(os.path.join(t.root, ".env"), os.path.join(t.root, "envlink"))

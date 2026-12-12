@@ -68,7 +68,7 @@ class Pace(Base):
                  {"command": "falsify", "at": T0 + 1299, "seconds": 55, "waited": 30, "controls": 1},
                  {"command": "gate", "at": T0 + 2000, "seconds": 60, "waited": 40, "ok": True, "steps": []}]
         os.makedirs(os.path.join(t.root, ".spry", "pace"))
-        with open(os.path.join(t.root, ".spry", "pace", "steps.jsonl"), "w") as handle:
+        with open(os.path.join(t.root, ".spry", "pace", "steps.jsonl"), "w", encoding="utf-8") as handle:
             handle.write("".join(json.dumps({"branch": "sl-1-a", **step}) + "\n" for step in steps))
         p = t.project()
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
@@ -231,7 +231,7 @@ class Pace(Base):
         config = os.path.join(t.root, "spry", "spry.config.json")
         for n, (edit, when) in enumerate([(lambda c: {"spry": "0.200.0", **c}, "2026-09-02T12:00:00"),
                                           (lambda c: {**c, "pace": {"away": 31}}, "2026-09-02T13:00:00")]):
-            with open(config) as handle:
+            with open(config, encoding="utf-8") as handle:
                 data = json.load(handle)
             with open(config, "w", encoding="utf-8") as handle:
                 json.dump(edit(data), handle, indent=2)
@@ -296,7 +296,7 @@ class Pace(Base):
         t = self.tree()
         path = self.log(t, "a", self.spent())
         os.makedirs(os.path.join(path[:-6], "subagents"))
-        with open(os.path.join(path[:-6], "subagents", "agent-1.jsonl"), "w") as handle:
+        with open(os.path.join(path[:-6], "subagents", "agent-1.jsonl"), "w", encoding="utf-8") as handle:
             handle.write("".join(json.dumps(r) + "\n" for r in [
                 said(34, "build step 1", origin=None), used(reply(36), "s1", input_tokens=3000, output_tokens=400)]))
         d = spry.pace_read_log(path, 1800, [])["branches"]["sl-1-a"]
@@ -341,7 +341,7 @@ class Pace(Base):
                 {"command": "gate", "ok": False, "red": {"lint": {"eslint(no-shadow)": 1}, "types": {"TS2345": 1}}},
                 {"command": "gate", "ok": False, "red": {"types": {"TS2345": 1}}},
                 {"command": "gate", "ok": False, "red": {"types": {"TS2345": 1}}}]
-        with open(os.path.join(home, "steps.jsonl"), "w") as handle:
+        with open(os.path.join(home, "steps.jsonl"), "w", encoding="utf-8") as handle:
             handle.write("".join(json.dumps(r) + "\n" for r in rows) + "not json\n")
         out = spry.brief(p, "SL-1", skill="slice-build")
         self.assertIn("## Rules that failed the checks most\n\nIn this project's last 6 gates.", out)
@@ -454,7 +454,7 @@ class Pace(Base):
         t = self.tree()
         path = self.log(t, "a", [said(0, "go")] + self.launched(10, "a", "r1", "Review SL-1") + [reply(20), reply(30_000)])
         self.subagent(path, "r1", "Review SL-1", 11, 611)
-        with open(os.path.join(path[:-6], "subagents", "agent-r1.jsonl"), "a") as handle:
+        with open(os.path.join(path[:-6], "subagents", "agent-r1.jsonl"), "a", encoding="utf-8") as handle:
             handle.write(json.dumps(reply(20_000)) + "\n" + json.dumps(reply(20_300)) + "\n")
         agents = spry.pace_read_log(path, 1800, [])["agents"]
         self.assertEqual(agents[0][1], 600 + 300, "the five-hour gap is left out")
@@ -516,13 +516,13 @@ class Pace(Base):
     def subagent(self, path, agent, description, first, last, **usage):
         folder = os.path.join(path[:-6], "subagents")
         os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, f"agent-{agent}.jsonl"), "w") as handle:
+        with open(os.path.join(folder, f"agent-{agent}.jsonl"), "w", encoding="utf-8") as handle:
             # A record at least every ten minutes, as a working agent writes: a longer gap is time away.
             handle.write("".join(json.dumps(r) + "\n" for r in [said(first, "your task", origin=None)]
                                  + [reply(at) for at in range(first + 600, last, 600)]
                                  + [used(reply(last), f"u-{agent}", **usage)]))
         if description:
-            with open(os.path.join(folder, f"agent-{agent}.meta.json"), "w") as handle:
+            with open(os.path.join(folder, f"agent-{agent}.meta.json"), "w", encoding="utf-8") as handle:
                 json.dump({"agentType": "general-purpose", "description": description}, handle)
 
     def test_a_wait_for_its_own_subagent_is_not_another_session(self):
@@ -580,7 +580,7 @@ class Pace(Base):
                  {"command": "gate", "at": 3, "seconds": 90, "ok": False, "fast": False, "tests": True,
                   "steps": [["lint", 5, True], ["affected tests", 80, False]]}]
         os.makedirs(os.path.join(t.root, ".spry", "pace"))
-        with open(os.path.join(t.root, ".spry", "pace", "steps.jsonl"), "w") as handle:
+        with open(os.path.join(t.root, ".spry", "pace", "steps.jsonl"), "w", encoding="utf-8") as handle:
             handle.write("".join(json.dumps({"branch": "sl-1-a", **step}) + "\n" for step in steps))
         p = t.project()
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
@@ -700,7 +700,7 @@ class Pace(Base):
                  {"command": "gate", "at": 5, "seconds": 70, "ok": True, "fast": False, "tests": True, "code": "y", "steps": []},
                  {"command": "gate", "at": 6, "seconds": 9, "ok": True, "fast": True, "tests": False, "steps": []}]
         os.makedirs(os.path.join(t.root, ".spry", "pace"))
-        with open(os.path.join(t.root, ".spry", "pace", "steps.jsonl"), "w") as handle:
+        with open(os.path.join(t.root, ".spry", "pace", "steps.jsonl"), "w", encoding="utf-8") as handle:
             handle.write("".join(json.dumps({"branch": "sl-1-a", **step}) + "\n" for step in steps))
         p = t.project()
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
@@ -745,10 +745,10 @@ class Pace(Base):
         slices = {s["id"]: s for s in [one(1, 200, 100_000, []), one(2, 900, 300_000, [["B-1", "major"]]), one(3, 2000, 400_000, [])]}
         self.assertNotIn("Limits loosened", spry.pace_page(self.tree().project(), slices), "the defaults are no finding")
         t = self.tree()
-        config = json.loads(open(os.path.join(t.root, "spry/spry.config.json")).read())
+        config = json.loads(open(os.path.join(t.root, "spry/spry.config.json"), encoding="utf-8").read())
         config["slices"] = {"fresh_context": 1_000_000, "steps": {"max_lines": 2500}}
         config["hooks"] = {"check_edit": False}
-        open(os.path.join(t.root, "spry/spry.config.json"), "w").write(json.dumps(config))
+        open(os.path.join(t.root, "spry/spry.config.json"), "w", encoding="utf-8").write(json.dumps(config))
         page = spry.pace_page(t.project(), slices)
         self.assertIn("- `slices.fresh_context` is 1000000 — spry ships 150000: 2 of 3 slices peaked above the default, "
                       "median peak 300k; no session is told to start fresh", page)
@@ -756,7 +756,7 @@ class Pace(Base):
                       "1 bug filed later (0.50 a slice), against 0 bugs filed later (0.00 a slice) in the rest", page)
         self.assertIn("- hooks switched off: `hooks.check_edit`", page)
         config["slices"] = {"fresh_context": 0, "steps": {"max_lines": 0}}
-        open(os.path.join(t.root, "spry/spry.config.json"), "w").write(json.dumps(config))
+        open(os.path.join(t.root, "spry/spry.config.json"), "w", encoding="utf-8").write(json.dumps(config))
         page = spry.pace_page(t.project(), slices)
         self.assertIn("`slices.fresh_context` is off (0)", page)
         self.assertIn("`slices.steps.max_lines` is off (0)", page)
@@ -814,7 +814,7 @@ class Pace(Base):
             self.assertEqual(spry.pace(t.project(), say=said.append, summary=True), 0)
         self.assertIn("## By size", said[0])
         self.assertIn(".spry/view/pace.md", said[1])
-        with open(os.path.join(t.root, ".spry/view/pace.md")) as handle:
+        with open(os.path.join(t.root, ".spry/view/pace.md"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), page, "the whole page is still written")
 
 

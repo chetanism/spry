@@ -351,10 +351,42 @@ def natural_key(name: str):
 WINDOWS = os.name == "nt"  # a name, so tests can take the Windows paths on any machine
 
 
+BASH = []  # Windows: the POSIX shell configured commands run in, once found ("" when there is none)
+
+
+def windows_bash() -> str:
+    r"""Windows: Git for Windows' bash — configured commands are written for a POSIX shell (`a; b`,
+    `$VAR`, `$(…)`, the template's own `$(git rev-parse --show-toplevel)`). `SPRY_SHELL` names another.
+    Never `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
+    if not BASH:
+        found = os.environ.get("SPRY_SHELL", "")
+        if not found:
+            git_exe = shutil.which("git") or ""
+            top = os.path.dirname(os.path.dirname(git_exe))  # …\Git\cmd\git.exe → …\Git
+            for candidate in (os.path.join(top, "bin", "bash.exe"), os.path.join(top, "usr", "bin", "bash.exe")):
+                if git_exe and os.path.isfile(candidate):
+                    found = candidate
+                    break
+        if not found:
+            which = shutil.which("bash") or ""
+            if which and "system32" not in which.lower() and "windowsapps" not in which.lower():
+                found = which
+        BASH.append(found)
+    return BASH[0]
+
+
+def shell(command: str) -> dict:
+    """How subprocess runs a configured command: `subprocess.run(**shell(command), …)`. sh on POSIX;
+    on Windows bash when there is one (`windows_bash`), else cmd.exe as `shell=True` does."""
+    if os.name == "nt" and windows_bash():
+        return {"args": [windows_bash(), "-c", command], "shell": False}
+    return {"args": command, "shell": True}
+
+
 def shell_quote(arg: str) -> str:
-    """One argument for `shell=True`: POSIX quoting for sh, double quotes for cmd.exe, which takes
-    single quotes literally."""
-    if not WINDOWS:
+    """One argument for a configured command's shell: POSIX quoting for sh and bash, double quotes
+    for cmd.exe, which takes single quotes literally."""
+    if not WINDOWS or (os.name == "nt" and windows_bash()):
         return shlex.quote(arg)
     if "%" in arg or '"' in arg:  # cmd expands %…% even inside quotes
         raise PlanError(f"cmd.exe cannot be given {arg} safely — rename it without % or \"")
@@ -1489,7 +1521,10 @@ def check(project: Project):
 # ---------------------------------------------------------------- index
 
 def link(from_doc: str, item: Item) -> str:
-    target = os.path.relpath(item.doc, os.path.dirname(from_doc)).replace(os.sep, "/")
+    try:
+        target = os.path.relpath(item.doc, os.path.dirname(os.path.abspath(from_doc))).replace(os.sep, "/")
+    except ValueError:  # Windows: on another drive, where no relative path reaches
+        target = os.path.abspath(item.doc).replace(os.sep, "/")
     return f"[{item.label}]({target})"
 
 
@@ -4796,7 +4831,8 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
     out = []
     if after:
         with contextlib.suppress(OSError, subprocess.SubprocessError):
-            done = subprocess.run(after, shell=True, input=given, capture_output=True, text=True, timeout=4)
+            done = subprocess.run(**shell(after), input=given, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=4)
             out += [line for line in done.stdout.rstrip("\n").split("\n") if line]
     here = (payload.get("workspace") or {}).get("current_dir") or payload.get("cwd") or os.getcwd()
     with contextlib.suppress(Exception):
@@ -4820,7 +4856,7 @@ def statusline_install(project: Project, remove: bool = False) -> list:
     `remove` puts back what was there."""
     common = git(project.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
     top = os.path.dirname(common) if os.path.basename(common) == ".git" else project.root
-    path = os.path.join(top, ".claude", "settings.local.json")
+    path = os.path.normpath(os.path.join(top, ".claude", "settings.local.json")).replace(os.sep, "/")
     kept = os.path.join(pace_root(project), ".spry", "statusline.json")
     try:
         settings = json.loads(read(path)) if os.path.isfile(native(path)) else {}
@@ -4873,7 +4909,7 @@ def run_command(command: str, cwd: str, timeout: int, env: dict | None = None):
     """(exit code, or None on a timeout; output). Its own process group, so a timeout or Ctrl-C
     stops the command's children too (pnpm → vitest workers) — none may keep running against a
     mutated file."""
-    proc = subprocess.Popen(command, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    proc = subprocess.Popen(**shell(command), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", start_new_session=True,
                             env={**os.environ, **env} if env else None)
     try:
@@ -7279,7 +7315,7 @@ class Driver:
 
     def __init__(self, command: str, cwd: str, env: dict | None):
         import queue
-        self.proc = subprocess.Popen(command, shell=True, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(**shell(command), cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1,
                                      start_new_session=True, env={**os.environ, **env} if env else None)
         self.replies = queue.Queue()
@@ -12237,7 +12273,7 @@ def run_session(project: Project, conf: dict, phase: str, prompt: str, resume: s
     command += conf["args"]
     started = time.time()
     try:
-        done = subprocess.run(command, cwd=native(project.root), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        done = subprocess.run(command, cwd=project.root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                               timeout=conf["timeout"] * 60, env={**os.environ, RUN_ENV: "1"})
     except FileNotFoundError:
         return {"error": f"`{conf['command'][0]}` is not on the PATH — `run.command` names the agent's command"}
@@ -12437,7 +12473,8 @@ def step_fix(project: Project, paths: list, said: list, say) -> bool:
                 continue
             command = fixes[name].replace("{files}", " ".join(shell_quote(p) for p in here))
             at = time.time()
-            done = subprocess.run(command, shell=True, cwd=project.root, capture_output=True, text=True)
+            done = subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             if done.returncode != 0:
                 say(f"✗ {name}, fix · {time.time() - at:.1f}s — {command}")
                 say("\n".join("  " + line for line in (done.stdout + done.stderr).rstrip().split("\n")[-10:]))
@@ -12467,7 +12504,8 @@ def step_fix_first(project: Project, paths: list, say) -> None:
     for name, fix in fixes.items():
         command = fix.replace("{files}", " ".join(shell_quote(p) for p in here))
         at = time.time()
-        done = subprocess.run(command, shell=True, cwd=project.root, capture_output=True, text=True)
+        done = subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
         if done.returncode != 0:
             say(f"✗ {name}, fix · {time.time() - at:.1f}s — {command}")
             say("\n".join("  " + line for line in (done.stdout + done.stderr).rstrip().split("\n")[-10:]))
@@ -13316,7 +13354,8 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
             command = runner_command(project, table[index], cwd, group)
             label = f"failed files{'' if cwd == project.root else ' in ' + os.path.relpath(cwd, project.root).replace(os.sep, '/')}"
             started = time.time()
-            done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True)
+            done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             say(f"{'✓' if done.returncode == 0 else '✗'} {label} · {time.time() - started:.1f}s")
             seen["steps"].append([label, round(time.time() - started, 1), done.returncode == 0])
             if done.returncode != 0:
@@ -13443,7 +13482,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                      left=None if name not in usual or None in later else usual[name] + sum(later))
             say(f"→ {name}" + (f" · usually {duration(usual[name])}" if name in usual else ""))
             started = time.time()
-            done = subprocess.run(command, shell=True, cwd=cwd, capture_output=True, text=True)
+            done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
             if done.returncode != 0 and name == "affected tests" and retry and retry_when.search(done.stdout + done.stderr):
                 # A test that times out under load and passes on a quiet machine is load, not code.
@@ -13451,7 +13491,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 say(f"  timed out under load — once more, quietly: {retry}")
                 seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
                 started = time.time()
-                done = subprocess.run(retry, shell=True, cwd=project.root, capture_output=True, text=True)
+                done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
                 say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
@@ -14125,7 +14166,7 @@ def pace_read_log(path: str, away: float, suite: list) -> dict:
                     background.add(block.get("id"))
                     kind = "tool"
                 head = pace_head(command) or block.get("name", "")
-                if PACE_KNOWLEDGE.search(str(given.get("file_path", "")) if block.get("name") == "Read" else
+                if PACE_KNOWLEDGE.search(str(given.get("file_path", "")).replace("\\", "/") if block.get("name") == "Read" else
                                          command if block.get("name") == "Bash" and pace_bash_reads(command) else ""):
                     knowledge.add(block.get("id"))
                 gate_fast = ("--fast" in command or "--failed" in command) if kind == "gate" else None

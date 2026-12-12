@@ -45,9 +45,9 @@ class Worktrees(Base):
         self.assertIn(f"{name} · index 1 · `alt1` at main · set up", out)
         self.assertEqual(self.git_in(tree, "branch", "--show-current").strip(), "alt1")
         self.assertEqual(self.git_in(tree, "rev-parse", "HEAD"), self.git_in(self.root, "rev-parse", "main"))
-        with open(os.path.join(tree, ".setup-seen")) as handle:
+        with open(os.path.join(tree, ".setup-seen"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), f"1 {name} -", "the set-up sees its index and name, and no slot")
-        with open(os.path.join(tree, ".env.example")) as handle:
+        with open(os.path.join(tree, ".env.example"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "PORT=1\n", "worktrees.share is copied in")
         self.assertEqual(self.run_tool("worktree", "new", "second")[0], 0)
         code, out = self.run_tool("worktree", "new", "third")
@@ -57,7 +57,7 @@ class Worktrees(Base):
 
     def test_a_failed_setup_says_so_and_keeps_the_worktree(self):
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["worktrees"]["setup"] = "python3 -c \"import sys; sys.exit('no database server')\""
         with open(path, "w", encoding="utf-8") as handle:
@@ -98,7 +98,7 @@ class Worktrees(Base):
         with unittest.mock.patch.dict(os.environ, {"SPRY_SESSION_PID": str(other)}):
             self.run_tool("worktree", "claim", "one")
         record = os.path.join(self.root, ".spry", "worktrees", "one.json")
-        with open(record) as handle:
+        with open(record, encoding="utf-8") as handle:
             data = json.load(handle)
         data["claim"]["at"] -= 13 * 3600
         with open(record, "w", encoding="utf-8") as handle:
@@ -116,11 +116,11 @@ class Worktrees(Base):
         self.run_tool("worktree", "new", "one")
         tree = self.path("one")
         self.git_in(tree, "switch", "-qc", "sl-1-a")
-        with open(os.path.join(tree, "src", "b.ts"), "w") as handle:
+        with open(os.path.join(tree, "src", "b.ts"), "w", encoding="utf-8") as handle:
             handle.write("x\n")
         self.git_in(tree, "add", "-A")
         self.git_in(tree, "commit", "-qm", "work")
-        with open(os.path.join(tree, "src", "b.ts"), "w") as handle:
+        with open(os.path.join(tree, "src", "b.ts"), "w", encoding="utf-8") as handle:
             handle.write("y\n")
         code, out = self.run_tool("worktree", "home", root=tree)
         self.assertEqual(code, 1)
@@ -164,11 +164,11 @@ class Worktrees(Base):
         tree = self.path("one")
         self.run_tool("worktree", "claim", "one")
         record = os.path.join(self.root, ".spry", "worktrees", "one.json")
-        with open(record) as handle:
+        with open(record, encoding="utf-8") as handle:
             before = json.load(handle)["claim"]["at"]
         time.sleep(0.15)
         self.run_tool("gate", "--fast", root=tree)
-        with open(record) as handle:
+        with open(record, encoding="utf-8") as handle:
             self.assertGreater(json.load(handle)["claim"]["at"], before, "a worktree that works keeps its claim")
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "progress")), "no log is written")
 
@@ -178,7 +178,7 @@ class Worktrees(Base):
         self.run_tool("worktree", "claim", "one")
         doc = os.path.join(tree, S, "SL-1-a.md")
         steps = "### Steps\n\n#### Step 1 · Routes\n\nCovers: AC-1\n\n#### Step 2 · Page\n\nCovers: AC-1\n"
-        with open(doc) as handle:
+        with open(doc, encoding="utf-8") as handle:
             text = handle.read().replace("state: closed", "state: open").replace("### Plan\n", "### Plan\n\n" + steps)
         self.git_in(tree, "switch", "-qc", "sl-1-a")
         with open(doc, "w", encoding="utf-8") as handle:
@@ -189,7 +189,7 @@ class Worktrees(Base):
         folder = os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(tree).rstrip(os.sep)))
         os.makedirs(folder)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 120))
-        with open(os.path.join(folder, "s.jsonl"), "w") as handle:
+        with open(os.path.join(folder, "s.jsonl"), "w", encoding="utf-8") as handle:
             handle.write(json.dumps({"type": "assistant", "timestamp": stamp, "requestId": "r1", "message": {
                 "stop_reason": "tool_use", "usage": {"input_tokens": 42000, "output_tokens": 10},
                 "content": [{"type": "tool_use", "id": "t1", "name": "AskUserQuestion", "input": {}}]}}) + "\n")
@@ -213,7 +213,7 @@ class Worktrees(Base):
         now = spry.pace_stamp(stamp) + 90
         self.assertEqual(transcript.state(now), ("asked you a question · 1m", True))
         self.assertEqual(transcript.context, 1000)
-        with open(log, "a") as handle:
+        with open(log, "a", encoding="utf-8") as handle:
             handle.write(json.dumps({"type": "user", "timestamp": stamp, "message": {"content": [
                 {"type": "tool_result", "tool_use_id": "t1"}]}}) + "\n")
             handle.write(json.dumps({"type": "assistant", "timestamp": stamp, "requestId": "r2",
@@ -245,7 +245,7 @@ class Worktrees(Base):
         self.assertIn("The main checkout, with 1 worktree beside it", context(self.root))
         code, out = self.run_tool("worktree", "claim", "one")
         self.assertIn("claimed by this session", context(tree))
-        with open(os.path.join(self.root, ".spry", "worktrees", "one.json")) as handle:
+        with open(os.path.join(self.root, ".spry", "worktrees", "one.json"), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle)["claim"]["session"], "abc12345", "the session the hook noted")
         other = self.other_session()
         with unittest.mock.patch.dict(os.environ, {"SPRY_SESSION_PID": str(other)}):
@@ -255,7 +255,7 @@ class Worktrees(Base):
         spry.agent_hook("session_end", json.dumps({"cwd": tree, "session_id": "abc12345", "reason": "clear"}))
         self.assertIn("claimed by pid", self.run_tool("worktree", "list")[1], "a /clear keeps it")
         spry.agent_hook("session", json.dumps({"cwd": tree, "session_id": "def67890", "source": "clear"}))
-        with open(os.path.join(self.root, ".spry", "worktrees", "one.json")) as handle:
+        with open(os.path.join(self.root, ".spry", "worktrees", "one.json"), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle)["claim"]["session"], "def67890", "the cleared session's new id")
         spry.agent_hook("session_end", json.dumps({"cwd": tree, "session_id": "def67890", "reason": "exit"}))
         self.assertIn("one · #1 · `alt1` · free", self.run_tool("worktree", "list")[1])

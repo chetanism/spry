@@ -536,7 +536,8 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
     out = []
     if after:
         with contextlib.suppress(OSError, subprocess.SubprocessError):
-            done = subprocess.run(after, shell=True, input=given, capture_output=True, text=True, timeout=4)
+            done = subprocess.run(**shell(after), input=given, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=4)
             out += [line for line in done.stdout.rstrip("\n").split("\n") if line]
     here = (payload.get("workspace") or {}).get("current_dir") or payload.get("cwd") or os.getcwd()
     with contextlib.suppress(Exception):
@@ -560,7 +561,7 @@ def statusline_install(project: Project, remove: bool = False) -> list:
     `remove` puts back what was there."""
     common = git(project.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
     top = os.path.dirname(common) if os.path.basename(common) == ".git" else project.root
-    path = os.path.join(top, ".claude", "settings.local.json")
+    path = os.path.normpath(os.path.join(top, ".claude", "settings.local.json")).replace(os.sep, "/")
     kept = os.path.join(pace_root(project), ".spry", "statusline.json")
     try:
         settings = json.loads(read(path)) if os.path.isfile(native(path)) else {}
@@ -613,7 +614,7 @@ def run_command(command: str, cwd: str, timeout: int, env: dict | None = None):
     """(exit code, or None on a timeout; output). Its own process group, so a timeout or Ctrl-C
     stops the command's children too (pnpm → vitest workers) — none may keep running against a
     mutated file."""
-    proc = subprocess.Popen(command, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    proc = subprocess.Popen(**shell(command), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", start_new_session=True,
                             env={**os.environ, **env} if env else None)
     try:

@@ -12,10 +12,42 @@ def natural_key(name: str):
 WINDOWS = os.name == "nt"  # a name, so tests can take the Windows paths on any machine
 
 
+BASH = []  # Windows: the POSIX shell configured commands run in, once found ("" when there is none)
+
+
+def windows_bash() -> str:
+    r"""Windows: Git for Windows' bash — configured commands are written for a POSIX shell (`a; b`,
+    `$VAR`, `$(…)`, the template's own `$(git rev-parse --show-toplevel)`). `SPRY_SHELL` names another.
+    Never `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
+    if not BASH:
+        found = os.environ.get("SPRY_SHELL", "")
+        if not found:
+            git_exe = shutil.which("git") or ""
+            top = os.path.dirname(os.path.dirname(git_exe))  # …\Git\cmd\git.exe → …\Git
+            for candidate in (os.path.join(top, "bin", "bash.exe"), os.path.join(top, "usr", "bin", "bash.exe")):
+                if git_exe and os.path.isfile(candidate):
+                    found = candidate
+                    break
+        if not found:
+            which = shutil.which("bash") or ""
+            if which and "system32" not in which.lower() and "windowsapps" not in which.lower():
+                found = which
+        BASH.append(found)
+    return BASH[0]
+
+
+def shell(command: str) -> dict:
+    """How subprocess runs a configured command: `subprocess.run(**shell(command), …)`. sh on POSIX;
+    on Windows bash when there is one (`windows_bash`), else cmd.exe as `shell=True` does."""
+    if os.name == "nt" and windows_bash():
+        return {"args": [windows_bash(), "-c", command], "shell": False}
+    return {"args": command, "shell": True}
+
+
 def shell_quote(arg: str) -> str:
-    """One argument for `shell=True`: POSIX quoting for sh, double quotes for cmd.exe, which takes
-    single quotes literally."""
-    if not WINDOWS:
+    """One argument for a configured command's shell: POSIX quoting for sh and bash, double quotes
+    for cmd.exe, which takes single quotes literally."""
+    if not WINDOWS or (os.name == "nt" and windows_bash()):
         return shlex.quote(arg)
     if "%" in arg or '"' in arg:  # cmd expands %…% even inside quotes
         raise PlanError(f"cmd.exe cannot be given {arg} safely — rename it without % or \"")

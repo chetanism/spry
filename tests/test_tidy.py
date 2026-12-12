@@ -61,7 +61,7 @@ class Tidy(Base):
         self.assertEqual(sorted(p for p, _ in found), ["src/lend.ts", "src/refuse.test.ts"])
         self.assertIn("`tidy: split` changes tests only — this is source", dict(found)["src/lend.ts"])
         self.assertIn("1 added here the branch did not remove: `// a note`", dict(found)["src/refuse.test.ts"])
-        with open(os.path.join(t.root, self.T, "SL-9-tidy.md"), "a") as handle:
+        with open(os.path.join(t.root, self.T, "SL-9-tidy.md"), "a", encoding="utf-8") as handle:
             handle.write("\n### Tidy exceptions\n\n- `src/lend.ts` — the limit the moved test now names\n")
         p = t.project()
         self.assertEqual([x for x, _ in spry.tidy_breaches(p, p.items["SL-9"], "main")], ["src/refuse.test.ts"],
@@ -90,22 +90,22 @@ class Tidy(Base):
         self.assertEqual(spry.upkeep_line(p), "Upkeep: 1 slice merged and no tidy yet · 1 tidy task open · "
                                               "whole suite not timed yet — /spry:test-all")
         os.makedirs(os.path.join(t.root, "spry", "knowledge"), exist_ok=True)
-        with open(os.path.join(t.root, "spry", "knowledge", "tidy.md"), "w") as handle:
+        with open(os.path.join(t.root, "spry", "knowledge", "tidy.md"), "w", encoding="utf-8") as handle:
             handle.write("# Tidy\n\n## Runs\n\n| Date | Scope | Found | Tasks |\n|---|---|---|---|\n"
                          "| 2026-10-01 | src | 1 | T-1 |\n")
         now = time.time()
         os.makedirs(spry.pace_home(p), exist_ok=True)
-        with open(os.path.join(spry.pace_home(p), "steps.jsonl"), "a") as handle:
+        with open(os.path.join(spry.pace_home(p), "steps.jsonl"), "a", encoding="utf-8") as handle:
             handle.write(json.dumps({"at": now - 40 * 86400, "command": "test-all", "seconds": 600, "files": 100}) + "\n")
         self.assertIn("recorded · whole suite 12m00s · 2 test files",
                       spry.test_all_record(p, ["unit=120", "integration=600"]))
         line = spry.upkeep_line(t.project())
         self.assertEqual(line, "Upkeep: 0 slices merged since the last tidy (2026-10-01) · 1 tidy task open · "
                                "whole suite 12m00s, 2 test files — +20% time, -98% files in 30 days")
-        with open(os.path.join(t.root, "spry", "BACKLOG.md"), "w") as handle:
+        with open(os.path.join(t.root, "spry", "BACKLOG.md"), "w", encoding="utf-8") as handle:
             handle.write(BACKLOG_PAGE)
         self.assertIn('<p class="upkeep">Upkeep: 0 slices merged', spry.serve_response(t.project(), "/spry/BACKLOG.md")[2].decode())
-        with open(os.path.join(t.root, "spry", "BACKLOG.md")) as handle:
+        with open(os.path.join(t.root, "spry", "BACKLOG.md"), encoding="utf-8") as handle:
             self.assertNotIn("Upkeep", handle.read(), "the times are this checkout's: never in the file")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -121,7 +121,7 @@ class Tidy(Base):
         self.assertNotIn("`only`", out)
         self.assertIn("- src/lend.ts — SL-9", out.split("## Leave alone")[1])
         os.makedirs(os.path.join(t.root, "spry", "knowledge"), exist_ok=True)
-        with open(os.path.join(t.root, "spry", "knowledge", "tidy.md"), "w") as handle:
+        with open(os.path.join(t.root, "spry", "knowledge", "tidy.md"), "w", encoding="utf-8") as handle:
             handle.write("# Tidy\n\n## Settled\n\n| Finding | Why kept |\n|---|---|\n| `isRecord` in src/b.ts | its own |\n\n"
                          "## Runs\n\n| Date | Scope | Found | Tasks |\n|---|---|---|---|\n| 2000-01-01 | src | 1 | T-1 |\n")
         self.assertIn("- `isRecord` × 2 (settled)", spry.tidy_signals(t.project(), ["src"]))

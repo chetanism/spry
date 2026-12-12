@@ -9,10 +9,10 @@ class MemoryCheck(Base):
         path = tempfile.mkdtemp()
         self.addCleanup(rmtree, path)
         for name, text in files.items():
-            with open(os.path.join(path, name), "w") as handle:
+            with open(os.path.join(path, name), "w", encoding="utf-8") as handle:
                 handle.write(text)
         lines = index if index is not None else [f"- [{n}]({n}) — hook" for n in files]
-        with open(os.path.join(path, "MEMORY.md"), "w") as handle:
+        with open(os.path.join(path, "MEMORY.md"), "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
         return path
 
@@ -103,7 +103,7 @@ class MemoryCheck(Base):
                            "branch.\n\n**Why:** x\n\n**How to apply:** y"),
             "c.md": memory("c", "reference", "See [[a]] and [[later]]."),
         }
-        with open(os.path.join(t.root, "spry", "spry.config.json"), "w") as handle:
+        with open(os.path.join(t.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
             json.dump({**CONFIG, "spry": "0.34.0"}, handle)
         run("commit", "-qam", "version")
         report = self.check(t, files)
@@ -160,7 +160,7 @@ class MemoryCheck(Base):
             self.assertEqual(spry.memory_dir(spry.Project(tree, load=False), "~/elsewhere"),
                              os.path.join(os.path.expanduser("~"), "elsewhere"))
             os.makedirs(os.path.join(tree, ".claude"), exist_ok=True)
-            with open(os.path.join(tree, ".claude", "settings.local.json"), "w") as handle:
+            with open(os.path.join(tree, ".claude", "settings.local.json"), "w", encoding="utf-8") as handle:
                 json.dump({"autoMemoryDirectory": "notes/memory"}, handle)
             self.assertEqual(spry.memory_dir(spry.Project(tree, load=False)), os.path.join(tree, "notes", "memory"))
 

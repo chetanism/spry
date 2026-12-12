@@ -20,10 +20,10 @@ class VendorDiff(unittest.TestCase):
         self.addCleanup(rmtree, root)
         spry.vendor(root)
         self.assertEqual(spry.vendor_diff(root), [])
-        with open(os.path.join(root, "spry", "process", "chat.md"), "a") as handle:
+        with open(os.path.join(root, "spry", "process", "chat.md"), "a", encoding="utf-8") as handle:
             handle.write("\n- a local rule\n")
         os.remove(os.path.join(root, "spry", "process", "writing.md"))
-        with open(os.path.join(root, "spry", "process", "ours.md"), "w") as handle:
+        with open(os.path.join(root, "spry", "process", "ours.md"), "w", encoding="utf-8") as handle:
             handle.write("x")
         self.assertEqual(spry.vendor_diff(root), ["changed: process/chat.md", "new in spry: process/writing.md",
                                                   "only in project: process/ours.md"])
@@ -117,7 +117,7 @@ class Windows(unittest.TestCase):
         self.addCleanup(rmtree, root)
         source, link = os.path.join(root, "node_modules"), os.path.join(root, "w1", "node_modules")
         os.makedirs(source)
-        open(os.path.join(source, "kept"), "w").close()
+        open(os.path.join(source, "kept"), "w", encoding="utf-8").close()
         os.makedirs(os.path.dirname(link))
         os.symlink(source, link)
         self.assertTrue(spry.unborrow(link))
@@ -149,15 +149,15 @@ class Kit(unittest.TestCase):
 
     def test_versions_and_baseline_agree(self):
         plugin = os.path.join(REPO, "plugins", "spry")
-        with open(os.path.join(plugin, ".claude-plugin", "plugin.json")) as handle:
+        with open(os.path.join(plugin, ".claude-plugin", "plugin.json"), encoding="utf-8") as handle:
             version = json.load(handle)["version"]
-        with open(os.path.join(plugin, "process", "templates", "spry.config.json")) as handle:
+        with open(os.path.join(plugin, "process", "templates", "spry.config.json"), encoding="utf-8") as handle:
             template = json.load(handle)
         import re
-        with open(os.path.join(plugin, "changelog", "0.x.md")) as handle:
+        with open(os.path.join(plugin, "changelog", "0.x.md"), encoding="utf-8") as handle:
             frozen = re.findall(r"^## CH-(\d+) · .*\n+- \*\*Date:\*\* \S+ · \*\*Version:\*\* (\S+)", handle.read(), re.M)
         self.assertEqual([int(n) for n, _v in frozen], list(range(1, 121)), "0.x holds CH-1 to CH-120, frozen (CH-121)")
-        with open(os.path.join(plugin, "CHANGELOG.md")) as handle:
+        with open(os.path.join(plugin, "CHANGELOG.md"), encoding="utf-8") as handle:
             changelog = handle.read().split("\n## ", 1)[1]   # the releases, after the format's own example lines
         releases = re.split(r"^## ", "## " + changelog, flags=re.M)[1:]
         self.assertTrue(releases)
@@ -189,7 +189,7 @@ class Kit(unittest.TestCase):
         files = sorted(f for f in os.listdir(folder) if f.endswith(".md"))
         self.assertEqual(sorted(self.PROCESS_BUDGETS), files, "every process file has a budget, and no budget is left over")
         for name in files:
-            with open(os.path.join(folder, name)) as handle:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
                 lines = len(handle.read().split("\n")) - 1
             self.assertLessEqual(lines, self.PROCESS_BUDGETS[name],
                                  f"{name} has {lines} lines, over its budget of {self.PROCESS_BUDGETS[name]} — cut or merge a rule "
@@ -198,7 +198,7 @@ class Kit(unittest.TestCase):
     def test_the_reviewer_agent_cannot_edit(self):
         """CH-85: the plugin's reviewer is read-only by its tools, and every command it names exists."""
         path = os.path.join(REPO, "plugins", "spry", "agents", "reviewer.md")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
         self.assertTrue(text.startswith("---\nname: reviewer\n"))
         tools = re.search(r"^tools: (.*)$", text, re.M).group(1).split(", ")
@@ -210,7 +210,7 @@ class Kit(unittest.TestCase):
         import re
         plugin = os.path.join(REPO, "plugins", "spry")
         for name in os.listdir(os.path.join(plugin, "skills")):
-            with open(os.path.join(plugin, "skills", name, "SKILL.md")) as handle:
+            with open(os.path.join(plugin, "skills", name, "SKILL.md"), encoding="utf-8") as handle:
                 text = handle.read()
             self.assertTrue(text.startswith(f"---\nname: {name}\n"), name)
             for ref in re.findall(r"`(?:spry|<plugin root>)/process/([\w/.-]+\.md)`", text):
@@ -229,7 +229,7 @@ class Find(Base):
     def test_index_follows_edits(self):
         t = self.tree()
         self.assertEqual(spry.find(t.project(), "zebra"), [])
-        with open(os.path.join(t.root, F, "README.md"), "a") as handle:
+        with open(os.path.join(t.root, F, "README.md"), "a", encoding="utf-8") as handle:
             handle.write("\n## Notes\n\n- A zebra crossing.\n")
         self.assertEqual(spry.find(t.project(), "zebra")[0][0], f"{F}/README.md")
 
@@ -249,7 +249,7 @@ class Install(unittest.TestCase):
         self.assertEqual(sorted(f[:-3] for f in os.listdir(os.path.join(root, "spry", "skills"))), skills)
         self.assertEqual(sorted(os.listdir(root)), ["AGENTS.md", "spry"], "nothing for any other agent")
         spry.install(root, "generic")
-        with open(os.path.join(root, "AGENTS.md")) as handle:
+        with open(os.path.join(root, "AGENTS.md"), encoding="utf-8") as handle:
             agents = handle.read()
         self.assertEqual(agents.count("<!-- spry:skills -->"), 1, "a second install replaces the block")
         self.assertIn("`/spry:story`", agents)
@@ -300,7 +300,7 @@ class Proc(Base):
         shutil.copytree(os.path.join(plugin, "process"), os.path.join(t.root, "spry", "process"))
         seen = 0
         for name in os.listdir(os.path.join(plugin, "skills")):
-            with open(os.path.join(plugin, "skills", name, "SKILL.md")) as handle:
+            with open(os.path.join(plugin, "skills", name, "SKILL.md"), encoding="utf-8") as handle:
                 text = " ".join(handle.read().split())
             for call in re.findall(r"`python3 spry/tool/spry\.py proc ([^`]+)`", text):
                 words = shlex.split(call.split(";")[0])

@@ -256,7 +256,7 @@ def run_session(project: Project, conf: dict, phase: str, prompt: str, resume: s
     command += conf["args"]
     started = time.time()
     try:
-        done = subprocess.run(command, cwd=native(project.root), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        done = subprocess.run(command, cwd=project.root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                               timeout=conf["timeout"] * 60, env={**os.environ, RUN_ENV: "1"})
     except FileNotFoundError:
         return {"error": f"`{conf['command'][0]}` is not on the PATH — `run.command` names the agent's command"}
@@ -456,7 +456,8 @@ def step_fix(project: Project, paths: list, said: list, say) -> bool:
                 continue
             command = fixes[name].replace("{files}", " ".join(shell_quote(p) for p in here))
             at = time.time()
-            done = subprocess.run(command, shell=True, cwd=project.root, capture_output=True, text=True)
+            done = subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             if done.returncode != 0:
                 say(f"✗ {name}, fix · {time.time() - at:.1f}s — {command}")
                 say("\n".join("  " + line for line in (done.stdout + done.stderr).rstrip().split("\n")[-10:]))
@@ -486,7 +487,8 @@ def step_fix_first(project: Project, paths: list, say) -> None:
     for name, fix in fixes.items():
         command = fix.replace("{files}", " ".join(shell_quote(p) for p in here))
         at = time.time()
-        done = subprocess.run(command, shell=True, cwd=project.root, capture_output=True, text=True)
+        done = subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
         if done.returncode != 0:
             say(f"✗ {name}, fix · {time.time() - at:.1f}s — {command}")
             say("\n".join("  " + line for line in (done.stdout + done.stderr).rstrip().split("\n")[-10:]))

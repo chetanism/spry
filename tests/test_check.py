@@ -363,9 +363,9 @@ class Index(Base):
         t = self.tree()
         changed = spry.index(t.project(), dry=False)
         self.assertIn(f"{S}/README.md", changed)
-        with open(os.path.join(t.root, F, "README.md")) as handle:
+        with open(os.path.join(t.root, F, "README.md"), encoding="utf-8") as handle:
             self.assertIn("[S-1 Title of S-1](S-1-s/README.md)", handle.read())
-        with open(os.path.join(t.root, S, "README.md")) as handle:
+        with open(os.path.join(t.root, S, "README.md"), encoding="utf-8") as handle:
             self.assertIn('S-1/AC-1 does the thing', handle.read())
         self.assertEqual(spry.index(t.project(), dry=True), [])
 
@@ -375,7 +375,7 @@ class Index(Base):
             "spry__knowledge__decisions__D-1-x.md": "---\nid: D-1\ntitle: Keep it\nsummary: we keep it\n---\n# D-1\n",
         })
         spry.index(t.project(), dry=False)
-        with open(os.path.join(t.root, "spry/knowledge/decisions/INDEX.md")) as handle:
+        with open(os.path.join(t.root, "spry/knowledge/decisions/INDEX.md"), encoding="utf-8") as handle:
             self.assertIn("- [D-1 Keep it](D-1-x.md) — we keep it", handle.read())
 
     def test_a_folder_index_without_a_summary_shows_its_count_quietly(self):
@@ -388,7 +388,7 @@ class Index(Base):
         })
         p = t.project()
         spry.index(p, dry=False)
-        with open(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md")) as handle:
+        with open(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md"), encoding="utf-8") as handle:
             self.assertIn("- [Auth](auth/INDEX.md) — 2 entries", handle.read())
         self.assertFalse([x for x in p.problems if "summary" in x.message])
 
@@ -436,7 +436,7 @@ class Coverage(Base):
     def test_index_fills_the_page(self):
         t = self.tree(**{"spry__COVERAGE.md": self.PAGE})
         self.assertIn("spry/COVERAGE.md", spry.index(t.project(), dry=False))
-        with open(os.path.join(t.root, "spry/COVERAGE.md")) as handle:
+        with open(os.path.join(t.root, "spry/COVERAGE.md"), encoding="utf-8") as handle:
             self.assertIn("[M-1 Title of M-1](plan/M-1-m/README.md)", handle.read())
 
 
@@ -655,7 +655,7 @@ class Backlog(Base):
     def test_index_fills_the_page(self):
         t = self.tree(**{"spry__BACKLOG.md": self.PAGE})
         self.assertIn("spry/BACKLOG.md", spry.index(t.project(), dry=False))
-        with open(os.path.join(t.root, "spry/BACKLOG.md")) as handle:
+        with open(os.path.join(t.root, "spry/BACKLOG.md"), encoding="utf-8") as handle:
             self.assertIn("### Slices", handle.read())
 
 
@@ -691,7 +691,7 @@ class Done(Base):
     def test_index_fills_the_page(self):
         t = self.tree(**{"spry__DONE.md": self.PAGE})
         self.assertIn("spry/DONE.md", spry.index(t.project(), dry=False))
-        with open(os.path.join(t.root, "spry/DONE.md")) as handle:
+        with open(os.path.join(t.root, "spry/DONE.md"), encoding="utf-8") as handle:
             self.assertIn("| 2026-10-01 |", handle.read())
 
     def test_check_refuses_a_closed_that_is_not_a_date(self):
@@ -717,7 +717,7 @@ class LongPaths(Base):
         t = self.tree()
         top = os.path.join(t.root, "spry", "plan")
         prefixed = (lambda p: "/" + p if not p.startswith("//") else p)  # stands in for `\\?\`
-        with unittest.mock.patch.object(spry, "native", prefixed):
+        with unittest.mock.patch.object(spry, "native", prefixed if os.name != "nt" else spry.native):
             self.assertEqual([d for d, _, _ in spry.walk_dir(top)], [d for d, _, _ in os.walk(top)])
 
     def test_a_file_that_cannot_be_read_is_a_problem_not_a_crash(self):
@@ -725,7 +725,7 @@ class LongPaths(Base):
         refused, read = os.path.join(t.root, S, "SL-1-a.md"), spry.read
 
         def refuse(path):
-            if path == refused:
+            if os.path.normpath(path) == os.path.normpath(refused):
                 raise FileNotFoundError(2, "No such file or directory")
             return read(path)
         with unittest.mock.patch.object(spry, "read", refuse):

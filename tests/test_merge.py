@@ -130,7 +130,7 @@ class MergeFlow(unittest.TestCase):
 
     def edit(self, rel, old, new):
         path = os.path.join(self.root, rel)
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace(old, new))
@@ -219,7 +219,7 @@ class MergeFlow(unittest.TestCase):
 
     def test_brief_gives_the_slice_and_its_changes_in_one_call(self):
         """CH-76: the work order, the criteria in words and the files changed; --diff adds the diff."""
-        with open(os.path.join(self.root, "lend.py"), "w") as handle:
+        with open(os.path.join(self.root, "lend.py"), "w", encoding="utf-8") as handle:
             handle.write("def lend():\n    return 1\n")
         self.git("add", "lend.py")
         self.git("commit", "-qm", "lend")
@@ -244,7 +244,7 @@ class MergeFlow(unittest.TestCase):
             self.git("config", key, value, root=other)
         self.git("commit", "-q", "--allow-empty", "-m", "moved", root=other)
         self.git("push", "-q", "origin", "main", root=other)
-        with open(os.path.join(self.root, "new.py"), "w") as handle:
+        with open(os.path.join(self.root, "new.py"), "w", encoding="utf-8") as handle:
             handle.write("x = 1\n")
         out = self.run_tool("brief", "SL-1", "--as", "slice-close")[1]
         self.assertIn("- working tree: 1 uncommitted file — commit first", out)
@@ -267,7 +267,7 @@ class MergeFlow(unittest.TestCase):
         self.git("switch", "-q", "sl-1-a")
         work = os.path.join(self.tmp, "other")
         subprocess.run(["git", "clone", "-q", self.remote, work], check=True)
-        with open(os.path.join(work, S, "SL-1-a.md"), "a") as handle:
+        with open(os.path.join(work, S, "SL-1-a.md"), "a", encoding="utf-8") as handle:
             handle.write("\nmoved\n")
         self.git("-c", "user.name=o", "-c", "user.email=o@o", "commit", "-qam", "touch", root=work)
         self.git("push", "-q", "origin", "main", root=work)
@@ -278,7 +278,7 @@ class MergeFlow(unittest.TestCase):
 
     def team(self, approval=None):
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             conf = json.load(handle)
         conf["team"] = {"members": [{"name": "A", "github": "lead"}, {"name": "B", "github": "dev"}]}
         if approval is not None:

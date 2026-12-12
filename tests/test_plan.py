@@ -182,7 +182,7 @@ class Link(Base):
     def test_link_sets_and_adds_fields_and_refuses_a_non_number(self):
         t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): slice_("SL-1", state="open")})
         path = spry.link_slice(t.project(), "SL-1", {"pr": "#42", "branch": "sl-1-a"})
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             head = handle.read().split("\n---\n")[0]
         self.assertIn("pr: 42\n", head + "\n")
         self.assertIn("branch: sl-1-a", head)
@@ -274,7 +274,7 @@ class Owner(Base):
         return path.replace("/", "__")
 
     def head(self, t, name="SL-1-a.md"):
-        with open(os.path.join(t.root, S, name)) as handle:
+        with open(os.path.join(t.root, S, name), encoding="utf-8") as handle:
             return handle.read().split("\n---\n")[0]
 
     def test_link_takes_a_member_by_name_or_login_and_refuses_anyone_else(self):
@@ -327,7 +327,7 @@ class Branch(Base):
         return [(os.path.basename(p), name) for p, name, _, _ in spry.block_drift(self.t.project(), "main")]
 
     def test_a_block_the_branch_changed_is_refused_and_restored(self):
-        with open(self.feature) as handle:
+        with open(self.feature, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.feature, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| ready |", "| draft |") + "\nWritten on the branch.\n")
@@ -336,12 +336,12 @@ class Branch(Base):
         spry.changed_blocks(project, "main")
         self.assertTrue(any("`spry:children` block differs from main" in str(p) for p in project.problems))
         self.assertEqual(spry.restore_blocks(self.t.project(), "main"), [f"{F}/README.md"])
-        with open(self.feature) as handle:
+        with open(self.feature, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), text + "\nWritten on the branch.\n")
 
     def test_main_branch_merged_in_is_not_drift(self):
         self.run_git("switch", "-q", "main")
-        with open(self.feature) as handle:
+        with open(self.feature, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.feature, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| ready |", "| draft |"))
@@ -358,11 +358,11 @@ class Branch(Base):
     def test_view_writes_both_pages_and_skips_when_nothing_relevant_changed(self):
         written = spry.view(self.t.project())
         self.assertEqual(written, [".spry/view/BACKLOG.md", ".spry/view/COVERAGE.md", ".spry/view/DONE.md"])
-        with open(os.path.join(self.t.root, ".spry/view/COVERAGE.md")) as handle:
+        with open(os.path.join(self.t.root, ".spry/view/COVERAGE.md"), encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("by `spry view`. Not committed.", text)
         self.assertIn("(../../spry/plan/M-1-m/README.md)", text)
-        with open(os.path.join(self.t.root, "notes.txt"), "w") as handle:
+        with open(os.path.join(self.t.root, "notes.txt"), "w", encoding="utf-8") as handle:
             handle.write("x")
         self.run_git("add", "-A")
         self.run_git("commit", "-qm", "notes")
@@ -373,12 +373,12 @@ class Branch(Base):
         os.makedirs(os.path.join(self.t.root, "spry", "tool"))
         shutil.copy(spry.__file__, os.path.join(self.t.root, "spry", "tool", "spry.py"))
         hooks = os.path.join(self.t.root, ".git", "hooks")
-        with open(os.path.join(hooks, "post-merge"), "w") as handle:
+        with open(os.path.join(hooks, "post-merge"), "w", encoding="utf-8") as handle:
             handle.write("#!/bin/sh\necho mine\n")
         out = spry.hooks(self.t.project())
         self.assertEqual(out[0], "wrote: post-checkout")
         self.assertTrue(out[1].startswith("kept: post-merge is not spry's"))
-        with open(os.path.join(hooks, "post-checkout")) as handle:
+        with open(os.path.join(hooks, "post-checkout"), encoding="utf-8") as handle:
             self.assertIn("view --since \"$since\"", handle.read())
         self.run_git("switch", "-q", "main")
         self.assertTrue(os.path.isfile(os.path.join(self.t.root, ".spry/view/BACKLOG.md")))
@@ -440,13 +440,13 @@ class New(Base):
             "bug": spry.new_item(t.project(), "bug", "F-1", "Wrong date"),
             "decision": spry.new_item(t.project(), "decision", None, "Keep it", today="2026-10-08"),
         }
-        rel = {k: os.path.relpath(v, t.root) for k, v in made.items()}
+        rel = {k: os.path.relpath(v, t.root).replace(os.sep, "/") for k, v in made.items()}
         self.assertEqual(rel["story"], f"{F}/S-2-refuse-at-the-limit/README.md")
         self.assertEqual(rel["slice"], f"{S}/SL-2-second-slice.md")
         self.assertEqual(rel["task"], f"{M}/tasks/T-1-set-up-ci/README.md")
         self.assertEqual(rel["bug"], f"{F}/bugs/B-1-wrong-date/README.md")
         self.assertEqual(rel["decision"], "spry/knowledge/decisions/D-1-keep-it.md")
-        with open(made["story"]) as handle:
+        with open(made["story"], encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("id: S-2\ntitle: Refuse at the limit\nstate: draft\nowner: Asha", text)
         self.assertIn("# S-2 · Refuse at the limit", text)
@@ -456,7 +456,7 @@ class New(Base):
         t = self.tree_with_process()
         p = t.project()
         checks = spry.new_item(p, "checks", "S-1", "x")
-        self.assertEqual(os.path.relpath(checks, t.root), f"{S}/checks.md")
+        self.assertEqual(os.path.relpath(checks, t.root).replace(os.sep, "/"), f"{S}/checks.md")
         with open(checks, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("# Checks · S-1 · Title of S-1", text)
@@ -466,11 +466,11 @@ class New(Base):
         self.assertTrue(os.path.isfile(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md")))
         ext = spry.new_item(p, "external", None, "Lookups are rate-limited", dependency="Open Library", today="2026-10-08")
         self.assertEqual(os.path.relpath(ext, t.root), "spry/knowledge/external/open-library/lookups-are-rate.md")
-        with open(ext) as handle:
+        with open(ext, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("dependency: Open Library", text)
         self.assertIn("observed: 2026-10-08", text)
-        with open(os.path.join(t.root, "spry/knowledge/external/open-library/INDEX.md")) as handle:
+        with open(os.path.join(t.root, "spry/knowledge/external/open-library/INDEX.md"), encoding="utf-8") as handle:
             self.assertIn("# Open Library", handle.read())
         audit = spry.new_item(p, "audit", None, "Security audit — M-1", today="2026-10-08")
         self.assertEqual(os.path.relpath(audit, t.root), "spry/knowledge/audits/2026-10-08-security-audit-m-1.md")
@@ -583,7 +583,7 @@ class Shared(unittest.TestCase):
                          ("T-1-second", "T-2-first"))
         self.assertEqual((self.worktrees(self.a), self.worktrees(self.b)), (1, 1))
         for root, path in ((self.a, made["a"]), (self.b, made["b"])):
-            with open(path, "a") as handle:
+            with open(path, "a", encoding="utf-8") as handle:
                 handle.write("\nFilled in on the branch.\n")
             self.git(root, "commit", "-qam", "fill")
         self.git(self.b, "push", "-q", "origin", "sl-8-b")
@@ -614,7 +614,7 @@ class Shared(unittest.TestCase):
 
     def test_staged_files_or_a_main_branch_ahead_refuse_before_pushing(self):
         head = self.remote_head()
-        with open(os.path.join(self.a, "notes.txt"), "w") as handle:
+        with open(os.path.join(self.a, "notes.txt"), "w", encoding="utf-8") as handle:
             handle.write("x")
         self.git(self.a, "add", "notes.txt")
         self.assertIn("files are staged", self.refused(lambda: spry.mint(spry.Project(self.a), "task", "M-1", "X")))
@@ -688,17 +688,17 @@ class Shared(unittest.TestCase):
         self.git(self.b, "push", "-q", "origin", "sl-2-b")
         self.git(self.b, "branch", "-D", "sl-2-b")
         self.assertIn("`origin/sl-2-b` exists", self.refused(lambda: spry.claim(spry.Project(self.a), "SL-2")))
-        with open(os.path.join(self.a, "notes.txt"), "w") as handle:
+        with open(os.path.join(self.a, "notes.txt"), "w", encoding="utf-8") as handle:
             handle.write("x")
         self.git(self.a, "add", "notes.txt")
         self.git(self.a, "commit", "-qm", "n")
-        with open(os.path.join(self.a, "notes.txt"), "w") as handle:
+        with open(os.path.join(self.a, "notes.txt"), "w", encoding="utf-8") as handle:
             handle.write("y")
         self.assertIn("uncommitted changes", self.refused(lambda: spry.claim(spry.Project(self.a), "SL-1")))
         self.assertEqual(self.remote_head(), head)
 
     def test_nothing_is_checked_out_no_hook_runs_and_the_git_config_is_unchanged(self):
-        with open(os.path.join(self.a, "big.txt"), "w") as handle:
+        with open(os.path.join(self.a, "big.txt"), "w", encoding="utf-8") as handle:
             handle.write("not needed to take a number")
         self.git(self.a, "add", "big.txt")
         self.git(self.a, "commit", "-qm", "outside spry")
@@ -767,7 +767,7 @@ class Shared(unittest.TestCase):
         self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), self.remote_head())
         self.assertEqual(self.git(self.a, "rev-list", "--count", "HEAD"), "2")
         self.assertEqual(self.git(self.a, "log", "-1", "--format=%s"), "docs(plan): new F-2, S-2, S-3, S-4")
-        with open(os.path.join(self.a, E, "F-2-renew", "S-2-renew-a-loan", "README.md")) as handle:
+        with open(os.path.join(self.a, E, "F-2-renew", "S-2-renew-a-loan", "README.md"), encoding="utf-8") as handle:
             self.assertIn("owner: Asha", handle.read())
         with contextlib.redirect_stdout(io.StringIO()):
             spry.main(["--root", self.a, "new", "slice", "--parent", "S-2", "--title", "One", "--title", "Two"])
@@ -808,6 +808,7 @@ class Shared(unittest.TestCase):
                 {"type": "story", "parent": "F-1", "title": t, "owner": None, "key": None} for t in ("One", "Two")])
         self.assertEqual([p.rsplit("/", 2)[-2] for p in paths], ["S-3-one", "S-4-two"])
 
+    @unittest.skipIf(os.name == "nt", "Windows names no folder with `*` in it")
     def test_a_subfolder_with_glob_characters_is_checked_out(self):
         folder = "docs [v2]*"
         os.makedirs(os.path.join(self.a, folder))
@@ -819,14 +820,14 @@ class Shared(unittest.TestCase):
         self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), self.remote_head())
 
     def test_local_numbers_count_empty_and_hidden_folders_as_the_old_walk_did(self):
-        with open(os.path.join(self.a, "spry", "spry.config.json"), "w") as handle:
+        with open(os.path.join(self.a, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
             handle.write(json.dumps({**CONFIG, "mint": "local"}))
         os.makedirs(os.path.join(self.a, "spry", "plan", "M-2-empty"))
         os.makedirs(os.path.join(self.a, "spry", "plan", ".old", "M-7-x"))
         self.assertTrue(spry.mint(spry.Project(self.a), "milestone", None, "Fresh").endswith("M-8-fresh/README.md"))
 
     def test_local_mint_behaves_as_before(self):
-        with open(os.path.join(self.a, "spry", "spry.config.json"), "w") as handle:
+        with open(os.path.join(self.a, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
             handle.write(json.dumps({**CONFIG, "mint": "local"}))
         head = self.remote_head()
         path = spry.mint(spry.Project(self.a), "task", "M-1", "Local")
@@ -837,7 +838,7 @@ class Shared(unittest.TestCase):
 
     def test_check_base_names_a_number_both_branches_took(self):
         for root in (self.a, self.b):
-            with open(os.path.join(root, "spry", "spry.config.json"), "w") as handle:
+            with open(os.path.join(root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
                 handle.write(json.dumps({**CONFIG, "mint": "local"}))
             self.git(root, "commit", "-qam", "local")
         self.git(self.a, "switch", "-qc", "sl-7-a")
