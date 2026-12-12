@@ -558,7 +558,7 @@ including on an error, Ctrl-C or SIGTERM. Stopped, it records the controls that 
 <code>estimate · &lt;controls&gt; · &lt;test-file runs&gt; · about &lt;time&gt;</code>, the time from the
 median a control took over the last five recorded runs of the same kind — <code>--whole</code> runs, whose
 controls take far longer, apart from the rest; <code>suggest</code> prints the same.</p>
-<pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] [--before REF] [--for TIME] [--again] plan</code></pre>
+<pre><code>spry falsify run [--dry-run] [--record SLICE] [--replace] [--jobs JOBS] [--before REF] [--for TIME] [--again] [--no-warm] [--compare] plan</code></pre>
 <ul>
   <li><code>--for TIME</code> — a run in pieces (<code>30m</code>, <code>1h</code>, <code>1h30m</code>): no control starts once
   the time is up, not counting the wait for the lock; what ran is recorded, and it says how many are
@@ -576,10 +576,27 @@ controls take far longer, apart from the rest; <code>suggest</code> prints the s
   <li><code>--record SLICE</code> — write the results into the slice's Falsify table; rows for controls not run stay.</li>
   <li><code>--replace</code> — with <code>--record</code>: drop the rows this run did not write.</li>
   <li><code>--jobs JOBS</code> — worktrees to run in parallel (default: <code>falsify.parallel</code>; 1 = serial).</li>
+  <li><code>--no-warm</code> — every runner cold, as with no <code>warm</code> in the config (<a href="../design/falsify.html#warm">a warm runner</a>).</li>
+  <li><code>--compare</code> — each control on its warm runner, then cold: the cold result is kept, and every
+  difference is printed and logged in <code>.spry/falsify/compare.jsonl</code>.</li>
 </ul>
 <pre data-label="At slice close"><code><span class="p">$ </span>python3 spry/tool/spry.py falsify suggest SL-2
 <span class="p">$ </span>python3 spry/tool/spry.py falsify run .spry/falsify/SL-2.json --dry-run
 <span class="p">$ </span>python3 spry/tool/spry.py falsify run .spry/falsify/SL-2.json --record SL-2</code></pre>
+
+<h3 id="falsify-warm-check">falsify warm-check</h3>
+<p>Proves each runner's <code>warm</code> on this project before a run relies on it: starts the driver in
+this tree with a slot's environment, runs the cold and warm baselines on one test file, then the self-check,
+and asks for the files only a fresh driver sees. One line a runner — <code>warm</code> with the seconds each
+took, or <code>cold (why)</code>. It takes the heavy-check lock, restores every file it wrote, stops its drivers
+and writes no config; it exits 1 unless every runner checked runs warm.</p>
+<pre><code>spry falsify warm-check [--plan PLAN] [--try COMMAND --runner N] [--slot K]</code></pre>
+<ul>
+  <li><code>--plan PLAN</code> — check on this plan's first test file and controls for each runner. Without it,
+  the runner's most recently changed test file and the source files it imports by a relative path.</li>
+  <li><code>--try COMMAND --runner N</code> — a candidate <code>warm</code> line for runner N, tested in memory.</li>
+  <li><code>--slot K</code> — the slot number its environment gets (default 1).</li>
+</ul>
 
 <h2>Knowledge and search</h2>
 

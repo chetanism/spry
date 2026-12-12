@@ -150,6 +150,8 @@ So:</p>
   <li><strong>A control without <code>files</code></strong> runs the tests naming its source file first; the
   rest run only if those miss it. More than 20 files is flagged <code>wide:</code> at the run.</li>
   <li><strong>The baseline runs once</strong> for all the files together, not once per control.</li>
+  <li><strong>A warm runner, if you turn it on</strong> — <a href="#warm">below</a>. One test process is kept
+  per runner, folder and slot, so a control no longer pays for starting one.</li>
   <li><strong>Parallel in git worktrees</strong> (<code>falsify.parallel</code>: <code>false</code>, <code>true</code>
   or a number; or <code>--jobs N</code>). Each worker gets its own detached copy of the code outside your
   repository, so your working tree is never written to. Installed dependencies
@@ -187,6 +189,34 @@ So:</p>
   <code>long</code> minutes or more takes only the first, so short gates keep going beside it.</li>
 </ul>
 
+<h3 id="warm">A warm runner</h3>
+<p>Each control used to start a fresh test process, and about 5 seconds of a vitest process go before
+any test runs: pnpm, vitest booting, TypeScript transformed and imported. On one project that was most of
+13.6 seconds a control. With <code>warm</code> set on a runner, falsify keeps one process for that runner,
+folder and slot, and tells it which files changed before each run. On a real slice, 31 controls went
+from 258 to 99 seconds with the same results; a runner whose own tests are slow gains less.</p>
+<ul>
+  <li><strong>Off unless you say so.</strong> A runner without <code>warm</code> runs exactly as it always has.
+  For vitest 4 or later: <code>"warm": "node {driver} --bail 1"</code>, with any flags its
+  <code>command</code> passes (<code>--config vitest.integration.config.ts</code>), inside the same wrapper if
+  the command has one. <code>{driver}</code> is spry's vitest driver, written from the tool into
+  <code>.spry/falsify/driver.mjs</code>.</li>
+  <li><strong>Try it first:</strong> <code>spry falsify warm-check</code> starts each driver, runs the cold and
+  warm baselines on one test file and the self-check below, and prints <code>warm</code> or
+  <code>cold (why)</code> for each runner. <code>--try 'COMMAND' --runner N</code> tests a line before it is in
+  the config. It restores every file and writes no config.</li>
+  <li><strong>Check it on your first runs:</strong> <code>falsify run --compare</code> runs each control warm,
+  then cold, keeps the cold result and logs every difference in <code>.spry/falsify/compare.jsonl</code>.
+  <code>--no-warm</code> runs everything cold.</li>
+  <li><strong>The tests citing the control's criteria run first</strong> on a warm runner, once they are
+  known to pass on the unchanged code. A failure there is <code>caught</code>; a miss runs the whole files.
+  On a project with one large test file, that took a run from 86 to 58 seconds.</li>
+  <li><strong>Any runner can have one.</strong> spry depends on a small protocol, not on vitest: JSON
+  requests a line on the driver's stdin, each answered by one line <code>@@spry@@ {…}</code> on its stdout,
+  with test states, never text. A <code>warm</code> command without <code>{driver}</code> is a driver your
+  project wrote; <code>DESIGN.md</code> §16 lists the requests and replies.</li>
+</ul>
+
 <h2>Safety</h2>
 <ul>
   <li><strong>It refuses</strong> a mutation that changes nothing, a file with uncommitted changes, and an
@@ -196,6 +226,12 @@ So:</p>
   that finished, so an hour's work isn't lost to one Ctrl-C.</li>
   <li><strong>A runner that times out is stopped with its whole process group</strong>, so no stray test
   process keeps running.</li>
+  <li><strong>A warm runner proves itself before any control.</strong> Its baseline must be green where the
+  cold one was. Then a self-check breaks a file a test loads, with a line no language parses: the test must
+  break, with the driver showing it knew the file, and pass again once the file is restored. A runner that
+  fails any check, refuses, or dies twice runs cold for the rest of the run, read against the cold baseline,
+  and the run says why. A control on a file only a fresh process sees — vitest's <code>globalSetup</code>, the
+  config — runs cold. Windows isn't tried yet: there, every runner runs cold.</li>
   <li><strong>It works on Windows:</strong> paths are quoted for <code>cmd</code>, <code>taskkill /T</code> stops a
   timed-out run, a directory junction stands in when a symlink is refused, pnpm projects run serially,
   and files are written with Unix line endings.</li>

@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.120.0"
+VERSION = "0.121.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
@@ -4331,6 +4331,12 @@ def runners(project: Project) -> list:
             raise PlanError("a falsify runner's `named` runs named tests: it needs `{files}` and `{names}`: " + json.dumps(runner))
         if re.search(r"<[a-z][a-z ,/-]*>", command):
             raise PlanError("a falsify runner is still the template's placeholder: " + command)
+        warm = runner.get("warm")
+        if warm is not None and not isinstance(warm, str):
+            raise PlanError("a falsify runner's `warm` is a command that starts a warm runner, or \"\" for none: " + json.dumps(runner))
+        if warm and ("{files}" in warm or "{names}" in warm):
+            raise PlanError("a falsify runner's `warm` starts a driver, which is sent the files itself — no `{files}` or "
+                            "`{names}`: " + json.dumps(runner))
         try:
             re.compile(str(runner.get("failed") or ""))
         except re.error as e:
@@ -4982,31 +4988,40 @@ def likely_first(project: Project, entry: dict) -> list:
 
 
 def run_control(project: Project, entry: dict, table: list, timeout: int, red: dict, root: str,
-                env: dict | None = None) -> tuple:
+                env: dict | None = None, warm=None) -> tuple:
     """Run the tests one mutated control should fail, in the tree at `root`. Returns (result, note).
-    `caught` only when a test failed: a run that broke before any test did proves nothing."""
+    `caught` only when a test failed: a run that broke before any test did proves nothing. `warm`: the
+    slot's warm runners (CH-165), which run the groups they are ready for."""
     outcomes, notes = [], []
     if entry.get("names"):  # the tests a change touched, by name: a catch there spares the whole files
         named = []
         for key, files in group_files(project, entry.get("_tests") or []).items():
-            if key not in red and table[key[0]].get("named"):
-                outcome, _tail = run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root,
-                                           env, entry["names"])
+            if key not in red and (table[key[0]].get("named") or (warm is not None and warm.ready(key))):
+                outcome, _tail = run_group(project, table, key, files, timeout, root, env, warm, names=entry["names"])
                 if outcome == "fail":
                     return "caught", ""
-                named.append(outcome)
+                named.append(outcome)  # a warm run by name in which no test ran is a miss, never a pass
             else:
                 named.append(None)
         # `run --before`: the whole files wait until the same tests, as they were at the fork, are known to notice
         if entry.get("_names_only") and named and all(o == "pass" for o in named):
             return "survived", NAMES_ONLY
+    elif warm is not None:  # on a warm runner, the tests citing its criteria first — when they pass unmutated
+        ids = warm_ids(project, entry["expect"])
+        for key, files in group_files(project, entry.get("_tests") or []).items() if ids else ():
+            if key not in red and warm.ready(key) and warm.cites_green(key, files, ids):
+                outcome, tail = run_group(project, table, key, files, timeout, root, env, warm, cite=ids)
+                if outcome == "fail":
+                    return "caught", ""
+                if outcome == "timeout" or tail.startswith("the warm runner died"):  # never a second wait, cold
+                    return "unreliable", "timed out" if outcome == "timeout" else f"failed, but no test did: {tail}"
     for tier in likely_first(project, entry):
         for key, files in group_files(project, tier).items():
             if key in red:
                 outcomes.append("unreliable")
                 notes.append(red[key])
                 continue
-            outcome, tail = run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root, env)
+            outcome, tail = run_group(project, table, key, files, timeout, root, env, warm)
             outcomes.append({"fail": "caught", "pass": "survived"}.get(outcome, "unreliable"))
             if outcome == "timeout":
                 notes.append("timed out")
@@ -5180,17 +5195,32 @@ def plan_whole(plan: list) -> bool:
     return any(e.get("whole") or e.get("names") for e in plan)
 
 
-def falsify_per_control(project: Project, whole: bool = False):
+def falsify_per_control(project: Project, whole: bool = False, warm: bool | None = None):
     """The median seconds a control took over the last five recorded runs of the same kind — `--whole`
-    or not — or None. One median for both printed 9s a control for a `--whole` run that took 70–150s."""
+    or not, warm or cold — or None. One median for both printed 9s a control for a `--whole` run that
+    took 70–150s. A run with no `mode` ran cold. A warm run with no warm run recorded yet takes the
+    cold median, an upper bound."""
+    if warm is None:
+        warm = plan_warm(project)
     per = []
     for row in reversed(pace_steps(project)):
+        ran_warm = "warm" in (row.get("mode") or {}).values() if isinstance(row.get("mode"), dict) else False
         if row.get("command") == "falsify" and isinstance(row.get("seconds"), (int, float)) \
-                and isinstance(row.get("controls"), int) and row["controls"] > 0 and bool(row.get("whole")) == whole:
+                and isinstance(row.get("controls"), int) and row["controls"] > 0 and bool(row.get("whole")) == whole \
+                and ran_warm == warm:
             per.append(row["seconds"] / row["controls"])
             if len(per) == 5:
                 break
+    if not per and warm:
+        return falsify_per_control(project, whole, False)
     return sorted(per)[len(per) // 2] if per else None
+
+
+def plan_warm(project: Project) -> bool:
+    """Will this run try a warm runner? Some runner has `warm`, `--no-warm` was not given, not Windows."""
+    table = project.config.get("falsify", {}).get("runners") or []
+    return not WARM_OFF[0] and not WINDOWS and any(isinstance(r, dict) and str(r.get("warm") or "").strip()
+                                                   and not warm_why_not(r) for r in table)
 
 
 def falsify_estimate(project: Project, plan: list) -> str:
@@ -5253,6 +5283,10 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         say(f"{jobs} worktrees in parallel" if jobs > 1 else "serial, in this tree")
         for (index, cwd), files in groups.items():
             say(f"baseline · runner {index + 1} · {project.rel(cwd) if cwd != project.root else '.'} · {len(files)} test files")
+        if plan_warm(project):
+            for index in sorted({key[0] for key in groups}):
+                if str(table[index].get("warm") or "").strip() and not warm_why_not(table[index]):
+                    say(f"warm · runner {index + 1} · `{table[index]['warm']}`, if it passes its checks")
         for entry in plan:
             say(f"would remove: {entry['control']} — {describe(entry)} — then run {', '.join(entry['_tests'])}")
         return []
@@ -5457,34 +5491,46 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
     env = {**slot_env(1, 1), **worktree_env(project)}
     prepare_slot(project, project.root, env, timeout, say)
     red = baseline(project, groups, table, timeout, project.root, say, env)
-    writer, results, touched = Writer(), [], {}
+    writer, results, touched, warm = Writer(), [], {}, None
 
     def restore():
         for path, data in touched.items():
             writer.put(path, data)
+            if warm is not None:
+                warm.wrote(path)
         touched.clear()
 
     try:
+        commands = warm_indexes(project, table, say)
+        if commands:
+            warm = warm_slot(project, table, commands, project.root, env, timeout, writer, say, groups, red, plan)
         for entry in plan:
             if stop and stop():
                 results.append(None)
                 continue
+            if warm is not None:  # drivers start only here, between controls, every file as committed
+                warm.prepare(entry, red)
             target = os.path.join(project.root, entry["file"])
             with open(native(target), "rb") as handle:
                 original = handle.read()
             touched[target] = original
             writer.put(target, mutate(entry, original))
+            if warm is not None:
+                warm.wrote(target)
             try:
-                result, note = run_control(project, entry, table, timeout, red, project.root, env)
+                result, note = control_once(project, entry, table, timeout, red, project.root, env, warm)
             finally:
                 restore()
+            if warm is not None:
+                warm.after(result)
             results.append((entry, result, note))
             run_control_done()
             say(f"{result}: {entry['control']}")
     except KeyboardInterrupt:  # the control it was running is not finished; those before it are
         raise Interrupted(results + [None] * (len(plan) - len(results))) from None
     finally:
-        restore()
+        restore()  # every file first, then the drivers
+        warm_close([warm])
     return results
 
 
@@ -5580,7 +5626,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     parent = home or tempfile.mkdtemp(prefix=SLOT_PREFIX + "run-")
     if not home:  # held for the run, so `worktree prune` leaves these trees alone while it lasts
         held = take_home(parent)
-    trees, made, writer, lock, envs, results = [], [], Writer(), threading.Lock(), {}, {}
+    trees, made, writer, lock, envs, results, warms = [], [], Writer(), threading.Lock(), {}, {}, {}
     where = worktree_env(project)
     share = shared_paths(project)
     prefix = git_prefix(project.root)
@@ -5615,6 +5661,31 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
         for tree in trees:
             prepare_slot(project, tree, envs[tree], timeout, say)
         live, reds = slot_baselines(project, groups, table, timeout, trees, envs, say)
+        commands = warm_indexes(project, table, say)
+        if commands:  # a runner with `"parallel": false` gets its one driver in the first live slot
+            apart = {key: files for key, files in groups.items() if table[key[0]].get("parallel") is not False}
+
+            def set_up(tree):
+                slot = envs[tree]["SPRY_FALSIFY_SLOT"]
+
+                def told(line):
+                    if tree == live[0] or "cold" in line:
+                        with lock:
+                            say(line if tree == live[0] else f"slot {slot} · {line}")
+                return warm_slot(project, table, commands, tree, envs[tree], timeout, writer, told,
+                                 groups if tree == live[0] else apart, reds[tree], plan)
+
+            with ThreadPoolExecutor(max_workers=len(live)) as pool:
+                futures = {tree: pool.submit(set_up, tree) for tree in live}
+                try:
+                    for tree, future in futures.items():
+                        warms[tree] = future.result()
+                except BaseException:  # the slots set up so far are closed with the rest, below
+                    pool.shutdown(wait=True, cancel_futures=True)
+                    for tree, future in futures.items():
+                        if tree not in warms and future.done() and not future.cancelled() and future.exception() is None:
+                            warms[tree] = future.result()
+                    raise
 
         def serial_only(entry):
             keys = group_files(project, entry["_tests"])
@@ -5624,22 +5695,34 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
         for tree in live:
             free.put(tree)
 
-        def one(entry):
-            tree = free.get()
+        def one(entry, pinned=None):
+            tree = pinned or free.get()
             if stop and stop():  # no control starts once the time is up
-                free.put(tree)
+                if not pinned:
+                    free.put(tree)
                 return None
             target = os.path.join(tree, entry["file"])
+            warm = warms.get(tree)
             try:
+                if warm is not None:  # drivers start only here, between controls, every file as committed
+                    warm.prepare(entry, reds[tree])
                 with open(native(target), "rb") as handle:
                     original = handle.read()
                 writer.put(target, mutate(entry, original))
+                if warm is not None:
+                    warm.wrote(target)
                 try:
-                    return run_control(project, entry, table, timeout, reds[tree], tree, envs[tree])
+                    got = control_once(project, entry, table, timeout, reds[tree], tree, envs[tree], warm)
                 finally:
                     writer.put(target, original)
+                    if warm is not None:
+                        warm.wrote(target)
+                if warm is not None:
+                    warm.after(got[0])
+                return got
             finally:
-                free.put(tree)
+                if not pinned:
+                    free.put(tree)
 
         pool_entries = [(i, e) for i, e in enumerate(plan) if not serial_only(e)]
         with ThreadPoolExecutor(max_workers=len(live)) as pool:
@@ -5657,8 +5740,8 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                 pool.shutdown(wait=True, cancel_futures=True)
                 raise
         for i, entry in enumerate(plan):
-            if i not in results:
-                got = one(entry)
+            if i not in results:  # with warm runners, pinned to the first live slot, where their driver is
+                got = one(entry, live[0] if warms else None)
                 results[i] = None if got is None else (entry, *got)
                 if got is not None:
                     run_control_done()
@@ -5667,6 +5750,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     except KeyboardInterrupt:  # the controls running are not finished; those that said so are
         raise Interrupted([results.get(i) for i in range(len(plan))]) from None
     finally:
+        warm_close(warms.values())  # every control restored its file; then the drivers stop
         # Take the borrowed links out first: git on Windows walks into a junction as if it were a
         # folder, and would delete the main tree's dependencies through it. A kept tree loses them
         # too, so nothing that deletes the temporary folder can reach the main tree's.
@@ -6949,6 +7033,16 @@ def args_falsify(p):
     q.add_argument("--for", dest="span", metavar="TIME", help="a run in pieces: start no control after TIME (30m, 1h, "
                    "1h30m) and record what ran; the next run skips every control with a row (needs --record)")
     q.add_argument("--again", action="store_true", help="with --for: run the controls that have a row too")
+    q.add_argument("--no-warm", action="store_true", help="every runner cold, as with no `warm` in the config")
+    q.add_argument("--compare", action="store_true", help="each control warm, then cold: the cold result is kept, and "
+                   "every difference is said and logged in .spry/falsify/compare.jsonl")
+    q = fsub.add_parser("warm-check", help="prove each runner's `warm` on this project: start it, compare its baseline "
+                        "with the cold one, run the self-check (writes no config)")
+    q.add_argument("--plan", help="check on this plan's first test file and control for each runner")
+    q.add_argument("--try", dest="candidate", metavar="COMMAND", help="a candidate `warm` line, tested in memory "
+                   "(needs --runner)")
+    q.add_argument("--runner", type=int, metavar="N", help="the runner --try is for, counted from 1")
+    q.add_argument("--slot", type=int, default=1, help="the slot number its environment gets (default 1)")
 
 
 def cmd_falsify(project, args) -> int:
@@ -6956,6 +7050,8 @@ def cmd_falsify(project, args) -> int:
         if args.action == "estimate":
             print("\n".join(falsify_estimate_tests(project, args.tests)))
             return 0
+        if args.action == "warm-check":
+            return warm_check(project, plan_path=args.plan, candidate=args.candidate, runner_n=args.runner, slot=args.slot)
         if args.action == "suggest":
             base = args.base or project.config.get("main_branch", default("main_branch"))
             notes: list = []
@@ -6981,6 +7077,11 @@ def cmd_falsify(project, args) -> int:
             print(f"then: falsify run {project.rel(out)} --dry-run, and with --record {args.slice}")
             return 0
         started = time.time()
+        WARM_MODES.clear()
+        WARM_OFF[0] = bool(args.no_warm)
+        WARM_COMPARE[0] = [] if args.compare else None
+        if args.compare and args.no_warm:
+            raise PlanError("--compare runs each control warm and cold: not with --no-warm")
         stop, done = None, frozenset()
         if args.span:
             span = parse_span(args.span)
@@ -7011,6 +7112,7 @@ def cmd_falsify(project, args) -> int:
             counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
             pace_log(project, "falsify", time.time() - started - waited, controls=len(results),
                      **({"waited": waited} if waited >= 0.1 else {}),
+                     **({"mode": dict(sorted(WARM_MODES.items()))} if WARM_MODES else {}),
                      **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
             claim_touch(project)
     except PlanError as e:
@@ -7041,6 +7143,12 @@ def cmd_falsify(project, args) -> int:
             print(f"{survivors} survived — each needs a new test or a written reason before the slice closes: "
                   "write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when "
                   "no test should catch it, write the reason after `survived` in its row for a person to accept")
+        if WARM_COMPARE[0] is not None:
+            differ = len(WARM_COMPARE[0])
+            print("compare · " + (f"{differ} control{'s' if differ != 1 else ''} differed warm and cold — the cold results are "
+                                  "kept; each is in .spry/falsify/compare.jsonl" if differ else
+                                  "warm and cold agreed on every control" if "warm" in WARM_MODES.values() else
+                                  "no runner ran warm, so nothing was compared"))
         unreliable = sum(1 for _, r, _ in results if r == "unreliable")
         if unreliable:
             print(f"{unreliable} unreliable — the tests were red, timed out or broke before the control was tried "
@@ -7052,6 +7160,810 @@ def cmd_falsify(project, args) -> int:
 
 
 command("falsify", "prove a slice's tests notice its safeguards", args_falsify, cmd_falsify)
+# module: warm.py
+# A warm runner (CH-165): one long-lived test process per runner, folder and slot, which runs each
+# control's tests in place of a fresh process per control. Opt in per runner with `warm`; a runner
+# without it runs exactly as before. spry depends on the protocol below, not on vitest: its vitest
+# driver is one program that speaks it, and a project may name its own (DESIGN.md §16).
+
+WARM_PREFIX = "@@spry@@ "  # a reply line; every other line a driver prints is the tests' own output
+WARM_PROTOCOL = 1
+WARM_CAP = 4               # drivers alive at once in one slot
+WARM_EVERY = 50            # controls a driver runs before it is started again
+WARM_QUIT = 10             # seconds a driver has to stop after `quit`
+WARM_BREAKER = "@@ spry self-check ("  # a line JavaScript, TypeScript and Python cannot parse
+WARM_NO_BREAKER = (".vue", ".svelte", ".mdx", ".astro")  # a stray line in their outer text may still parse
+WARM_MODES: dict = {}      # runner number → "warm" | "cold", for pace's falsify line (§17)
+WARM_OFF = [False]         # `--no-warm`
+WARM_COMPARE: list = [None]  # `--compare`: the controls whose warm and cold results differ
+
+
+class DriverGone(Exception):
+    """A driver that exited, timed out or could not be written to."""
+
+    def __init__(self, why: str, timed_out: bool = False):
+        super().__init__(why)
+        self.timed_out = timed_out
+
+
+class Driver:
+    """One warm runner's process: JSON requests on its stdin, `@@spry@@ {…}` replies on its stdout.
+    Its own process group, as a runner's command has, so stopping it stops its workers too."""
+
+    def __init__(self, command: str, cwd: str, env: dict | None):
+        import queue
+        self.proc = subprocess.Popen(command, shell=True, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1,
+                                     start_new_session=True, env={**os.environ, **env} if env else None)
+        self.replies = queue.Queue()
+        self.stderr = collections.deque(maxlen=50)  # drained, so a chatty test cannot fill the pipe and hang it
+        self.threads = [threading.Thread(target=self._read, daemon=True), threading.Thread(target=self._drain, daemon=True)]
+        for thread in self.threads:
+            thread.start()
+
+    def _read(self):
+        for line in self.proc.stdout:
+            if line.startswith(WARM_PREFIX):
+                try:
+                    reply = json.loads(line[len(WARM_PREFIX):])
+                except ValueError:
+                    reply = None
+                self.replies.put(reply if isinstance(reply, dict) else {"error": "a reply that is not a JSON object"})
+        self.replies.put(None)
+
+    def _drain(self):
+        for line in self.proc.stderr:
+            self.stderr.append(line.rstrip("\n"))
+
+    def last(self) -> str:
+        return next((ANSI.sub("", line).strip() for line in reversed(self.stderr) if line.strip()), "")
+
+    def gone(self) -> str:
+        try:
+            code = self.proc.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            code = None
+        last = self.last()
+        return ("it stopped answering" if code is None else f"it exited {code}") + (f": {last}" if last else "")
+
+    def ask(self, request: dict, timeout: float) -> dict:
+        import queue
+        try:
+            self.proc.stdin.write(json.dumps(request) + "\n")
+            self.proc.stdin.flush()
+        except (OSError, ValueError):
+            raise DriverGone(self.gone()) from None
+        try:
+            reply = self.replies.get(timeout=timeout)
+        except queue.Empty:
+            raise DriverGone("timed out", timed_out=True) from None
+        if reply is None:
+            raise DriverGone(self.gone())
+        return reply
+
+    def close(self):
+        """`quit`, so the runner's teardown runs; whatever is still alive after WARM_QUIT seconds is killed."""
+        if self.proc.poll() is None:
+            try:
+                self.ask({"op": "quit"}, WARM_QUIT)
+                self.proc.wait(timeout=WARM_QUIT)
+            except (DriverGone, subprocess.TimeoutExpired):
+                pass
+        self.kill()
+
+    def kill(self):
+        """Stop it and everything it started, now, and let go of its pipes."""
+        stop_group(self.proc)
+        for thread in self.threads:
+            thread.join(timeout=2)
+        for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+
+
+def warm_driver_path(project: Project) -> str:
+    return os.path.join(project.root, ".spry", "falsify", "driver.mjs")
+
+
+def warm_command(project: Project, runner: dict, given: str | None = None) -> str:
+    """A runner's `warm`, with `{driver}` the shell-quoted path of spry's vitest driver — written from
+    this tool, so the driver is always the tool's own version."""
+    command = str(given if given is not None else runner.get("warm") or "")
+    if "{driver}" in command:
+        path = warm_driver_path(project)
+        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+        try:
+            current = read(path)
+        except (OSError, UnicodeDecodeError):
+            current = None
+        if current != VITEST_DRIVER:
+            write(path, VITEST_DRIVER)
+        command = command.replace("{driver}", shell_quote(path))
+    return command
+
+
+def warm_why_not(runner: dict) -> str:
+    """Why a runner with `warm` still runs cold, or "" when it may run warm."""
+    if runner.get("failed"):
+        return "its own `failed` pattern decides `caught` from output, which a warm runner does not read"
+    return ""
+
+
+def warm_indexes(project: Project, table: list, say=None) -> dict:
+    """{runner index: its warm command} for every runner that may run warm in this run."""
+    asked = {i: r for i, r in enumerate(table) if str(r.get("warm") or "").strip()}
+    if not asked or WARM_OFF[0]:
+        return {}
+    if WINDOWS:
+        if say:
+            say("warm · not tried on Windows yet — every runner runs cold")
+        return {}
+    out = {}
+    for i, runner in asked.items():
+        why = warm_why_not(runner)
+        if why:
+            WARM_MODES[str(i + 1)] = "cold"
+            if say:
+                say(f"warm · runner {i + 1} · cold — {why}")
+        else:
+            out[i] = warm_command(project, runner)
+    return out
+
+
+def warm_ids(project: Project, expect: list) -> list:
+    """The IDs among a control's `expect` that a test's name cites: criteria, bugs, tasks — not test files."""
+    story = re.escape(project.ids["story"])
+    items = "|".join(re.escape(project.ids[k]) for k in ("bug", "task"))
+    return [ref for ref in expect if re.fullmatch(story + r"-\d+/AC-\d+", ref) or re.fullmatch(f"(?:{items})-\\d+", ref)]
+
+
+def cite_pattern(ids: list) -> str:
+    """A regular expression for test names citing any of these IDs, `AC-1` never matching `AC-10`.
+    Only syntax JavaScript and Python share."""
+    return "|".join(r"(?<![A-Za-z0-9])" + re.sub(r"([\\^$.|?*+()\[\]{}-])", r"\\\1", ref) + r"(?![0-9])"
+                    for ref in sorted(set(ids)))
+
+
+def warm_outcome(reply: dict, sent: int, filtered: bool) -> tuple:
+    """(outcome, note) in `run_tests`' words, from a driver's reply (§5.3 of the proposal): `fail` when
+    a test failed — that wins over a broken module — `broken` when the run broke, `miss` when a run
+    filtered by name ran no test, `pass` only when every file reported and a test ran."""
+    if "error" in reply:
+        return "broken", "the warm runner: " + str(reply["error"]).strip().split("\n")[0][:200]
+    if int(reply.get("failed") or 0) > 0:
+        return "fail", str(reply.get("first_failure") or "")
+    first = str(reply.get("first_error") or "").strip().split("\n")[0][:200]
+    for key, words in (("module_errors", "a test file failed to load"), ("suite_failures", "a suite failed with no test failing"),
+                       ("unhandled", "an error no test caught")):
+        if int(reply.get(key) or 0) > 0:
+            return "broken", words + (f": {first}" if first else "")
+    reported = int(reply.get("reported") or 0)
+    if reported < sent:
+        return "broken", f"{sent - reported} of {sent} test files did not report"
+    if int(reply.get("ran") or 0) == 0:
+        return ("miss", "") if filtered else ("broken", "no test ran")
+    return "pass", ""
+
+
+class Warm:
+    """The warm runners of one slot — one tree, its environment. Drivers start only between controls,
+    with every file at its committed state; a runner that fails any check runs cold for the rest of
+    the run, read against the cold baseline, which ran before any driver started."""
+
+    def __init__(self, project: Project, table: list, commands: dict, tree: str, env: dict | None, timeout: int,
+                 writer, say):
+        self.project, self.table, self.commands, self.tree, self.env = project, table, commands, tree, env
+        self.timeout, self.writer, self.say = timeout, writer, say
+        self.alive = collections.OrderedDict()   # key → Driver, the least recently used first
+        self.hello: dict = {}
+        self.proven: set = set()                 # keys whose self-check passed: they may run warm
+        self.cold: dict = {}                     # key → why it runs cold for the rest of the run
+        self.deaths = collections.Counter()
+        self.uses = collections.Counter()
+        self.dirty: dict = {}                    # key → files written since its last run
+        self.fresh: dict = {}                    # key → files only a fresh driver sees (`globalSetup`, the config)
+        self.cites: dict = {}                    # (key, files, pattern) → were the citing tests green unmutated
+        self.used: set = set()
+        self.blocked: set = set()                # keys this control runs cold: its file is in their `fresh`
+
+    def label(self, key) -> str:
+        where = self.project.rel(key[1]) if key[1] != self.project.root else "."
+        return f"runner {key[0] + 1} · {where}"
+
+    def wants(self, key) -> bool:
+        return key[0] in self.commands and key not in self.cold
+
+    def ready(self, key) -> bool:
+        """May this control run this group warm?"""
+        return self.wants(key) and key in self.proven and key in self.alive and key not in self.blocked
+
+    def go_cold(self, key, why: str):
+        if key not in self.cold:
+            self.cold[key] = why
+            WARM_MODES[str(key[0] + 1)] = "cold"
+            self.say(f"warm · {self.label(key)} · cold for the rest of the run — {why}")
+        self.stop(key)
+
+    def stop(self, key):
+        driver = self.alive.pop(key, None)
+        self.dirty.pop(key, None)
+        if driver is not None:
+            driver.close()
+
+    def close(self):
+        for key in list(self.alive):
+            self.stop(key)
+
+    def start(self, key) -> bool:
+        """Start a driver and read its hello; False, with the runner cold, when it will not run warm."""
+        if key in self.alive:
+            self.alive.move_to_end(key)
+            return True
+        while len(self.alive) >= WARM_CAP:
+            self.stop(next(iter(self.alive)))
+        cwd = in_tree(self.project, self.tree, key[1])
+        driver = Driver(self.commands[key[0]], cwd, self.env)
+        try:
+            hello = driver.ask({"op": "start", "protocol": WARM_PROTOCOL, "include": [], "cover_dir": None}, self.timeout)
+        except DriverGone as e:
+            driver.kill()
+            self.go_cold(key, f"no hello: {e}")
+            return False
+        if "refused" in hello or "error" in hello or hello.get("hello") != WARM_PROTOCOL:
+            driver.close()
+            why = hello.get("refused") or hello.get("error") or f"protocol {hello.get('hello')!r}, not {WARM_PROTOCOL}"
+            self.go_cold(key, f"the driver refused: {str(why).strip().splitlines()[0][:200]}" if "refused" in hello
+                         else f"no hello: {str(why).strip().splitlines()[0][:200]}")
+            return False
+        self.alive[key] = driver
+        self.hello[key] = hello
+        self.dirty[key] = set()
+        self.uses[key] = 0
+        return True
+
+    def ask(self, key, request: dict) -> dict:
+        """One request; a driver that dies or times out is stopped, and a second time sends it cold."""
+        driver = self.alive[key]
+        self.alive.move_to_end(key)
+        try:
+            return driver.ask(request, self.timeout)
+        except DriverGone as e:
+            self.alive.pop(key, None)
+            self.dirty.pop(key, None)
+            driver.kill()  # dead or hung: no `quit` to wait for
+            self.deaths[key] += 1
+            if self.deaths[key] >= 2:
+                self.go_cold(key, f"its driver died twice ({e})")
+            raise
+
+    def run_raw(self, key, files: list, pattern: str | None = None, names=None, cite=None) -> dict:
+        sent = [os.path.realpath(os.path.join(self.tree, f)) for f in files]
+        invalidate = sorted(self.dirty.get(key, ()))
+        reply = self.ask(key, {"op": "run", "files": sent, "invalidate": invalidate, "pattern": pattern,
+                               "names": list(names or []), "cite": list(cite or [])})
+        if key in self.dirty:
+            self.dirty[key].difference_update(invalidate)
+        return reply
+
+    def run(self, key, files: list, names=None, cite=None) -> tuple:
+        """(outcome, note) for one group's files, in `run_tests`' words, plus `miss`."""
+        pattern = names_pattern(names) if names else cite_pattern(cite) if cite else None
+        self.used.add(key)
+        try:
+            reply = self.run_raw(key, files, pattern, names, cite)
+        except DriverGone as e:
+            return ("timeout", "") if e.timed_out else ("broken", f"the warm runner died: {e}")
+        return warm_outcome(reply, len(files), bool(pattern))
+
+    def wrote(self, path: str):
+        """A file in this slot changed: every driver alive drops it before its next run."""
+        real = os.path.realpath(path)
+        for key in self.alive:
+            self.dirty.setdefault(key, set()).add(real)
+
+    def put(self, path: str, data: bytes):
+        self.writer.put(path, data)
+        self.wrote(path)
+
+    # -- before the controls ------------------------------------------------------------------------
+
+    def setup(self, groups: dict, red: dict, plan: list):
+        """For each group a warm runner serves: its driver, a warm baseline that must agree with the cold
+        one, the files only a fresh driver sees, and the self-check. One driver at a time, every file
+        at its committed state."""
+        for key, files in groups.items():
+            if key[0] not in self.commands or key in red:
+                continue
+            started = time.time()
+            if not self.start(key):
+                continue
+            try:
+                outcome, note = warm_outcome(self.run_raw(key, files), len(files), False)
+            except DriverGone as e:
+                self.go_cold(key, f"the warm baseline: {e}")
+                continue
+            if outcome != "pass":
+                self.go_cold(key, f"its warm baseline was {outcome} where the cold one was green"
+                             + (f": {note}" if note else ""))
+                continue
+            if "fresh" in (self.hello[key].get("ops") or []):
+                try:
+                    got = self.ask(key, {"op": "fresh"})
+                except DriverGone as e:
+                    self.go_cold(key, f"asked for its fresh files: {e}")
+                    continue
+                self.fresh[key] = {os.path.realpath(p) for p in got.get("fresh") or [] if isinstance(p, str)}
+            why = self.self_check(key, plan)
+            if why:
+                self.go_cold(key, f"the self-check: {why}")
+                continue
+            self.proven.add(key)
+            WARM_MODES.setdefault(str(key[0] + 1), "warm")
+            self.say(f"warm · {self.label(key)} · {(self.hello[key].get('runner') or 'driver')} · "
+                     f"ready in {duration(time.time() - started)}")
+
+    def pairs(self, key, plan: list) -> list:
+        """Up to three (source file, test file) for the self-check: a control's file, and the first of its
+        tests in this group — one naming the source first."""
+        instruments = self.hello[key].get("instruments")
+        out = []
+        for entry in plan:
+            ext = os.path.splitext(entry["file"])[1].lower()
+            if ext in WARM_NO_BREAKER or (instruments and ext not in instruments):
+                continue
+            mine = set(group_files(self.project, entry["_tests"]).get(key, []))
+            test = next((t for tier in likely_first(self.project, entry) for t in tier if t in mine), None)
+            if test and (entry["file"], test) not in out:
+                out.append((entry["file"], test))
+            if len(out) == 3:
+                break
+        return out
+
+    def self_check(self, key, plan: list) -> str:
+        """The one property the warm runner rests on: a file spry changes is seen by the driver's next run.
+        Break a file a test loads, and the test must break, with the driver knowing the file; restore it,
+        and the test must pass. "" when proven, else why not."""
+        breaker = self.hello[key].get("breaker") or WARM_BREAKER
+        pairs = self.pairs(key, plan)
+        if not pairs:
+            return "no control's file to check it on"
+        for source, test in pairs:
+            path = os.path.join(self.tree, source)
+            real = os.path.realpath(path)
+            with open(native(path), "rb") as handle:
+                original = handle.read()
+            newline = b"\r\n" if b"\r\n" in original else b"\n"
+            try:
+                self.put(path, breaker.encode("utf-8") + newline + original)
+                try:
+                    broke = self.run_raw(key, [test])
+                finally:
+                    self.put(path, original)
+                if int((broke.get("matched") or {}).get(real) or 0) < 1:
+                    continue  # the driver never loaded it, or the path did not match: proves nothing
+                if "error" in broke or not any(int(broke.get(k) or 0) for k in ("failed", "module_errors", "suite_failures")):
+                    return f"{test} still passed with {source} broken"
+                again = self.run_raw(key, [test])
+            except DriverGone as e:
+                return str(e)
+            if warm_outcome(again, 1, False)[0] != "pass":
+                return f"{test} did not pass again after {source} was restored"
+            return ""
+        return "no test it ran loaded the file it was checked on"
+
+    # -- around each control ------------------------------------------------------------------------
+
+    def prepare(self, entry: dict, red: dict):
+        """Before a control's mutation is written: start the drivers it needs, decide which groups run cold
+        because its file is in their `fresh`, and run the tests citing its criteria once unmutated."""
+        self.used, self.blocked = set(), set()
+        real = os.path.realpath(os.path.join(self.tree, entry["file"]))
+        groups = group_files(self.project, entry["_tests"])
+        for key, files in groups.items():
+            if key in red or not self.wants(key) or key not in self.proven:
+                continue
+            if key in self.alive and self.uses[key] >= WARM_EVERY:
+                self.stop(key)
+            if not self.start(key):
+                continue
+            if real in self.fresh.get(key, ()):
+                self.blocked.add(key)
+                continue
+            ids = warm_ids(self.project, entry["expect"])
+            if ids and not entry.get("names"):
+                memo = (key, tuple(files), tuple(sorted(ids)))
+                if memo not in self.cites:
+                    try:
+                        reply = self.run_raw(key, files, cite_pattern(ids), cite=ids)
+                        self.cites[memo] = warm_outcome(reply, len(files), True)[0] == "pass"
+                    except DriverGone:
+                        self.cites[memo] = False
+                        if self.wants(key):
+                            self.start(key)
+
+    def cites_green(self, key, files: list, ids: list) -> bool:
+        return self.cites.get((key, tuple(files), tuple(sorted(ids))), False)
+
+    def after(self, result: str):
+        """After a control, its files restored: count each driver's controls; an `unreliable` result
+        restarts the drivers it used, so what it left behind cannot reach the next control."""
+        for key in self.used:
+            self.uses[key] += 1
+            if result == "unreliable":
+                self.stop(key)
+        self.used, self.blocked = set(), set()
+
+
+def warm_slot(project: Project, table: list, commands: dict, tree: str, env: dict | None, timeout: int, writer, say,
+              groups: dict, red: dict, plan: list):
+    """A slot's warm runners, set up — or None when no runner in this plan runs warm."""
+    if not any(key[0] in commands for key in groups):
+        return None
+    warm = Warm(project, table, commands, tree, env, timeout, writer, say)
+    try:
+        warm.setup(groups, red, plan)
+    except BaseException:
+        warm.close()
+        raise
+    return warm
+
+
+def run_group(project: Project, table: list, key, files: list, timeout: int, root: str, env, warm=None,
+              names=None, cite=None) -> tuple:
+    """One group's files for a control: on its warm runner when that is ready, else as today."""
+    if warm is not None and warm.ready(key):
+        return warm.run(key, files, names=names, cite=cite)
+    return run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root, env, names)
+
+
+def control_once(project: Project, entry: dict, table: list, timeout: int, red: dict, root: str, env, warm=None) -> tuple:
+    """`run_control`, and with `--compare` the same control cold too: the cold result is the one kept,
+    and a difference is said and logged in `.spry/falsify/compare.jsonl`."""
+    if warm is None or WARM_COMPARE[0] is None or not any(warm.ready(k) for k in group_files(project, entry["_tests"])):
+        return run_control(project, entry, table, timeout, red, root, env, warm)
+    hot = run_control(project, entry, table, timeout, red, root, env, warm)
+    cold = run_control(project, entry, table, timeout, red, root, env)
+    if hot[0] != cold[0]:
+        row = {"at": round(time.time(), 1), "control": entry["control"], "file": entry["file"],
+               "warm": list(hot), "cold": list(cold)}
+        WARM_COMPARE[0].append(row)
+        try:
+            path = os.path.join(project.root, ".spry", "falsify", "compare.jsonl")
+            os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+            with open(native(path), "a", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps(row) + "\n")
+        except OSError:
+            pass
+        warm.say(f"compare · `{entry['control']}` — warm {hot[0]}, cold {cold[0]}; the cold result is kept")
+    return cold
+
+
+def warm_close(warms) -> None:
+    for warm in warms:
+        if warm is not None:
+            try:
+                warm.close()
+            except Exception:  # noqa: BLE001 — the files are restored; a driver that will not stop is killed
+                pass
+
+
+WARM_IMPORT_EXTENSIONS = ("", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js")
+
+
+def imported_sources(project: Project, test: str) -> list:
+    """The project's own source files a JS or TS test file imports by a relative path, in order."""
+    try:
+        lines = read(os.path.join(project.root, test)).split("\n")
+    except (OSError, UnicodeDecodeError):
+        return []
+    out = []
+    for module in dict.fromkeys(es_imports(lines)[0].values()):
+        if not module.startswith("."):
+            continue
+        base = posixpath.normpath(posixpath.join(posixpath.dirname(test), module))
+        stems = [base] + ([base[:-3]] if re.search(r"\.[mc]?js$", base) else [])  # `./a.js` names `a.ts` in TS
+        for stem in stems:
+            found = next((stem + ext for ext in WARM_IMPORT_EXTENSIONS if os.path.isfile(native(os.path.join(project.root, stem + ext)))
+                          and not EXPECT_FILE_NAME.match(posixpath.basename(stem + ext))), None)
+            if found:
+                out.append(found)
+                break
+    return out
+
+
+def warm_check_target(project: Project, index: int, plan: list | None) -> tuple:
+    """(a test file of this runner, the controls the self-check may use) — from the plan, else the
+    runner's most recently changed test file and the source files it imports."""
+    mine = lambda files: [f for (i, _cwd), fs in group_files(project, files).items() if i == index for f in fs]  # noqa: E731
+    if plan:
+        for entry in plan:
+            tests = mine(entry["_tests"])
+            if tests:
+                return tests[0], [e for e in plan if mine(e["_tests"])]
+        return None, []
+    listed = git(project.root, "ls-files").stdout.split("\n")
+    tests = [f for f in listed if f and any(g.match(f) for g in project._test_globs())
+             and EXPECT_FILE_NAME.match(posixpath.basename(f))]
+    try:
+        tests = mine(tests)
+    except PlanError:
+        tests = [f for f in tests if next((i for i, r in enumerate(runners(project))
+                                           if any(glob_regex(g).match(f) for g in r.get("match", ["**"]))), None) == index]
+    if not tests:
+        return None, []
+    test = max(tests, key=lambda f: os.path.getmtime(native(os.path.join(project.root, f))))
+    return test, [{"file": src, "_tests": [test], "expect": []} for src in imported_sources(project, test)[:3]]
+
+
+def warm_check(project: Project, plan_path: str | None = None, candidate: str | None = None, runner_n: int | None = None,
+               slot: int = 1, say=print) -> int:
+    """`falsify warm-check`: for each runner with `warm` (or the one `--try` names), start its driver in
+    this tree with slot `slot`'s environment, run the cold and warm baselines on one test file, the
+    self-check, and ask for the files only a fresh driver sees. One line a runner. It restores every
+    file it wrote, stops its drivers and writes no config. 0 when every runner checked runs warm."""
+    table = runners(project)
+    if candidate is not None and runner_n is None:
+        raise PlanError("--try tests a `warm` line for one runner: add --runner N")
+    if runner_n is not None and not 1 <= runner_n <= len(table):
+        raise PlanError(f"--runner {runner_n}: there are {len(table)} falsify runners")
+    if candidate is not None and ("{files}" in candidate or "{names}" in candidate):
+        raise PlanError("a `warm` line starts a driver, which is sent the files itself — no `{files}` or `{names}`")
+    if WINDOWS:
+        say("warm-check · a warm runner is not tried on Windows yet")
+        return 1
+    picked = {runner_n - 1: candidate} if candidate is not None else {
+        i: str(r.get("warm") or "") for i, r in enumerate(table)
+        if str(r.get("warm") or "").strip() and (runner_n is None or i == runner_n - 1)}
+    if not picked:
+        say("no runner has `warm` — try one with --try 'COMMAND' --runner N")
+        return 1
+    plan = load_plan(project, plan_path) if plan_path else None
+    timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
+    env = {**slot_env(slot, max(slot, 1)), **worktree_env(project)}
+    ok = True
+    with term_as_interrupt(), heavy_lock(project, "falsify warm-check", say):
+        prepare_slot(project, project.root, env, timeout, say)
+        for index, command in picked.items():
+            runner, name = table[index], f"runner {index + 1}"
+            why = warm_why_not(runner)
+            if why:
+                say(f"{name} · cold ({why})")
+                ok = False
+                continue
+            test, entries = warm_check_target(project, index, plan)
+            if test is None:
+                say(f"{name} · not checked — no test file of its own" + ("" if plan else " is tracked"))
+                ok = False
+                continue
+            if not entries:
+                say(f"{name} · {test} · not checked — no source file it imports by a relative path; give --plan")
+                ok = False
+                continue
+            dirty = sorted({e["file"] for e in entries if not git_clean(project.root, e["file"])})
+            if dirty:
+                raise PlanError(f"{', '.join(dirty)} has uncommitted changes — commit first; the self-check writes to it")
+            cwd = runner_cwd(project, runner, test)
+            key = (index, cwd)
+            name = f"{name} · {project.rel(cwd) if cwd != project.root else '.'} · {test}"
+            began = time.time()
+            outcome, tail = run_tests(project, runner, cwd, [test], timeout, None, env)
+            cold = time.time() - began
+            if outcome != "pass":
+                last = tail.splitlines()[-1] if tail else ""
+                say(f"{name} · not checked — its cold baseline was {outcome}" + (f": {last}" if last else ""))
+                ok = False
+                continue
+            lines: list = []
+            warm = Warm(project, table, {index: warm_command(project, runner, command)}, project.root, env, timeout,
+                        Writer(), lines.append)
+            began = time.time()
+            try:
+                warm.setup({key: [test]}, {}, entries)
+            finally:
+                warm.close()
+            took = time.time() - began
+            if key in warm.proven:
+                fresh = len(warm.fresh.get(key, ()))
+                say(f"{name} · warm · {warm.hello[key].get('runner') or 'driver'} · cold baseline {duration(cold)}, "
+                    f"warm start, baseline and self-check {duration(took)}"
+                    + (f" · {fresh} file{'s' if fresh != 1 else ''} only a fresh driver sees" if fresh else ""))
+            else:
+                say(f"{name} · cold ({warm.cold.get(key) or 'it did not start'})")
+                ok = False
+    return 0 if ok else 1
+
+
+# spry's vitest driver, written to `.spry/falsify/driver.mjs` when a runner's `warm` names `{driver}`.
+VITEST_DRIVER = r"""// spry's vitest driver (CH-165), written by spry from the tool itself: edit the tool, not this file.
+// One long-lived vitest in this folder, driven by spry: one JSON request a line on stdin, each answered
+// by one line on stdout, `@@spry@@ ` and a JSON object; every other line is the tests' own output. The
+// arguments after the driver are the runner's own flags (`--config vitest.integration.config.ts`),
+// read as `vitest run` reads them.
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const PREFIX = '@@spry@@ ';
+const POOLS = ['forks', 'threads', 'vmThreads', 'vmForks'];
+const INSTRUMENTS = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'];
+const cwd = process.cwd();
+// a newline first, so test output with none of its own cannot run into a reply
+const say = (reply) => process.stdout.write('\n' + PREFIX + JSON.stringify(reply) + '\n');
+const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } };
+const text = (e) => String((e && (e.message || e.stack)) || e);
+process.on('unhandledRejection', (e) => process.stderr.write(`spry driver: ${(e && e.stack) || e}\n`));
+let vitest = null;
+
+async function start(msg) {
+  if (msg.protocol !== 1) return { refused: `protocol ${msg.protocol}; this driver speaks 1` };
+  const req = createRequire(path.join(cwd, 'package.json'));
+  let pkgPath;
+  try { pkgPath = req.resolve('vitest/package.json'); } catch { return { refused: `vitest is not installed in ${cwd}` }; }
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const major = Number(String(pkg.version).split('.')[0]);
+  if (!(major >= 4)) return { refused: `vitest ${pkg.version}: a warm runner needs 4 or later` };
+  let entry;
+  try { entry = req.resolve('vitest/node'); } catch { entry = path.join(path.dirname(pkgPath), 'dist', 'node.js'); }
+  const api = await import(pathToFileURL(entry).href);
+  if (typeof api.createVitest !== 'function' || typeof api.parseCLI !== 'function') {
+    return { refused: `vitest ${pkg.version} has no createVitest or parseCLI` };
+  }
+  const parsed = api.parseCLI(['vitest', 'run', ...process.argv.slice(2)]).options;
+  delete parsed['--'];
+  delete parsed.color;
+  const options = {
+    ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true,
+    coverage: { ...(parsed.coverage || {}), enabled: false },
+  };
+  // vitest 4 takes the mode first; 5 deprecates that form
+  vitest = major >= 5 ? await api.createVitest(options, {}, {}) : await api.createVitest('test', options, {}, {});
+  for (const name of ['invalidateFile', 'runTestFiles', 'setGlobalTestNamePattern', 'resetGlobalTestNamePattern']) {
+    if (typeof vitest[name] !== 'function') return { refused: `vitest ${pkg.version} has no ${name}` };
+  }
+  for (const p of projects()) {
+    const c = p.config || {};
+    const where = p.name ? ` in project ${p.name}` : '';
+    if (c.isolate === false) return { refused: `isolate: false${where} — a test file would see the last one's modules` };
+    if (c.browser && c.browser.enabled) return { refused: `browser mode${where}` };
+    if (c.pool && !POOLS.includes(c.pool)) return { refused: `the ${c.pool} pool${where}` };
+  }
+  if (typeof vitest.standalone === 'function') await vitest.standalone();
+  return { hello: 1, runner: `vitest ${pkg.version}`, ops: ['run', 'fresh'], instruments: INSTRUMENTS, breaker: null };
+}
+
+function projects() {
+  return vitest.projects && vitest.projects.length ? vitest.projects : [vitest];
+}
+
+function servers() {
+  const out = new Set();
+  for (const p of [vitest, ...projects()]) {
+    try { if (p.vite) out.add(p.vite); } catch { /* not created */ }
+  }
+  return out;
+}
+
+// How many modules the driver holds for this file: 0 means invalidating it did nothing.
+function matched(file) {
+  let n = 0;
+  for (const server of servers()) {
+    const envs = server.environments ? Object.values(server.environments) : [{ moduleGraph: server.moduleGraph }];
+    for (const env of envs) {
+      const found = env && env.moduleGraph && env.moduleGraph.getModulesByFile ? env.moduleGraph.getModulesByFile(file) : null;
+      n += found ? found.size : 0;
+    }
+  }
+  return n;
+}
+
+function summarise(result, files) {
+  const wanted = new Set(files);
+  const seen = new Set();
+  let failed = 0, passed = 0, skipped = 0, moduleErrors = 0, suiteFailures = 0;
+  let firstFailure = null, firstError = null;
+  // a run's result holds every module the session ran before: only the files sent count
+  for (const mod of result.testModules || []) {
+    const id = real(mod.moduleId);
+    if (!wanted.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    if (typeof mod.errors !== 'function') throw new Error('this vitest has no TestModule.errors()');
+    let failedHere = 0;
+    for (const test of mod.children.allTests()) {
+      const state = test.result() ? test.result().state : 'pending';
+      if (state === 'failed') {
+        failed++;
+        failedHere++;
+        if (!firstFailure) firstFailure = test.fullName;
+      } else if (state === 'passed') passed++;
+      else skipped++;
+    }
+    const errors = mod.errors();
+    if (errors.length) {
+      moduleErrors++;
+      if (!firstError) firstError = text(errors[0]);
+    } else if (failedHere === 0 && (mod.state() === 'failed' || [...mod.children.allSuites()].some((s) => s.state() === 'failed'))) {
+      suiteFailures++;  // a `beforeAll` that threw: no test failed, yet nothing was proven
+      if (!firstError) firstError = `${path.basename(id)}: a suite failed`;
+    }
+  }
+  const unhandled = (result.unhandledErrors || []).length;
+  if (unhandled && !firstError) firstError = text(result.unhandledErrors[0]);
+  return {
+    failed, passed, skipped, ran: failed + passed, reported: seen.size, module_errors: moduleErrors,
+    suite_failures: suiteFailures, unhandled, first_failure: firstFailure, first_error: firstError,
+  };
+}
+
+async function run(msg) {
+  const files = (msg.files || []).map(real);
+  const counts = {};
+  for (const f of msg.invalidate || []) {
+    counts[f] = matched(f);
+    vitest.invalidateFile(f);
+  }
+  if (msg.pattern) vitest.setGlobalTestNamePattern(new RegExp(msg.pattern));
+  else vitest.resetGlobalTestNamePattern();
+  const t0 = Date.now();
+  let result;
+  try {
+    result = await vitest.runTestFiles(files);
+  } finally {
+    vitest.resetGlobalTestNamePattern();
+  }
+  return { ...summarise(result, files), matched: counts, ms: Date.now() - t0 };
+}
+
+// The files a run never loads again: what `globalSetup` loaded in this process, and the config.
+function fresh() {
+  const out = new Set();
+  const add = (f) => {
+    if (typeof f === 'string' && path.isAbsolute(f) && !f.includes(`${path.sep}node_modules${path.sep}`)) out.add(real(f.split('?')[0]));
+  };
+  for (const p of [vitest, ...projects()]) {
+    let mods = null;
+    try { mods = p.runner && p.runner.evaluatedModules; } catch { /* none */ }
+    if (mods && mods.fileToModulesMap) for (const f of mods.fileToModulesMap.keys()) add(f);
+    else if (mods && mods.idToModuleMap) for (const m of mods.idToModuleMap.values()) add(m && m.file);
+    let config = null;
+    try { config = p.vite && p.vite.config; } catch { /* none */ }
+    if (config) {
+      add(config.configFile);
+      for (const f of config.configFileDependencies || []) add(path.resolve(config.root || cwd, f));
+    }
+  }
+  return { fresh: [...out] };
+}
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+for await (const line of rl) {
+  if (!line.trim()) continue;
+  let msg;
+  try { msg = JSON.parse(line); } catch { say({ error: 'a request that is not JSON' }); continue; }
+  if (msg.op === 'quit') break;
+  try {
+    if (msg.op === 'start') {
+      const hello = await start(msg);
+      if (hello.refused && vitest) {
+        await vitest.close().catch(() => {});
+        vitest = null;
+      }
+      say(hello);
+    } else if (!vitest) say({ error: 'not started' });
+    else if (msg.op === 'run') say(await run(msg));
+    else if (msg.op === 'fresh') say(fresh());
+    else say({ error: `unknown op ${msg.op}` });
+  } catch (e) {
+    say({ error: String((e && e.stack) || e) });
+  }
+}
+if (vitest) await vitest.close().catch(() => {});
+say({ bye: true });
+process.exit(0);
+"""
 # module: kit.py
 # ---------------------------------------------------------------- proc
 

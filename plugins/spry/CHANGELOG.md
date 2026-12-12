@@ -344,3 +344,20 @@ Format:
   `vendor --diff` and serve's patches page (each patch's reason, upstream and diff), runs its own
   hooks, and names a patch that changes a check. With no record yet,
   `patch apply` refuses to overwrite a tool that differs from a plugin copy of its own version.
+
+## 0.121.0 · 2026-12-12
+
+### CH-165 · A warm runner for falsify, opt-in per runner
+
+- **Touches:** `process/templates/spry.config.json` (`"warm": ""` in each falsify runner)
+- **Why:** each control started at least one fresh test process, and about 5 s of a vitest process
+  goes before any test runs: 13.6 s a control in connect, 59 hours over 10,996 controls. A runner with
+  `warm` keeps one process per runner, folder and slot; on connect's SL-698, 258 s → 99 s, same results.
+- **Adapt:** for each falsify runner whose `command` runs vitest 4 or later, offer a starting `warm`:
+  `node {driver}` with the flags its `command` gives vitest (`--config …`, `--bail 1`), inside the same
+  wrapper if it has one. Run `spry falsify warm-check --try '<line>' --runner <n>` first and show its
+  line; write the `warm` only on a yes, as shown or edited. Leave cold a runner that warm-check says is
+  cold, has its own `failed` pattern, or isn't vitest. Suggest running the next three slice closes'
+  falsify with `--compare`: a control that differs turns that runner's `warm` off, and is worth
+  contributing with both results.
+- **Migrate:** nothing. A config without `warm` runs exactly as before.

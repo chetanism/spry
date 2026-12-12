@@ -4,6 +4,9 @@ from common import *  # noqa: F401,F403
 TOOL = os.path.join(REPO, "plugins", "spry", "tool", "spry.py")
 LIST_LINE = "no local patches: the tool is as spry shipped it"        # in patch.py
 SCRUB_LINE = "    print(f\"{len(hits)} private word"                     # in kit.py
+# the releases these tests make: the next two after this tool's own version
+NOW = spry.VERSION
+NEXT, AFTER = (".".join([NOW.split(".")[0], str(int(NOW.split(".")[1]) + n), "0"]) for n in (1, 2))
 FALSIFY_LINE = '    """About how long a plan takes, for the lock\'s slots; None when no run was recorded."""'
 
 
@@ -20,7 +23,7 @@ class Patch(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "spry", "tool"))
         shutil.copyfile(TOOL, self.own)
         with open(os.path.join(self.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
-            handle.write('{\n  "spry": "0.120.0",\n  "product": "Test"\n}\n')
+            handle.write('{\n  "spry": "' + NOW + '",\n  "product": "Test"\n}\n')
         self.assertIn("no local patches", self.run_tool(self.old, "patch", "apply").stdout)
 
     @property
@@ -105,14 +108,14 @@ class Patch(unittest.TestCase):
     def test_a_patch_is_merged_onto_the_next_release_and_kept(self):
         self.edit(LIST_LINE, "no patches here")
         self.save("shorter", "--why", "our words")
-        new = self.release("new", [(SCRUB_LINE, "    # upstream's change\n" + SCRUB_LINE)], version="0.121.0")
+        new = self.release("new", [(SCRUB_LINE, "    # upstream's change\n" + SCRUB_LINE)], version=NEXT)
         done = self.run_tool(new, "patch", "apply")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("tool: 0.121.0 +1 local patch (from 0.120.0)\n- shorter: kept", done.stdout)
+        self.assertIn(f"tool: {NEXT} +1 local patch (from {NOW})\n- shorter: kept", done.stdout)
         text = self.text()
         self.assertIn("no patches here", text)
         self.assertIn("# upstream's change", text)
-        self.assertIn('VERSION = "0.121.0"', text)
+        self.assertIn(f'VERSION = "{NEXT}"', text)
         self.assertIn("PATCHES = 1", text)
         with open(new, encoding="utf-8") as handle:
             self.assertEqual(self.config()["tool"], {"stock": spry.tool_hash(handle.read()),
@@ -125,7 +128,7 @@ class Patch(unittest.TestCase):
         self.edit(LIST_LINE, "no patches here")
         self.edit(SCRUB_LINE, SCRUB_LINE.replace("private word", "private term"))
         self.save("two", "--why", "both")
-        new = self.release("new", [(LIST_LINE, "no patches here")], version="0.121.0")
+        new = self.release("new", [(LIST_LINE, "no patches here")], version=NEXT)
         done = self.run_tool(new, "patch", "apply")
         self.assertIn("- two: partly upstream: what is left is kept — review it", done.stdout)
         with open(os.path.join(self.root, "spry", "tool", "patches", "01-two.patch"), encoding="utf-8") as handle:
@@ -135,9 +138,9 @@ class Patch(unittest.TestCase):
         self.assertEqual(spry.read_patches(spry.Project(self.root, load=False))[0].header["Modules"], "kit.py")
         newer = self.release("newer", [(LIST_LINE, "no patches here"),
                                        (SCRUB_LINE, SCRUB_LINE.replace("private word", "private term"))],
-                             version="0.122.0")
+                             version=AFTER)
         done = self.run_tool(newer, "patch", "apply")
-        self.assertIn("tool: 0.122.0 (from 0.121.0)\n- two: upstream has it: dropped", done.stdout)
+        self.assertIn(f"tool: {AFTER} (from {NEXT})\n- two: upstream has it: dropped", done.stdout)
         self.assertEqual(self.patch_files(), [])
         with open(newer, encoding="utf-8") as handle:
             self.assertEqual(self.text(), handle.read(), "nothing left: the tool is the release as shipped")
@@ -146,11 +149,11 @@ class Patch(unittest.TestCase):
         self.edit(LIST_LINE, "no patches here")
         self.save("shorter", "--why", "our words")
         before = self.text()
-        new = self.release("new", [(LIST_LINE, "nothing patched")], version="0.121.0")
+        new = self.release("new", [(LIST_LINE, "nothing patched")], version=NEXT)
         done = self.run_tool(new, "patch", "apply")
         self.assertEqual(done.returncode, 1)
         self.assertIn("stopped on spry/tool/patches/01-shorter.patch: 1 conflict", done.stdout)
-        self.assertIn("<<<<<<< spry 0.121.0", self.text())
+        self.assertIn(f"<<<<<<< spry {NEXT}", self.text())
         self.assertIn("`patch apply` stopped on a patch and is unfinished", self.run_tool(new, "check").stdout)
         self.assertIn("unfinished", self.run_tool(new, "patch", "save", "other", "--why", "x").stderr)
         self.assertIn("stopped on a patch", self.run_tool(new, "patch", "apply").stderr)
@@ -170,7 +173,7 @@ class Patch(unittest.TestCase):
         self.assertIn("nothing patched here", self.text())
         self.assertNotIn("not saved", self.run_tool(self.own, "check").stdout)
 
-        newer = self.release("newer", [(LIST_LINE, "patched nowhere")], version="0.122.0")
+        newer = self.release("newer", [(LIST_LINE, "patched nowhere")], version=AFTER)
         self.assertEqual(self.run_tool(newer, "patch", "apply").returncode, 1)
         done = self.run_tool(newer, "patch", "apply", "--drop")
         self.assertIn("- shorter: dropped on a yes", done.stdout)
@@ -182,7 +185,7 @@ class Patch(unittest.TestCase):
         self.edit(LIST_LINE, "no patches here")
         self.save("shorter", "--why", "our words")
         self.edit(SCRUB_LINE, SCRUB_LINE.replace("private word", "private term"))
-        new = self.release("new", [], version="0.121.0")
+        new = self.release("new", [], version=NEXT)
         done = self.run_tool(new, "patch", "apply")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("edited and not saved as a patch", done.stderr)
@@ -196,8 +199,8 @@ class Patch(unittest.TestCase):
         self.assertEqual(spry.read_patches(project)[0].header["Modules"], "falsify.py")
         self.assertEqual(spry.patch_status(project), f"Tool: {spry.VERSION} +1 local patch — changes a check: slots")
         self.assertIn("(changes a check)", "\n".join(spry.patch_list(project)))
-        new = self.release("new", [(SCRUB_LINE, "    # upstream's change\n" + SCRUB_LINE)], version="0.121.0",
-                           changelog="# Changelog\n\n## 0.121.0 · 2026-12-20\n\n- the slots, worded (#42)\n\n"
+        new = self.release("new", [(SCRUB_LINE, "    # upstream's change\n" + SCRUB_LINE)], version=NEXT,
+                           changelog=f"# Changelog\n\n## {NEXT} · 2026-12-20\n\n- the slots, worded (#42)\n\n"
                                      "## 0.119.0 · 2026-12-12\n\n- older (#7)\n")
         done = self.run_tool(new, "patch", "apply")
         self.assertIn("- slots: kept, but #42 shipped: upstream did it differently — review", done.stdout)
@@ -224,7 +227,7 @@ class Patch(unittest.TestCase):
         self.save("shorter", "--why", "our words")
         git("add", "-A")
         git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "patched")
-        new = self.release("new", [(SCRUB_LINE, "    # upstream's change\n" + SCRUB_LINE)], version="0.121.0")
+        new = self.release("new", [(SCRUB_LINE, "    # upstream's change\n" + SCRUB_LINE)], version=NEXT)
         shutil.copyfile(new, self.own)
         self.assertIn("a release was copied over the patched tool", self.run_tool(new, "check").stdout)
         done = self.run_tool(new, "patch", "apply")
@@ -252,7 +255,7 @@ class Patch(unittest.TestCase):
         self.edit(LIST_LINE, "no patches here")
         self.save("shorter", "--why", "our words")
         self.commit()
-        new = self.release("new", [], version="0.121.0")
+        new = self.release("new", [], version=NEXT)
         shutil.copyfile(new, self.own)
         self.assertIn("a release was copied over the patched tool", self.run_tool(new, "check").stdout)
         refused = self.run_tool(new, "patch", "save", "fix", "--why", "x")
@@ -266,31 +269,31 @@ class Patch(unittest.TestCase):
         self.edit(LIST_LINE, "no patches here")
         self.save("shorter", "--why", "our words")
         os.remove(os.path.join(self.root, "spry", "tool", "patches", "01-shorter.patch"))
-        done = self.run_tool(self.release("new", [], version="0.121.0"), "patch", "apply")
+        done = self.run_tool(self.release("new", [], version=NEXT), "patch", "apply")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("carries 1 local patch but spry/tool/patches/ holds 0", done.stderr)
         self.assertIn("no patches here", self.text())
 
     def test_with_no_record_an_edit_is_found_against_a_plugin_copy_and_kept(self):
         with open(os.path.join(self.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
-            handle.write('{\n  "spry": "0.120.0"\n}\n')
+            handle.write('{\n  "spry": "' + NOW + '"\n}\n')
         self.edit(LIST_LINE, "no patches here")
         self.assertNotIn("not saved", self.run_tool(self.own, "check").stdout, "no record: nothing to check against")
         plugins = os.path.join(self.tmp, ".claude", "plugins", "cache", "market", "spry", spry.VERSION, "tool")
         os.makedirs(plugins)
         shutil.copyfile(TOOL, os.path.join(plugins, "spry.py"))
-        done = self.run_tool(self.release("new", [], version="0.121.0"), "patch", "apply")
+        done = self.run_tool(self.release("new", [], version=NEXT), "patch", "apply")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn(f"differs from spry {spry.VERSION} as shipped — save the edit first", done.stderr)
         self.assertIn("no patches here", self.text())
         self.assertIn("saved:", self.save("shorter", "--why", "our words", tool=self.own))
         shutil.rmtree(os.path.join(self.tmp, ".claude"))
         with open(os.path.join(self.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
-            handle.write('{\n  "spry": "0.120.0"\n}\n')
+            handle.write('{\n  "spry": "' + NOW + '"\n}\n')
         os.remove(os.path.join(self.root, "spry", "tool", "patches", "01-shorter.patch"))
         shutil.copyfile(TOOL, self.own)
-        done = self.run_tool(self.release("newer", [], version="0.122.0"), "patch", "apply")
-        self.assertIn("no copy of 0.120.0 to compare with: the old tool was replaced whole", done.stdout)
+        done = self.run_tool(self.release("newer", [], version=AFTER), "patch", "apply")
+        self.assertIn(f"no copy of {NOW} to compare with: the old tool was replaced whole", done.stdout)
 
     def test_an_interrupted_update_is_put_back_whole_by_abort(self):
         self.edit(LIST_LINE, "no patches here")
@@ -317,7 +320,7 @@ class Patch(unittest.TestCase):
         self.assertEqual((self.text(), self.config()), (tool_before, config_before))
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "patch-apply")))
 
-        new = self.release("new", [(LIST_LINE, "nothing patched")], version="0.121.0")
+        new = self.release("new", [(LIST_LINE, "nothing patched")], version=NEXT)
         self.assertEqual(self.run_tool(new, "patch", "apply").returncode, 1, "stops on the first of two")
         self.assertEqual(self.run_tool(new, "patch", "apply", "--abort").returncode, 0)
         self.assertEqual((self.text(), self.config()), (tool_before, config_before))
@@ -345,7 +348,7 @@ class Patch(unittest.TestCase):
             with open(path, "w", encoding="utf-8", newline="\r\n") as handle:
                 handle.write(text)
         self.assertNotIn("not saved", self.run_tool(self.own, "check").stdout)
-        done = self.run_tool(self.release("new", [(SCRUB_LINE, "    # upstream\n" + SCRUB_LINE)], version="0.121.0"),
+        done = self.run_tool(self.release("new", [(SCRUB_LINE, "    # upstream\n" + SCRUB_LINE)], version=NEXT),
                              "patch", "apply")
         self.assertIn("- shorter: kept", done.stdout)
 
@@ -354,7 +357,7 @@ class Patch(unittest.TestCase):
             handle.write("[merge]\n\tconflictStyle = zdiff3\n")
         self.edit(LIST_LINE, "no patches here")
         self.save("shorter", "--why", "our words")
-        self.run_tool(self.release("new", [(LIST_LINE, "nothing patched")], version="0.121.0"), "patch", "apply")
+        self.run_tool(self.release("new", [(LIST_LINE, "nothing patched")], version=NEXT), "patch", "apply")
         self.assertNotIn("|||||||", self.text())
 
     def test_vendor_diff_says_release_and_patches(self):
