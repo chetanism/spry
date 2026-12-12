@@ -1687,6 +1687,22 @@ on 0.119.0 or later to compare against.
 connect including its integration runner; pulse-v2's small plans stay cold by the rule. Then the
 stack modules (0.122.0), then 4a.
 
+### 0.121.1, the tool on Windows, as built
+
+#124, shipped 2026-12-12, asked for 2026-12-12 (Chetan): Windows CI failed 56 tests on `main`.
+
+| Entry | What |
+|---|---|
+| CH-169 | offered: on Windows, configured commands run in Git for Windows' bash (beside `git`, never WSL's), `SPRY_SHELL` naming another or `cmd.exe`; serve builds a page's generated blocks whatever the separators and reads a CRLF checkout; the agent runner gets a plain working folder; the status line and pace take `\` paths. Adapt: commands written for cmd.exe are rewritten, or `SPRY_SHELL=cmd.exe` |
+
+- **What the 56 were:** mostly the tests — files written in the locale's encoding, Windows paths put
+  into shell commands, names Windows forbids (`*`, `x:y`); the tool's own were the shell, serve's
+  path lookup and CRLF, and a `\\?\` working folder.
+- **CI:** the Windows job no longer continues on error. `main` has no branch protection, so it blocks
+  a merge by convention, not by GitHub.
+- **Not verified:** Git Bash rewriting a test name that starts with `/` into a Windows path when
+  falsify runs tests by name; warm on Windows stays off.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
