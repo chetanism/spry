@@ -78,6 +78,9 @@ class Windows(unittest.TestCase):
         patcher = mock.patch.object(spry, "WINDOWS", True)
         patcher.start()
         self.addCleanup(patcher.stop)
+        no_bash = mock.patch.object(spry, "BASH", [""])  # cmd.exe, as on a Windows without Git Bash
+        no_bash.start()
+        self.addCleanup(no_bash.stop)
 
     def test_cmd_takes_double_quotes_not_single(self):
         self.assertEqual(spry.shell_quote("tests/a.py"), "tests/a.py")

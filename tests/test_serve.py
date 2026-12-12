@@ -244,7 +244,8 @@ class Serve(Base):
         with open(os.path.join(t.root, "docs", "latin.html"), "wb") as handle:
             handle.write(b"<script>x</script>\xe9")
         page = self.get(t, "/docs/")[2].decode()
-        self.assertIn('href="./javascript%3Aalert%281%29"', page)
+        if os.name != "nt":  # Windows takes `name:x` as a stream of the file `name`: no such file
+            self.assertIn('href="./javascript%3Aalert%281%29"', page)
         self.assertEqual(self.get(t, "/%2Fdocs")[3], {"Location": "/docs/"})
         code, ctype, _, headers = self.get(t, "/docs/latin.html")
         self.assertEqual((ctype, headers), ("application/octet-stream", {"Content-Security-Policy": "sandbox; script-src 'none'"}))
