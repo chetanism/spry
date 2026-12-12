@@ -117,8 +117,9 @@ class WindowsShell(unittest.TestCase):
         self.assertIn("is not a file", str(stopped.exception))
 
     def test_a_command_runs_in_bash_on_windows_and_in_sh_elsewhere(self):
-        self.assertEqual(spry.shell("a; b"), {"args": "a; b", "shell": True} if os.name != "nt" else spry.shell("a; b"))
-        spry.BASH.append("C:/Git/bin/bash.exe")
+        if os.name != "nt":
+            self.assertEqual(spry.shell("a; b"), {"args": "a; b", "shell": True}, "sh, as before")
+        spry.BASH[:] = ["C:/Git/bin/bash.exe"]
         with mock.patch.object(spry.os, "name", "nt"):
             self.assertEqual(spry.shell("a; b"), {"args": ["C:/Git/bin/bash.exe", "-c", "a; b"], "shell": False})
             self.assertEqual(spry.shell_quote("tests/a b.py"), "'tests/a b.py'", "bash takes POSIX quoting")
