@@ -2034,7 +2034,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual(self.ran(log), ["f", "f"], "--force runs it again")
 
     def test_gate_retries_a_timeout_quietly_but_never_a_real_failure(self):
-        flag = os.path.join(self.root, "busy")
+        flag = os.path.join(self.root, "busy").replace(os.sep, "/")  # bash takes `\` as an escape
         retry = "python3 run.py tests/test_limit.py"
         flaky = f"if [ -f {flag} ]; then rm {flag}; echo 'Test timed out in 5000ms'; exit 1; fi; {retry}"
         log = self.gate_config("true", affected=flaky)
