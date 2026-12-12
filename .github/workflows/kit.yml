@@ -15,10 +15,9 @@ jobs:
       - run: python3 plugins/spry/tool/spry.py --root docs/example index --check
       - run: python3 plugins/spry/tool/spry.py --root docs/example codeowners --check
   windows:
-    # The tool runs on Windows too (CH-90's UTF-8, the long-path warning): its tests run there. Not
-    # blocking until they pass there in full.
+    # The tool runs on Windows too (CH-90's UTF-8, the long-path warning, CH-169's bash): its tests
+    # pass there in full, and block a merge as Linux's do.
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

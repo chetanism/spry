@@ -1185,6 +1185,13 @@ file is checked in; `build.py --check` fails a hand edit. Each command registers
 code — its arguments, its handler, and whether it needs no project, only the files it touches, or
 the plan — and `main` is the table.
 
+**Commands a project configures** (checks, tests, falsify runners, setup, hooks) run in a POSIX
+shell: `sh` on macOS and Linux, and on Windows Git for Windows' `bash` — found beside `git`, never
+WSL's — or the one `SPRY_SHELL` names, since they are written for one (`a; b`, `$VAR`, the template's
+`$(git rev-parse --show-toplevel)`). Without one, Windows falls back to `cmd.exe`. The tool reads
+files as UTF-8 with any line ending and writes LF; the whole suite runs on Windows in CI, and a
+failure there blocks a merge (0.121.1).
+
 **Patches a project carries:** a project that needs a tool change contributes it, and until it
 ships may edit its copy and save the edit, `patch save <name> --why "…"`, as
 `spry/tool/patches/<n>-<name>.patch`: a diff against the release with the patches before it, under

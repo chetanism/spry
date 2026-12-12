@@ -400,3 +400,13 @@ Format:
 
 - CH-166 · Pace's falsify line counts CPU — `cpu`, the seconds its test processes used (POSIX), so a
   change that shortens the wait by running more at once is told apart from one that does less work.
+
+## 0.121.1 · 2026-12-12
+
+### Taken with the tool
+
+- CH-169 · The tool works on Windows — configured commands run in Git for Windows' bash (or
+  `SPRY_SHELL`), since they are written for a POSIX shell, cmd.exe only without one; serve builds a
+  page's generated blocks and reads a CRLF checkout; a link across drives no longer crashes `check`;
+  the status line names its file in one style; pace counts a knowledge read named with `\`. The whole
+  suite passes on Windows, and its CI job now blocks.
