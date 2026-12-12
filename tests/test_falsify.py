@@ -1405,7 +1405,7 @@ class Falsify(unittest.TestCase):
         with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("## Close summary", "## Work order\n\n### Conflict check\n\n"
                                       "- Checked 2026-10-01 against: S-1\n\n## Close summary"))
-        return log
+        return slashed  # what later commands write to, opened as well by `ran`
 
     def gate(self):
         said = []
