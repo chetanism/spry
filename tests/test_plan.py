@@ -465,7 +465,7 @@ class New(Base):
         self.assertEqual(os.path.relpath(conv, t.root).replace(os.sep, "/"), "spry/knowledge/conventions/domain-code.md")
         self.assertTrue(os.path.isfile(os.path.join(t.root, "spry/knowledge/conventions/INDEX.md")))
         ext = spry.new_item(p, "external", None, "Lookups are rate-limited", dependency="Open Library", today="2026-10-08")
-        self.assertEqual(os.path.relpath(ext, t.root), "spry/knowledge/external/open-library/lookups-are-rate.md")
+        self.assertEqual(os.path.relpath(ext, t.root).replace(os.sep, "/"), "spry/knowledge/external/open-library/lookups-are-rate.md")
         with open(ext, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("dependency: Open Library", text)
@@ -473,7 +473,7 @@ class New(Base):
         with open(os.path.join(t.root, "spry/knowledge/external/open-library/INDEX.md"), encoding="utf-8") as handle:
             self.assertIn("# Open Library", handle.read())
         audit = spry.new_item(p, "audit", None, "Security audit — M-1", today="2026-10-08")
-        self.assertEqual(os.path.relpath(audit, t.root), "spry/knowledge/audits/2026-10-08-security-audit-m-1.md")
+        self.assertEqual(os.path.relpath(audit, t.root).replace(os.sep, "/"), "spry/knowledge/audits/2026-10-08-security-audit-m-1.md")
         with self.assertRaises(SystemExit):
             spry.new_item(p, "external", None, "x")
         with self.assertRaises(SystemExit):

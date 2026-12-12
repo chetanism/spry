@@ -877,7 +877,7 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     if kind in SERVE_RAW:  # an image a document shows; never a page that could run script
         return 200, kind, data, {"Content-Security-Policy": "sandbox; script-src 'none'"}
     try:
-        text = data.decode("utf-8")
+        text = data.decode("utf-8").replace("\r\n", "\n")  # a Windows checkout's CRLF, as `read` gives it
     except UnicodeDecodeError:
         return 200, "application/octet-stream", data, {"Content-Security-Policy": "sandbox; script-src 'none'"}
     head = f'<p class="path">{html.escape(project.rel(doc))}</p>'
