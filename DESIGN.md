@@ -849,7 +849,7 @@ it never changes anything.
     only until the next red gate. For the affected tests and a step's related tests — the steps whose
     files the runner chooses — it holds how many test files ran and the 30 slowest with their seconds
     (`picked`), read from vitest, jest and pytest output; the gate prints none of them. A falsify line holds its controls and how many were caught,
-    survived and unreliable. When a
+    survived and unreliable, and `cpu`: the seconds of CPU its test processes used, on POSIX. When a
     runner has `warm`, `mode` says how each ran: `{"1": "warm", "4": "cold"}` (CH-165). A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
     fails the command. The gate figures on the page come from this log, for every agent. A slice
     with no step lines falls back to the gate output in the session log.

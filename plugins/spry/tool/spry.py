@@ -7076,7 +7076,7 @@ def cmd_falsify(project, args) -> int:
                       "data go in `falsify.exclude`, a guard no test can reach takes a `// invariant` comment")
             print(f"then: falsify run {project.rel(out)} --dry-run, and with --record {args.slice}")
             return 0
-        started = time.time()
+        started, cpu = time.time(), children_cpu()
         WARM_MODES.clear()
         WARM_OFF[0] = bool(args.no_warm)
         WARM_COMPARE[0] = [] if args.compare else None
@@ -7110,8 +7110,10 @@ def cmd_falsify(project, args) -> int:
         if not args.dry_run and not stopped:
             waited = round(LOCK_WAITED[0], 1)
             counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
+            spent = children_cpu()
             pace_log(project, "falsify", time.time() - started - waited, controls=len(results),
                      **({"waited": waited} if waited >= 0.1 else {}),
+                     **({"cpu": round(spent - cpu, 1)} if cpu is not None and spent is not None else {}),
                      **({"mode": dict(sorted(WARM_MODES.items()))} if WARM_MODES else {}),
                      **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
             claim_touch(project)
@@ -7176,6 +7178,16 @@ WARM_NO_BREAKER = (".vue", ".svelte", ".mdx", ".astro")  # a stray line in their
 WARM_MODES: dict = {}      # runner number → "warm" | "cold", for pace's falsify line (§17)
 WARM_OFF = [False]         # `--no-warm`
 WARM_COMPARE: list = [None]  # `--compare`: the controls whose warm and cold results differ
+
+
+def children_cpu():
+    """User and system seconds this process's finished children used, or None where `resource` is missing."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
 
 
 class DriverGone(Exception):

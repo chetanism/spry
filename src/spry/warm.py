@@ -15,6 +15,16 @@ WARM_OFF = [False]         # `--no-warm`
 WARM_COMPARE: list = [None]  # `--compare`: the controls whose warm and cold results differ
 
 
+def children_cpu():
+    """User and system seconds this process's finished children used, or None where `resource` is missing."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
+
+
 class DriverGone(Exception):
     """A driver that exited, timed out or could not be written to."""
 
