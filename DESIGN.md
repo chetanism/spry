@@ -748,7 +748,18 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     driver runs a warm baseline that must be green, then the **self-check** — break a file a test loads with a line no language parses, and that test
     must break with the driver knowing the file; restore it, and it must pass. vite does not cache a
     failed transform, so a check on a file the driver never loaded would pass with invalidation doing
-    nothing: a pair whose `matched` is 0 proves nothing, and up to three are tried.
+    nothing: a pair whose `matched` is 0 proves nothing, and up to three are tried, the cheapest test
+    first. Each run only loads the test file — a test name nobody has, so no test runs: broken, it fails
+    as it loads; restored, it loads clean. pulse-v2's apps/api spent 26 s running its tests twice for
+    this; loading takes about a second. A file loaded only inside a test shows nothing that way, and
+    then the tests run.
+  - **A group goes warm only where it pays,** counted from the plan before any driver starts: each
+    control that runs the group saves a start-up (about 2 s), and its setup beyond the baseline it
+    stands in for is the self-check (about 4 s), so a group runs warm from 4 controls — under that it
+    runs cold, and the run says why. Half of pulse-v2's falsify runs have 6 controls or fewer, many of
+    them a survivor's second run. `--compare` and `warm-check` start every driver. Measured, same
+    results every time: connect SL-633 301 s → 212 s, SL-710 42 s → 37 s; pulse-v2 SL-1278 155 s →
+    138 s, SL-1283 96 s → 87 s. A warm runner saves start-up, never the tests' own time.
   - **On a warm runner, the tests citing the control's criteria run first** — once they are known to
     pass unmutated, or a test that passes only after the ones before it would read `caught` for every
     control citing it. A failure there is `caught`; a miss runs the whole files. pulse-v2's SL-1205
@@ -774,6 +785,24 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     config. `run --compare` runs each control warm, then cold, keeps the cold result, and logs every
     difference in `.spry/falsify/compare.jsonl`; its pace `mode` is `compare`, so its doubled time
     counts for neither median. `--no-warm` runs everything cold.
+  - **Trials, each off unless named in `falsify.experimental`,** and each taken out again by removing
+    its name — the run is then as before:
+    - **`map` (CH-167):** a warm runner's baseline runs each test file once, alone, with v8 coverage
+      of the plan's sources (named in `start`, since vitest ignores `include` set later), then
+      `nocover`. A control runs only the files that ran its lines; one no file ran is a bare
+      `survived`, not run, said in the output. A line lcov does not list takes the nearest
+      instrumented line above it: reached when that ran, else unknown, and unknown with a function
+      starting between them — never inferred unrun. Every file runs for a person's mutation (not
+      what `suggest` writes for its `find`), one that binds a name (deleting it can change a name
+      where the line never runs), a group whose tests start a process (coverage cannot see it), a
+      file only a fresh driver sees, and `run --before`. A file red with coverage and green without
+      has no map. Each slot builds its own.
+    - **`fresh-by-run` (CH-168):** the driver turns on precise coverage of its own process before
+      vitest starts; `fresh` then also returns, for each fresh file, the lines that process never ran,
+      mapped through the module's inline source map. A control whose lines are all among them stays
+      warm: the stale copy that process holds never ran them. A line the map does not place counts
+      as run. connect's integration `globalSetup` loads 588 files and runs about 30% of their
+      functions.
 - **Only the tests that can notice.** `suggest` drafts each control's `files`: the tests citing its
   `expect` that also name its source file. A control with `files` runs only those — a survivor
   used to run every file citing the slice's criteria, integration tests included. `files: []` —

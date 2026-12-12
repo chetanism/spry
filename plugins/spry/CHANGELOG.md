@@ -350,9 +350,11 @@ Format:
 ### CH-165 · A warm runner for falsify, opt-in per runner
 
 - **Touches:** `process/templates/spry.config.json` (`"warm": ""` in each falsify runner)
-- **Why:** each control started at least one fresh test process, and about 5 s of a vitest process
-  goes before any test runs: 13.6 s a control in connect, 59 hours over 10,996 controls. A runner with
-  `warm` keeps one process per runner, folder and slot; on connect's SL-698, 258 s → 99 s, same results.
+- **Why:** each control started at least one fresh test process, and a vitest process spends seconds
+  before any test runs. A runner with `warm` keeps one process per runner, folder and slot; a group
+  goes warm only where the plan runs it 4 times or more, and its self-check only loads a test file.
+  It saves start-up, never the tests' own time: connect SL-633 301 s → 212 s and SL-710 42 s → 37 s;
+  pulse-v2 SL-1278 155 s → 138 s and SL-1283 96 s → 87 s — the same results every time.
 - **Adapt:** for each falsify runner whose `command` runs vitest 4 or later, offer a starting `warm`:
   `node {driver}` with the flags its `command` gives vitest (`--config …`, `--bail 1`), inside the same
   wrapper if it has one. Run `spry falsify warm-check --try '<line>' --runner <n>` first and show its
@@ -361,6 +363,38 @@ Format:
   falsify with `--compare`: a control that differs turns that runner's `warm` off, and is worth
   contributing with both results.
 - **Migrate:** nothing. A config without `warm` runs exactly as before.
+
+### CH-167 · Experimental: on a warm runner, coverage chooses each control's test files
+
+- **Touches:** `process/templates/spry.config.json` (`"experimental": []` in `falsify`)
+- **Why:** a control ran every test file its criteria name, though most never run the line it
+  changes. With `"map"` in `falsify.experimental`, a warm runner's baseline runs each test file once,
+  alone, with v8 coverage; a control then runs only the files that ran its lines, and one that no file
+  ran is `survived` without a run, said in the run's output. A line lcov does not list takes the
+  nearest one above it and is never inferred unrun; a person's mutation, one that binds a name, a
+  group whose tests start a process and `run --before` run every file. On connect's SL-633 and
+  SL-710 and pulse-v2's SL-1278 it left nothing out and ran about as many files, with the same
+  results under `--compare`: the files `suggest` names already run their lines. A trial, to be judged
+  on more slices; pace's falsify line names the trials a run had.
+- **Adapt:** where a runner runs warm and `@vitest/coverage-v8` is installed, offer `"map"` in
+  `falsify.experimental`, and the next three slice closes' falsify with `--compare`; a control that
+  differs takes `"map"` out again, and is worth contributing with both results.
+- **Migrate:** nothing. Without `"map"` a run is as before; taking it out puts it back.
+
+### CH-168 · Experimental: a file `globalSetup` loaded stays warm where it never ran the line
+
+- **Touches:** `process/templates/spry.config.json` (`"experimental": []` in `falsify`)
+- **Why:** a control on a file vitest's own process loaded — `globalSetup` and all it imports — ran
+  cold, since that process keeps the file as committed. connect's integration `globalSetup` loads 588
+  files and runs about 30% of their functions, so most integration controls ran cold for nothing. With
+  `"fresh-by-run"`, the driver records its own process's coverage from before vitest starts and maps it
+  through each module's source map; a control whose lines that process never ran stays warm. A line
+  it cannot place counts as run. On connect it finds 34,473 lines across 587 of those files that
+  `globalSetup` never ran; the slices measured had few integration controls on such files, so no gain
+  is measured yet.
+- **Adapt:** where an integration runner runs warm, offer `"fresh-by-run"` in `falsify.experimental`,
+  with `--compare` for the next three closes, as for CH-167.
+- **Migrate:** nothing. Without it a run is as before.
 
 ### Taken with the tool
 

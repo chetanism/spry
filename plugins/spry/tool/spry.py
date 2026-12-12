@@ -227,6 +227,7 @@ CONFIG = [
     ("falsify.controls", "text", "guards", "which added lines are drafted: guards or operators"),
     ("falsify.exclude", "list", [], "globs of files whose lines are never falsified"),
     ("falsify.runners", "list", [], "how to run a list of test files: {match, command, named, cwd, coverage, …}"),
+    ("falsify.experimental", "list", [], "warm-runner trials, each removable: fresh-by-run, map"),
     ("falsify.coverage", "object", None, "coverage for suggest --whole and estimate"),
     ("falsify.coverage.command", "text", "", "runs test files with coverage: {files}"),
     ("falsify.coverage.named", "text", "", "runs tests by name with coverage: {names}"),
@@ -4315,7 +4316,20 @@ def in_line_endings(data: bytes, snippet: str) -> str:
     return snippet.replace("\r\n", "\n").replace("\n", "\r\n") if b"\r\n" in data else snippet
 
 
+WARM_TRIALS = ("fresh-by-run", "map")
+
+
+def warm_trials(project: Project) -> set:
+    """`falsify.experimental`: the warm runner's trials this project turned on (CH-167, CH-168). Each is
+    off unless named, and taking its name out puts the run back as it was."""
+    given = project.config.get("falsify", {}).get("experimental") or []
+    if not isinstance(given, list) or any(t not in WARM_TRIALS for t in given):
+        raise PlanError(f"falsify.experimental lists warm-runner trials, of {', '.join(WARM_TRIALS)}: {json.dumps(given)}")
+    return set(given)
+
+
 def runners(project: Project) -> list:
+    warm_trials(project)
     table = project.config.get("falsify", {}).get("runners") or []
     if not table:
         raise PlanError("spry.config.json has no falsify.runners — say how to run a list of test files")
@@ -4993,6 +5007,9 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
     `caught` only when a test failed: a run that broke before any test did proves nothing. `warm`: the
     slot's warm runners (CH-165), which run the groups they are ready for."""
     outcomes, notes = [], []
+    if warm is not None and warm.left_out(entry):  # map: no test file ran its lines, so none can notice it
+        warm.say(f"map · `{entry['control']}` — no test ran its lines: survived, not run")
+        return "survived", ""
     if entry.get("names"):  # the tests a change touched, by name: a catch there spares the whole files
         named = []
         for key, files in group_files(project, entry.get("_tests") or []).items():
@@ -5012,7 +5029,8 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
     elif warm is not None:  # on a warm runner, the tests citing its criteria first — when they pass unmutated
         ids = warm_ids(project, entry["expect"])
         for key, files in group_files(project, entry.get("_tests") or []).items() if ids else ():
-            if key not in red and warm.ready(key) and warm.cites_green(key, files, ids):
+            files = warm.narrow(key, files)
+            if files and key not in red and warm.ready(key) and warm.cites_green(key, files, ids):
                 outcome, tail = run_group(project, table, key, files, timeout, root, env, warm, cite=ids)
                 if outcome == "fail":
                     return "caught", ""
@@ -5024,6 +5042,10 @@ def run_control(project: Project, entry: dict, table: list, timeout: int, red: d
                 outcomes.append("unreliable")
                 notes.append(red[key])
                 continue
+            if warm is not None:
+                files = warm.narrow(key, files)
+                if not files:  # map: no file of this group ran the control's lines in this tier
+                    continue
             outcome, tail = run_group(project, table, key, files, timeout, root, env, warm)
             outcomes.append({"fail": "caught", "pass": "survived"}.get(outcome, "unreliable"))
             if outcome == "timeout":
@@ -5441,6 +5463,7 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
                     else (entry, got[1], got[2])
                 resolved.add(n)
 
+    WARM_MAP_OFF[0] = True  # a test the branch removed may be what reached a line: every file runs at the fork
     try:
         with term_as_interrupt(), heavy_lock(project, "falsify run", say, falsify_seconds(project, plan)):
             jobs = jobs_for(project, jobs, len(plan))
@@ -5466,6 +5489,8 @@ def falsify_before(project: Project, results: list, ref: str, say=print, jobs=No
                 here(ran)
     except KeyboardInterrupt:
         stopped = True
+    finally:
+        WARM_MAP_OFF[0] = False
     for n, _e in again:  # the time was up, or the run stopped: a row that blocks, which the next run checks again
         if n not in resolved:
             out[n] = (results[n][0], "survived", PENDING.format(ref=ref))
@@ -7152,6 +7177,7 @@ def cmd_falsify(project, args) -> int:
                      **({"waited": waited} if waited >= 0.1 else {}),
                      **({"cpu": round(spent - cpu, 1)} if cpu is not None and spent is not None else {}),
                      **({"mode": dict(sorted(WARM_MODES.items()))} if WARM_MODES else {}),
+                     **({"trials": sorted(warm_trials(project))} if WARM_MODES and warm_trials(project) else {}),
                      **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
             claim_touch(project)
     except PlanError as e:
@@ -7212,6 +7238,15 @@ WARM_EVERY = 50            # controls a driver runs before it is started again
 WARM_QUIT = 10             # seconds a driver has to stop after `quit`
 WARM_BREAKER = "@@ spry self-check ("  # a line JavaScript, TypeScript and Python cannot parse
 WARM_NO_BREAKER = (".vue", ".svelte", ".mdx", ".astro")  # a stray line in their outer text may still parse
+WARM_START = 2.0     # seconds a fresh test process spends before its first test, when nothing better is known
+WARM_MARGIN = 2.0    # warm only where the start-ups it saves come to twice its setup: 4 controls and up
+WARM_NO_TEST = "^@@spry: no test has this name@@$"  # the self-check's: the file loads, no test runs
+WARM_MAP_OFF = [False]   # `run --before`: every survivor runs on all its files at the fork (the map's rule)
+# A test file that starts a child process: v8 coverage in the test's process cannot see a line run there.
+WARM_SPAWNS = re.compile(r"child_process|\bspawn(?:Sync)?\(|\bexec(?:Sync|File)?\(|\bfork\(|\bexeca\b|\bsubprocess\b")
+# Words on a mutated line that bind a name: deleting one can change what a name means where the line never runs.
+WARM_BINDS = re.compile(r"(?:^|[^=!<>])=(?:$|[^=])|:=|\b(?:import|from|def|class|for|with|except|del|global|nonlocal|"
+                        r"var|let|const|function|export|as)\b")
 WARM_MODES: dict = {}      # runner number → "warm" | "cold", for pace's falsify line (§17)
 WARM_OFF = [False]         # `--no-warm`
 WARM_COMPARE: list = [None]  # `--compare`: the controls whose warm and cold results differ
@@ -7419,6 +7454,14 @@ class Warm:
         self.uses = collections.Counter()
         self.dirty: dict = {}                    # key → files written since its last run
         self.fresh: dict = {}                    # key → files only a fresh driver sees (`globalSetup`, the config)
+        self.unran: dict = {}                    # key → {fresh file: lines its main process never ran} (fresh-by-run)
+        self.trials = warm_trials(project)
+        self.force = False                       # warm-check: start every driver, paying or not
+        self.covering: set = set()               # map: keys whose first driver gathers coverage
+        self.passed: set = set()                 # map: keys whose pass ran — a restarted driver gathers none
+        self.include: list = []                  # map: the plan's sources, the only files coverage names
+        self.maps: dict = {}                     # map: key → {test file: {source: (hit lines, lines, functions)}}
+        self.choice: dict = {}                   # map: key → the files this control runs, chosen in `prepare`
         self.cites: dict = {}                    # (key, files, pattern) → were the citing tests green unmutated
         self.used: set = set()
         self.blocked: set = set()                # keys this control runs cold: its file is in their `fresh`
@@ -7440,7 +7483,7 @@ class Warm:
     def go_cold(self, key, why: str):
         if key not in self.cold:
             self.cold[key] = why
-            WARM_MODES[str(key[0] + 1)] = "cold"
+            WARM_MODES.setdefault(str(key[0] + 1), "cold")  # a runner warm in any folder ran warm
             self.say(f"warm · {self.label(key)} · cold for the rest of the run — {why}")
         self.stop(key)
 
@@ -7475,8 +7518,11 @@ class Warm:
             self.stop(next(iter(self.alive)))
         cwd = in_tree(self.project, self.tree, key[1])
         driver = Driver(self.commands[key[0]], cwd, self.env)
+        covers = key in self.covering and key not in self.passed
         try:
-            hello = driver.ask({"op": "start", "protocol": WARM_PROTOCOL, "include": [], "cover_dir": None}, self.timeout)
+            hello = driver.ask({"op": "start", "protocol": WARM_PROTOCOL, "include": self.include if covers else [],
+                                "cover_dir": self.cover_dir(key) if covers else None,
+                                "fresh_by_run": "fresh-by-run" in self.trials}, self.timeout)
         except DriverGone as e:
             driver.kill()
             self.go_cold(key, f"no hello: {e}")
@@ -7560,15 +7606,70 @@ class Warm:
             if key not in self.proven:
                 self.cold_baseline(key, red)
 
+    def cover_dir(self, key) -> str:
+        slot = str((self.env or {}).get("SPRY_FALSIFY_SLOT") or 1)
+        folder = hashlib.sha1(key[1].encode("utf-8")).hexdigest()[:8]
+        return os.path.join(self.project.root, ".spry", "falsify", "cover", slot, f"{key[0] + 1}-{folder}")
+
+    def pass_(self, key, files: list) -> tuple:
+        """map: each test file once, alone, with coverage — the warm baseline and the map at once. A file
+        red with coverage runs again without: green, instrumentation broke it and it has no map; red, the
+        baseline is red."""
+        cwd = in_tree(self.project, self.tree, key[1])
+        maps, red = {}, []
+        for f in files:
+            reply = self.ask(key, {"op": "cover", "file": os.path.realpath(os.path.join(self.tree, f)),
+                                   "dir": self.cover_dir(key)})
+            outcome, _note = warm_outcome(reply, 1, False)
+            if outcome != "pass":
+                red.append(f)
+            elif reply.get("lcov"):
+                maps[f] = read_lcov_map(reply["lcov"], cwd)
+        self.ask(key, {"op": "nocover"})
+        self.passed.add(key)
+        self.maps[key] = maps
+        if red:
+            return warm_outcome(self.run_raw(key, red), len(red), False)
+        return "pass", ""
+
+    def pays(self, key, files: list, plan: list) -> str:
+        """Does this group's warm runner pay for itself in this plan? "" when it does, else why not — counted
+        from the plan, running nothing. Each run of the group saves a start-up; its setup beyond the
+        baseline it stands in for is the self-check, two runs that only load a test file, and with the map
+        each file once more, with coverage. The tests citing criteria, run once unmutated, are left out:
+        they are paid back by the controls they catch early (pulse-v2's SL-1205, 86 s → 58 s)."""
+        runs = sum(1 for entry in plan if group_files(self.project, entry.get("_tests") or []).get(key))
+        setup = 2 * WARM_START
+        if key in self.covering:
+            usual = usual_file_seconds(self.project)
+            setup += sum((file_seconds(usual, f) or 0) + WARM_START for f in files)
+        saved = runs * WARM_START
+        if saved < WARM_MARGIN * setup:
+            return (f"it would not pay: {runs} control{'s save' if runs != 1 else ' saves'} about {duration(saved)} of start-up, "
+                    f"its setup costs about {duration(setup)}")
+        return ""
+
     def setup_each(self, groups: dict, red: dict, plan: list):
+        if "map" in self.trials and not WARM_MAP_OFF[0]:
+            self.include = sorted({os.path.realpath(os.path.join(self.tree, e["file"])) for e in plan})
         for key, files in groups.items():
             if key[0] not in self.commands or key in red:
                 continue
             started = time.time()
+            if self.include and not any(WARM_SPAWNS.search(read_or_empty(os.path.join(self.tree, f))) for f in files):
+                self.covering.add(key)
+            why = "" if self.force or WARM_COMPARE[0] is not None else self.pays(key, files, plan)
+            if why:
+                self.go_cold(key, why)
+                continue
             if not self.start(key):
                 continue
             try:
-                outcome, note = warm_outcome(self.run_raw(key, files), len(files), False)
+                if key in self.covering and "cover" in (self.hello[key].get("ops") or []):
+                    outcome, note = self.pass_(key, files)
+                else:
+                    self.passed.add(key)
+                    outcome, note = warm_outcome(self.run_raw(key, files), len(files), False)
             except DriverGone as e:
                 self.go_cold(key, f"the warm baseline: {e}")
                 continue
@@ -7583,28 +7684,49 @@ class Warm:
                     self.go_cold(key, f"asked for its fresh files: {e}")
                     continue
                 self.fresh[key] = {os.path.realpath(p) for p in got.get("fresh") or [] if isinstance(p, str)}
+                if "fresh-by-run" in self.trials and self.hello[key].get("fresh_by_run") and isinstance(got.get("unran"), dict):
+                    self.unran[key] = {os.path.realpath(p): {n for n in lines if isinstance(n, int)}
+                                       for p, lines in got["unran"].items() if isinstance(lines, list)}
             why = self.self_check(key, plan)
             if why:
                 self.go_cold(key, f"the self-check: {why}")
                 continue
             self.proven.add(key)
-            WARM_MODES.setdefault(str(key[0] + 1), "compare" if WARM_COMPARE[0] is not None else "warm")
+            WARM_MODES[str(key[0] + 1)] = "compare" if WARM_COMPARE[0] is not None else "warm"
             self.say(f"warm · {self.label(key)} · {(self.hello[key].get('runner') or 'driver')} · "
                      f"ready in {duration(time.time() - started)}")
 
+    @staticmethod
+    def broken(reply: dict) -> bool:
+        return any(int(reply.get(k) or 0) for k in ("failed", "module_errors", "suite_failures"))
+
     def pairs(self, key, plan: list) -> list:
-        """Up to three (source file, test file) for the self-check: a control's file, and the first of its
-        tests in this group — one naming the source first."""
+        """Up to three (source file, test file) for the self-check, the cheapest first: a control's file and
+        one of its tests in this group that names the source, by the test's usual seconds, else its size.
+        The self-check runs its test twice before any control — pulse-v2's apps/api spent 26 s on one."""
         instruments = self.hello[key].get("instruments")
-        out = []
+        usual = usual_file_seconds(self.project)
+
+        def cost(test):
+            try:
+                size = os.path.getsize(native(os.path.join(self.tree, test)))
+            except OSError:
+                size = 0
+            return (file_seconds(usual, test) or 0, size)
+
+        found = []
         for entry in plan:
             ext = os.path.splitext(entry["file"])[1].lower()
             if ext in WARM_NO_BREAKER or (instruments and ext not in instruments):
                 continue
             mine = set(group_files(self.project, entry["_tests"]).get(key, []))
-            test = next((t for tier in likely_first(self.project, entry) for t in tier if t in mine), None)
-            if test and (entry["file"], test) not in out:
-                out.append((entry["file"], test))
+            tier = next(([t for t in tier if t in mine] for tier in likely_first(self.project, entry)
+                         if any(t in mine for t in tier)), [])
+            found += [(cost(test), entry["file"], test) for test in tier]
+        out = []
+        for _cost, source, test in sorted(found, key=lambda f: f[0]):
+            if (source, test) not in out:
+                out.append((source, test))
             if len(out) == 3:
                 break
         return out
@@ -7612,7 +7734,11 @@ class Warm:
     def self_check(self, key, plan: list) -> str:
         """The one property the warm runner rests on: a file spry changes is seen by the driver's next run.
         Break a file a test loads, and the test must break, with the driver knowing the file; restore it,
-        and the test must pass. "" when proven, else why not."""
+        and the test must pass. "" when proven, else why not.
+
+        Each run first only loads the test file — a name no test has, so none runs: the breaker fails it
+        as it loads, and restored it loads clean. pulse-v2's apps/api spent 26 s running its tests twice
+        for this. A file the test loads only inside a test shows nothing that way; then the tests run."""
         breaker = self.hello[key].get("breaker") or WARM_BREAKER
         pairs = self.pairs(key, plan)
         if not pairs:
@@ -7624,19 +7750,25 @@ class Warm:
                 original = handle.read()
             newline = b"\r\n" if b"\r\n" in original else b"\n"
             try:
+                loaded = True
                 try:  # restored whatever stops it, even partway through writing the breaker
                     self.put(path, breaker.encode("utf-8") + newline + original)
-                    broke = self.run_raw(key, [test])
+                    broke = self.run_raw(key, [test], WARM_NO_TEST)
+                    knew = int((broke.get("matched") or {}).get(real) or 0)  # the run that invalidated it says
+                    if knew >= 1 and not self.broken(broke):
+                        loaded, broke = False, self.run_raw(key, [test])  # loaded only inside a test: run them
                 finally:
                     self.put(path, original)
-                if int((broke.get("matched") or {}).get(real) or 0) < 1:
+                if knew < 1:
                     continue  # the driver never loaded it, or the path did not match: proves nothing
-                if "error" in broke or not any(int(broke.get(k) or 0) for k in ("failed", "module_errors", "suite_failures")):
+                if "error" in broke or not self.broken(broke):
                     return f"{test} still passed with {source} broken"
-                again = self.run_raw(key, [test])
+                again = self.run_raw(key, [test], WARM_NO_TEST if loaded else None)
             except DriverGone as e:
                 return str(e)
-            if warm_outcome(again, 1, False)[0] != "pass":
+            clean = int(again.get("reported") or 0) >= 1 and not self.broken(again) and not int(again.get("unhandled") or 0) \
+                and "error" not in again
+            if not clean if loaded else warm_outcome(again, 1, False)[0] != "pass":
                 return f"{test} did not pass again after {source} was restored"
             return ""
         return "no test it ran loaded the file it was checked on"
@@ -7646,9 +7778,10 @@ class Warm:
     def prepare(self, entry: dict, red: dict):
         """Before a control's mutation is written: start the drivers it needs, decide which groups run cold
         because its file is in their `fresh`, and run the tests citing its criteria once unmutated."""
-        self.used, self.blocked = set(), set()
+        self.used, self.blocked, self.choice = set(), set(), {}
         real = os.path.realpath(os.path.join(self.tree, entry["file"]))
         groups = group_files(self.project, entry["_tests"])
+        lines = self.map_lines(entry) if self.maps and not WARM_MAP_OFF[0] else None
         for key, files in groups.items():
             if key in red or not self.wants(key) or key not in self.proven:
                 continue
@@ -7656,9 +7789,13 @@ class Warm:
                 self.stop(key)
             if not self.start(key):
                 continue
-            if real in self.fresh.get(key, ()):
+            if real in self.fresh.get(key, ()) and not self.never_ran(key, real, entry):
                 self.blocked.add(key)
                 continue
+            if lines and key in self.maps:
+                files = self.choice[key] = [f for f in files if self.reaches(key, f, real, lines) != "not"]
+                if not files:
+                    continue
             ids = warm_ids(self.project, entry["expect"])
             if ids and not entry.get("names"):
                 memo = (key, tuple(files), tuple(sorted(ids)))
@@ -7674,6 +7811,58 @@ class Warm:
             if key not in red and not self.ready(key):
                 self.cold_baseline(key, red)
 
+    def map_lines(self, entry: dict):
+        """The lines the map may decide this control by, or None when it must run all its files: a mutation
+        `suggest` did not write (a person's), or one that binds a name, or a `find` not there once."""
+        path = os.path.join(self.tree, entry["file"])
+        text = read_or_empty(path)
+        find, with_ = entry.get("find") or "", entry.get("with")
+        if "\n" in find.strip("\r\n") or not isinstance(with_, str):
+            return None
+        if mutations_for(find, *neighbours(text, find))[:1] != [(with_, entry.get("mutation"))]:
+            return None
+        if WARM_BINDS.search(find) or WARM_BINDS.search(with_):
+            return None
+        return find_lines(path, find)
+
+    def reaches(self, key, test: str, real: str, lines: set) -> str:
+        """reached, not, or unknown: did this test file run the control's lines, by the map? A line with no
+        lcov entry takes the nearest instrumented line above it — reached when that ran, else unknown, and
+        unknown when a function starts between them. It never infers that a line did not run."""
+        found = (self.maps.get(key) or {}).get(test)
+        record = found.get(real) if found is not None else None
+        if record is None:
+            return "unknown"
+        hits, instrumented, functions = record
+        seen = []
+        for n in lines:
+            if n in instrumented:
+                seen.append("reached" if n in hits else "not")
+                continue
+            above = max((m for m in instrumented if m < n), default=None)
+            if above is None or any(above < f <= n for f in functions):
+                seen.append("unknown")
+            else:
+                seen.append("reached" if above in hits else "unknown")
+        return "reached" if "reached" in seen else "unknown" if "unknown" in seen else "not"
+
+    def narrow(self, key, files: list) -> list:
+        """The files of this group the map chose for this control: all of them when it chose none."""
+        return [f for f in files if f in self.choice[key]] if key in self.choice else files
+
+    def left_out(self, entry: dict) -> bool:
+        """Did every test file of every group the control's tests run under say *not reached*?"""
+        groups = group_files(self.project, entry.get("_tests") or [])
+        return bool(groups) and all(key in self.choice and not self.choice[key] for key in groups)
+
+    def never_ran(self, key, real: str, entry: dict) -> bool:
+        """fresh-by-run: did this driver's own process — `globalSetup`, the config — never run the control's
+        lines? Then the stale copy it holds cannot reach a result, and the control may run warm. Unknown
+        lines, or a file the driver could not read, count as run."""
+        lines = find_lines(os.path.join(self.tree, entry["file"]), entry["find"])
+        unran = self.unran.get(key, {}).get(real)
+        return bool(lines) and unran is not None and lines <= unran
+
     def cites_green(self, key, files: list, ids: list) -> bool:
         return self.cites.get((key, tuple(files), tuple(sorted(ids))), False)
 
@@ -7686,6 +7875,59 @@ class Warm:
             if "unreliable" in (result, hot):
                 self.stop(key)
         self.used, self.blocked = set(), set()
+
+
+def read_or_empty(path: str) -> str:
+    try:
+        return read(path)
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def read_lcov_map(path: str, base: str) -> dict:
+    """{source file: (lines hit, lines instrumented, lines a function starts on)} from one lcov report;
+    a relative `SF` is read from the runner's folder."""
+    out, current = {}, None
+    try:
+        with open(native(path), encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.startswith("SF:"):
+                    source = os.path.realpath(os.path.join(base, line[3:].strip()))
+                    current = out.setdefault(source, (set(), set(), set()))
+                elif current is None:
+                    continue
+                elif line.startswith("DA:"):
+                    parts = line[3:].split(",")
+                    if len(parts) >= 2 and parts[0].strip().isdigit():
+                        n = int(parts[0])
+                        current[1].add(n)
+                        if parts[1].strip().lstrip("-").isdigit() and int(parts[1]) > 0:
+                            current[0].add(n)
+                elif line.startswith("FN:"):
+                    first = line[3:].split(",")[0].strip()
+                    if first.isdigit():
+                        current[2].add(int(first))
+                elif line.startswith("end_of_record"):
+                    current = None
+    except OSError:
+        return {}
+    return out
+
+
+def find_lines(path: str, find: str):
+    """The 1-based lines a control's `find` spans in the file as it stands, or None when it is not there
+    exactly once."""
+    try:
+        with open(native(path), "rb") as handle:
+            data = handle.read()
+        text = data.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    snippet = in_line_endings(data, find)
+    if text.count(snippet) != 1:
+        return None
+    first = text[:text.index(snippet)].count("\n") + 1
+    return set(range(first, first + snippet.rstrip("\r\n").count("\n") + 1))
 
 
 def warm_slot(project: Project, table: list, commands: dict, tree: str, env: dict | None, timeout: int, writer, say,
@@ -7863,6 +8105,7 @@ def warm_check(project: Project, plan_path: str | None = None, candidate: str | 
             lines: list = []
             warm = Warm(project, table, {index: warm_command(project, runner, command)}, project.root, env, timeout,
                         Writer(), lines.append)
+            warm.force = True
             began = time.time()
             try:
                 warm.setup({key: [test]}, {}, entries)
@@ -7902,9 +8145,27 @@ const real = (f) => { try { return fs.realpathSync(f); } catch { return path.res
 const text = (e) => String((e && (e.message || e.stack)) || e);
 process.on('unhandledRejection', (e) => process.stderr.write(`spry driver: ${(e && e.stack) || e}\n`));
 let vitest = null;
+let profiler = null;          // with `fresh_by_run`: precise coverage of this process, from before vitest starts
+const unranSeen = new Map();  // file → lines never run here, as of the last `fresh`
+let coverDir = null;          // with `include` (the map): where each `cover` writes its lcov
+
+// The inspector's callback API, as a promise: `node:inspector/promises` is newer than some Node 18s.
+async function inspect() {
+  const inspector = await import('node:inspector');
+  const session = new inspector.Session();
+  session.connect();
+  const post = (method, params) => new Promise((resolve, reject) =>
+    session.post(method, params || {}, (err, result) => (err ? reject(err) : resolve(result))));
+  await post('Profiler.enable');
+  await post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+  return post;
+}
 
 async function start(msg) {
   if (msg.protocol !== 1) return { refused: `protocol ${msg.protocol}; this driver speaks 1` };
+  if (msg.fresh_by_run) {
+    try { profiler = await inspect(); } catch { profiler = null; }  // no profiler: every fresh file counts as run
+  }
   const req = createRequire(path.join(cwd, 'package.json'));
   let pkgPath;
   try { pkgPath = req.resolve('vitest/package.json'); } catch { return { refused: `vitest is not installed in ${cwd}` }; }
@@ -7920,9 +8181,19 @@ async function start(msg) {
   const parsed = api.parseCLI(['vitest', 'run', ...process.argv.slice(2)]).options;
   delete parsed['--'];
   delete parsed.color;
+  // the map: v8 coverage of the plan's sources, fixed for this driver's life — `include` set later is ignored
+  const include = (msg.include || []).filter((f) => INSTRUMENTS.includes(path.extname(f).toLowerCase()));
+  let covers = false;
+  if (include.length && msg.cover_dir) {
+    try { req.resolve('@vitest/coverage-v8/package.json'); covers = true; } catch { /* no map: not installed */ }
+  }
+  coverDir = covers ? msg.cover_dir : null;
   const options = {
     ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true,
-    coverage: { ...(parsed.coverage || {}), enabled: false },
+    coverage: covers
+      ? { enabled: true, provider: 'v8', reporter: ['lcov'], reportsDirectory: coverDir, reportOnFailure: true,
+          allowExternal: true, clean: true, thresholds: {}, include: include.map((f) => path.relative(cwd, f)) }
+      : { ...(parsed.coverage || {}), enabled: false },
   };
   // vitest 4 takes the mode first; 5 deprecates that form
   vitest = major >= 5 ? await api.createVitest(options, {}, {}) : await api.createVitest('test', options, {}, {});
@@ -7937,7 +8208,12 @@ async function start(msg) {
     if (c.pool && !POOLS.includes(c.pool)) return { refused: `the ${c.pool} pool${where}` };
   }
   if (typeof vitest.standalone === 'function') await vitest.standalone();
-  return { hello: 1, runner: `vitest ${pkg.version}`, ops: ['run', 'fresh'], instruments: INSTRUMENTS, breaker: null };
+  if (covers && typeof vitest.disableCoverage !== 'function') {
+    return { refused: `vitest ${pkg.version} has no disableCoverage` };
+  }
+  return { hello: 1, runner: `vitest ${pkg.version}`, ops: covers ? ['run', 'fresh', 'cover', 'nocover'] : ['run', 'fresh'],
+           instruments: INSTRUMENTS, breaker: null,
+           fresh_by_run: Boolean(profiler) };
 }
 
 function projects() {
@@ -8026,6 +8302,16 @@ async function run(msg) {
   return { ...summarise(result, files), matched: counts, ms: Date.now() - t0 };
 }
 
+// One test file with coverage, every included file listed — one never loaded with no hits.
+async function cover(msg) {
+  const file = real(msg.file);
+  const t0 = Date.now();
+  // `true`: vitest then reports every included file, so a file the test never loads shows 0, not nothing
+  const result = await vitest.runTestFiles([file], true);
+  const lcov = path.join(coverDir, 'lcov.info');
+  return { ...summarise(result, [file]), lcov: fs.existsSync(lcov) ? lcov : null, ms: Date.now() - t0 };
+}
+
 // The files a run never loads again: what `globalSetup` loaded in this process, and the config.
 function fresh() {
   const out = new Set();
@@ -8044,7 +8330,97 @@ function fresh() {
       for (const f of config.configFileDependencies || []) add(path.resolve(config.root || cwd, f));
     }
   }
-  return { fresh: [...out] };
+  return out;
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+// A source map's mappings, decoded: [generated line, generated column, source, original line], all from 0.
+function segments(mappings) {
+  const out = [];
+  let src = 0, line = 0, col = 0;
+  const lines = mappings.split(';');
+  for (let g = 0; g < lines.length; g++) {
+    let gcol = 0;
+    for (const seg of lines[g].split(',')) {
+      if (!seg) continue;
+      const v = [];
+      let value = 0, shift = 0;
+      for (const ch of seg) {
+        const d = B64.indexOf(ch);
+        if (d < 0) return null;
+        value += (d & 31) << shift;
+        if (d & 32) shift += 5;
+        else { v.push(value & 1 ? -(value >>> 1) : value >>> 1); value = 0; shift = 0; }
+      }
+      gcol += v[0];
+      if (v.length >= 4) { src += v[1]; line += v[2]; col += v[3]; out.push([g, gcol, src, line]); }
+    }
+  }
+  return out;
+}
+
+// The module's transformed code, as this process's runner evaluated it.
+function evaluatedCode(file) {
+  for (const p of [vitest, ...projects()]) {
+    let nodes = null;
+    try { nodes = p.runner && p.runner.evaluatedModules && p.runner.evaluatedModules.fileToModulesMap.get(file); } catch { /* none */ }
+    for (const node of nodes || []) if (node && node.meta && typeof node.meta.code === 'string') return node.meta.code;
+  }
+  return null;
+}
+
+// {file: [lines never run in this process]} for each fresh file whose run can be read: a line counts only
+// when the source map gives it a place in the evaluated code and every such place has a count of 0.
+// Any file left out counts as run, whole.
+async function unran(files) {
+  const { result } = await profiler('Profiler.takePreciseCoverage');  // takes, and resets the counts
+  const scripts = new Map();
+  for (const s of result) {
+    if (!s.url.startsWith('file://')) continue;
+    let file;
+    try { file = real(new URL(s.url).pathname); } catch { continue; }
+    if (files.has(file)) (scripts.get(file) || scripts.set(file, []).get(file)).push(s);
+  }
+  await profiler('Debugger.enable');
+  const out = {};
+  try {
+    for (const [file, list] of scripts) {
+      const code = evaluatedCode(file);
+      const inline = code ? [...code.matchAll(/sourceMappingURL=data:application\/json;(?:charset=[^;,]+;)?base64,([A-Za-z0-9+\/=]+)/g)].pop() : null;
+      if (!inline) continue;
+      let map;
+      try {
+        map = JSON.parse(Buffer.from(inline[1], 'base64').toString('utf8'));
+      } catch { continue; }
+      // one source only: a map that merges several cannot say which of them a line is
+      const segs = map && typeof map.mappings === 'string' && (map.sources || []).length === 1 ? segments(map.mappings) : null;
+      if (!segs) continue;
+      const ran = new Set(), placed = new Set();
+      for (const script of list) {
+        const { scriptSource } = await profiler('Debugger.getScriptSource', { scriptId: script.scriptId });
+        const base = scriptSource.indexOf(code.slice(0, Math.min(code.length, 400)));
+        if (base < 0) { placed.clear(); ran.clear(); break; }
+        const counts = new Int32Array(scriptSource.length).fill(-1);
+        const ranges = script.functions.flatMap((f) => f.ranges).sort((a, b) => (b.endOffset - b.startOffset) - (a.endOffset - a.startOffset));
+        for (const r of ranges) counts.fill(r.count, r.startOffset, Math.min(r.endOffset, counts.length));
+        const starts = [0];
+        for (let i = 0; i < code.length; i++) if (code.charCodeAt(i) === 10) starts.push(i + 1);
+        for (const [g, gcol, , line] of segs) {
+          if (g >= starts.length) continue;
+          const offset = base + starts[g] + gcol;
+          placed.add(line + 1);
+          if (offset >= counts.length || counts[offset] !== 0) ran.add(line + 1);
+        }
+      }
+      const prior = unranSeen.get(file);
+      const lines = [...placed].filter((n) => !ran.has(n) && (!prior || prior.has(n)));
+      unranSeen.set(file, new Set(lines));
+      out[file] = lines.sort((a, b) => a - b);
+    }
+  } finally {
+    await profiler('Debugger.disable').catch(() => {});
+  }
+  return out;
 }
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -8063,7 +8439,16 @@ for await (const line of rl) {
       say(hello);
     } else if (!vitest) say({ error: 'not started' });
     else if (msg.op === 'run') say(await run(msg));
-    else if (msg.op === 'fresh') say(fresh());
+    else if (msg.op === 'cover' && coverDir) say(await cover(msg));
+    else if (msg.op === 'nocover' && coverDir) {
+      await vitest.disableCoverage();
+      coverDir = null;
+      say({ ok: true });
+    }
+    else if (msg.op === 'fresh') {
+      const files = fresh();
+      say(profiler ? { fresh: [...files], unran: await unran(files) } : { fresh: [...files] });
+    }
     else say({ error: `unknown op ${msg.op}` });
   } catch (e) {
     say({ error: String((e && e.stack) || e) });

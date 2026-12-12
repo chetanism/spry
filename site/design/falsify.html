@@ -191,10 +191,11 @@ So:</p>
 
 <h3 id="warm">A warm runner</h3>
 <p>Each control used to start a fresh test process, and about 5 seconds of a vitest process go before
-any test runs: pnpm, vitest booting, TypeScript transformed and imported. On one project that was most of
-13.6 seconds a control. With <code>warm</code> set on a runner, falsify keeps one process for that runner,
-folder and slot, and tells it which files changed before each run. On a real slice, 31 controls went
-from 258 to 99 seconds with the same results; a runner whose own tests are slow gains less.</p>
+any test runs: pnpm, vitest booting, TypeScript transformed and imported. With <code>warm</code> set on a
+runner, falsify keeps one process for that runner, folder and slot, and tells it which files changed
+before each run. It saves that start-up, never the tests' own time: on real slices, 301 to 212 seconds
+for 61 controls on one project, and about 10% on smaller plans or slower tests, with the same results
+every time.</p>
 <ul>
   <li><strong>Off unless you say so.</strong> A runner without <code>warm</code> runs exactly as it always has.
   For vitest 4 or later: <code>"warm": "node {driver} --bail 1"</code>, with any flags its
@@ -208,9 +209,19 @@ from 258 to 99 seconds with the same results; a runner whose own tests are slow 
   <li><strong>Check it on your first runs:</strong> <code>falsify run --compare</code> runs each control warm,
   then cold, keeps the cold result and logs every difference in <code>.spry/falsify/compare.jsonl</code>.
   <code>--no-warm</code> runs everything cold.</li>
+  <li><strong>Only where it pays.</strong> Before starting a runner, falsify counts how many of the plan's
+  controls need it. Fewer than four, and the start-ups it would save don't cover its own checks, so that
+  runner stays cold and the run says why. A survivor's second run, with one or two controls, stays cold.</li>
   <li><strong>The tests citing the control's criteria run first</strong> on a warm runner, once they are
   known to pass on the unchanged code. A failure there is <code>caught</code>; a miss runs the whole files.
   On a project with one large test file, that took a run from 86 to 58 seconds.</li>
+  <li><strong>Two trials, off unless named in <code>falsify.experimental</code></strong>, each removable
+  without a trace. <code>"map"</code>: the warm baseline runs each test file once with coverage, and a control
+  then runs only the files that ran its line; a control no file ran is <code>survived</code> without a run, and
+  the run says so. A person's own mutation, one that binds a name, and tests that start a process always
+  run every file. <code>"fresh-by-run"</code>: a file vitest's own process loaded, such as everything an
+  integration <code>globalSetup</code> imports, used to run cold; now it stays warm where that process never
+  ran the control's line. Check either with <code>--compare</code> on your first runs.</li>
   <li><strong>Any runner can have one.</strong> spry depends on a small protocol, not on vitest: JSON
   requests a line on the driver's stdin, each answered by one line <code>@@spry@@ {…}</code> on its stdout,
   with test states, never text. A <code>warm</code> command without <code>{driver}</code> is a driver your

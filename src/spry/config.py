@@ -70,6 +70,7 @@ CONFIG = [
     ("falsify.controls", "text", "guards", "which added lines are drafted: guards or operators"),
     ("falsify.exclude", "list", [], "globs of files whose lines are never falsified"),
     ("falsify.runners", "list", [], "how to run a list of test files: {match, command, named, cwd, coverage, …}"),
+    ("falsify.experimental", "list", [], "warm-runner trials, each removable: fresh-by-run, map"),
     ("falsify.coverage", "object", None, "coverage for suggest --whole and estimate"),
     ("falsify.coverage.command", "text", "", "runs test files with coverage: {files}"),
     ("falsify.coverage.named", "text", "", "runs tests by name with coverage: {names}"),

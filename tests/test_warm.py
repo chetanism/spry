@@ -11,12 +11,16 @@ NAMED = "import runpy, sys\nargs = sys.argv[1:]\nfiles = args[:args.index('--nam
 # does, until spry says the file changed. Each test file is one test, named by its docstring; a failed
 # assert fails it, any other error breaks the file. FAKE (an environment variable) bends it:
 # refuse · deaf (ignores invalidation) · blind (matches no file) · die:<n> (exits on its nth run) ·
-# hang:<n> · detach · liar (every run after the self-check passes) · fresh:<file> · log:<file>.
+# hang:<n> · detach · liar (every run after the self-check passes) · fresh:<file> · log:<file> ·
+# lazy (a test file whose tests are filtered out loads nothing).
 FAKE = r"""
 import json, os, re, sys, time, types
 modes = set(os.environ.get("FAKE", "").split(","))
 log = next((m[4:] for m in modes if m.startswith("log:")), None)
 fresh = [os.path.realpath(m[6:]) for m in modes if m.startswith("fresh:")]
+unran = {os.path.realpath(m[6:].rsplit(":", 1)[0]): [int(n) for n in m.rsplit(":", 1)[1].split("+")]
+         for m in modes if m.startswith("unran:")}
+asked = {}
 cache, runs = {}, [0]
 
 def say(reply):
@@ -57,6 +61,13 @@ def run(req):
         q = chr(34) * 3
         name = (re.match(r"\s*" + q + "(.*?)" + q, source, re.S) or [None, os.path.basename(f)])[1]
         if req["pattern"] and not re.search(req["pattern"], name):
+            if "lazy" not in modes:  # vitest loads a test file to find its tests' names: its imports load too
+                try:
+                    load("loans")
+                except BaseException as e:
+                    out["module_errors"] += 1
+                    out["first_error"] = out["first_error"] or repr(e)
+                    continue
             out["skipped"] += 1
             continue
         if "liar" in modes and runs[0] > 4:
@@ -79,18 +90,52 @@ def run(req):
     out["ran"] = out["failed"] + out["passed"]
     return out
 
+def cover(req):
+    import ast
+    hits = {}
+
+    def tracer(frame, event, arg):
+        if event in ("call", "line"):
+            hits.setdefault(os.path.realpath(frame.f_code.co_filename), set()).add(frame.f_lineno)
+        return tracer
+    sys.settrace(tracer)
+    try:
+        out = run({"files": [req["file"]], "invalidate": [], "pattern": None})
+    finally:
+        sys.settrace(None)
+    lcov = os.path.join(req["dir"], "lcov.info")
+    os.makedirs(req["dir"], exist_ok=True)
+    with open(lcov, "w") as handle:
+        for f in asked["include"]:
+            tree = ast.parse(open(f).read())
+            handle.write("SF:%s\n" % f)
+            for n in ast.walk(tree):
+                if isinstance(n, ast.FunctionDef):
+                    handle.write("FN:%d,%s\n" % (n.lineno, n.name))
+            for line in sorted({n.lineno for n in ast.walk(tree) if isinstance(n, ast.stmt)}):
+                handle.write("DA:%d,%d\n" % (line, int(line in hits.get(os.path.realpath(f), ()))))
+            handle.write("end_of_record\n")
+    return dict(out, lcov=lcov)
+
 if "detach" in modes:  # a helper outside the process group that keeps stdout open, as a server can
     import subprocess
     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
 for line in sys.stdin:
     req = json.loads(line)
     if req["op"] == "start":
+        asked.update(req)
         say({"refused": "told to"} if "refuse" in modes else
-            {"hello": 1, "runner": "fake 1", "ops": ["run", "fresh"], "instruments": [".py"], "breaker": None})
+            {"hello": 1, "runner": "fake 1", "ops": ["run", "fresh"] + (["cover", "nocover"] if req.get("include") else []),
+             "instruments": [".py"], "breaker": None,
+             "fresh_by_run": bool(req.get("fresh_by_run"))})
     elif req["op"] == "run":
         say(run(req))
+    elif req["op"] == "cover":
+        say(cover(req))
+    elif req["op"] == "nocover":
+        say({"ok": True})
     elif req["op"] == "fresh":
-        say({"fresh": fresh})
+        say({"fresh": fresh, "unran": unran} if asked.get("fresh_by_run") else {"fresh": fresh})
     elif req["op"] == "quit":
         say({"bye": True})
         break
@@ -253,6 +298,12 @@ class WarmRuns(Tree):
     EXTRA = {"fake.py": FAKE, "tests/test_hook.py": '"""S-1/AC-1 also"""\nimport sys; sys.path.insert(0, "src")\n'
                                                   'from loans import lend\nassert lend(5, False) == "limit"\n'}
 
+    def setUp(self):
+        super().setUp()
+        margin = unittest.mock.patch.object(spry, "WARM_MARGIN", 0)  # these plans are small: warm pays here
+        margin.start()
+        self.addCleanup(margin.stop)
+
     def both(self):
         return [self.guard("    if count >= 3:", ["S-1/AC-1", "S-1/AC-2"]),
                 self.guard("    if overdue:", ["S-1/AC-1", "S-1/AC-2"])]
@@ -284,7 +335,7 @@ class WarmRuns(Tree):
         self.assertEqual(calls, [], "no command ran: the warm baseline stood for the cold one")
         self.assertEqual(self.source(), LOANS_AFTER)
         self.assertEqual(spry.WARM_MODES, {"1": "warm"})
-        cited = [r for r in runs if r["pattern"]]
+        cited = [r for r in runs if r["pattern"] and r["pattern"] != spry.WARM_NO_TEST]
         self.assertTrue(cited and all("(?![0-9])" in r["pattern"] for r in cited), "the tests citing the criteria ran first")
 
     def test_a_refusal_or_a_failed_self_check_runs_cold_with_the_same_results(self):
@@ -317,6 +368,21 @@ class WarmRuns(Tree):
         at = said.index("warm · runner 1 · . · cold baseline green · 3 test files")
         self.assertTrue(at < len(said) - 1 and "unreliable: if count >= 3:" in said[:at], said)
 
+    def test_the_self_check_picks_the_cheapest_test_that_names_the_source(self):
+        project = spry.Project(self.root)
+        warm = spry.Warm(project, spry.runners(project), {0: "python3 fake.py"}, self.root, None, 30, spry.Writer(),
+                         lambda *_: None)
+        key = (0, self.root)
+        warm.hello[key] = {"instruments": [".py"]}
+        plan = spry.load_plan(project, self.plan(self.both()))
+        tests = [t for _s, t in warm.pairs(key, plan)]
+        self.assertGreater(len(tests), 1, tests)
+        slow = {t: 9 for t in tests[:-1]}
+        with unittest.mock.patch.object(spry, "usual_file_seconds", lambda _p: slow):
+            again = [t for _s, t in warm.pairs(key, plan)]
+        self.assertEqual(again[0], tests[-1], "the one test with no usual time to speak of comes first")
+        self.assertEqual(sorted(again), sorted(tests))
+
     def test_a_cold_run_with_no_cold_baseline_is_broken_never_caught(self):
         project = spry.Project(self.root)
         warm = spry.Warm(project, [WARM], {0: "python3 fake.py"}, self.root, None, 30, spry.Writer(), lambda *_: None)
@@ -345,6 +411,29 @@ class WarmRuns(Tree):
         reds = {"t1": {a: "x", b: "y"}, "t2": {a: "x", b: "y"}}
         self.assertEqual(spry.warm_live(["t1", "t2"], reds, {}, envs, table, said.append), ["t1", "t2"],
                          "red in every slot: the tests' own failure, no slot left out")
+
+    def test_the_self_check_only_loads_the_test_file_unless_the_file_loads_inside_a_test(self):
+        _got, _said, _calls, runs = self.run_plan(self.both())
+        check = [r for r in runs if r["pattern"] == spry.WARM_NO_TEST]
+        self.assertEqual(len(check), 2, "broken, then restored: both only load the test file")
+        got, said, _calls, runs = self.run_plan(self.both(), "lazy")
+        self.assertEqual([r for r, _ in got], ["caught", "survived"])
+        self.assertIn("warm · runner 1 · . · fake 1 · ready in", "\n".join(said), "proven by running the tests instead")
+        self.assertEqual(sum(r["pattern"] == spry.WARM_NO_TEST for r in runs), 1, "loading showed nothing: the tests ran")
+
+    def test_a_group_whose_controls_would_not_pay_for_its_setup_runs_cold(self):
+        with unittest.mock.patch.object(spry, "WARM_MARGIN", 2.0):
+            got, said, calls, runs = self.run_plan(self.both())
+            self.assertEqual([r for r, _ in got], ["caught", "survived"])
+            self.assertIn("warm · runner 1 · . · cold for the rest of the run — it would not pay: 2 controls save about "
+                          "4s of start-up, its setup costs about 4s", said)
+            self.assertEqual(runs, [], "no driver started")
+            self.assertEqual(len(calls), 3, "the cold baseline, then each control")
+            got, said, calls, _ = self.run_plan(self.both() * 2)
+            self.assertEqual(calls, [], "4 controls pay for it")
+            spry.WARM_COMPARE[0] = []
+            _got, said, _calls, runs = self.run_plan(self.both())
+            self.assertTrue(runs, "--compare proves the runner, paying or not")
 
     def test_a_driver_that_hangs_times_out(self):
         self.configure(timeout=3)
@@ -439,6 +528,104 @@ class WarmRuns(Tree):
         self.assertEqual(got[0][0], "caught")
         self.assertGreater(len(calls), 1, "the control ran its command, cold")
 
+    def test_fresh_by_run_keeps_a_control_warm_where_the_drivers_own_process_never_ran_its_line(self):
+        loans = os.path.join(self.root, "src", "loans.py")
+        line = next(i for i, l in enumerate(LOANS_AFTER.split("\n"), 1) if l == "    if count >= 3:")
+        for trials, unran, warm in (([], [line], False), (["fresh-by-run"], [line], True),
+                                    (["fresh-by-run"], [line + 1], False)):
+            if spry.Project(self.root).config["falsify"].get("experimental") != trials:
+                self.configure(experimental=trials)
+            fake = f"fresh:{loans},unran:{loans}:{'+'.join(map(str, unran))}"
+            got, _said, calls, _ = self.run_plan(self.both()[:1], fake)
+            self.assertEqual(got[0][0], "caught", (trials, unran))
+            self.assertEqual(calls == [], warm, (trials, unran, calls))
+
+    def test_map_runs_only_the_files_that_ran_the_line_and_leaves_out_what_none_ran(self):
+        self.write({"src/fees.py": "def fee(days):\n    if days > 30:\n        return 5\n    return 0\n"})
+        self.commit("fees")
+        overdue = self.guard("    if overdue:", ["S-1/AC-1", "S-1/AC-2"], mutation="never true")
+        fees = dict(self.guard("    if days > 30:", ["S-1/AC-1"], mutation="never true"), file="src/fees.py")
+        without, _said, _calls, _runs = self.run_plan([overdue, fees])
+        self.configure(experimental=["map"])
+        got, said, calls, runs = self.run_plan([overdue, fees])
+        self.assertEqual(got, without, "the map changes no result")
+        self.assertEqual([r for r, _ in got], ["survived", "survived"])
+        self.assertIn("map · `if days > 30:` — no test ran its lines: survived, not run", said)
+        self.assertEqual(calls, [])
+        hook = os.path.realpath(os.path.join(self.root, "tests", "test_hook.py"))
+        # the controls, after the pass and the self-check
+        after = runs[next(i for i, r in enumerate(runs) if r["pattern"] and r["pattern"] != spry.WARM_NO_TEST):]
+        self.assertTrue(after and all(hook not in r["files"] for r in after),
+                        ("test_hook.py returns before `if overdue:`: it never runs for that control", after))
+
+    def test_map_runs_every_file_for_a_persons_mutation_or_one_that_binds_a_name(self):
+        self.write({"src/fees.py": "def fee(days):\n    if days > 30:\n        return 5\n    return 0\n"})
+        self.commit("fees")
+        self.configure(experimental=["map"])
+        fees = dict(self.guard("    if days > 30:", ["S-1/AC-1"], mutation="never true"), file="src/fees.py")
+        mine = dict(fees, **{"with": "    if days > 31:", "mutation": "off by one"})
+        got, said, _calls, runs = self.run_plan([mine])
+        self.assertEqual(got[0][0], "survived")
+        self.assertFalse(any(l.startswith("map ·") for l in said), "a person's mutation always runs")
+        project = spry.Project(self.root)
+        warm = spry.Warm(project, [WARM], {0: "python3 fake.py"}, self.root, None, 30, spry.Writer(), lambda *_: None)
+        self.assertIsNotNone(warm.map_lines(fees))
+        for line in ("    total = days * 2", "    count += 1", "    import os", "    for d in days:", "  const x = 1;",
+                     "  let y;", "export function f() {", "    x := 1"):
+            self.assertTrue(spry.WARM_BINDS.search(line), line)
+        for line in ("    if days > 30:", "    if a == b:", "  if (a !== b) {", "    return x <= 3", "  throw new Error();"):
+            self.assertFalse(spry.WARM_BINDS.search(line), line)
+
+    def test_the_line_rule_never_infers_that_a_line_did_not_run(self):
+        project = spry.Project(self.root)
+        warm = spry.Warm(project, [WARM], {0: "python3 fake.py"}, self.root, None, 30, spry.Writer(), lambda *_: None)
+        key, src = (0, self.root), "/s.ts"
+        warm.maps[key] = {"t.test.ts": {src: ({10, 20}, {10, 14, 20, 30}, {25})}}
+        cases = {frozenset({10}): "reached", frozenset({14}): "not", frozenset({12}): "reached",  # 12 takes 10, which ran
+                 frozenset({16}): "unknown",  # takes 14, which did not run: another statement's 0 proves nothing
+                 frozenset({27}): "unknown",  # a function starts at 25, between 20 and 27
+                 frozenset({5}): "unknown",   # above the first instrumented line: imports
+                 frozenset({14, 30}): "not", frozenset({14, 16}): "unknown", frozenset({14, 20}): "reached"}
+        for lines, want in cases.items():
+            self.assertEqual(warm.reaches(key, "t.test.ts", src, set(lines)), want, sorted(lines))
+        self.assertEqual(warm.reaches(key, "t.test.ts", "/other.ts", {10}), "unknown", "no record for the source")
+        self.assertEqual(warm.reaches(key, "u.test.ts", src, {10}), "unknown", "no map for the test file")
+
+    def test_read_lcov_map_reads_hits_lines_and_functions(self):
+        path = os.path.join(self.root, "lcov.info")
+        with open(path, "w") as handle:
+            handle.write("TN:\nSF:src/a.ts\nFN:3,f\nFN:7,8,g\nDA:1,1\nDA:3,0\nDA:4,2\nend_of_record\n"
+                         "SF:/abs/b.ts\nDA:2,0\nend_of_record\n")
+        got = spry.read_lcov_map(path, self.root)
+        self.assertEqual(got[os.path.realpath(os.path.join(self.root, "src/a.ts"))], ({1, 4}, {1, 3, 4}, {3, 7}))
+        self.assertEqual(got[os.path.realpath("/abs/b.ts")], (set(), {2}, set()))
+        self.assertEqual(spry.read_lcov_map(os.path.join(self.root, "missing"), self.root), {})
+
+    def test_a_group_whose_tests_start_a_process_gets_no_map(self):
+        self.write({"tests/test_limit.py": TEST_LIMIT + "import subprocess\n",
+                    "src/fees.py": "def fee(days):\n    if days > 30:\n        return 5\n    return 0\n"})
+        self.commit("spawns")
+        self.configure(experimental=["map"])
+        fees = dict(self.guard("    if days > 30:", ["S-1/AC-1"], mutation="never true"), file="src/fees.py")
+        overdue = self.guard("    if overdue:", ["S-1/AC-1", "S-1/AC-2"], mutation="never true")
+        got, said, calls, runs = self.run_plan([overdue, fees])
+        self.assertEqual([r for r, _ in got], ["survived", "survived"])
+        self.assertFalse(any(l.startswith("map ·") for l in said), "no map: the control ran, not left out")
+        self.assertEqual(calls, [], "warm, all the same")
+        self.assertEqual(runs[-1]["files"][-1].rsplit("/", 1)[1], "test_limit.py", "the fees control ran its files")
+
+    def test_an_unknown_trial_is_refused(self):
+        self.configure(experimental=["faster"])
+        with self.assertRaisesRegex(spry.PlanError, "falsify.experimental lists warm-runner trials"):
+            spry.runners(spry.Project(self.root))
+
+    def test_find_lines_spans_the_find_or_is_none(self):
+        path = os.path.join(self.root, "src", "loans.py")
+        line = next(i for i, l in enumerate(LOANS_AFTER.split("\n"), 1) if l == "    if overdue:")
+        self.assertEqual(spry.find_lines(path, "    if overdue:"), {line})
+        self.assertEqual(spry.find_lines(path, "    if overdue:\n"), {line})
+        self.assertIsNone(spry.find_lines(path, "no such line"))
+
     def test_compare_keeps_the_cold_result_and_logs_each_difference(self):
         spry.WARM_COMPARE[0] = []
         got, said, calls, _ = self.run_plan(self.both(), "liar")
@@ -496,8 +683,21 @@ class WarmRuns(Tree):
         self.assertIn("warm · runner 1 · `python3 fake.py`, if it passes its checks", out.getvalue())
         row = [r for r in spry.pace_steps(spry.Project(self.root)) if r.get("command") == "falsify"][-1]
         self.assertEqual(row["mode"], {"1": "warm"})
+        self.assertNotIn("trials", row)
         if not spry.WINDOWS:
             self.assertIn("cpu", row)
+        self.configure(experimental=["map"])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            spry.main(["--root", self.root, "falsify", "run", self.plan(self.both())])
+        row = [r for r in spry.pace_steps(spry.Project(self.root)) if r.get("command") == "falsify"][-1]
+        self.assertEqual(row["trials"], ["map"], "pace can tell runs with a trial from runs without")
+
+    def test_a_runner_warm_in_one_folder_and_cold_in_another_counts_as_warm(self):
+        project = spry.Project(self.root)
+        warm = spry.Warm(project, [WARM], {0: "python3 fake.py"}, self.root, None, 30, spry.Writer(), lambda *_: None)
+        spry.WARM_MODES["1"] = "warm"
+        warm.go_cold((0, os.path.join(self.root, "pkg")), "it would not pay")
+        self.assertEqual(spry.WARM_MODES, {"1": "warm"})
 
     def test_warm_check_says_warm_or_cold_and_leaves_the_tree_as_it_was(self):
         said = []
