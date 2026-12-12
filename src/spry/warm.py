@@ -49,7 +49,7 @@ class Driver:
 
     def __init__(self, command: str, cwd: str, env: dict | None):
         import queue
-        self.proc = subprocess.Popen(command, shell=True, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(**shell(command), cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1,
                                      start_new_session=True, env={**os.environ, **env} if env else None)
         self.replies = queue.Queue()

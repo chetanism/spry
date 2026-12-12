@@ -66,7 +66,7 @@ class Falsify(unittest.TestCase):
         return spry.falsify_run(spry.Project(self.root), self.plan(entries), say=lambda *_: None, **kw)
 
     def source(self):
-        with open(os.path.join(self.root, "src", "loans.py")) as handle:
+        with open(os.path.join(self.root, "src", "loans.py"), encoding="utf-8") as handle:
             return handle.read()
 
     def test_caught_and_survived_and_everything_restored(self):
@@ -277,7 +277,7 @@ class Falsify(unittest.TestCase):
     def test_suggest_leaves_out_excluded_files_and_marked_invariants(self):
         """CH-96: `falsify.exclude` and an `invariant` comment leave lines out of the draft and of merge-check."""
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"]["exclude"] = ["src/testing/**"]
         self.git("checkout", "-q", "-b", "trivial")
@@ -329,7 +329,7 @@ class Falsify(unittest.TestCase):
         with self.assertRaises(spry.PlanError) as caught:
             self.run_plan([dict(plan["  if ("], expect=["S-1/AC-1"], files=["tests/test_limit.py"])])
         self.assertIn("no mutation yet", str(caught.exception))
-        with open(os.path.join(self.root, "spry", "spry.config.json")) as handle:
+        with open(os.path.join(self.root, "spry", "spry.config.json"), encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"]["controls"] = "operators"
         self.write({"spry/spry.config.json": json.dumps(config)})
@@ -353,7 +353,7 @@ class Falsify(unittest.TestCase):
 
     def test_check_base_warns_on_a_cited_criterion_that_changed(self):
         path = os.path.join(self.root, "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| AC-1 | a | b | c |", "| AC-1 | a | b | something else |"))
@@ -379,7 +379,7 @@ class Falsify(unittest.TestCase):
         self.git("checkout", "-q", "sl-1")
         self.git("merge", "-q", "--no-edit", "main")
         path = os.path.join(self.root, story, "README.md")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
         self.write({f"{story}/README.md": text.replace("| a | b | c |", "| a | b | changed |"),
                     f"{story}/checks.md": checks, "tests/test_overdue.py": "assert True\n"})
@@ -435,7 +435,7 @@ class Falsify(unittest.TestCase):
     def test_check_base_ignores_scenarios_the_branch_wrote(self):
         story = "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s"
         path = os.path.join(self.root, story, "README.md")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
         self.write({f"{story}/README.md": text.replace("| AC-2 | a | b | c |", "| AC-2 | a | b | changed |"),
                     f"{story}/checks.md": "# Checks\n\n## Scenarios\n\n### AC-2 · new\n\n1. x → y\n",
@@ -459,7 +459,7 @@ class Falsify(unittest.TestCase):
         run("add", "-A")
         run("commit", "-q", "-m", "base")
         path = os.path.join(outer, "app", "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace("| AC-1 | a | b | c |", "| AC-1 | a | b | changed |"))
@@ -469,7 +469,7 @@ class Falsify(unittest.TestCase):
 
     def configure(self, **falsify):
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"].update(falsify)
         with open(path, "w", encoding="utf-8") as handle:
@@ -511,7 +511,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual([r for _, r, _ in results], ["caught", "survived"])
         self.assertTrue(any(s.startswith("2 worktrees · 2 kept from the last run") for s in said), said)
         self.assertFalse(os.path.exists(stray), "an ignored or untracked file never outlives its run")
-        with open(os.path.join(os.path.dirname(os.path.dirname(stray)), "tests", "test_limit.py")) as handle:
+        with open(os.path.join(os.path.dirname(os.path.dirname(stray)), "tests", "test_limit.py"), encoding="utf-8") as handle:
             self.assertTrue(handle.read().endswith("# newer\n"), "checked out at the new commit")
         home = spry.falsify_home(spry.Project(self.root))
         held = spry.take_home(home)
@@ -540,7 +540,7 @@ class Falsify(unittest.TestCase):
         log = os.path.join(self.root, ".git", "slots.log")
         self.write({"tests/test_limit.py": "import os\nif not os.path.exists('.slot-' + os.environ['SPRY_FALSIFY_SLOT']):\n"
                     "    raise SystemExit('no database for this slot')\n" + TEST_LIMIT, ".gitignore": ".slot-*\n__pycache__/\n"})
-        self.configure(setup=setup.replace("LOG", log))
+        self.configure(setup=setup.replace("LOG", log.replace(os.sep, "/")))  # no `\U` in a Python string
         self.commit("a test that needs its slot prepared")
         return log
 
@@ -552,7 +552,7 @@ class Falsify(unittest.TestCase):
             open(log, "w", encoding="utf-8").close()
             results = self.run_plan(self.both_guards(), jobs=jobs)
             self.assertEqual([r for _, r, _ in results], ["caught", "survived"], jobs)
-            with open(log) as handle:
+            with open(log, encoding="utf-8") as handle:
                 self.assertEqual(handle.read().split("\n")[:-1], seen)
         self.configure(setup="")
         os.remove(os.path.join(self.root, ".slot-1"))
@@ -562,7 +562,7 @@ class Falsify(unittest.TestCase):
     def test_worktrees_setup_readies_a_slot_with_its_worktree_and_slot(self):
         log = self.slot_config("")
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"]["setup"] = "python3 -c \"raise SystemExit('the old name is not used')\""
         config["worktrees"] = {"setup": "python3 -c \"import os; e = os.environ; open('.slot-' + e['SPRY_FALSIFY_SLOT'], 'w'); "
@@ -575,7 +575,7 @@ class Falsify(unittest.TestCase):
             open(log, "w", encoding="utf-8").close()
             results = self.run_plan(self.both_guards(), jobs=jobs)
             self.assertEqual([r for _, r, _ in results], ["caught", "survived"], jobs)
-            with open(log) as handle:
+            with open(log, encoding="utf-8") as handle:
                 self.assertEqual(sorted(handle.read().split("\n")[:-1]), seen)
 
     def test_a_slot_with_a_red_baseline_says_why_once_and_hands_its_controls_on(self):
@@ -656,7 +656,7 @@ class Falsify(unittest.TestCase):
     def test_record_writes_the_slice_table(self):
         results = self.run_plan([self.guard("    if overdue:", ["S-1/AC-2"])])
         spry.record_falsify(spry.Project(self.root), "SL-1", spry.falsify_rows(results))
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             self.assertIn("| if overdue: <!-- f:", handle.read())
         rows = spry.falsify_table(spry.Project(self.root).items["SL-1"])
         self.assertEqual(rows, [["if overdue:", "`if overdue:` → `if False and (overdue):`", "S-1/AC-2", "survived"]])
@@ -699,7 +699,7 @@ class Falsify(unittest.TestCase):
 
 
     def merge_lines(self, rows):
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text + rows)
@@ -718,7 +718,7 @@ class Falsify(unittest.TestCase):
 
     def test_criteria_changed_with_the_code_need_the_owner(self):
         path = os.path.join(self.root, "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             text = handle.read()
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(text.replace("state: draft\n", "state: draft\nowner: Asha\n")
@@ -726,7 +726,7 @@ class Falsify(unittest.TestCase):
         blocked = [x for s, x in self.merge_lines("") if s == "block" and "criteria changed" in x]
         self.assertEqual(len(blocked), 1)
         self.assertIn('S-1/AC-2: "a | b | c" → "a | b | anything". Only Asha approves this', blocked[0])
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("covers:", "criteria_approved_by: Asha\ncovers:"))
@@ -751,7 +751,7 @@ class Falsify(unittest.TestCase):
                                  ("tests/test_overdue.py", "assertion removed or changed"),
                                  ("tests/test_overdue.py", "test switched off"),
                                  ("tests/test_overdue.py", "no test cites this criterion now")})
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("covers:", "criteria_approved_by: Asha\ncovers:"))
@@ -839,7 +839,7 @@ class Falsify(unittest.TestCase):
     def covered_repo(self, coverage=True):
         """A test file of three tests; the branch changes one of them. CH-106."""
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"]["runners"][0].update(command="python3 cover.py {files}", named="python3 cover.py {files} -k {names}")
         if coverage:
@@ -893,7 +893,7 @@ class Falsify(unittest.TestCase):
         lines = self.merge_lines("\n".join(rows) + "\n")
         self.assertTrue(any(s == "block" and "`if count >= 3:` survived — caught at sl-1" in x for s, x in lines), lines)
         self.assertTrue(any(s == "ok" and "`if days > 30:` — missed by the changed tests" in x for s, x in lines), lines)
-        self.assertEqual(spry.falsify_outcomes(open(self.slice_doc).read())["lost"], 1)
+        self.assertEqual(spry.falsify_outcomes(open(self.slice_doc, encoding="utf-8").read())["lost"], 1)
 
     def test_a_removed_test_another_still_covers_stays_caught(self):
         """CH-143: the test the branch removed noticed the control at the fork, but a kept test notices
@@ -933,7 +933,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual(spry.test_around(["func TestLend(t *testing.T) {", "\tx := 1", "}"], 2), "TestLend")
         self.covered_repo(coverage=False)
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["match"].append("**/*.test.ts")
         two = "describe('d', () => {\n" + "".join(f"  it('t{i}', () => {{\n    expect({i}).toBe({i});\n  }});\n\n"
@@ -956,7 +956,7 @@ class Falsify(unittest.TestCase):
             self.assertEqual(spry.skip_code(code, 0, ")"), len(code), code)
         self.covered_repo(coverage=False)
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["match"].append("**/*.test.ts")
         one = lambda i: f"  it('t{i}', () => {{\n    expect({i}).toBe({i});\n  }});\n\n"
@@ -1000,7 +1000,7 @@ class Falsify(unittest.TestCase):
         self.assertFalse(pattern.search("S-1/AC-2 b node"))
         self.covered_repo(coverage=False)
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["match"].append("**/*.test.ts")
         self.write({"spry/spry.config.json": json.dumps(config), "tests/nodes.test.ts": self.TABLE_TESTS})
@@ -1038,7 +1038,7 @@ class Falsify(unittest.TestCase):
         and its fork commit."""
         self.covered_repo(coverage=False)
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["match"].append("**/*.test.ts")
         self.write({"spry/spry.config.json": json.dumps(config), "tests/w.test.ts": text})
@@ -1166,7 +1166,7 @@ class Falsify(unittest.TestCase):
         says so, and `check` warns a runner that runs tests by name."""
         p = self.covered_repo()
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         del config["falsify"]["coverage"]["named"]
         with open(path, "w", encoding="utf-8") as handle:
@@ -1197,7 +1197,7 @@ class Falsify(unittest.TestCase):
         results = self.run_plan(plan)
         self.assertEqual([r for _, r, _ in results], ["caught", "survived"],
                          "test_ok by name misses the limit; the whole file catches it")
-        with open(os.path.join(self.root, "ran.log")) as handle:
+        with open(os.path.join(self.root, "ran.log"), encoding="utf-8") as handle:
             ran = handle.read().split("\n")
         self.assertEqual(ran[:3], ["tests/test_lend.py", "tests/test_lend.py -k test_ok", "tests/test_lend.py"],
                          "baseline, by name, then the whole file")
@@ -1208,7 +1208,7 @@ class Falsify(unittest.TestCase):
         test under a runner with no coverage command is refused, never silently narrowed."""
         top = 'python3 "$(git rev-parse --show-toplevel)/cover.py"'
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["match"] = ["tests/test_*.py", "pkg/tests/test_*.py"]
         config["falsify"]["runners"] = [
@@ -1266,7 +1266,7 @@ class Falsify(unittest.TestCase):
                                   "and a baseline run of each")
         self.assertFalse(any("over tidy.falsify_cap" in x for x in said), "under the default 30 minutes: nothing to say")
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tidy"] = {"falsify_cap": 5}
         with open(path, "w", encoding="utf-8") as handle:
@@ -1327,7 +1327,7 @@ class Falsify(unittest.TestCase):
             self.assertEqual(spry.main(["--root", self.root, "falsify", "run", self.plan(both), "--for", "30m",
                                         "--before", "sl-1", "--record", "SL-1"]), 0)
         self.assertIn("skipped 1 control with a row already", out.getvalue())
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             text = handle.read()
         self.assertNotIn("pending", text)
         self.assertIn("| survived — survived at sl-1 too |", text)
@@ -1366,7 +1366,7 @@ class Falsify(unittest.TestCase):
                               "--record", "SL-1"])
         self.assertEqual(code, 130)
         self.assertIn("the 1 control that finished are recorded", err.getvalue())
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("| survived — pending: not yet checked at sl-1", text)
         self.assertEqual(spry.falsify_keys(spry.Project(self.root).items["SL-1"]),
@@ -1386,20 +1386,20 @@ class Falsify(unittest.TestCase):
             self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m", "--record", "SL-1"]), 0)
             self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m", "--record", "SL-1"]), 0)
         self.assertIn("every control has a row — nothing left to run", out.getvalue())
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             self.assertEqual(handle.read().count("<!-- f:"), 2)
 
     def gate_config(self, fast, affected="python3 run.py tests/test_limit.py"):
         log = os.path.join(tempfile.mkdtemp(), "ran")
         self.addCleanup(rmtree, os.path.dirname(log))
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["checks"] = {"fast": [{"name": "lint", "run": fast.replace("LOG", log)}]}
         config["tests"]["affected"] = f"{affected} && echo t >> {log}"
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
-        with open(self.slice_doc) as handle:
+        with open(self.slice_doc, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("## Close summary", "## Work order\n\n### Conflict check\n\n"
@@ -1412,7 +1412,7 @@ class Falsify(unittest.TestCase):
         return code, said
 
     def ran(self, log):
-        return open(log).read().split() if os.path.exists(log) else []
+        return open(log, encoding="utf-8").read().split() if os.path.exists(log) else []
 
     def test_gate_skips_checks_and_tests_until_code_changes(self):
         log = self.gate_config("echo f >> LOG")
@@ -1421,7 +1421,7 @@ class Falsify(unittest.TestCase):
         code, said = self.gate()
         self.assertEqual(code, 0)
         self.assertTrue(any("skipped: no code changed" in x for x in said), said)
-        with open(self.slice_doc, "a") as handle:
+        with open(self.slice_doc, "a", encoding="utf-8") as handle:
             handle.write("\nA note.\n")
         self.gate()
         self.assertEqual(self.ran(log), ["f", "t"], "a document change runs nothing")
@@ -1434,7 +1434,7 @@ class Falsify(unittest.TestCase):
         lock = os.path.join(tempfile.mkdtemp(), "heavy.lock")
         self.addCleanup(rmtree, os.path.dirname(lock))
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config.setdefault("checks", {}).update({"lock": value, "lock_path": lock})
         with open(path, "w", encoding="utf-8") as handle:
@@ -1470,7 +1470,7 @@ class Falsify(unittest.TestCase):
         self.assertLess(said.index(waiting[0]), next(i for i, x in enumerate(said) if "lint" in x), "spry check does not wait")
         self.assertEqual(self.ran(log), ["f", "t"])
         self.assertNotIn("SPRY_LOCK_HELD", os.environ)
-        with open(os.path.join(spry.pace_home(spry.Project(self.root)), "steps.jsonl")) as handle:
+        with open(os.path.join(spry.pace_home(spry.Project(self.root)), "steps.jsonl"), encoding="utf-8") as handle:
             step = json.loads(handle.read().strip().split("\n")[-1])
         self.assertGreaterEqual(step["waited"], 0.2)
         self.assertLess(step["seconds"], step["waited"] + 5, "the wait is not the gate's own time")
@@ -1490,14 +1490,14 @@ class Falsify(unittest.TestCase):
         lock = self.lock_on()
         self.assertEqual(self.gate()[0], 0)
         self.assertEqual(self.ran(log), [f"held={lock}", "t"])
-        with open(lock) as handle:
+        with open(lock, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "", "nobody holds it after the run")
 
     def test_the_lock_is_off_unless_asked_for_and_one_per_clone(self):
         project = spry.Project(self.root)
         self.assertIsNone(spry.lock_path(project))
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({**config, "checks": {"lock": True}}, handle)
@@ -1535,7 +1535,7 @@ class Falsify(unittest.TestCase):
         said = []
         with spry.heavy_lock(project, "gate", said.append, 60) as waited:
             self.assertEqual(os.environ["SPRY_LOCK_HELD"], lock + ".2", "a short run takes the free slot")
-            with open(lock + ".2") as handle:
+            with open(lock + ".2", encoding="utf-8") as handle:
                 self.assertEqual(json.loads(handle.read())["what"], "gate")
         self.assertEqual((round(waited), said), (0, []))
         for seconds, why in [(600, "about 10m00s"), (None, "no usual time yet")]:
@@ -1557,7 +1557,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual(code, 0, said)
         self.assertTrue(any("a long run (no usual time yet) takes only the first slot" in x for x in said), said)
         rows = [{"command": "gate", "steps": [["spry check", 0.1, True], ["lint", 1.0, True], ["affected tests", 20.0, True]]}]
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), "a") as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), "a", encoding="utf-8") as handle:
             handle.write("".join(json.dumps(r) + "\n" for r in rows))
         self.hold(lock)
         said = []
@@ -1566,7 +1566,7 @@ class Falsify(unittest.TestCase):
 
     def test_the_lock_s_slots_are_checked(self):
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         for bad in [{"slots": 0}, {"slots": 2, "long": "5m"}, {"slots": True}, {"slots": 2, "short": 1}, 2]:
             with open(path, "w", encoding="utf-8") as handle:
@@ -1583,14 +1583,14 @@ class Falsify(unittest.TestCase):
     def red_config(self, log, output="FAIL  tests/test_limit.py > nothing"):
         """The affected tests fail with this output, and count their runs as `r`."""
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["affected"] = f"echo r >> {log}; echo '{output}'; false"
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
 
     def gate_state(self):
-        with open(os.path.join(self.root, ".spry", "gate", "last.json")) as handle:
+        with open(os.path.join(self.root, ".spry", "gate", "last.json"), encoding="utf-8") as handle:
             return json.load(handle)
 
     def test_a_red_gate_ends_on_a_line_saying_where_its_output_is(self):
@@ -1599,7 +1599,7 @@ class Falsify(unittest.TestCase):
         code, said = self.gate()
         self.assertEqual(code, 1)
         self.assertEqual(said[-1], "✗ affected tests — failing: tests/test_limit.py · full output .spry/gate/last.log", said)
-        with open(os.path.join(self.root, ".spry", "gate", "last.log")) as handle:
+        with open(os.path.join(self.root, ".spry", "gate", "last.log"), encoding="utf-8") as handle:
             self.assertIn("FAIL  tests/test_limit.py > nothing", handle.read())
         state = self.gate_state()
         self.assertEqual((state["steps"], state["files"], state["load"]), (["affected tests"], ["tests/test_limit.py"], False))
@@ -1638,7 +1638,7 @@ class Falsify(unittest.TestCase):
                         "fast checks passing say nothing of the tests")
         self.write({"src/loans.py": LOANS_AFTER + "# changed\n"})
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["affected"] = f"echo t >> {log}"
         with open(path, "w", encoding="utf-8") as handle:
@@ -1650,7 +1650,7 @@ class Falsify(unittest.TestCase):
     def two_failing_fast_checks(self, keep=None):
         log = self.gate_config("echo f >> LOG; echo bad lint; exit 1")
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["checks"]["fast"].append({"name": "types", "run": f"echo y >> {log}; echo bad type; exit 2"})
         if keep:
@@ -1706,7 +1706,7 @@ class Falsify(unittest.TestCase):
         self.red_config(log, "FAILED tests/test_limit.py::t - boom")
         self.gate()
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"]["runners"][0]["command"] = "echo 'FAILED {files}::t'; false"
         with open(path, "w", encoding="utf-8") as handle:
@@ -1742,7 +1742,7 @@ class Falsify(unittest.TestCase):
     def test_gate_failed_does_not_clear_a_check_that_is_still_red(self):
         log = self.two_failing_fast_checks("all")
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["checks"]["fast"] = config["checks"]["fast"][:1]
         config["tests"]["affected"] = f"echo r >> {log}; echo 'FAILED tests/test_limit.py::t'; false"
@@ -1764,7 +1764,7 @@ class Falsify(unittest.TestCase):
         self.gate()
         before = self.gate_state()
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"]["runners"][0]["command"] = "echo 'FAILED {files}::t'; false"
         with open(path, "w", encoding="utf-8") as handle:
@@ -1782,7 +1782,7 @@ class Falsify(unittest.TestCase):
         self.gate()
         self.assertEqual(self.ran(log), ["f", "r", "f", "r"])
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["load_when"] = "my own worker message"
         with open(path, "w", encoding="utf-8") as handle:
@@ -1823,7 +1823,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual(spry.gate(spry.Project(other), say=said.append), 0)
         self.assertEqual(self.ran(log), ["f", "t"], "the same code, gated in another worktree: nothing runs again")
         self.assertTrue(any("skipped: no code changed since it passed" in x for x in said), said)
-        with open(os.path.join(other, "src", "new.py"), "w") as handle:
+        with open(os.path.join(other, "src", "new.py"), "w", encoding="utf-8") as handle:
             handle.write("x = 1\n")
         spry.gate(spry.Project(other), say=lambda *_: None)
         self.assertEqual(self.ran(log), ["f", "t", "f", "t"], "different code there runs everything")
@@ -1904,7 +1904,7 @@ class Falsify(unittest.TestCase):
 
     def config_tests_only(self, log):
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["always"] = [{"name": "words", "run": f"echo a >> {log}"}]
         config["falsify"]["runners"][0]["command"] += f" && echo c >> {log}"
@@ -1922,7 +1922,7 @@ class Falsify(unittest.TestCase):
         code, said = self.gate()
         self.assertEqual((code, self.ran(log)), (0, ["f", "c", "a"]), said)
         self.assertTrue(any("tests-only: the branch changes only test files since origin/main" in x for x in said), said)
-        with open(os.path.join(self.root, ".spry", "green")) as handle:
+        with open(os.path.join(self.root, ".spry", "green"), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle)["mode"], "tests-only", "the stamp says what it vouches for")
         fork = subprocess.run(["git", "-C", self.root, "merge-base", "origin/main", "HEAD"], capture_output=True, text=True).stdout
         self.assertEqual(spry.pace_steps(spry.Project(self.root))[-1]["base"], fork.strip()[:12],
@@ -1952,13 +1952,13 @@ class Falsify(unittest.TestCase):
         code, said = self.gate()
         self.assertEqual((code, self.ran(log)), (0, ["f", "t", "a"]), said)
         self.assertTrue(any("tests/shared.py mentions tests/test_limit.py" in x for x in said), said)
-        with open(os.path.join(self.root, ".spry", "green")) as handle:
+        with open(os.path.join(self.root, ".spry", "green"), encoding="utf-8") as handle:
             self.assertNotIn("mode", json.load(handle))
 
     def test_gate_takes_the_long_way_when_no_runner_takes_a_changed_test(self):
         log = self.gate_config("echo f >> LOG")
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"]["runners"][0]["match"] = ["other/**"]
         with open(path, "w", encoding="utf-8") as handle:
@@ -1975,7 +1975,7 @@ class Falsify(unittest.TestCase):
         log = self.gate_config("echo f >> LOG")
         self.config_tests_only(log)
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["match"] = ["tests/**"]
         with open(path, "w", encoding="utf-8") as handle:
@@ -2001,7 +2001,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual((code, self.ran(log)), (0, ["f", "f", "c", "a"]), said)
         self.write({"tests/test_more.py": TEST_LIMIT + "# again\n"})
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["always"] = ["exit 4"]
         with open(path, "w", encoding="utf-8") as handle:
@@ -2038,7 +2038,7 @@ class Falsify(unittest.TestCase):
         flaky = f"if [ -f {flag} ]; then rm {flag}; echo 'Test timed out in 5000ms'; exit 1; fi; {retry}"
         log = self.gate_config("true", affected=flaky)
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["tests"]["retry"] = f"{retry} && echo r >> {log}"
         with open(path, "w", encoding="utf-8") as handle:
@@ -2047,7 +2047,7 @@ class Falsify(unittest.TestCase):
         code, said = self.gate()
         self.assertEqual(code, 0, said)
         self.assertEqual(self.ran(log), ["r"], "the quiet retry ran, once")
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl")) as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
             line = [json.loads(x) for x in handle][-1]
         self.assertTrue(line["retried"])
         self.assertGreaterEqual(line["retry_lost"], 0, "the first attempt's seconds stand in the step log")
@@ -2061,7 +2061,7 @@ class Falsify(unittest.TestCase):
         self.gate_config("true", affected="printf ' ✓ src/a.test.ts (3 tests) 1200ms\\n PASS  src/b.test.js\\n'")
         code, said = self.gate()
         self.assertEqual(code, 0, said)
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl")) as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
             line = [json.loads(x) for x in handle][-1]
         self.assertEqual(line["picked"], {"affected tests": {"n": 2, "top": [["src/a.test.ts", 1.2], ["src/b.test.js", None]]}})
         self.assertFalse(any("src/a.test.ts" in x for x in said), "the files go to the log, not to the agent")
@@ -2100,7 +2100,7 @@ class Falsify(unittest.TestCase):
     def test_gate_logs_no_tests_when_a_fast_check_stops_it(self):
         self.gate_config("false")
         self.gate()
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl")) as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
             line = json.loads(handle.read())
         self.assertEqual((line["ok"], line["tests"], [s[0] for s in line["steps"]]), (False, False, ["spry check", "lint"]))
 
@@ -2108,12 +2108,12 @@ class Falsify(unittest.TestCase):
         self.gate_config("echo 'a.ts:1:2: error oxc(no-map-spread): slow'; echo 'a.ts:9:2: error oxc(no-map-spread): slow'; "
                          "echo 'b.ts(3,7): error TS2741: missing'; exit 1")
         self.gate()
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl")) as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
             line = json.loads(handle.read())
         self.assertEqual(line["red"], {"lint": {"oxc(no-map-spread)": 2, "TS2741": 1}})
         self.gate_config("echo 'x.ts (0ms)'; echo 'Format issues found in above 1 files.'; exit 1")
         self.gate()
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl")) as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
             line = [json.loads(x) for x in handle][-1]
         self.assertNotIn("red", line, "a check that names no rule adds nothing: its failed step already says it was red")
 
@@ -2137,7 +2137,7 @@ class Falsify(unittest.TestCase):
         self.gate_config("echo f >> LOG")
         self.gate()
         self.gate()
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl")) as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
             first, second = [json.loads(line) for line in handle]
         self.assertEqual((first["command"], first["branch"], first["ok"], first["tests"]), ("gate", "sl-1", True, True))
         self.assertEqual([s[0] for s in first["steps"]], ["spry check", "lint", "affected tests"])
@@ -2153,7 +2153,7 @@ class Falsify(unittest.TestCase):
         rows = [{"command": "gate", "steps": [["spry check", 0.1, True], ["lint", lint, ok], ["affected tests", tests, True],
                                               ["changed tests", 9.0, True]]}
                 for lint, ok, tests in [(1.0, True, 60.0), (2.0, True, 240.0), (3.0, True, 200.0), (100.0, False, 200.0)]]
-        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), "w") as handle:
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), "w", encoding="utf-8") as handle:
             handle.write("".join(json.dumps(r) + "\n" for r in rows) + "not json\n")
         self.assertEqual(spry.step_estimates(spry.Project(self.root), ["lint", "affected tests", "changed tests"]),
                          {"lint": 2.0, "affected tests": 200.0}, "the median of green runs; a red one and given files never count")
@@ -2264,8 +2264,8 @@ class Controls(unittest.TestCase):
         os.symlink("../../../packages/dom", os.path.join(main, "apps/api/node_modules/dom"))
         spry.borrow(os.path.join(main, "apps/api/node_modules"), os.path.join(tree, "apps/api/node_modules"),
                     "apps/api/node_modules", True)
-        self.assertEqual(os.path.realpath(os.path.join(tree, "apps/api/node_modules/dom")),
-                         os.path.realpath(os.path.join(tree, "packages/dom")))
+        self.assertTrue(os.path.samefile(os.path.join(tree, "apps/api/node_modules/dom"),
+                                         os.path.join(tree, "packages/dom")))
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@ class ReviewCheck(unittest.TestCase):
     def test_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             for name, text in (("p.json", json.dumps(self.payload(self.suggest(9, "x")))), ("d.diff", self.DIFF)):
-                with open(os.path.join(tmp, name), "w") as handle:
+                with open(os.path.join(tmp, name), "w", encoding="utf-8") as handle:
                     handle.write(text)
             out = io.StringIO()
             with contextlib.redirect_stdout(out):

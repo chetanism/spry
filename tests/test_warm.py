@@ -195,7 +195,7 @@ class Tree(unittest.TestCase):
 
     def configure(self, **falsify):
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["falsify"].update(falsify)
         self.write({"spry/spry.config.json": json.dumps(config)})
@@ -213,7 +213,7 @@ class Tree(unittest.TestCase):
                      "with": find.replace("if ", "if False and (").replace(":", "):"), "expect": expect}, **extra)
 
     def source(self):
-        with open(os.path.join(self.root, "src", "loans.py")) as handle:
+        with open(os.path.join(self.root, "src", "loans.py"), encoding="utf-8") as handle:
             return handle.read()
 
 
@@ -348,12 +348,12 @@ class WarmRuns(Tree):
                 unittest.mock.patch.object(spry, "run_command", record):
             results = spry.falsify_run(spry.Project(self.root), self.plan(entries), say=said.append, **kw)
         try:
-            with open(log) as handle:
+            with open(log, encoding="utf-8") as handle:
                 runs = [json.loads(line) for line in handle]
         except OSError:
             runs = []
         os.makedirs(os.path.dirname(log), exist_ok=True)
-        open(log, "w").close()
+        open(log, "w", encoding="utf-8").close()
         return [(r, n) for _e, r, n in results], said, calls, runs
 
     def test_warm_gives_the_cold_results_and_runs_no_command_per_control(self):
@@ -642,7 +642,7 @@ class WarmRuns(Tree):
 
     def test_read_lcov_map_reads_hits_lines_and_functions(self):
         path = os.path.join(self.root, "lcov.info")
-        with open(path, "w") as handle:
+        with open(path, "w", encoding="utf-8") as handle:
             handle.write("TN:\nSF:src/a.ts\nFN:3,f\nFN:7,8,g\nDA:1,1\nDA:3,0\nDA:4,2\nend_of_record\n"
                          "SF:/abs/b.ts\nDA:2,0\nend_of_record\n")
         got = spry.read_lcov_map(path, self.root)
@@ -712,7 +712,7 @@ class WarmRuns(Tree):
         self.assertEqual(calls[0], "python3 run.py tests/test_hook.py tests/test_limit.py tests/test_overdue.py", "with --compare the cold baseline runs first")
         self.assertEqual([r for r, _ in got], ["caught", "survived"], "the cold result is the one kept")
         self.assertTrue(any("compare · `if count >= 3:` — warm survived, cold caught" in l for l in said), said)
-        with open(os.path.join(self.root, ".spry", "falsify", "compare.jsonl")) as handle:
+        with open(os.path.join(self.root, ".spry", "falsify", "compare.jsonl"), encoding="utf-8") as handle:
             rows = [json.loads(line) for line in handle]
         self.assertEqual([(r["warm"][0], r["cold"][0]) for r in rows], [("survived", "caught")])
         self.assertEqual(spry.WARM_MODES, {"1": "compare"}, "a compare run's time counts for neither median")

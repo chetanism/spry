@@ -312,7 +312,10 @@ def check(project: Project):
 # ---------------------------------------------------------------- index
 
 def link(from_doc: str, item: Item) -> str:
-    target = os.path.relpath(item.doc, os.path.dirname(from_doc)).replace(os.sep, "/")
+    try:
+        target = os.path.relpath(item.doc, os.path.dirname(os.path.abspath(from_doc))).replace(os.sep, "/")
+    except ValueError:  # Windows: on another drive, where no relative path reaches
+        target = os.path.abspath(item.doc).replace(os.sep, "/")
     return f"[{item.label}]({target})"
 
 

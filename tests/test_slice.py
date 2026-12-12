@@ -71,7 +71,7 @@ class Steps(Base):
     def test_a_reviewer_diff_leaves_generated_files_out(self):
         """CH-93: `brief --diff` and `step --ranges` leave `checks.generated` out, and say what they left."""
         path = os.path.join(self.t.root, "spry/spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config.setdefault("checks", {})["generated"] = ["gen/**"]
         with open(path, "w", encoding="utf-8") as handle:
@@ -91,14 +91,14 @@ class Steps(Base):
         self.assertIn("step 1 · git diff", out)
         self.assertIn(" -- :/ ':(exclude,glob)gen/**' · Refuse a fifth book", out)
         command = re.search(r"step 1 · (git diff .*?) · Refuse", out).group(1)
-        shown = subprocess.run(command, shell=True, cwd=self.t.root, capture_output=True, text=True).stdout
+        shown = subprocess.run(**spry.shell(command), cwd=self.t.root, capture_output=True, text=True).stdout
         self.assertIn("src/lend.ts", shown)
         self.assertNotIn("gen/client.ts", shown, "the printed command leaves it out too")
         self.assertIn("left out of the diff: 1 file, 2 lines", out)
 
     def set_rigor(self, level, **light):
         path = os.path.join(self.t.root, "spry/spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["rigor"] = level
         config.setdefault("slices", {})["light"] = light
@@ -158,7 +158,7 @@ class Steps(Base):
         project = self.t.project()
         self.assertEqual(spry.rigor_of(project, project.items["SL-1"]), 0)
         story_doc = os.path.join(self.t.root, S, "README.md")
-        with open(story_doc) as handle:
+        with open(story_doc, encoding="utf-8") as handle:
             text = handle.read()
         self.write(f"{S}/README.md", text.replace("\nstate:", "\nrigor: 1\nstate:", 1))
         project = self.t.project()
@@ -198,7 +198,7 @@ class Steps(Base):
         self.assertEqual(self.say(False, False, True)[0], 0)
         lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
         self.assertIn(("ok", "steps: all 2 committed, one commit each, in order"), lines)
-        with open(os.path.join(self.t.root, "src", "lend.ts")) as handle:
+        with open(os.path.join(self.t.root, "src", "lend.ts"), encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "export const limit = 3\n", "the fix is in step 1 now")
 
     def step_tests_on(self, **steps):
@@ -228,7 +228,7 @@ class Steps(Base):
         self.assertIn("✓ step tests", out)
         self.assertIn("fast checks and the step's tests green — the affected tests not run", out)
         self.assertNotIn("b.test.ts", out, "only the files the step touched, not the affected set")
-        with open(os.path.join(self.t.root, ".spry", "pace", "steps.jsonl")) as handle:
+        with open(os.path.join(self.t.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
             line = json.loads(handle.read().strip().split("\n")[-1])
         self.assertTrue(line["fast"] and ["step tests", line["steps"][-1][1], True] == line["steps"][-1], line)
         self.write("src/page.ts", "export const shown = true\n")
@@ -306,7 +306,7 @@ class Steps(Base):
         self.run_git("commit", "-qm", "docs: fast checks")
 
     def read(self, rel):
-        with open(os.path.join(self.t.root, rel)) as handle:
+        with open(os.path.join(self.t.root, rel), encoding="utf-8") as handle:
             return handle.read()
 
     def test_past_the_context_limit_a_step_commit_ends_the_session_before_the_next_step(self):
@@ -664,7 +664,7 @@ print(json.dumps({"result": reply, "session_id": f"sess-{len(seen) + 1}", "num_t
         folder = tempfile.mkdtemp()
         self.addCleanup(rmtree, folder)
         for name, text in (("agent.py", self.FAKE_AGENT), ("mode", mode), ("doc", f"{S}/SL-1-a.md")):
-            with open(os.path.join(folder, name), "w") as handle:
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
                 handle.write(text)
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main",
                                                         "run": {"command": [sys.executable, os.path.join(folder, "agent.py")], **run}}))
@@ -673,7 +673,7 @@ print(json.dumps({"result": reply, "session_id": f"sess-{len(seen) + 1}", "num_t
             self.run_git("update-ref", "refs/remotes/origin/main", "main")
 
         def calls():
-            with open(os.path.join(folder, "calls")) as handle:
+            with open(os.path.join(folder, "calls"), encoding="utf-8") as handle:
                 return [json.loads(line) for line in handle]
 
         def go(**given):
@@ -878,13 +878,13 @@ class Publish(unittest.TestCase):
         self.assertEqual(self.git("status", "--porcelain", "--", ".", ":!.spry"), "")
 
     def test_open_refuses_code_and_a_work_order_check_refuses(self):
-        with open(os.path.join(self.root, "src", "a.test.ts"), "a") as handle:
+        with open(os.path.join(self.root, "src", "a.test.ts"), "a", encoding="utf-8") as handle:
             handle.write("// more\n")
         with self.assertRaises(SystemExit) as caught:
             self.run_tool("publish", "SL-2", "open")
         self.assertIn("outside spry/ not committed (src/a.test.ts)", str(caught.exception))
         self.git("checkout", "--", "src")
-        with open(self.doc) as handle:
+        with open(self.doc, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.doc, "w", encoding="utf-8") as handle:
             handle.write(text.split("### Conflict check")[0])
@@ -897,7 +897,7 @@ class Publish(unittest.TestCase):
 
     def test_review_then_ready(self):
         self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
-        with open(self.doc, "a") as handle:
+        with open(self.doc, "a", encoding="utf-8") as handle:
             handle.write("\n## Close summary\n\n### What changed\n\n- Nothing.\n")
         code, out = self.run_tool("publish", "SL-2", "review")
         self.assertEqual(code, 0, out)
@@ -982,7 +982,7 @@ class Publish(unittest.TestCase):
         """CH-116: a clone whose git identity matches no one in team.members takes with `--owner`."""
         self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
         path = os.path.join(self.root, "spry", "spry.config.json")
-        with open(path) as handle:
+        with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
         config["team"] = {"members": [{"name": "Tess"}, {"name": "Ravi", "github": "ravi-dev"}]}
         with open(path, "w", encoding="utf-8") as handle:

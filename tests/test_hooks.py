@@ -52,14 +52,14 @@ class AgentHooks(Base):
         self.assertIn("S-1/AC-1 by src/a.test.ts", reply["hookSpecificOutput"]["permissionDecisionReason"])
         self.assertIsNone(self.edit("cited_criteria", self.story, "| AC-1 | x | y | z |",
                                     "| AC-1 | x | y | z |\n| AC-2 | a | b | c |"), "a new criterion no test cites")
-        with open(os.path.join(self.t.root, "src", "a.test.ts"), "w") as handle:
+        with open(os.path.join(self.t.root, "src", "a.test.ts"), "w", encoding="utf-8") as handle:
             handle.write('test("S-1/AC-10 another", () => {})\n')
         self.assertIsNone(self.edit("cited_criteria", self.story, "| AC-1 | x | y | z |", "| AC-1 | x | y | w |"),
                           "AC-10 is not AC-1")
 
     def test_check_edit_names_the_errors_in_that_file(self):
         doc = os.path.join(self.t.root, F, "README.md")
-        with open(doc) as handle:
+        with open(doc, encoding="utf-8") as handle:
             text = handle.read()
         with open(doc, "w", encoding="utf-8") as handle:
             handle.write(text + "\nA patron borrows. See [x](nowhere.md).\n")
@@ -71,7 +71,7 @@ class AgentHooks(Base):
 
     def test_merge_runs_merge_check_for_a_slices_pr(self):
         self.run_git("switch", "-qc", "sl-1-a")
-        with open(self.slice) as handle:
+        with open(self.slice, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.slice, "w", encoding="utf-8") as handle:
             handle.write(text.replace("state: closed", "state: open"))
@@ -86,7 +86,7 @@ class AgentHooks(Base):
                           "this tree holds another branch's copy of the slice")
 
     def test_utf8_in_and_out_whatever_the_console(self):
-        with open(self.slice) as handle:
+        with open(self.slice, encoding="utf-8") as handle:
             edited = handle.read().replace("pr: 1", "pr: 7") + "\nLends — at the desk.\n"
         payload = {"cwd": self.t.root, "tool_name": "Write", "tool_input": {"file_path": self.slice, "content": edited}}
         tool = os.path.join(REPO, "plugins", "spry", "tool", "spry.py")
@@ -110,7 +110,7 @@ class AgentHooks(Base):
     def test_check_stop_once_for_each_state_of_the_documents(self):
         self.assertIsNone(self.hook("check_stop"), "nothing changed")
         doc = os.path.join(self.t.root, F, "README.md")
-        with open(doc, "a") as handle:
+        with open(doc, "a", encoding="utf-8") as handle:
             handle.write("\nSee [x](nowhere.md).\n")
         reply = self.hook("check_stop")
         self.assertEqual(reply["decision"], "block")
@@ -127,14 +127,14 @@ class AgentHooks(Base):
         with open(new, "w", encoding="utf-8") as handle:
             handle.write(story("S-9"))
         self.assertIsNone(self.hook("check_stop"))
-        with open(new, "a") as handle:
+        with open(new, "a", encoding="utf-8") as handle:
             handle.write("\nSee [x](nowhere.md).\n")
         self.assertEqual(self.hook("check_stop")["decision"], "block", "a file inside a new folder")
 
     def test_session_names_this_branchs_slice(self):
         self.run_git("switch", "-qc", "sl-1-a")
         os.makedirs(os.path.join(self.t.root, ".spry"), exist_ok=True)
-        with open(os.path.join(self.t.root, ".spry", "tone"), "w") as handle:
+        with open(os.path.join(self.t.root, ".spry", "tone"), "w", encoding="utf-8") as handle:
             handle.write("3\n")
         text = self.hook("session", source="startup")["hookSpecificOutput"]["additionalContext"]
         self.assertIn("spry/spry.config.json", text)
@@ -142,7 +142,7 @@ class AgentHooks(Base):
         self.assertIn("tone to 3", text)
         self.assertIn("spry hooks on: session, link_fields", text)
         self.run_git("switch", "-qc", "custom-name")
-        with open(self.slice) as handle:
+        with open(self.slice, encoding="utf-8") as handle:
             text = handle.read()
         with open(self.slice, "w", encoding="utf-8") as handle:
             handle.write(text.replace("pr: 1", "pr: 1\nbranch: custom-name"))
@@ -183,11 +183,11 @@ class AgentHooks(Base):
             self.assertIsNone(bash("python3 spry/tool/spry.py gate"))
 
     def test_hooks_file_names_only_hooks_the_tool_has(self):
-        with open(os.path.join(REPO, "plugins", "spry", "hooks", "hooks.json")) as handle:
+        with open(os.path.join(REPO, "plugins", "spry", "hooks", "hooks.json"), encoding="utf-8") as handle:
             text = handle.read()
         named = set(re.findall(r"agent-hook (\w+)", text))
         self.assertEqual(named, set(spry.AGENT_HOOKS))
-        with open(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json")) as handle:
+        with open(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json"), encoding="utf-8") as handle:
             self.assertEqual(set(json.load(handle)["hooks"]), set(spry.AGENT_HOOKS))
 
 
