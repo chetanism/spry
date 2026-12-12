@@ -72,6 +72,12 @@ def runners(project: Project) -> list:
             raise PlanError("a falsify runner's `named` runs named tests: it needs `{files}` and `{names}`: " + json.dumps(runner))
         if re.search(r"<[a-z][a-z ,/-]*>", command):
             raise PlanError("a falsify runner is still the template's placeholder: " + command)
+        warm = runner.get("warm")
+        if warm is not None and not isinstance(warm, str):
+            raise PlanError("a falsify runner's `warm` is a command that starts a warm runner, or \"\" for none: " + json.dumps(runner))
+        if warm and ("{files}" in warm or "{names}" in warm):
+            raise PlanError("a falsify runner's `warm` starts a driver, which is sent the files itself — no `{files}` or "
+                            "`{names}`: " + json.dumps(runner))
         try:
             re.compile(str(runner.get("failed") or ""))
         except re.error as e:
@@ -723,31 +729,40 @@ def likely_first(project: Project, entry: dict) -> list:
 
 
 def run_control(project: Project, entry: dict, table: list, timeout: int, red: dict, root: str,
-                env: dict | None = None) -> tuple:
+                env: dict | None = None, warm=None) -> tuple:
     """Run the tests one mutated control should fail, in the tree at `root`. Returns (result, note).
-    `caught` only when a test failed: a run that broke before any test did proves nothing."""
+    `caught` only when a test failed: a run that broke before any test did proves nothing. `warm`: the
+    slot's warm runners (CH-165), which run the groups they are ready for."""
     outcomes, notes = [], []
     if entry.get("names"):  # the tests a change touched, by name: a catch there spares the whole files
         named = []
         for key, files in group_files(project, entry.get("_tests") or []).items():
-            if key not in red and table[key[0]].get("named"):
-                outcome, _tail = run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root,
-                                           env, entry["names"])
+            if key not in red and (table[key[0]].get("named") or (warm is not None and warm.ready(key))):
+                outcome, _tail = run_group(project, table, key, files, timeout, root, env, warm, names=entry["names"])
                 if outcome == "fail":
                     return "caught", ""
-                named.append(outcome)
+                named.append(outcome)  # a warm run by name in which no test ran is a miss, never a pass
             else:
                 named.append(None)
         # `run --before`: the whole files wait until the same tests, as they were at the fork, are known to notice
         if entry.get("_names_only") and named and all(o == "pass" for o in named):
             return "survived", NAMES_ONLY
+    elif warm is not None:  # on a warm runner, the tests citing its criteria first — when they pass unmutated
+        ids = warm_ids(project, entry["expect"])
+        for key, files in group_files(project, entry.get("_tests") or []).items() if ids else ():
+            if key not in red and warm.ready(key) and warm.cites_green(key, files, ids):
+                outcome, tail = run_group(project, table, key, files, timeout, root, env, warm, cite=ids)
+                if outcome == "fail":
+                    return "caught", ""
+                if outcome == "timeout" or tail.startswith("the warm runner died"):  # never a second wait, cold
+                    return "unreliable", "timed out" if outcome == "timeout" else f"failed, but no test did: {tail}"
     for tier in likely_first(project, entry):
         for key, files in group_files(project, tier).items():
             if key in red:
                 outcomes.append("unreliable")
                 notes.append(red[key])
                 continue
-            outcome, tail = run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root, env)
+            outcome, tail = run_group(project, table, key, files, timeout, root, env, warm)
             outcomes.append({"fail": "caught", "pass": "survived"}.get(outcome, "unreliable"))
             if outcome == "timeout":
                 notes.append("timed out")
@@ -921,17 +936,32 @@ def plan_whole(plan: list) -> bool:
     return any(e.get("whole") or e.get("names") for e in plan)
 
 
-def falsify_per_control(project: Project, whole: bool = False):
+def falsify_per_control(project: Project, whole: bool = False, warm: bool | None = None):
     """The median seconds a control took over the last five recorded runs of the same kind — `--whole`
-    or not — or None. One median for both printed 9s a control for a `--whole` run that took 70–150s."""
+    or not, warm or cold — or None. One median for both printed 9s a control for a `--whole` run that
+    took 70–150s. A run with no `mode` ran cold. A warm run with no warm run recorded yet takes the
+    cold median, an upper bound."""
+    if warm is None:
+        warm = plan_warm(project)
     per = []
     for row in reversed(pace_steps(project)):
+        ran_warm = "warm" in (row.get("mode") or {}).values() if isinstance(row.get("mode"), dict) else False
         if row.get("command") == "falsify" and isinstance(row.get("seconds"), (int, float)) \
-                and isinstance(row.get("controls"), int) and row["controls"] > 0 and bool(row.get("whole")) == whole:
+                and isinstance(row.get("controls"), int) and row["controls"] > 0 and bool(row.get("whole")) == whole \
+                and ran_warm == warm:
             per.append(row["seconds"] / row["controls"])
             if len(per) == 5:
                 break
+    if not per and warm:
+        return falsify_per_control(project, whole, False)
     return sorted(per)[len(per) // 2] if per else None
+
+
+def plan_warm(project: Project) -> bool:
+    """Will this run try a warm runner? Some runner has `warm`, `--no-warm` was not given, not Windows."""
+    table = project.config.get("falsify", {}).get("runners") or []
+    return not WARM_OFF[0] and not WINDOWS and any(isinstance(r, dict) and str(r.get("warm") or "").strip()
+                                                   and not warm_why_not(r) for r in table)
 
 
 def falsify_estimate(project: Project, plan: list) -> str:
@@ -994,6 +1024,10 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
         say(f"{jobs} worktrees in parallel" if jobs > 1 else "serial, in this tree")
         for (index, cwd), files in groups.items():
             say(f"baseline · runner {index + 1} · {project.rel(cwd) if cwd != project.root else '.'} · {len(files)} test files")
+        if plan_warm(project):
+            for index in sorted({key[0] for key in groups}):
+                if str(table[index].get("warm") or "").strip() and not warm_why_not(table[index]):
+                    say(f"warm · runner {index + 1} · `{table[index]['warm']}`, if it passes its checks")
         for entry in plan:
             say(f"would remove: {entry['control']} — {describe(entry)} — then run {', '.join(entry['_tests'])}")
         return []
@@ -1198,34 +1232,46 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
     env = {**slot_env(1, 1), **worktree_env(project)}
     prepare_slot(project, project.root, env, timeout, say)
     red = baseline(project, groups, table, timeout, project.root, say, env)
-    writer, results, touched = Writer(), [], {}
+    writer, results, touched, warm = Writer(), [], {}, None
 
     def restore():
         for path, data in touched.items():
             writer.put(path, data)
+            if warm is not None:
+                warm.wrote(path)
         touched.clear()
 
     try:
+        commands = warm_indexes(project, table, say)
+        if commands:
+            warm = warm_slot(project, table, commands, project.root, env, timeout, writer, say, groups, red, plan)
         for entry in plan:
             if stop and stop():
                 results.append(None)
                 continue
+            if warm is not None:  # drivers start only here, between controls, every file as committed
+                warm.prepare(entry, red)
             target = os.path.join(project.root, entry["file"])
             with open(native(target), "rb") as handle:
                 original = handle.read()
             touched[target] = original
             writer.put(target, mutate(entry, original))
+            if warm is not None:
+                warm.wrote(target)
             try:
-                result, note = run_control(project, entry, table, timeout, red, project.root, env)
+                result, note = control_once(project, entry, table, timeout, red, project.root, env, warm)
             finally:
                 restore()
+            if warm is not None:
+                warm.after(result)
             results.append((entry, result, note))
             run_control_done()
             say(f"{result}: {entry['control']}")
     except KeyboardInterrupt:  # the control it was running is not finished; those before it are
         raise Interrupted(results + [None] * (len(plan) - len(results))) from None
     finally:
-        restore()
+        restore()  # every file first, then the drivers
+        warm_close([warm])
     return results
 
 
@@ -1321,7 +1367,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     parent = home or tempfile.mkdtemp(prefix=SLOT_PREFIX + "run-")
     if not home:  # held for the run, so `worktree prune` leaves these trees alone while it lasts
         held = take_home(parent)
-    trees, made, writer, lock, envs, results = [], [], Writer(), threading.Lock(), {}, {}
+    trees, made, writer, lock, envs, results, warms = [], [], Writer(), threading.Lock(), {}, {}, {}
     where = worktree_env(project)
     share = shared_paths(project)
     prefix = git_prefix(project.root)
@@ -1356,6 +1402,31 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
         for tree in trees:
             prepare_slot(project, tree, envs[tree], timeout, say)
         live, reds = slot_baselines(project, groups, table, timeout, trees, envs, say)
+        commands = warm_indexes(project, table, say)
+        if commands:  # a runner with `"parallel": false` gets its one driver in the first live slot
+            apart = {key: files for key, files in groups.items() if table[key[0]].get("parallel") is not False}
+
+            def set_up(tree):
+                slot = envs[tree]["SPRY_FALSIFY_SLOT"]
+
+                def told(line):
+                    if tree == live[0] or "cold" in line:
+                        with lock:
+                            say(line if tree == live[0] else f"slot {slot} · {line}")
+                return warm_slot(project, table, commands, tree, envs[tree], timeout, writer, told,
+                                 groups if tree == live[0] else apart, reds[tree], plan)
+
+            with ThreadPoolExecutor(max_workers=len(live)) as pool:
+                futures = {tree: pool.submit(set_up, tree) for tree in live}
+                try:
+                    for tree, future in futures.items():
+                        warms[tree] = future.result()
+                except BaseException:  # the slots set up so far are closed with the rest, below
+                    pool.shutdown(wait=True, cancel_futures=True)
+                    for tree, future in futures.items():
+                        if tree not in warms and future.done() and not future.cancelled() and future.exception() is None:
+                            warms[tree] = future.result()
+                    raise
 
         def serial_only(entry):
             keys = group_files(project, entry["_tests"])
@@ -1365,22 +1436,34 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
         for tree in live:
             free.put(tree)
 
-        def one(entry):
-            tree = free.get()
+        def one(entry, pinned=None):
+            tree = pinned or free.get()
             if stop and stop():  # no control starts once the time is up
-                free.put(tree)
+                if not pinned:
+                    free.put(tree)
                 return None
             target = os.path.join(tree, entry["file"])
+            warm = warms.get(tree)
             try:
+                if warm is not None:  # drivers start only here, between controls, every file as committed
+                    warm.prepare(entry, reds[tree])
                 with open(native(target), "rb") as handle:
                     original = handle.read()
                 writer.put(target, mutate(entry, original))
+                if warm is not None:
+                    warm.wrote(target)
                 try:
-                    return run_control(project, entry, table, timeout, reds[tree], tree, envs[tree])
+                    got = control_once(project, entry, table, timeout, reds[tree], tree, envs[tree], warm)
                 finally:
                     writer.put(target, original)
+                    if warm is not None:
+                        warm.wrote(target)
+                if warm is not None:
+                    warm.after(got[0])
+                return got
             finally:
-                free.put(tree)
+                if not pinned:
+                    free.put(tree)
 
         pool_entries = [(i, e) for i, e in enumerate(plan) if not serial_only(e)]
         with ThreadPoolExecutor(max_workers=len(live)) as pool:
@@ -1398,8 +1481,8 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                 pool.shutdown(wait=True, cancel_futures=True)
                 raise
         for i, entry in enumerate(plan):
-            if i not in results:
-                got = one(entry)
+            if i not in results:  # with warm runners, pinned to the first live slot, where their driver is
+                got = one(entry, live[0] if warms else None)
                 results[i] = None if got is None else (entry, *got)
                 if got is not None:
                     run_control_done()
@@ -1408,6 +1491,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     except KeyboardInterrupt:  # the controls running are not finished; those that said so are
         raise Interrupted([results.get(i) for i in range(len(plan))]) from None
     finally:
+        warm_close(warms.values())  # every control restored its file; then the drivers stop
         # Take the borrowed links out first: git on Windows walks into a junction as if it were a
         # folder, and would delete the main tree's dependencies through it. A kept tree loses them
         # too, so nothing that deletes the temporary folder can reach the main tree's.
@@ -2690,6 +2774,16 @@ def args_falsify(p):
     q.add_argument("--for", dest="span", metavar="TIME", help="a run in pieces: start no control after TIME (30m, 1h, "
                    "1h30m) and record what ran; the next run skips every control with a row (needs --record)")
     q.add_argument("--again", action="store_true", help="with --for: run the controls that have a row too")
+    q.add_argument("--no-warm", action="store_true", help="every runner cold, as with no `warm` in the config")
+    q.add_argument("--compare", action="store_true", help="each control warm, then cold: the cold result is kept, and "
+                   "every difference is said and logged in .spry/falsify/compare.jsonl")
+    q = fsub.add_parser("warm-check", help="prove each runner's `warm` on this project: start it, compare its baseline "
+                        "with the cold one, run the self-check (writes no config)")
+    q.add_argument("--plan", help="check on this plan's first test file and control for each runner")
+    q.add_argument("--try", dest="candidate", metavar="COMMAND", help="a candidate `warm` line, tested in memory "
+                   "(needs --runner)")
+    q.add_argument("--runner", type=int, metavar="N", help="the runner --try is for, counted from 1")
+    q.add_argument("--slot", type=int, default=1, help="the slot number its environment gets (default 1)")
 
 
 def cmd_falsify(project, args) -> int:
@@ -2697,6 +2791,8 @@ def cmd_falsify(project, args) -> int:
         if args.action == "estimate":
             print("\n".join(falsify_estimate_tests(project, args.tests)))
             return 0
+        if args.action == "warm-check":
+            return warm_check(project, plan_path=args.plan, candidate=args.candidate, runner_n=args.runner, slot=args.slot)
         if args.action == "suggest":
             base = args.base or project.config.get("main_branch", default("main_branch"))
             notes: list = []
@@ -2722,6 +2818,11 @@ def cmd_falsify(project, args) -> int:
             print(f"then: falsify run {project.rel(out)} --dry-run, and with --record {args.slice}")
             return 0
         started = time.time()
+        WARM_MODES.clear()
+        WARM_OFF[0] = bool(args.no_warm)
+        WARM_COMPARE[0] = [] if args.compare else None
+        if args.compare and args.no_warm:
+            raise PlanError("--compare runs each control warm and cold: not with --no-warm")
         stop, done = None, frozenset()
         if args.span:
             span = parse_span(args.span)
@@ -2752,6 +2853,7 @@ def cmd_falsify(project, args) -> int:
             counts = {r: sum(1 for _, x, _ in results if x == r) for r in ("caught", "survived", "unreliable")}
             pace_log(project, "falsify", time.time() - started - waited, controls=len(results),
                      **({"waited": waited} if waited >= 0.1 else {}),
+                     **({"mode": dict(sorted(WARM_MODES.items()))} if WARM_MODES else {}),
                      **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
             claim_touch(project)
     except PlanError as e:
@@ -2782,6 +2884,12 @@ def cmd_falsify(project, args) -> int:
             print(f"{survivors} survived — each needs a new test or a written reason before the slice closes: "
                   "write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when "
                   "no test should catch it, write the reason after `survived` in its row for a person to accept")
+        if WARM_COMPARE[0] is not None:
+            differ = len(WARM_COMPARE[0])
+            print("compare · " + (f"{differ} control{'s' if differ != 1 else ''} differed warm and cold — the cold results are "
+                                  "kept; each is in .spry/falsify/compare.jsonl" if differ else
+                                  "warm and cold agreed on every control" if "warm" in WARM_MODES.values() else
+                                  "no runner ran warm, so nothing was compared"))
         unreliable = sum(1 for _, r, _ in results if r == "unreliable")
         if unreliable:
             print(f"{unreliable} unreliable — the tests were red, timed out or broke before the control was tried "

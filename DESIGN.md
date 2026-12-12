@@ -704,9 +704,11 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   prints `estimate · <controls> · <test-file runs> · about <time>` for a change to those tests,
   from the guards they reach (with `falsify.coverage`) or the code they import, and each file's
   usual seconds (the step log, §17, else JUnit). `test-review` and `tidy` size their tasks by it.
-- **The time a control takes is kept per mode** (CH-146). A `--whole` run logs `whole: true`; the
-  estimate before the lock, the lock's long-run slot and the status line's time left take the median
-  of the last five runs of the same mode. One median for both printed 9 seconds a control for a
+- **The time a control takes is kept per mode** (CH-146). A `--whole` run logs `whole: true`, and a
+  run in which a runner ran warm logs its `mode` (CH-165); the estimate before the lock, the lock's
+  long-run slot and the status line's time left take the median of the last five runs of the same
+  mode. A run with no `mode` ran cold, so a project's history still counts; a first warm run takes
+  the cold median, an upper bound. One median for both printed 9 seconds a control for a
   `--whole` run that took 70–150 (#101).
 - **A run in pieces** (§28). `falsify run --for 30m` stops starting controls when the
   time is up — the time waited for the lock aside — records what it ran (`--record`, which it
@@ -725,6 +727,46 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   test that was there before the task, and names nothing.
 - **Runs only those test files**, through per-runner commands with `{files}`, using the runner's
   fail-fast flag — one failure is enough.
+- **A warm runner, opt-in per runner** (CH-165). Each control used to start at least one fresh test
+  process, and about 5 s of a vitest process goes before any test runs (pnpm, booting, transforming
+  TypeScript): pace measured 13.6 s a control in connect, 59 hours over 10,996 controls. A runner
+  with `warm` — a command that starts a driver in the runner's folder and slot, as `command` runs —
+  keeps one process per runner, folder and slot, told which files changed before each run. Spiked on
+  connect's SL-698: 258 s → 99 s, the same 31 results. Without `warm` a runner runs exactly as
+  before; a fixture recorded from 0.120.0 holds that.
+  - **spry depends on a protocol, not on vitest:** JSON requests a line on the driver's stdin, each
+    answered by one stdout line `@@spry@@ {…}`; every other line is the tests' own output, and
+    stderr is drained. `start` → a hello (its `ops`, the extensions it `instruments`, a `breaker`
+    line) or a refusal; `run` → test states, never text: `failed`, `passed`, `ran`, `reported`,
+    module errors, suites that failed with no test failing, unhandled errors, and per changed file
+    how many modules it `matched`; `fresh` → the files a run never reloads; `quit`. spry ships a
+    driver for vitest 4 and later: `{driver}` in `warm` is its path, written into
+    `.spry/falsify/driver.mjs` from the tool, and the arguments after it are the runner's own flags.
+    It refuses `isolate: false`, browser mode and unknown pools. Any other runner's driver is a
+    project's own program, and every check below applies to it.
+  - **Drivers start only between controls,** every file as committed: after the slot's set-up and
+    the cold baseline, each driver runs a warm baseline that must be green where the cold one was,
+    then the **self-check** — break a file a test loads with a line no language parses, and that test
+    must break with the driver knowing the file; restore it, and it must pass. vite does not cache a
+    failed transform, so a check on a file the driver never loaded would pass with invalidation doing
+    nothing: a pair whose `matched` is 0 proves nothing, and up to three are tried.
+  - **On a warm runner, the tests citing the control's criteria run first** — once they are known to
+    pass unmutated, or a test that passes only after the ones before it would read `caught` for every
+    control citing it. A failure there is `caught`; a miss runs the whole files. pulse-v2's SL-1205
+    went 86 s → 58 s, the same 10 results. A run by name in which no test ran is a miss, never a pass.
+  - **Every fall-back is today's path, read against the cold baseline,** and none stops a run: a
+    driver that will not start or refuses, a warm baseline that disagrees, a failed self-check, a
+    driver that dies or times out twice, a runner with its own `failed` pattern (its output decides
+    `caught`), Windows (not tried yet). A control whose file only a fresh driver sees — `globalSetup`
+    and what it imports, the config — runs cold. A driver that dies or times out makes that control
+    `unreliable` and is started again; each restarts after 50 controls and after any `unreliable`, and
+    at most 4 are alive in a slot. A `"parallel": false` runner's driver lives in the first slot, and
+    its controls run there. A stopped run restores every file, then sends `quit`, then kills what is
+    left after 10 s.
+  - **Proving it:** `falsify warm-check [--plan F] [--try 'COMMAND' --runner N]` starts each driver,
+    runs both baselines on one test file and the self-check, restores everything and writes no
+    config. `run --compare` runs each control warm, then cold, keeps the cold result, and logs every
+    difference in `.spry/falsify/compare.jsonl`; `--no-warm` runs everything cold.
 - **Only the tests that can notice.** `suggest` drafts each control's `files`: the tests citing its
   `expect` that also name its source file. A control with `files` runs only those — a survivor
   used to run every file citing the slice's criteria, integration tests included. `files: []` —
@@ -807,7 +849,8 @@ it never changes anything.
     only until the next red gate. For the affected tests and a step's related tests — the steps whose
     files the runner chooses — it holds how many test files ran and the 30 slowest with their seconds
     (`picked`), read from vitest, jest and pytest output; the gate prints none of them. A falsify line holds its controls and how many were caught,
-    survived and unreliable. A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
+    survived and unreliable. When a
+    runner has `warm`, `mode` says how each ran: `{"1": "warm", "4": "cold"}` (CH-165). A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
     fails the command. The gate figures on the page come from this log, for every agent. A slice
     with no step lines falls back to the gate output in the session log.
   - **The agent's session log**, read after the slice and never copied. Claude Code writes one:

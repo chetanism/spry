@@ -497,6 +497,34 @@
            "metavar": null,
            "nargs": 0,
            "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "no_warm",
+           "flags": [
+            "--no-warm"
+           ],
+           "help": "every runner cold, as with no `warm` in the config",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "compare",
+           "flags": [
+            "--compare"
+           ],
+           "help": "each control warm, then cold: the cold result is kept, and every difference is said and logged in .spry/falsify/compare.jsonl",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
           }
          ],
          "help": "remove each control, run the tests that should notice, restore"
@@ -559,6 +587,67 @@
           }
          ],
          "help": "draft a plan from the source lines this branch added"
+        },
+        "warm-check": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "plan",
+           "flags": [
+            "--plan"
+           ],
+           "help": "check on this plan's first test file and control for each runner",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "candidate",
+           "flags": [
+            "--try"
+           ],
+           "help": "a candidate `warm` line, tested in memory (needs --runner)",
+           "kind": "_StoreAction",
+           "metavar": "COMMAND",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "runner",
+           "flags": [
+            "--runner"
+           ],
+           "help": "the runner --try is for, counted from 1",
+           "kind": "_StoreAction",
+           "metavar": "N",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "1",
+           "dest": "slot",
+           "flags": [
+            "--slot"
+           ],
+           "help": "the slot number its environment gets (default 1)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "prove each runner's `warm` on this project: start it, compare its baseline with the cold one, run the self-check (writes no config)"
         }
        },
        "dest": "action",
