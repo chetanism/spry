@@ -274,6 +274,7 @@ class ColdFixture(Tree):
                 got[name]["stdout"] = sorted(got[name]["stdout"])
         return got
 
+    @unittest.skipIf(spry.WINDOWS, "recorded on POSIX: its commands and paths are POSIX's")
     def test_a_project_without_warm_runs_as_0_120_0_did(self):
         got = self.scenarios()
         if UPDATE:
@@ -298,7 +299,34 @@ class WarmRuns(Tree):
     EXTRA = {"fake.py": FAKE, "tests/test_hook.py": '"""S-1/AC-1 also"""\nimport sys; sys.path.insert(0, "src")\n'
                                                   'from loans import lend\nassert lend(5, False) == "limit"\n'}
 
+    # what starts a driver: warm runners are not tried on Windows yet, so there every runner runs cold
+    NEEDS_DRIVER = {
+        "test_stopping_a_driver_never_waits_on_a_helper_holding_its_output",
+        "test_a_driver_restarts_after_its_quota_of_controls_and_after_an_unreliable_result",
+        "test_a_driver_that_dies_makes_that_control_unreliable_and_twice_sends_it_cold",
+        "test_a_driver_that_hangs_times_out",
+        "test_a_group_red_warm_and_cold_makes_its_controls_unreliable",
+        "test_a_group_whose_controls_would_not_pay_for_its_setup_runs_cold",
+        "test_a_group_whose_tests_start_a_process_gets_no_map",
+        "test_a_named_run_in_which_no_test_ran_is_a_miss_and_the_whole_files_run",
+        "test_a_refusal_or_a_failed_self_check_runs_cold_with_the_same_results",
+        "test_a_runner_with_its_own_failed_pattern_stays_cold",
+        "test_a_warm_group_runs_its_cold_baseline_only_when_it_goes_cold",
+        "test_an_interrupt_restores_every_file_and_stops_every_driver",
+        "test_compare_keeps_the_cold_result_and_logs_each_difference",
+        "test_fresh_by_run_keeps_a_control_warm_where_the_drivers_own_process_never_ran_its_line",
+        "test_map_runs_only_the_files_that_ran_the_line_and_leaves_out_what_none_ran",
+        "test_parallel_runs_a_parallel_false_runner_in_the_first_slot_only",
+        "test_the_cli_logs_cpu_and_mode_and_dry_run_says_warm",
+        "test_the_estimate_takes_the_median_of_the_plans_own_mode",
+        "test_the_self_check_only_loads_the_test_file_unless_the_file_loads_inside_a_test",
+        "test_warm_check_says_warm_or_cold_and_leaves_the_tree_as_it_was",
+        "test_warm_gives_the_cold_results_and_runs_no_command_per_control",
+    }
+
     def setUp(self):
+        if spry.WINDOWS and self._testMethodName in self.NEEDS_DRIVER:
+            self.skipTest("warm runners are not tried on Windows yet: every runner runs cold there")
         super().setUp()
         margin = unittest.mock.patch.object(spry, "WARM_MARGIN", 0)  # these plans are small: warm pays here
         margin.start()
@@ -619,7 +647,7 @@ class WarmRuns(Tree):
                          "SF:/abs/b.ts\nDA:2,0\nend_of_record\n")
         got = spry.read_lcov_map(path, self.root)
         self.assertEqual(got[os.path.realpath(os.path.join(self.root, "src/a.ts"))], ({1, 4}, {1, 3, 4}, {3, 7}))
-        self.assertEqual(got[os.path.realpath("/abs/b.ts")], (set(), {2}, set()))
+        self.assertEqual(got[os.path.realpath(os.path.join(self.root, "/abs/b.ts"))], (set(), {2}, set()))
         self.assertEqual(spry.read_lcov_map(os.path.join(self.root, "missing"), self.root), {})
 
     def test_a_group_whose_tests_start_a_process_gets_no_map(self):
