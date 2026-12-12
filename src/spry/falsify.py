@@ -797,6 +797,30 @@ def baseline(project: Project, groups: dict, table: list, timeout: int, root: st
     return red
 
 
+def cold_first(groups: dict, commands: dict) -> dict:
+    """The groups whose cold baseline runs before any control: all of them with `--compare`, else those
+    no warm runner serves. A warm group's baseline is its warm one; its cold one runs only if it goes cold."""
+    if WARM_COMPARE[0] is not None:
+        return groups
+    return {key: files for key, files in groups.items() if key[0] not in commands}
+
+
+def warm_live(live: list, reds: dict, warms: dict, envs: dict, table: list, say) -> list:
+    """The slots still in use once each slot's warm runners are set up. A warm group that went cold ran its
+    cold baseline then; red in one slot where another is green, that slot is broken itself, as
+    `slot_baselines` decides, and is left out — its drivers stopped. A `"parallel": false` group runs in
+    the first slot only, so it decides nothing here."""
+    apart = {tree: {k for k in reds[tree] if table[k[0]].get("parallel") is not False} for tree in live}
+    everywhere = set.intersection(*apart.values())
+    keep = [tree for tree in live if apart[tree] == everywhere] or list(live)
+    for tree in live:
+        if tree not in keep:
+            key = next(k for k in apart[tree] if k not in everywhere)
+            say(f"slot {envs[tree]['SPRY_FALSIFY_SLOT']} left out — {reds[tree][key]} — its controls run in the other slots")
+            warm_close([warms.pop(tree, None)])
+    return keep
+
+
 def slot_baselines(project: Project, groups: dict, table: list, timeout: int, trees: list, envs: dict, say) -> tuple:
     """(the slots to use, {slot: {group key: why it is red}}). The baseline runs in every slot, all
     at once, so a slot that is not ready is found before a control is given to it.
@@ -1238,7 +1262,8 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
     started before `stop()` is None in the result."""
     env = {**slot_env(1, 1), **worktree_env(project)}
     prepare_slot(project, project.root, env, timeout, say)
-    red = baseline(project, groups, table, timeout, project.root, say, env)
+    commands = warm_indexes(project, table, say, {key[0] for key in groups})
+    red = baseline(project, cold_first(groups, commands), table, timeout, project.root, say, env)
     writer, results, touched, warm = Writer(), [], {}, None
 
     def restore():
@@ -1249,7 +1274,6 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
         touched.clear()
 
     try:
-        commands = warm_indexes(project, table, say, {key[0] for key in groups})
         if commands:
             warm = warm_slot(project, table, commands, project.root, env, timeout, writer, say, groups, red, plan)
         for entry in plan:
@@ -1410,8 +1434,8 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
         say(f"{jobs} worktrees{kept} · sharing {', '.join(share) or 'nothing'}")
         for tree in trees:
             prepare_slot(project, tree, envs[tree], timeout, say)
-        live, reds = slot_baselines(project, groups, table, timeout, trees, envs, say)
         commands = warm_indexes(project, table, say, {key[0] for key in groups})
+        live, reds = slot_baselines(project, cold_first(groups, commands), table, timeout, trees, envs, say)
         if commands:  # a runner with `"parallel": false` gets its one driver in the first live slot
             apart = {key: files for key, files in groups.items() if table[key[0]].get("parallel") is not False}
 
@@ -1436,6 +1460,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                         if tree not in warms and future.done() and not future.cancelled() and future.exception() is None:
                             warms[tree] = future.result()
                     raise
+            live = warm_live(live, reds, warms, envs, table, say)
 
         def serial_only(entry):
             keys = group_files(project, entry["_tests"])

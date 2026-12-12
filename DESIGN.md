@@ -744,9 +744,8 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     `.spry/falsify/driver.mjs` from the tool, and the arguments after it are the runner's own flags.
     It refuses `isolate: false`, browser mode and unknown pools. Any other runner's driver is a
     project's own program, and every check below applies to it.
-  - **Drivers start only between controls,** every file as committed: after the slot's set-up and
-    the cold baseline, each driver runs a warm baseline that must be green where the cold one was,
-    then the **self-check** — break a file a test loads with a line no language parses, and that test
+  - **Drivers start only between controls,** every file as committed: after the slot's set-up, each
+    driver runs a warm baseline that must be green, then the **self-check** — break a file a test loads with a line no language parses, and that test
     must break with the driver knowing the file; restore it, and it must pass. vite does not cache a
     failed transform, so a check on a file the driver never loaded would pass with invalidation doing
     nothing: a pair whose `matched` is 0 proves nothing, and up to three are tried.
@@ -754,6 +753,12 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     pass unmutated, or a test that passes only after the ones before it would read `caught` for every
     control citing it. A failure there is `caught`; a miss runs the whole files. pulse-v2's SL-1205
     went 86 s → 58 s, the same 10 results. A run by name in which no test ran is a miss, never a pass.
+  - **A warm group's cold baseline runs only when the group goes cold** — before the next control,
+    every file as committed; with `--compare` it runs first, as today, and the warm one must agree.
+    Running both on every run paid for the tests twice before the first control; agreement is
+    `warm-check`'s job, once. A driver that stops partway through a control leaves the rest of that
+    control's runs of its group `broken`: a cold run with no cold baseline proves nothing. In a
+    parallel run, a group red cold in one slot where another is green leaves that slot out, as today.
   - **Every fall-back is today's path, read against the cold baseline,** and none stops a run: a
     driver that will not start or refuses, a warm baseline that disagrees, a failed self-check, a
     driver that dies or times out twice, a runner with its own `failed` pattern (its output decides

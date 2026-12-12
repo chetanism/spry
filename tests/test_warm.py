@@ -281,8 +281,7 @@ class WarmRuns(Tree):
         got, said, calls, runs = self.run_plan(self.both())
         self.assertEqual([r for r, _ in got], ["caught", "survived"])
         self.assertIn("warm · runner 1 · . · fake 1 · ready in", "\n".join(said))
-        self.assertEqual(calls, ["python3 run.py tests/test_hook.py tests/test_limit.py tests/test_overdue.py"],
-                         "only the cold baseline ran a command")
+        self.assertEqual(calls, [], "no command ran: the warm baseline stood for the cold one")
         self.assertEqual(self.source(), LOANS_AFTER)
         self.assertEqual(spry.WARM_MODES, {"1": "warm"})
         cited = [r for r in runs if r["pattern"]]
@@ -305,6 +304,47 @@ class WarmRuns(Tree):
         self.assertEqual(got[2][0], "unreliable")
         self.assertTrue(any("cold for the rest of the run — its driver died twice" in l for l in said), said)
         self.assertEqual(self.source(), LOANS_AFTER)
+
+    def test_a_warm_group_runs_its_cold_baseline_only_when_it_goes_cold(self):
+        base = "python3 run.py tests/test_hook.py tests/test_limit.py tests/test_overdue.py"
+        _got, _said, calls, _ = self.run_plan(self.both(), "refuse")
+        self.assertEqual(calls, [base] * 3, "refused at the start: the cold baseline, then each control, cold")
+        # each driver exits on its 5th run: the first in control 1, the second in control 3 — cold for control 4
+        plan = self.both() + [self.guard("    if overdue:", ["S-1/AC-2"]), self.both()[0]]
+        got, said, calls, _ = self.run_plan(plan, "die:5")
+        self.assertEqual([r for r, _ in got], ["unreliable", "survived", "unreliable", "caught"])
+        self.assertEqual(calls, [base] * 2, "the cold baseline when the runner went cold, then control 4")
+        at = said.index("warm · runner 1 · . · cold baseline green · 3 test files")
+        self.assertTrue(at < len(said) - 1 and "unreliable: if count >= 3:" in said[:at], said)
+
+    def test_a_cold_run_with_no_cold_baseline_is_broken_never_caught(self):
+        project = spry.Project(self.root)
+        warm = spry.Warm(project, [WARM], {0: "python3 fake.py"}, self.root, None, 30, spry.Writer(), lambda *_: None)
+        key = (0, self.root)
+        warm.unbased = {key}  # its driver died partway through a control: the cold baseline waits for the next
+        self.assertEqual(spry.run_group(project, [WARM], key, ["tests/test_limit.py"], 30, self.root, None, warm),
+                         ("broken", "the warm runner stopped and its cold baseline has not run yet"))
+
+    def test_a_group_red_warm_and_cold_makes_its_controls_unreliable(self):
+        self.write({"tests/test_red.py": '"""S-1/AC-1 red"""\nassert False\n'})
+        self.commit("a red test")
+        got, said, calls, _ = self.run_plan(self.both())
+        self.assertEqual([r for r, _ in got], ["unreliable", "unreliable"])
+        self.assertTrue(any("its warm baseline was fail:" in l and "where the cold" not in l for l in said), said)
+        self.assertEqual(len(calls), 1, "only the cold baseline ran, red, and no control after it")
+
+    def test_a_slot_red_where_another_slot_is_green_is_left_out_after_warm_setup(self):
+        table = [WARM, dict(WARM, parallel=False)]
+        a, b, together = (0, "a"), (0, "b"), (1, "x")
+        reds = {"t1": {together: "baseline failed"}, "t2": {a: "baseline failed"}}
+        said = []
+        envs = {"t1": {"SPRY_FALSIFY_SLOT": "1"}, "t2": {"SPRY_FALSIFY_SLOT": "2"}}
+        self.assertEqual(spry.warm_live(["t1", "t2"], reds, {}, envs, table, said.append), ["t1"],
+                         "a `parallel: false` group red in the first slot decides nothing")
+        self.assertEqual(said, ["slot 2 left out — baseline failed — its controls run in the other slots"])
+        reds = {"t1": {a: "x", b: "y"}, "t2": {a: "x", b: "y"}}
+        self.assertEqual(spry.warm_live(["t1", "t2"], reds, {}, envs, table, said.append), ["t1", "t2"],
+                         "red in every slot: the tests' own failure, no slot left out")
 
     def test_a_driver_that_hangs_times_out(self):
         self.configure(timeout=3)
@@ -336,7 +376,7 @@ class WarmRuns(Tree):
         got, _said, calls, runs = self.run_plan([entry])
         self.assertEqual(got[0][0], "caught", "the whole files ran after the miss")
         self.assertTrue(any(r["pattern"] == "no test is called this" for r in runs), "the names ran warm")
-        self.assertEqual(len(calls), 1, "only the cold baseline ran a command")
+        self.assertEqual(calls, [], "no command ran")
 
     def test_names_run_warm_only_where_the_runner_names_tests(self):
         # a named test that leans on the one before it fails alone: running names where cold never did would
@@ -401,7 +441,8 @@ class WarmRuns(Tree):
 
     def test_compare_keeps_the_cold_result_and_logs_each_difference(self):
         spry.WARM_COMPARE[0] = []
-        got, said, _calls, _ = self.run_plan(self.both(), "liar")
+        got, said, calls, _ = self.run_plan(self.both(), "liar")
+        self.assertEqual(calls[0], "python3 run.py tests/test_hook.py tests/test_limit.py tests/test_overdue.py", "with --compare the cold baseline runs first")
         self.assertEqual([r for r, _ in got], ["caught", "survived"], "the cold result is the one kept")
         self.assertTrue(any("compare · `if count >= 3:` — warm survived, cold caught" in l for l in said), said)
         with open(os.path.join(self.root, ".spry", "falsify", "compare.jsonl")) as handle:

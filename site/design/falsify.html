@@ -226,8 +226,9 @@ from 258 to 99 seconds with the same results; a runner whose own tests are slow 
   that finished, so an hour's work isn't lost to one Ctrl-C.</li>
   <li><strong>A runner that times out is stopped with its whole process group</strong>, so no stray test
   process keeps running.</li>
-  <li><strong>A warm runner proves itself before any control.</strong> Its baseline must be green where the
-  cold one was. Then a self-check breaks a file a test loads, with a line no language parses: the test must
+  <li><strong>A warm runner proves itself before any control.</strong> Its baseline must be green; the cold
+  baseline then runs only if the runner falls back to cold, before the next control, so a warm run doesn't
+  pay for both. Then a self-check breaks a file a test loads, with a line no language parses: the test must
   break, with the driver showing it knew the file, and pass again once the file is restored. A runner that
   fails any check, refuses, or dies twice runs cold for the rest of the run, read against the cold baseline,
   and the run says why. A control on a file only a fresh process sees — vitest's <code>globalSetup</code>, the
