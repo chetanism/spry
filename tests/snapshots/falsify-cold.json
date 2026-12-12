@@ -1,0 +1,381 @@
+{
+ "before": {
+  "calls": [
+   {
+    "command": "python3 named.py tests/test_limit.py --names 'S-1/AC-1 refuses a fourth book'",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   }
+  ],
+  "code": 0,
+  "files": [],
+  "pace": [
+   {
+    "branch": "sl-1",
+    "caught": 1,
+    "command": "falsify",
+    "controls": 2,
+    "survived": 1,
+    "unreliable": 0,
+    "whole": true
+   }
+  ],
+  "stderr": [
+   ""
+  ],
+  "stdout": [
+   "estimate \u00b7 2 controls \u00b7 4 test-file runs \u00b7 about \u2026",
+   "baseline green \u00b7 1 test files",
+   "baseline green \u00b7 1 test files",
+   "caught: if count >= 3:",
+   "survived: if overdue:",
+   "before \u00b7 1 survivor again at strong (<commit>)",
+   "1 worktrees \u00b7 1 kept from the last run \u00b7 sharing nothing",
+   "baseline green \u00b7 1 test files",
+   "baseline green \u00b7 1 test files",
+   "caught: if overdue: (serial runner)",
+   "",
+   "| Control | Mutation | Expect | Result |",
+   "|---|---|---|---|",
+   "| if count >= 3: <!-- f:b83992cf --> | `if count >= 3:` \u2192 `if False and (count >= 3):` | S-1/AC-1, S-1/AC-2 | caught |",
+   "| if overdue: <!-- f:14bd78df --> | `if overdue:` \u2192 `if False and (overdue):` | S-1/AC-1, S-1/AC-2 | survived \u2014 caught at strong: this branch lost the test that noticed |",
+   "1 survived \u2014 each needs a new test or a written reason before the slice closes: write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when no test should catch it, write the reason after `survived` in its row for a person to accept",
+   ""
+  ]
+ },
+ "dry run": {
+  "calls": [],
+  "code": 0,
+  "files": [],
+  "pace": [],
+  "stderr": [
+   ""
+  ],
+  "stdout": [
+   "estimate \u00b7 2 controls \u00b7 4 test-file runs",
+   "serial, in this tree",
+   "baseline \u00b7 runner 1 \u00b7 . \u00b7 1 test files",
+   "baseline \u00b7 runner 2 \u00b7 . \u00b7 1 test files",
+   "would remove: if count >= 3: \u2014 `if count >= 3:` \u2192 `if False and (count >= 3):` \u2014 then run tests/test_limit.py, tests/test_overdue.py",
+   "would remove: if overdue: \u2014 `if overdue:` \u2192 `if False and (overdue):` \u2014 then run tests/test_limit.py, tests/test_overdue.py",
+   ""
+  ]
+ },
+ "names, serial": {
+  "calls": [
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 named.py tests/test_limit.py --names 'S-1/AC-1 refuses a fourth book'",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   }
+  ],
+  "code": 0,
+  "files": [],
+  "pace": [
+   {
+    "branch": "sl-1",
+    "caught": 1,
+    "command": "falsify",
+    "controls": 2,
+    "survived": 1,
+    "unreliable": 0,
+    "whole": true
+   }
+  ],
+  "stderr": [
+   ""
+  ],
+  "stdout": [
+   "estimate \u00b7 2 controls \u00b7 4 test-file runs",
+   "baseline green \u00b7 1 test files",
+   "baseline green \u00b7 1 test files",
+   "caught: if count >= 3:",
+   "survived: if overdue:",
+   "",
+   "| Control | Mutation | Expect | Result |",
+   "|---|---|---|---|",
+   "| if count >= 3: <!-- f:b83992cf --> | `if count >= 3:` \u2192 `if False and (count >= 3):` | S-1/AC-1, S-1/AC-2 | caught |",
+   "| if overdue: <!-- f:14bd78df --> | `if overdue:` \u2192 `if False and (overdue):` | S-1/AC-1, S-1/AC-2 | survived |",
+   "1 survived \u2014 each needs a new test or a written reason before the slice closes: write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when no test should catch it, write the reason after `survived` in its row for a person to accept",
+   ""
+  ]
+ },
+ "parallel": {
+  "calls": [
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "2",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "2",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "2",
+     "SPRY_FALSIFY_SLOTS": "2",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "2",
+     "SPRY_FALSIFY_SLOTS": "2",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "2",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<tree>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "2",
+     "SPRY_FALSIFY_SLOTS": "2",
+     "npm_config_verify_deps_before_run": "false",
+     "pnpm_config_verify_deps_before_run": "false"
+    }
+   }
+  ],
+  "code": 0,
+  "files": [],
+  "pace": [
+   {
+    "branch": "sl-1",
+    "caught": 1,
+    "command": "falsify",
+    "controls": 2,
+    "survived": 1,
+    "unreliable": 0
+   }
+  ],
+  "stderr": [
+   ""
+  ],
+  "stdout": [
+   "",
+   "",
+   "1 survived \u2014 each needs a new test or a written reason before the slice closes: write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when no test should catch it, write the reason after `survived` in its row for a person to accept",
+   "2 worktrees \u00b7 sharing nothing",
+   "baseline green \u00b7 1 test files",
+   "baseline green \u00b7 1 test files",
+   "caught: if count >= 3: (serial runner)",
+   "estimate \u00b7 2 controls \u00b7 4 test-file runs \u00b7 about \u2026",
+   "survived: if overdue: (serial runner)",
+   "| Control | Mutation | Expect | Result |",
+   "| if count >= 3: <!-- f:b83992cf --> | `if count >= 3:` \u2192 `if False and (count >= 3):` | S-1/AC-1, S-1/AC-2 | caught |",
+   "| if overdue: <!-- f:14bd78df --> | `if overdue:` \u2192 `if False and (overdue):` | S-1/AC-1, S-1/AC-2 | survived |",
+   "|---|---|---|---|"
+  ]
+ },
+ "serial": {
+  "calls": [
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_limit.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   },
+   {
+    "command": "python3 run.py tests/test_overdue.py",
+    "cwd": "<root>/.",
+    "env": {
+     "SPRY_FALSIFY_SLOT": "1",
+     "SPRY_FALSIFY_SLOTS": "1"
+    }
+   }
+  ],
+  "code": 0,
+  "files": [],
+  "pace": [
+   {
+    "branch": "sl-1",
+    "caught": 1,
+    "command": "falsify",
+    "controls": 2,
+    "survived": 1,
+    "unreliable": 0
+   }
+  ],
+  "stderr": [
+   ""
+  ],
+  "stdout": [
+   "estimate \u00b7 2 controls \u00b7 4 test-file runs",
+   "baseline green \u00b7 1 test files",
+   "baseline green \u00b7 1 test files",
+   "caught: if count >= 3:",
+   "survived: if overdue:",
+   "",
+   "| Control | Mutation | Expect | Result |",
+   "|---|---|---|---|",
+   "| if count >= 3: <!-- f:b83992cf --> | `if count >= 3:` \u2192 `if False and (count >= 3):` | S-1/AC-1, S-1/AC-2 | caught |",
+   "| if overdue: <!-- f:14bd78df --> | `if overdue:` \u2192 `if False and (overdue):` | S-1/AC-1, S-1/AC-2 | survived |",
+   "recorded in spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-refuse.md",
+   "1 survived \u2014 each needs a new test or a written reason before the slice closes: write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when no test should catch it, write the reason after `survived` in its row for a person to accept",
+   ""
+  ]
+ }
+}
