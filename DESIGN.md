@@ -760,13 +760,15 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     `caught`), Windows (not tried yet). A control whose file only a fresh driver sees — `globalSetup`
     and what it imports, the config — runs cold. A driver that dies or times out makes that control
     `unreliable` and is started again; each restarts after 50 controls and after any `unreliable`, and
-    at most 4 are alive in a slot. A `"parallel": false` runner's driver lives in the first slot, and
+    at most 4 are alive in a slot. Tests run by name (`names`) run warm only where the runner has a
+    `named` command, as they run cold; a test file in several vitest projects counts in each. A `"parallel": false` runner's driver lives in the first slot, and
     its controls run there. A stopped run restores every file, then sends `quit`, then kills what is
     left after 10 s.
   - **Proving it:** `falsify warm-check [--plan F] [--try 'COMMAND' --runner N]` starts each driver,
     runs both baselines on one test file and the self-check, restores everything and writes no
     config. `run --compare` runs each control warm, then cold, keeps the cold result, and logs every
-    difference in `.spry/falsify/compare.jsonl`; `--no-warm` runs everything cold.
+    difference in `.spry/falsify/compare.jsonl`; its pace `mode` is `compare`, so its doubled time
+    counts for neither median. `--no-warm` runs everything cold.
 - **Only the tests that can notice.** `suggest` drafts each control's `files`: the tests citing its
   `expect` that also name its source file. A control with `files` runs only those — a survivor
   used to run every file citing the slice's criteria, integration tests included. `files: []` —
