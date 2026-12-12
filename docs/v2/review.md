@@ -1647,6 +1647,46 @@ slices there to compare against.
 carries an edit, so nothing stops — then 4a, with #91's second half, once each has about 15 slices
 on 0.119.0 or later to compare against.
 
+### 0.121.0, a warm runner for falsify, as built
+
+#122, shipped 2026-12-12, from `proposals/falsify-warm.md`.
+
+| Entry | What |
+|---|---|
+| CH-165 | offered: `warm` on a falsify runner keeps one test process per runner, folder and slot, speaking a JSON-lines protocol; spry ships a vitest 4+ driver (`{driver}`). Its baseline stands in for the cold one, which runs only if the group goes cold; a self-check that only loads a test file proves the driver sees a changed file; a group goes warm only where the plan runs it 4 times or more; the tests citing a control's criteria run first. `warm-check`, `run --compare`, `--no-warm`. Off by default and ignored on Windows |
+| CH-166 | taken with the tool: pace's falsify line counts `cpu`; it also gains `mode` and `trials` |
+| CH-167 | offered, experimental (`"map"` in `falsify.experimental`): coverage chooses each control's test files, and one no file ran is `survived` without a run |
+| CH-168 | offered, experimental (`"fresh-by-run"`): a file `globalSetup` loaded stays warm where vitest's own process never ran the control's lines |
+
+- **Measured on the projects, in scratch worktrees, same results every time** (`--compare` agreed on
+  every control of SL-633, SL-710, SL-1278 and SL-1283):
+  - connect SL-633 301 s → 212 s, SL-710 42 s → 37 s; pulse-v2 SL-1278 155 s → 138 s, SL-1283
+    96 s → 87 s. A warm runner saves start-up, never the tests' own time.
+  - The map left nothing out and ran about as many files; fresh-by-run met few integration
+    controls on `globalSetup`'s files. Neither shows a gain yet; pace's `trials` lets real closes
+    judge them.
+- **Different from the proposal, from building and measuring it:**
+  - The proposal's gains (258 s → 99 s, 4.6×) were measured before connect's per-package module
+    cache (SL-753) made cold unit runs fast, and with the map; warm alone gains far less.
+  - Running the cold baseline and then the warm one cost more than warm saved; the cold one now
+    runs only for a group that goes cold, before its next control, and a cold run with none is
+    `broken`.
+  - The self-check ran its test file twice (pulse-v2's apps/api: 26 s); it now only loads it.
+  - Warm made pulse-v2 slower (146 s → 183 s) until the rule that a group goes warm only where it
+    pays: half of pulse-v2's 497 falsify runs have 6 controls or fewer.
+  - The map and fresh-by-run were built as removable trials, off unless named (Chetan, 2026-12-12).
+- **A fresh-eye review's blocker, fixed:** a `"parallel": false` group could run cold with no cold
+  baseline when the first slot was left out; every slot now knows those groups.
+- **Not built:** the cutoff learning each group's real setup from past runs — the real setup came in
+  under the fixed guess everywhere; warm on Windows; the map kept between `--for` pieces.
+- **Tests:** 41 in `test_warm.py` with a fake driver speaking the protocol, a fixture recorded from
+  0.120.0 that a config without `warm` reproduces, and a node test of the driver's source-map
+  decoder. The vitest driver itself is proven only on the projects: CI has no Node.
+
+**Next:** each project turns `warm` on after `warm-check`, with `--compare` on its next three closes —
+connect including its integration runner; pulse-v2's small plans stay cold by the rule. Then the
+stack modules (0.122.0), then 4a.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
