@@ -377,11 +377,14 @@ class WarmRuns(Tree):
         plan = spry.load_plan(project, self.plan(self.both()))
         tests = [t for _s, t in warm.pairs(key, plan)]
         self.assertGreater(len(tests), 1, tests)
-        slow = {t: 9 for t in tests[:-1]}
+        slow = {**{t: 9 for t in tests[:-1]}, tests[-1]: 1}
         with unittest.mock.patch.object(spry, "usual_file_seconds", lambda _p: slow):
             again = [t for _s, t in warm.pairs(key, plan)]
-        self.assertEqual(again[0], tests[-1], "the one test with no usual time to speak of comes first")
+        self.assertEqual(again[0], tests[-1], "the quickest test comes first")
         self.assertEqual(sorted(again), sorted(tests))
+        with unittest.mock.patch.object(spry, "usual_file_seconds", lambda _p: {tests[0]: 30}):
+            again = [t for _s, t in warm.pairs(key, plan)]
+        self.assertEqual(again[0], tests[0], "a timed test before untimed ones, which may be slower")
 
     def test_a_cold_run_with_no_cold_baseline_is_broken_never_caught(self):
         project = spry.Project(self.root)
@@ -398,6 +401,24 @@ class WarmRuns(Tree):
         self.assertEqual([r for r, _ in got], ["unreliable", "unreliable"])
         self.assertTrue(any("its warm baseline was fail:" in l and "where the cold" not in l for l in said), said)
         self.assertEqual(len(calls), 1, "only the cold baseline ran, red, and no control after it")
+
+    def test_a_slot_that_serves_no_parallel_false_group_still_runs_its_cold_baseline_before_running_it(self):
+        # the first slot is left out; the next becomes first and is handed the serial-only controls
+        project = spry.Project(self.root)
+        table = [dict(WARM, parallel=False)]
+        said = []
+        warm = spry.Warm(project, table, {0: "python3 fake.py"}, self.root, None, 30, spry.Writer(), said.append)
+        self.addCleanup(warm.close)
+        key = (0, self.root)
+        files = ["tests/test_hook.py", "tests/test_limit.py", "tests/test_overdue.py"]
+        plan = spry.load_plan(project, self.plan(self.both()))
+        red = {}
+        warm.setup({key: files}, red, plan, unbased={key}, serve={})
+        self.assertEqual(said, [], "nothing set up here: the group is the first slot's")
+        warm.prepare(plan[0], red)
+        self.assertIn("warm · runner 1 · . · cold baseline green · 3 test files", said)
+        self.assertEqual(spry.run_group(project, table, key, files, 30, self.root, None, warm)[0], "pass",
+                         "a cold run, read against a cold baseline that ran")
 
     def test_a_slot_red_where_another_slot_is_green_is_left_out_after_warm_setup(self):
         table = [WARM, dict(WARM, parallel=False)]
@@ -613,6 +634,37 @@ class WarmRuns(Tree):
         self.assertFalse(any(l.startswith("map ·") for l in said), "no map: the control ran, not left out")
         self.assertEqual(calls, [], "warm, all the same")
         self.assertEqual(runs[-1]["files"][-1].rsplit("/", 1)[1], "test_limit.py", "the fees control ran its files")
+
+    def test_the_drivers_source_map_decoder_reads_what_a_source_map_writes(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node")
+        b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+        def vlq(n):
+            n = (-n << 1) | 1 if n < 0 else n << 1
+            out = ""
+            while True:
+                digit, n = n & 31, n >> 5
+                out += b64[digit | (32 if n else 0)]
+                if not n:
+                    return out
+        rng, segs, lines = __import__("random").Random(7), [], []
+        src = line = col = 0
+        for g in range(40):
+            gcol, parts = 0, []
+            for _ in range(rng.randrange(0, 5)):
+                dg, ds, dl, dc = rng.randrange(0, 30), rng.randrange(-1, 2), rng.randrange(-40, 60), rng.randrange(-20, 20)
+                gcol += dg
+                src, line, col = src + ds, line + dl, col + dc
+                parts.append(vlq(dg) + vlq(ds) + vlq(dl) + vlq(dc))
+                segs.append([g, gcol, src, line])
+            lines.append(",".join(parts))
+        start = spry.VITEST_DRIVER.index("const B64")
+        code = spry.VITEST_DRIVER[start:spry.VITEST_DRIVER.index("// The module's transformed code")]
+        script = code + "\nprocess.stdout.write(JSON.stringify(segments(process.argv[1])));\n"
+        done = subprocess.run([node, "-e", script, ";".join(lines)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(json.loads(done.stdout), segs, done.stderr)
 
     def test_an_unknown_trial_is_refused(self):
         self.configure(experimental=["faster"])
