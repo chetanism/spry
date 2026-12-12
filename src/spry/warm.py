@@ -202,7 +202,8 @@ def warm_outcome(reply: dict, sent: int, filtered: bool) -> tuple:
 class Warm:
     """The warm runners of one slot — one tree, its environment. Drivers start only between controls,
     with every file at its committed state; a runner that fails any check runs cold for the rest of
-    the run, read against the cold baseline, which ran before any driver started."""
+    the run, read against its cold baseline: run before any driver started with `--compare`, else the
+    first time the group runs cold."""
 
     def __init__(self, project: Project, table: list, commands: dict, tree: str, env: dict | None, timeout: int,
                  writer, say):
@@ -220,6 +221,8 @@ class Warm:
         self.used: set = set()
         self.blocked: set = set()                # keys this control runs cold: its file is in their `fresh`
         self.hot = None                          # with `--compare`, this control's warm result
+        self.groups: dict = {}                   # key → its test files, as the baseline runs them
+        self.unbased: set = set()                # keys whose cold baseline has not run: it runs if they go cold
 
     def label(self, key) -> str:
         where = self.project.rel(key[1]) if key[1] != self.project.root else "."
@@ -334,10 +337,28 @@ class Warm:
 
     # -- before the controls ------------------------------------------------------------------------
 
-    def setup(self, groups: dict, red: dict, plan: list):
-        """For each group a warm runner serves: its driver, a warm baseline that must agree with the cold
-        one, the files only a fresh driver sees, and the self-check. One driver at a time, every file
-        at its committed state."""
+    def cold_baseline(self, key, red: dict):
+        """A group's cold baseline, the first time it runs cold, with every file as committed: red, its
+        controls are `unreliable`, as when the baseline runs before any control."""
+        if key not in self.unbased:
+            return
+        self.unbased.discard(key)
+        label = self.label(key)
+        red.update(baseline(self.project, {key: self.groups[key]}, self.table, self.timeout, self.tree,
+                            lambda line: self.say(f"warm · {label} · cold {line}"), self.env))
+
+    def setup(self, groups: dict, red: dict, plan: list, unbased=()):
+        """For each group a warm runner serves: its driver, a warm baseline that must pass — and agree
+        with the cold one where that ran — the files only a fresh driver sees, and the self-check. One
+        driver at a time, every file at its committed state. A group in `unbased` skipped its cold
+        baseline: it runs here if the group goes cold."""
+        self.groups, self.unbased = dict(groups), set(unbased)
+        self.setup_each(groups, red, plan)
+        for key in groups:
+            if key not in self.proven:
+                self.cold_baseline(key, red)
+
+    def setup_each(self, groups: dict, red: dict, plan: list):
         for key, files in groups.items():
             if key[0] not in self.commands or key in red:
                 continue
@@ -350,8 +371,8 @@ class Warm:
                 self.go_cold(key, f"the warm baseline: {e}")
                 continue
             if outcome != "pass":
-                self.go_cold(key, f"its warm baseline was {outcome} where the cold one was green"
-                             + (f": {note}" if note else ""))
+                where = "" if key in self.unbased else " where the cold one was green"
+                self.go_cold(key, f"its warm baseline was {outcome}{where}" + (f": {note}" if note else ""))
                 continue
             if "fresh" in (self.hello[key].get("ops") or []):
                 try:
@@ -447,6 +468,9 @@ class Warm:
                         self.cites[memo] = False
                         if self.wants(key):
                             self.start(key)
+        for key in groups:  # a group running cold for this control needs its cold baseline, files as committed
+            if key not in red and not self.ready(key):
+                self.cold_baseline(key, red)
 
     def cites_green(self, key, files: list, ids: list) -> bool:
         return self.cites.get((key, tuple(files), tuple(sorted(ids))), False)
@@ -469,7 +493,7 @@ def warm_slot(project: Project, table: list, commands: dict, tree: str, env: dic
         return None
     warm = Warm(project, table, commands, tree, env, timeout, writer, say)
     try:
-        warm.setup(groups, red, plan)
+        warm.setup(groups, red, plan, set(groups) - set(cold_first(groups, commands)))
     except BaseException:
         warm.close()
         raise
@@ -478,9 +502,13 @@ def warm_slot(project: Project, table: list, commands: dict, tree: str, env: dic
 
 def run_group(project: Project, table: list, key, files: list, timeout: int, root: str, env, warm=None,
               names=None, cite=None) -> tuple:
-    """One group's files for a control: on its warm runner when that is ready, else as today."""
+    """One group's files for a control: on its warm runner when that is ready, else as today. A warm group
+    whose driver stopped partway through this control has no cold baseline to read a cold run against —
+    it runs before the next control — so that run would prove nothing: broken."""
     if warm is not None and warm.ready(key):
         return warm.run(key, files, names=names, cite=cite)
+    if warm is not None and key in warm.unbased:
+        return "broken", "the warm runner stopped and its cold baseline has not run yet"
     return run_tests(project, table[key[0]], in_tree(project, root, key[1]), files, timeout, root, env, names)
 
 
