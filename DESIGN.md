@@ -1185,10 +1185,11 @@ file is checked in; `build.py --check` fails a hand edit. Each command registers
 code — its arguments, its handler, and whether it needs no project, only the files it touches, or
 the plan — and `main` is the table.
 
-**Commands a project configures** (checks, tests, falsify runners, setup, hooks) run in a POSIX
-shell: `sh` on macOS and Linux, and on Windows Git for Windows' `bash` — found beside `git`, never
-WSL's — or the one `SPRY_SHELL` names, since they are written for one (`a; b`, `$VAR`, the template's
-`$(git rev-parse --show-toplevel)`). Without one, Windows falls back to `cmd.exe`. The tool reads
+**Commands a project configures** (checks, tests, `fix`, falsify runners, setup, the status line
+kept from before spry's) run in a POSIX shell: `sh` on macOS and Linux, and on Windows Git for
+Windows' `bash` — found beside `git`, never WSL's — since they are written for one (`a; b`, `$VAR`,
+`$(…)`). `SPRY_SHELL` names another shell, or `cmd.exe` for commands written for it; a name that is
+no file stops the command. Without a bash, Windows falls back to `cmd.exe`. The tool reads
 files as UTF-8 with any line ending and writes LF; the whole suite runs on Windows in CI, and a
 failure there blocks a merge (0.121.1).
 

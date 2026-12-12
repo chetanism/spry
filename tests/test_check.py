@@ -397,7 +397,8 @@ class Coverage(Base):
     PAGE = "---\ntitle: Coverage\naudience: 3\n---\n# Coverage\n\n<!-- spry:coverage -->\n<!-- /spry:coverage -->\n"
 
     def test_totals_when_everything_is_proven(self):
-        out = spry.coverage_block(self.tree().project(), "spry/COVERAGE.md")
+        t = self.tree()
+        out = spry.coverage_block(t.project(), os.path.join(t.root, "spry/COVERAGE.md"))
         self.assertIn("| Stories | 1 | 0 | 1 | 100% |", out)
         self.assertIn("| Acceptance criteria proven | 1 | — | 1 | 100% |", out)
         self.assertRegex(out, r"\n\[M-1 Title of M-1\]\([^)]*\) — done\.\n")

@@ -356,10 +356,15 @@ BASH = []  # Windows: the POSIX shell configured commands run in, once found (""
 
 def windows_bash() -> str:
     r"""Windows: Git for Windows' bash — configured commands are written for a POSIX shell (`a; b`,
-    `$VAR`, `$(…)`, the template's own `$(git rev-parse --show-toplevel)`). `SPRY_SHELL` names another.
-    Never `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
+    `$VAR`, `$(…)`). `SPRY_SHELL` names another, or `cmd.exe` for commands written for it. Never
+    `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
     if not BASH:
-        found = os.environ.get("SPRY_SHELL", "")
+        found = os.environ.get("SPRY_SHELL", "").strip().strip('"')
+        if found and os.path.basename(found).lower() in ("cmd", "cmd.exe"):
+            BASH.append("")
+            return ""
+        if found and not os.path.isfile(found):
+            raise SystemExit(f"SPRY_SHELL names {found}, which is not a file — name a bash, or cmd.exe")
         if not found:
             git_exe = shutil.which("git") or ""
             top = os.path.dirname(os.path.dirname(git_exe))  # …\Git\cmd\git.exe → …\Git
@@ -1521,10 +1526,7 @@ def check(project: Project):
 # ---------------------------------------------------------------- index
 
 def link(from_doc: str, item: Item) -> str:
-    try:
-        target = os.path.relpath(item.doc, os.path.dirname(os.path.abspath(from_doc))).replace(os.sep, "/")
-    except ValueError:  # Windows: on another drive, where no relative path reaches
-        target = os.path.abspath(item.doc).replace(os.sep, "/")
+    target = os.path.relpath(item.doc, os.path.dirname(from_doc)).replace(os.sep, "/")
     return f"[{item.label}]({target})"
 
 
@@ -12507,7 +12509,7 @@ def step_fix_first(project: Project, paths: list, say) -> None:
         command = fix.replace("{files}", " ".join(shell_quote(p) for p in here))
         at = time.time()
         done = subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
+                              encoding="utf-8", errors="replace")
         if done.returncode != 0:
             say(f"✗ {name}, fix · {time.time() - at:.1f}s — {command}")
             say("\n".join("  " + line for line in (done.stdout + done.stderr).rstrip().split("\n")[-10:]))
@@ -13494,7 +13496,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
                 started = time.time()
                 done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
+                                      encoding="utf-8", errors="replace")
                 say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])

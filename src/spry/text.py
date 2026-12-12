@@ -17,10 +17,15 @@ BASH = []  # Windows: the POSIX shell configured commands run in, once found (""
 
 def windows_bash() -> str:
     r"""Windows: Git for Windows' bash — configured commands are written for a POSIX shell (`a; b`,
-    `$VAR`, `$(…)`, the template's own `$(git rev-parse --show-toplevel)`). `SPRY_SHELL` names another.
-    Never `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
+    `$VAR`, `$(…)`). `SPRY_SHELL` names another, or `cmd.exe` for commands written for it. Never
+    `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
     if not BASH:
-        found = os.environ.get("SPRY_SHELL", "")
+        found = os.environ.get("SPRY_SHELL", "").strip().strip('"')
+        if found and os.path.basename(found).lower() in ("cmd", "cmd.exe"):
+            BASH.append("")
+            return ""
+        if found and not os.path.isfile(found):
+            raise SystemExit(f"SPRY_SHELL names {found}, which is not a file — name a bash, or cmd.exe")
         if not found:
             git_exe = shutil.which("git") or ""
             top = os.path.dirname(os.path.dirname(git_exe))  # …\Git\cmd\git.exe → …\Git

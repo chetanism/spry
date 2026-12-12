@@ -62,8 +62,9 @@ tool is plain Python, so another host is possible, but you would adapt the proce
 feedback — process-tree kills on timeout, junctions where symlinks
 are refused, LF line endings. A plan six folders deep can pass Windows' 260-character path limit:
 the tool opens such files anyway, and <code>spry check</code> warns at a path over 200 characters so
-your editor and git keep working too. Commands in your config run in Git for Windows' <code>bash</code>
-there, as on macOS and Linux; the whole test suite runs on Windows in CI:
+your editor and git keep working too. Commands in your config run in a POSIX shell there too — Git
+for Windows' <code>bash</code>, or <code>cmd.exe</code> if it is not installed — and the whole test suite runs
+on Windows in CI:
 <a href="config.html#checks-and-tests">Checks and tests</a>.</p>
 
 <h3>Is it ready?</h3>

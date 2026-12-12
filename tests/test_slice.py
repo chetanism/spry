@@ -954,7 +954,7 @@ class Publish(unittest.TestCase):
             return stage, who
 
         self.assertEqual(row(asha), ("needs a builder", "Tess"))
-        self.assertIn("| needs a builder | Tess (planned) |", spry.backlog_block(spry.Project(asha), "x.md"))
+        self.assertIn("| needs a builder | Tess (planned) |", spry.backlog_block(spry.Project(asha), os.path.join(asha, "spry", "BACKLOG.md")))
         code, out = self.at(ravi, "take", "SL-2")
         self.assertEqual(code, 0, out)
         self.assertIn("✓ pushed `sl-2-b` — SL-2 is Ravi's to build", out)

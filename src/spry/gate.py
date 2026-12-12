@@ -472,7 +472,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
                 started = time.time()
                 done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
+                                      encoding="utf-8", errors="replace")
                 say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
