@@ -361,3 +361,8 @@ Format:
   falsify with `--compare`: a control that differs turns that runner's `warm` off, and is worth
   contributing with both results.
 - **Migrate:** nothing. A config without `warm` runs exactly as before.
+
+### Taken with the tool
+
+- CH-166 · Pace's falsify line counts CPU — `cpu`, the seconds its test processes used (POSIX), so a
+  change that shortens the wait by running more at once is told apart from one that does less work.

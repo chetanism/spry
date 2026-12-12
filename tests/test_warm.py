@@ -385,7 +385,7 @@ class WarmRuns(Tree):
         overdue = [r["slot"] for r in runs if any(f.endswith("test_overdue.py") for f in r["files"])]
         self.assertTrue(overdue and set(overdue) == {"1"}, overdue)
 
-    def test_the_cli_logs_mode_and_dry_run_says_warm(self):
+    def test_the_cli_logs_cpu_and_mode_and_dry_run_says_warm(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             spry.main(["--root", self.root, "falsify", "run", self.plan(self.both()), "--dry-run"])
@@ -393,6 +393,8 @@ class WarmRuns(Tree):
         self.assertIn("warm · runner 1 · `python3 fake.py`, if it passes its checks", out.getvalue())
         row = [r for r in spry.pace_steps(spry.Project(self.root)) if r.get("command") == "falsify"][-1]
         self.assertEqual(row["mode"], {"1": "warm"})
+        if not spry.WINDOWS:
+            self.assertIn("cpu", row)
 
     def test_warm_check_says_warm_or_cold_and_leaves_the_tree_as_it_was(self):
         said = []
