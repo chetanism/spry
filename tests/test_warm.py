@@ -11,7 +11,7 @@ NAMED = "import runpy, sys\nargs = sys.argv[1:]\nfiles = args[:args.index('--nam
 # does, until spry says the file changed. Each test file is one test, named by its docstring; a failed
 # assert fails it, any other error breaks the file. FAKE (an environment variable) bends it:
 # refuse · deaf (ignores invalidation) · blind (matches no file) · die:<n> (exits on its nth run) ·
-# hang:<n> · liar (every run after the self-check passes) · fresh:<file> · log:<file>.
+# hang:<n> · detach · liar (every run after the self-check passes) · fresh:<file> · log:<file>.
 FAKE = r"""
 import json, os, re, sys, time, types
 modes = set(os.environ.get("FAKE", "").split(","))
@@ -37,7 +37,7 @@ def run(req):
     runs[0] += 1
     if log:
         with open(log, "a") as handle:
-            handle.write(json.dumps({"slot": os.environ.get("SPRY_FALSIFY_SLOT"), "files": req["files"],
+            handle.write(json.dumps({"slot": os.environ.get("SPRY_FALSIFY_SLOT"), "pid": os.getpid(), "files": req["files"],
                                      "pattern": req["pattern"]}) + "\n")
     if "die:%d" % runs[0] in modes:
         sys.exit(3)
@@ -79,6 +79,9 @@ def run(req):
     out["ran"] = out["failed"] + out["passed"]
     return out
 
+if "detach" in modes:  # a helper outside the process group that keeps stdout open, as a server can
+    import subprocess
+    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=True)
 for line in sys.stdin:
     req = json.loads(line)
     if req["op"] == "start":
@@ -328,10 +331,68 @@ class WarmRuns(Tree):
                          "a citing test red on unmutated code would read caught for every control")
 
     def test_a_named_run_in_which_no_test_ran_is_a_miss_and_the_whole_files_run(self):
+        self.configure(runners=[dict(WARM, named="python3 named.py {files} --names {names}")])
         entry = dict(self.both()[0], names=["no test is called this"])
-        got, _said, _calls, runs = self.run_plan([entry])
+        got, _said, calls, runs = self.run_plan([entry])
         self.assertEqual(got[0][0], "caught", "the whole files ran after the miss")
-        self.assertTrue(any(r["pattern"] == "no test is called this" for r in runs))
+        self.assertTrue(any(r["pattern"] == "no test is called this" for r in runs), "the names ran warm")
+        self.assertEqual(len(calls), 1, "only the cold baseline ran a command")
+
+    def test_names_run_warm_only_where_the_runner_names_tests(self):
+        # a named test that leans on the one before it fails alone: running names where cold never did would
+        # read caught for every control naming it
+        got, _said, _calls, runs = self.run_plan([dict(self.both()[1], names=["S-1/AC-2 refuses an overdue member"])])
+        self.assertEqual(got[0][0], "survived")
+        self.assertFalse(any(r["pattern"] and "overdue member" in r["pattern"] for r in runs), runs)
+
+    def test_a_driver_restarts_after_its_quota_of_controls_and_after_an_unreliable_result(self):
+        broken = dict(self.both()[0], **{"with": "    if count >= 3"})
+        with unittest.mock.patch.object(spry, "WARM_EVERY", 2):
+            got, _said, _calls, runs = self.run_plan(self.both() + [broken, self.both()[1]])
+        self.assertEqual([r for r, _ in got], ["caught", "survived", "unreliable", "survived"])
+        pids = [r["pid"] for r in runs]
+        self.assertEqual(len(set(pids)), 3, "one restart after two controls, one after the unreliable control")
+
+    def test_an_interrupt_restores_every_file_and_stops_every_driver(self):
+        made, real_init = [], spry.Driver.__init__
+
+        def init(driver, *a, **kw):
+            real_init(driver, *a, **kw)
+            made.append(driver)
+
+        def stopped(*_a, **_kw):
+            raise KeyboardInterrupt
+
+        for where in ("run", "close"):
+            made.clear()
+            with unittest.mock.patch.object(spry.Driver, "__init__", init), \
+                    unittest.mock.patch.object(spry.Warm if where == "run" else spry.Driver, where, stopped):
+                with self.assertRaises(spry.Interrupted) as caught:
+                    self.run_plan(self.both())
+            self.assertEqual(self.source(), LOANS_AFTER, where)
+            self.assertTrue(made and all(d.proc.poll() is not None for d in made), where)
+            if where == "close":
+                self.assertEqual([r for _e, r, _n in caught.exception.results], ["caught", "survived"],
+                                 "every control had finished: its rows are kept")
+
+    def test_stopping_a_driver_never_waits_on_a_helper_holding_its_output(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE": "detach"}):
+            driver = spry.Driver("python3 fake.py", self.root, None)
+            driver.ask({"op": "start", "protocol": 1}, 10)
+            began = time.time()
+            driver.close()
+        self.assertLess(time.time() - began, 8)
+
+    def test_the_estimate_takes_the_median_of_the_plans_own_mode(self):
+        project = spry.Project(self.root)
+        for seconds, mode in ((40, None), (60, None), (4, {"1": "warm"}), (100, {"1": "compare"})):
+            spry.pace_log(project, "falsify", seconds, controls=2, **({"mode": mode} if mode else {}))
+        self.assertEqual(spry.falsify_per_control(project, False, False), 30)
+        self.assertEqual(spry.falsify_per_control(project, False, True), 2, "a compare run counts for neither")
+        plan = spry.load_plan(project, self.plan(self.both()))
+        self.assertTrue(spry.plan_warm(project, plan))
+        spry.WARM_OFF[0] = True
+        self.assertFalse(spry.plan_warm(project, plan))
 
     def test_a_control_on_a_file_only_a_fresh_driver_sees_runs_cold(self):
         got, _said, calls, _ = self.run_plan(self.both()[:1], "fresh:" + os.path.join(self.root, "src", "loans.py"))
@@ -346,6 +407,7 @@ class WarmRuns(Tree):
         with open(os.path.join(self.root, ".spry", "falsify", "compare.jsonl")) as handle:
             rows = [json.loads(line) for line in handle]
         self.assertEqual([(r["warm"][0], r["cold"][0]) for r in rows], [("survived", "caught")])
+        self.assertEqual(spry.WARM_MODES, {"1": "compare"}, "a compare run's time counts for neither median")
 
     def test_no_warm_runs_everything_cold(self):
         spry.WARM_OFF[0] = True
