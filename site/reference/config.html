@@ -210,9 +210,10 @@ the fast checks run before any test.</p>
   </tbody>
 </table>
 
-<p>Every command here runs in the system shell — <code>sh</code> on macOS and Linux, <code>cmd.exe</code> on
-Windows. If anyone on the team works on Windows, keep commands to what both understand: no
-<code>VAR=value command</code> prefix, and run project tools through the package manager
+<p>Every command here runs in a POSIX shell — <code>sh</code> on macOS and Linux, and on Windows the
+<code>bash</code> that comes with Git for Windows (or the shell <code>SPRY_SHELL</code> names). Without one,
+Windows falls back to <code>cmd.exe</code>, which understands no <code>a; b</code>, <code>$VAR</code> or
+<code>$(…)</code>. Run project tools through the package manager
 (<code>pnpm exec turbo</code>, not a bare <code>turbo</code>), which finds them where the shell would not. A
 script in your project that reads these keys has to follow when you move a command between them.</p>
 

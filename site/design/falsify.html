@@ -244,7 +244,7 @@ every time.</p>
   fails any check, refuses, or dies twice runs cold for the rest of the run, read against the cold baseline,
   and the run says why. A control on a file only a fresh process sees — vitest's <code>globalSetup</code>, the
   config — runs cold. Windows isn't tried yet: there, every runner runs cold.</li>
-  <li><strong>It works on Windows:</strong> paths are quoted for <code>cmd</code>, <code>taskkill /T</code> stops a
+  <li><strong>It works on Windows:</strong> commands run in Git for Windows' <code>bash</code>, <code>taskkill /T</code> stops a
   timed-out run, a directory junction stands in when a symlink is refused, pnpm projects run serially,
   and files are written with Unix line endings.</li>
   <li><strong>Every write gets a fresh, increasing file timestamp.</strong> <em>Why:</em> this bug was
