@@ -261,7 +261,22 @@ def issues_command(project: Project, args) -> int:
     return 0
 
 
-def reviewer_page(project: Project, item: Item, base: str | None) -> str:
+def folded_falsify(rows: list) -> list:
+    """The rows not caught, for a body too long to name each: those the base branch misses too as one
+    count, then the others, up to FOLDED_ROWS_MAX."""
+    same = re.compile(r"survived — (?:survived at \S+ too|" + NOTHING_LOST_ROW.pattern + r")")
+    results = [(r[0], r[-1].strip()) for r in rows if r[-1].strip().lower() != "caught"]
+    judge = [(control, result) for control, result in results if not same.fullmatch(result)]
+    out = []
+    if len(results) > len(judge):
+        out.append(f"  - {len(results) - len(judge)} survived on the base branch too: this branch lost nothing there")
+    out += [f"  - `{control}` — {result}" for control, result in judge[:FOLDED_ROWS_MAX]]
+    if len(judge) > FOLDED_ROWS_MAX:
+        out.append(f"  - and {len(judge) - FOLDED_ROWS_MAX} more not caught, in the slice file")
+    return out
+
+
+def reviewer_page(project: Project, item: Item, base: str | None, fold: bool = False) -> str:
     """What a person must judge, on one screen: the criteria in words, what changed in them, what
     falsify could not show, and what QA checks by hand. Everything else is the work order below."""
     story = item.parent if item.parent and item.parent.type == "story" else None
@@ -291,7 +306,8 @@ def reviewer_page(project: Project, item: Item, base: str | None) -> str:
     if rows:
         caught = sum(1 for r in rows if r[-1].strip().lower() == "caught")
         out.append(f"- **Falsify:** {caught} of {len(rows)} caught")
-        out += [f"  - `{r[0]}` — {r[-1].strip()}" for r in rows if r[-1].strip().lower() != "caught"]
+        out += folded_falsify(rows) if fold else [
+            f"  - `{r[0]}` — {r[-1].strip()}" for r in rows if r[-1].strip().lower() != "caught"]
     if story:
         manual = [f"`{story.id}/{ac}`" for ac in item.fm.get("covers") or []
                   if not project.tests.get(f"{story.id}/{ac}")]
