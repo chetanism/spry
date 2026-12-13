@@ -1035,6 +1035,12 @@ def pace_flag_pairs(project: Project, s: dict) -> list:
         lost = sum(pace_retry_lost(g) for g in s["gates"])
         add("quiet retries", f"{retried} quiet retr{'y' if retried == 1 else 'ies'}" + (f", {pace_time(lost)} lost to the first attempt" if lost >= 1 else "")
                    + " — the machine was loaded, or a test is flaky")
+    reran = [g for g in s["gates"] if "rerun" in g]
+    if reran:
+        rescued = sum(1 for g in reran if g.get("rescued"))
+        add("reruns of the failed files", f"{len(reran)} rerun{'s' if len(reran) != 1 else ''} of only the failed files, "
+                                          f"{rescued} rescued, {pace_time(sum(float(g['rerun']) for g in reran))} in all"
+                                          + (" — a flaky test" if rescued else ""))
     if s.get("limit"):
         add("calls ran to the 10-minute limit", f"{s['limit']} call{'s' if s['limit'] != 1 else ''} ran to the agent's 10-minute limit — a wait that belonged in the background, or a hung test")
     asked = s.get("tool_requests", 0)
@@ -1231,6 +1237,7 @@ def pace_merged(slices: list, changes: list) -> list:
 
 
 PACE_COUNTED = ("full gates failed", "full gates failed in tests", "quiet retries", "time lost to quiet retries",
+                "reruns of the failed files", "time in reruns of the failed files",
                 "full gates repeated on unchanged code", "full gates after a rebase",
                 "falsify controls", "falsify controls survived", "fast checks failed", "questions asked",
                 "design-review Blockers", "design-review Blockers that changed the plan", "review Blockers", "review Shoulds",
@@ -1253,6 +1260,9 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
                                             and any(pace_test_step(k) for k in pace_red_steps(g)))
     out["quiet retries"] = reruns["retries"]
     out["time lost to quiet retries"] = reruns["lost"]
+    reran = [g for g in s.get("gates", []) if "rerun" in g]   # tests.retry_files (CH-174)
+    out["reruns of the failed files"] = len(reran)
+    out["time in reruns of the failed files"] = sum(float(g["rerun"]) for g in reran)
     out["full gates repeated on unchanged code"] = reruns["same"]
     out["full gates after a rebase"] = reruns["rebased"] if any(g.get("base") for g in full) else None
     out["falsify controls"] = falsify.get("controls", 0)

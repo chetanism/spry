@@ -100,12 +100,15 @@ whatever the failure, so a flaky test costs seconds instead of the whole run aga
 when the output proves the run finished:</p>
 <ul>
   <li>the runner's summary counts as many failed files as it names (with turbo, for every task that
-  failed, and turbo's totals account for every task);</li>
+  failed, and turbo's totals account for every task), and adds up to its total: a run that stopped at
+  its first failure counts fewer files than it has;</li>
   <li>nothing says a run stopped early or failed outside a file: an unhandled error, a coverage
   threshold, a config that would not load, or pnpm stopping at the first package;</li>
-  <li>no second pass or bail hides in the command, in the scripts it runs, or in a failed package's
-  script or vitest config.</li>
+  <li>spry finds no second pass or bail in the command, the scripts it names, the strings of a file it
+  runs, or a failed package's script and config. It cannot read every wrapper: turning the setting on
+  says the rest is one pass.</li>
 </ul>
+<p>The rerun counts only if it ran every file it was given; a runner that matched none passes nothing.</p>
 <p>Anything else takes the timeout retry above, and the gate says why. A file that fails again keeps the
 gate red. pytest counts failed tests, not files, so a pytest red always takes the timeout retry.
 <code>/spry:pace</code> lists the files a rerun rescued twice or more under <em>Rescued by a retry</em>:

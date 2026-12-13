@@ -407,9 +407,12 @@ first so a slow one never runs only to be thrown away by a lint error.
   failure fails both runs. With `tests.retry_files` (opt-in), a red affected run that provably
   finished reruns only the test files it named, through their falsify runners, whatever the
   failure: the summaries' count of failed files equals the files named — per failed task, when a
-  task runner's totals account for every task — no marker says a run stopped early or failed outside
-  a file, and neither the command, the scripts it runs nor a failed package's script or config hides a
-  second pass or a bail. Anything else takes the path above. The step's seconds are both attempts;
+  task runner's totals account for every task — and every summary adds up to its total (a bail
+  leaves it short); no marker says a run stopped early or failed outside a file; each name is one
+  test file a falsify runner takes; and spry finds no second pass or bail in the command, the root
+  and package scripts it names, the strings of a file it runs, or a failed package's script and
+  config. What spry cannot read, the project vouches for by opting in. The rerun counts only if it
+  ran every file it was given. Anything else takes the path above. The step's seconds are both attempts;
   its line adds `rerun` and, when green, `rescued`. A stack module supplies the summaries, the
   markers, its task runner's account and where a pass may hide; pytest's summary counts tests, not
   files, so a pytest red always takes the path above.

@@ -2088,7 +2088,7 @@ class Falsify(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.root, ".spry", "green")), "the gate stamps as after a retry")
 
     def test_retry_files_never_turns_a_real_failure_green(self):
-        log = self.retry_files_config()
+        self.retry_files_config()
         self.write({"src/loans.py": LOANS_BEFORE})   # test_limit fails for real
         code, said = self.gate()
         self.assertEqual(code, 1, said)
@@ -2097,7 +2097,7 @@ class Falsify(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "green")))
 
     def test_retry_files_takes_today_s_path_when_the_run_may_not_have_finished(self):
-        log = self.retry_files_config(summary="Test Files  2 failed | 1 passed (3)")
+        self.retry_files_config(summary="Test Files  2 failed | 1 passed (3)")
         code, said = self.gate()
         self.assertEqual(code, 1, said)
         self.assertTrue(any("not only the failed files again: the summaries count 2 failed test files and the "
