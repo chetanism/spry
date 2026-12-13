@@ -413,3 +413,16 @@ Format:
   script by bare name) is rewritten for bash — or, if the team keeps cmd.exe, each person sets
   `SPRY_SHELL=cmd.exe`. Nothing changes on macOS or Linux.
 - **Migrate:** nothing.
+
+## 0.122.0 · 2026-12-13
+
+### Taken with the tool
+
+- CH-170 · A PR body too long to read gives its falsify table as counts — over 60,000 bytes, the
+  *Falsify* section names the slice file and *For the reviewer* counts the rows the base branch
+  misses too, then names up to 50 others; a 984-row `--whole` table made a 633 KB body GitHub would
+  not store, and merge-ready blocked on it (contributed, #126).
+- CH-171 · Stack modules — what spry knows of each stack's test runners, linters and package
+  managers lives in one module per stack (`ts`, `py`, `go`, `rust`, `ruby`), and core names none;
+  nothing a project sees changes, and the profiles, which aren't vendored, take their modules'
+  names (`ts.md`, `py.md`).

@@ -33,7 +33,7 @@ never thrown away by a lint error.</p>
 
 <p><em>Affected</em> tests are the ones your change could affect, using the test runner's own
 mechanism — <code>vitest --changed</code>, turbo filters, <code>pytest-testmon</code> and so on. The setup
-interview captures your stack, and the stack profile turns on parallel test execution by default.</p>
+interview captures your stack, and each stack profile your project uses turns on parallel test execution by default.</p>
 
 <h2>How long it will take</h2>
 <p>A full gate can run for minutes, so it says where it is as it goes. Before its steps it prints how

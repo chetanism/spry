@@ -1,5 +1,6 @@
 ---
 title: Python
+module: py
 summary: Test commands, parallelism, falsify runners and deploy exclusion for a Python project.
 audience: 8
 ---
