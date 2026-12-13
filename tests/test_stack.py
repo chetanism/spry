@@ -26,6 +26,18 @@ class Tables(unittest.TestCase):
         self.assertEqual(spry.LINE_PREFIX, TABLES["LINE_PREFIX"])
         self.assertEqual(spry.WORKTREE_ENV, TABLES["WORKTREE_ENV"])
         self.assertEqual(spry.STACK_HINTS, TABLES["hints"])
+        self.assertEqual([list(s) for s in spry.WARM_IMPORT_STRIP], TABLES["WARM_IMPORT_STRIP"])
+
+    def test_pace_sorts_commands_as_0_121_1_did(self):
+        cases = {"npx tsc --noEmit": "fast", "ruff check .": "fast", "mypy src": "fast", "go test ./...": "tests",
+                 "cargo test": "tests", "yarn lint": "fast", "pnpm typecheck": "fast", "bunx biome check": "tool",
+                 "npm run test:unit": "tests", "npx eslint .": "fast", "prettier --check .": "fast", "pnpm e2e": "tests",
+                 "npx playwright test": "tests", "jest": "tests", "pytest -q": "tests", "go build": "tool",
+                 "cargo build": "tool", "yarn format": "fast", "pnpm check-types": "fast", "npm run falsify": "falsify",
+                 "pnpm vitest run a": "tests"}
+        self.assertEqual({c: spry.pace_bash_kind(c) for c in cases}, cases)
+        self.assertTrue(spry.pace_runs_suite("npx vitest run", ["vitest run"]), "npx is dropped from the head")
+        self.assertFalse(spry.pace_runs_suite("pnpm vitest run", ["vitest run"]))
 
     def test_every_table_is_built_from_its_rows(self):
         for name in ONE_REGEX:
@@ -153,6 +165,40 @@ class CoreNamesNoTool(unittest.TestCase):
                     path = os.path.join(REPO, "src", "spry", "stacks", m.name, name)
                     done = subprocess.run([node, "--check", path], capture_output=True, text=True)
                     self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_stack_module_s_names_carry_its_prefix(self):
+        text = ("import json\nfrom os import path as p\nTS_OK = 1\nfor loop in []:\n    pass\nif True:\n    bad = 2\n"
+                "def ts_fine(a):\n    inner = [x for x in a]\n    return inner\nwith open('f') as handle:\n    pass\n"
+                "STACK_MODULES[0] = 1\nasync def stray():\n    pass\n")
+        self.assertEqual(build.stray_names("ts", text), ["json", "p", "loop", "bad", "handle", "stray"])
+
+    def test_the_ts_hooks_handle_pnpm_and_nothing_else(self):
+        root = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(rmtree, root, True)
+        project = unittest.mock.Mock(root=root)
+        os.makedirs(os.path.join(root, "apps", "api", "node_modules"))
+        source, link = os.path.join(root, "apps", "api", "node_modules"), os.path.join(root, "w", "apps", "api", "node_modules")
+        self.assertFalse(spry.ts_borrow(project, source, link, "apps/api/node_modules"), "no .pnpm: linked as usual")
+        os.makedirs(os.path.join(root, "node_modules", ".pnpm"))
+        self.assertFalse(spry.ts_borrow(project, os.path.join(root, "node_modules"), link, "node_modules"), "the root store is linked")
+        self.assertTrue(spry.ts_borrow(project, source, link, "apps/api/node_modules"))
+        self.assertTrue(os.path.isdir(link) and not os.path.islink(link), "a nested node_modules is copied")
+        with unittest.mock.patch.object(spry, "shared_paths", lambda _p: ["node_modules", "apps/api/node_modules"]):
+            with unittest.mock.patch.object(spry, "WINDOWS", True):
+                self.assertIn("pnpm's package links", spry.ts_parallel_blocker(project, []))
+            with unittest.mock.patch.object(spry, "WINDOWS", False):
+                self.assertEqual(spry.ts_parallel_blocker(project, []), "")
+
+    def test_core_asks_every_module_s_hook(self):
+        calls = []
+        module = spry.StackModule("zz", "Z", ("zz",), borrow=lambda *a: calls.append("borrow") or True,
+                                  parallel_blocker=lambda *a: calls.append("blocker") or "zz says no")
+        project = unittest.mock.Mock(root="/nowhere")
+        with unittest.mock.patch.object(spry, "STACK_MODULES", spry.STACK_MODULES + [module]), \
+                unittest.mock.patch.object(spry, "git", lambda *a: subprocess.CompletedProcess([], 0, "", "")):
+            spry.borrow(project, "/a/node_modules", "/b/node_modules", "node_modules")
+            self.assertEqual(spry.parallel_blocker(project, []), "zz says no")
+        self.assertEqual(calls, ["borrow", "blocker"])
 
     def test_every_stack_module_names_its_words_and_no_stray_field(self):
         self.assertEqual([m.name for m in spry.STACK_MODULES], ["ts", "py", "go", "rust", "ruby"])
