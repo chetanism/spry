@@ -1,0 +1,292 @@
+{
+ "tables": {
+  "TEST_FILE_NAME": {
+   "order": false,
+   "whole": true,
+   "rows": {
+    "py": [
+     "test_.+\\.py",
+     ".+_test\\.py"
+    ],
+    "ts": [
+     ".+\\.(test|spec)\\.[^./]+"
+    ]
+   }
+  },
+  "EXPECT_FILE_NAME": {
+   "order": false,
+   "whole": true,
+   "rows": {
+    "py": [
+     "test_.+\\.py"
+    ],
+    "core": [
+     ".+_test\\.[^./]+"
+    ],
+    "ts": [
+     ".+\\.(test|spec)\\.[^./]+"
+    ]
+   }
+  },
+  "ASSERTION_LINE": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "\\bexpect\\s*\\(",
+     "^\\s*\\.(?:not\\.|resolves\\.|rejects\\.)*to[A-Z]\\w*\\s*\\("
+    ],
+    "core": [
+     "\\bassert\\w*\\b",
+     "\\.should\\b"
+    ],
+    "go": [
+     "\\bt\\.(?:Error|Errorf|Fatal|Fatalf|Fail)\\b",
+     "\\brequire\\.\\w+\\("
+    ]
+   }
+  },
+  "SKIP_LINE": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "\\b(?:it|test|describe)\\.(?:skip|todo)\\s*\\(",
+     "\\bx(?:it|describe|test)\\s*\\("
+    ],
+    "py": [
+     "@pytest\\.mark\\.(?:skip|xfail)",
+     "@unittest\\.skip",
+     "\\bpytest\\.skip\\("
+    ],
+    "go": [
+     "\\bt\\.Skip\\w*\\("
+    ]
+   }
+  },
+  "NOT_RUN": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "\\b(?:it|test|describe|context)\\.(?:skip|todo)\\b",
+     "\\bx(?:it|test|describe)\\s*\\("
+    ],
+    "py": [
+     "@pytest\\.mark\\.(?:skip|xfail)\\b",
+     "@unittest\\.skip"
+    ],
+    "go": [
+     "\\bt\\.Skip\\("
+    ]
+   }
+  },
+  "NAME_FORMAT": {
+   "order": true,
+   "rows": {
+    "ts": [
+     "%%",
+     "%[sdifjoOcp#]",
+     "\\$#",
+     "\\$\\w+(?:\\.\\w+)*"
+    ]
+   }
+  },
+  "FAILED_PATTERNS": {
+   "order": false,
+   "prefixed": true,
+   "rows": {
+    "ts": [
+     "\\s*Tests\\s+\\d+ failed",
+     "Tests:\\s+\\d+ failed",
+     "\\s*\\d+ failing\\b",
+     "(# |ℹ )fail [1-9]"
+    ],
+    "py": [
+     "(=+ )?\\d+ failed\\b",
+     "FAILED \\((failures|errors)="
+    ],
+    "go": [
+     "\\s*--- FAIL: "
+    ],
+    "rust": [
+     "test result: FAILED\\."
+    ],
+    "ruby": [
+     "\\d+ examples?, [1-9]\\d* failures?"
+    ]
+   }
+  },
+  "BROKEN_PATTERNS": {
+   "order": false,
+   "rows": {
+    "py": [
+     "unittest\\.loader\\._FailedTest",
+     "Failed to import test module"
+    ],
+    "ts": [
+     "\"before (all|each)\" hook"
+    ]
+   }
+  },
+  "FAILING_FILE": {
+   "order": true,
+   "rows": {
+    "core": [
+     "\\bFAIL(?:ED)?\\s+(?:\\|[^|\\s]+\\|\\s+|[\\w.-]+\\s+)?([^\\s:>|]+\\.[A-Za-z]{1,5})(?=[\\s>:]|$)"
+    ],
+    "py": [
+     "\\b(?:FAILED|ERROR)\\s+([^\\s:]+\\.py)(?=::|\\s|$)"
+    ]
+   }
+  },
+  "RAN_FILE": {
+   "order": true,
+   "rows": {
+    "ts": [
+     "[✓✔❯×✗↓]\\s+(?:\\|[^|\\s]+\\|\\s+)?([^\\s:>|]+\\.[A-Za-z]{1,5})\\s+\\(\\d+ tests?[^)]*\\)(?:\\s+(\\d+(?:\\.\\d+)?)\\s*(ms|s)\\b)?",
+     "\\b(?:PASS|FAIL)\\s+(?:[\\w@./-]+\\s+)??([^\\s:>|]+\\.[A-Za-z]{1,5})(?:\\s+\\((\\d+(?:\\.\\d+)?)\\s*(ms|s)\\))?\\s*$"
+    ],
+    "py": [
+     "^([^\\s:]+\\.py)(?:\\s+[.sSFExX]+(?:\\s+\\[\\s*\\d+%\\])?\\s*$|::\\S+\\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\\b)",
+     "\\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\\s+([^\\s:]+\\.py)::"
+    ]
+   }
+  },
+  "GATE_RULES": {
+   "order": true,
+   "rows": {
+    "ts": [
+     "(?:\\berror|[×✖])\\s+([a-z][\\w-]*\\([\\w@/.-]+\\))\\s*:",
+     "\\berror\\s+(TS\\d+)\\b",
+     "^\\s*\\d+:\\d+\\s+error\\s+.*?\\s{2,}(@?[a-z][\\w@/.-]*)\\s*$"
+    ],
+    "py": [
+     ":\\d+:\\d+:\\s+([A-Z]{1,4}\\d{2,4})\\b",
+     "^([A-Z]{1,4}\\d{2,4})\\s+(?:\\[\\*\\]\\s+)?\\S",
+     "\\berror:.*\\[([a-z][a-z0-9-]+)\\]\\s*$"
+    ],
+    "ts last": [
+     "\\b(lint/[a-z0-9]+/\\w+)\\b"
+    ]
+   }
+  },
+  "PACKAGE_MARKERS": {
+   "order": false,
+   "rows": {
+    "core": [
+     "pom.xml",
+     "build.gradle"
+    ],
+    "ts": [
+     "package.json"
+    ],
+    "py": [
+     "pyproject.toml",
+     "setup.py"
+    ],
+    "go": [
+     "go.mod"
+    ],
+    "rust": [
+     "Cargo.toml"
+    ],
+    "ruby": [
+     "Gemfile"
+    ]
+   }
+  },
+  "SKIP_DIRS": {
+   "order": false,
+   "rows": {
+    "core": [
+     ".git",
+     ".spry",
+     "dist",
+     "build",
+     "coverage",
+     ".idea",
+     "target"
+    ],
+    "ts": [
+     "node_modules",
+     ".turbo",
+     ".next"
+    ],
+    "py": [
+     "__pycache__",
+     ".venv",
+     "venv"
+    ]
+   }
+  },
+  "DEFAULT_SHARE": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "node_modules"
+    ],
+    "py": [
+     ".venv",
+     "venv"
+    ]
+   }
+  },
+  "WARM_IMPORT_EXTENSIONS": {
+   "order": true,
+   "rows": {
+    "ts": [
+     "",
+     ".ts",
+     ".tsx",
+     ".js",
+     ".jsx",
+     ".mts",
+     ".cts",
+     ".mjs",
+     ".cjs",
+     "/index.ts",
+     "/index.tsx",
+     "/index.js"
+    ]
+   }
+  },
+  "WARM_NO_BREAKER": {
+   "order": false,
+   "rows": {
+    "ts": [
+     ".vue",
+     ".svelte",
+     ".mdx",
+     ".astro"
+    ]
+   }
+  },
+  "PACE_RUNNERS": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "vitest",
+     "jest",
+     "playwright",
+     "mocha",
+     "ava"
+    ],
+    "py": [
+     "pytest"
+    ]
+   }
+  }
+ },
+ "LINE_PREFIX": "^(?:[\\w@./-]+:[\\w:-]+: |[\\w.-]+\\s+\\| )?",
+ "WORKTREE_ENV": {
+  "npm_config_verify_deps_before_run": "false",
+  "pnpm_config_verify_deps_before_run": "false"
+ },
+ "hints": {
+  "related": [
+   "npx vitest related --run {files}"
+  ],
+  "list": [
+   "vitest list {files}",
+   "pytest --collect-only -q {files}"
+  ]
+ }
+}
