@@ -688,8 +688,8 @@ class WarmRuns(Tree):
                 parts.append(vlq(dg) + vlq(ds) + vlq(dl) + vlq(dc))
                 segs.append([g, gcol, src, line])
             lines.append(",".join(parts))
-        start = spry.VITEST_DRIVER.index("const B64")
-        code = spry.VITEST_DRIVER[start:spry.VITEST_DRIVER.index("// The module's transformed code")]
+        start = spry.STACK_DRIVER.index("const B64")
+        code = spry.STACK_DRIVER[start:spry.STACK_DRIVER.index("// The module's transformed code")]
         script = code + "\nprocess.stdout.write(JSON.stringify(segments(process.argv[1])));\n"
         done = subprocess.run([node, "-e", script, ";".join(lines)], capture_output=True, text=True, timeout=30)
         self.assertEqual(json.loads(done.stdout), segs, done.stderr)

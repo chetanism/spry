@@ -13,45 +13,52 @@ def fixture_rows(name: str) -> list:
     return [r for m in ORDER for r in rows.get(m, [])]
 
 
-def top_level(pattern: str) -> list:
-    """A regex's top-level alternatives, as written."""
-    parts, depth, buf, i = [], 0, "", 0
-    while i < len(pattern):
-        c = pattern[i]
-        if c == "\\":
-            buf += pattern[i:i + 2]; i += 2; continue
-        if c == "[":
-            j = i + 1 + (pattern[i + 1] == "^")
-            j = pattern.index("]", j + (pattern[j] == "]"))
-            buf += pattern[i:j + 1]; i = j + 1; continue
-        depth += {"(": 1, ")": -1}.get(c, 0)
-        if c == "|" and depth == 0:
-            parts.append(buf); buf = ""
-        else:
-            buf += c
-        i += 1
-    return parts + [buf]
-
-
 class Tables(unittest.TestCase):
-    def test_the_fixture_is_what_the_tool_compiles(self):
+    def test_every_table_joins_the_rows_0_121_1_read(self):
         for name, table in TABLES["tables"].items():
-            rows, current = fixture_rows(name), getattr(spry, name)
+            rows, joined = fixture_rows(name), spry.STACK_ROWS[name]
             with self.subTest(name):
-                if name in ONE_REGEX:
-                    pattern = current.pattern[2:-2] if table.get("whole") else current.pattern
-                    self.assertEqual(sorted(top_level(pattern)), sorted(rows))
-                    if table["order"]:
-                        self.assertEqual(top_level(pattern), rows)
-                elif name == "FAILED_PATTERNS":
-                    self.assertEqual(sorted(current), sorted(TABLES["LINE_PREFIX"] + r for r in rows))
-                elif name in ("FAILING_FILE", "RAN_FILE", "GATE_RULES"):
-                    self.assertEqual([p.pattern for p in current], rows)
-                elif table["order"]:
-                    self.assertEqual(list(current), rows)
+                if table["order"]:
+                    self.assertEqual(joined, rows)
                 else:
-                    self.assertEqual(sorted(current), sorted(rows))
+                    self.assertEqual(sorted(joined), sorted(rows))
+                    self.assertEqual(len(joined), len(set(joined)), "no row is copied into two modules")
+        self.assertEqual(spry.LINE_PREFIX, TABLES["LINE_PREFIX"])
         self.assertEqual(spry.WORKTREE_ENV, TABLES["WORKTREE_ENV"])
+        self.assertEqual(spry.STACK_HINTS, TABLES["hints"])
+
+    def test_every_table_is_built_from_its_rows(self):
+        for name in ONE_REGEX:
+            rows = spry.STACK_ROWS[name]
+            joined = "|".join("(?:" + r + ")" for r in rows)
+            whole = TABLES["tables"][name].get("whole")
+            with self.subTest(name):
+                self.assertEqual(getattr(spry, name).pattern, "^(?:" + joined + ")$" if whole else joined)
+                self.assertEqual(getattr(spry, name).flags, re.UNICODE)
+        self.assertEqual(spry.FAILED_PATTERNS, tuple(spry.LINE_PREFIX + r for r in spry.STACK_ROWS["FAILED_PATTERNS"]))
+        self.assertEqual(spry.BROKEN_PATTERNS, tuple(spry.STACK_ROWS["BROKEN_PATTERNS"]))
+        for name in ("FAILING_FILE", "RAN_FILE", "GATE_RULES"):
+            with self.subTest(name):
+                self.assertEqual([p.pattern for p in getattr(spry, name)], spry.STACK_ROWS[name])
+                self.assertTrue(all(p.flags == re.UNICODE for p in getattr(spry, name)))
+        self.assertEqual(spry.SKIP_DIRS, set(spry.STACK_ROWS["SKIP_DIRS"]))
+        self.assertEqual(spry.PACKAGE_MARKERS, tuple(spry.STACK_ROWS["PACKAGE_MARKERS"]))
+        self.assertEqual(spry.DEFAULT_SHARE, tuple(spry.STACK_ROWS["DEFAULT_SHARE"]))
+
+    def test_a_one_regex_table_matches_what_it_matched(self):
+        cases = {"TEST_FILE_NAME": ["a.test.ts", "test_a.py", "a_test.py", "a.spec.js", "!a_test.go", "!helper.ts"],
+                 "EXPECT_FILE_NAME": ["a_test.go", "a.test.tsx", "test_x.py", "!conftest.py"],
+                 "ASSERTION_LINE": ["  expect(x).toBe(1)", "    .not.toHaveBeenCalled()", "assert x", "x.should.equal(1)",
+                                    "t.Fatalf(\"x\")", "require.Equal(t, 1, x)", "!const y = 1"],
+                 "SKIP_LINE": ["it.skip('x', () => {})", "xit('x')", "@pytest.mark.skip", "@unittest.skip('x')",
+                               "t.SkipNow()", "pytest.skip('x')", "!it('x')"],
+                 "NOT_RUN": ["context.skip", "xdescribe('x')", "@pytest.mark.xfail", "t.Skip(", "!t.SkipNow()"]}
+        for name, lines in cases.items():
+            for line in lines:
+                with self.subTest(name=name, line=line):
+                    method = "match" if name.endswith("FILE_NAME") else "search"
+                    self.assertEqual(bool(getattr(getattr(spry, name), method)(line.lstrip("!"))), not line.startswith("!"))
+        self.assertEqual(spry.NAME_FORMAT.split("adds %s to $a.b — 100%%"), ["adds ", " to ", " — 100", ""])
 
     def test_every_check_rule_line_names_the_rule_it_named(self):
         with open(os.path.join(FIXTURES, "gate-rules.txt"), encoding="utf-8") as f:
@@ -72,6 +79,86 @@ class Tables(unittest.TestCase):
         self.assertTrue(spry.test_failed({}, "api:test:  Tests  1 failed | 3 passed\n"))
         self.assertTrue(spry.test_failed({}, "===== 1 failed, 3 passed in 0.2s =====\n"))
         self.assertFalse(spry.test_failed({}, "1 failed\nunittest.loader._FailedTest\n"))
+
+
+sys.path.insert(0, os.path.join(REPO, "src"))
+import build  # noqa: E402
+
+CORE = [m for m in build.MODULES if not m.startswith("stacks/")]
+JOINED_NAMES = {"FAILED_PATTERNS", "BROKEN_PATTERNS", "FAILING_FILE", "RAN_FILE", "GATE_RULES", "SKIP_LINE", "NOT_RUN",
+                "ASSERTION_LINE", "TEST_FILE_NAME", "EXPECT_FILE_NAME", "SKIP_DIRS", "PACKAGE_MARKERS", "NAME_FORMAT",
+                "DEFAULT_SHARE", "WORKTREE_ENV", "PACE_RUNNERS", "PACE_PACKAGE_HEADS", "PACE_STRIP_HEADS", "PACE_TEST_HEADS",
+                "PACE_PACKAGE_TEST", "PACE_FAST_TOOLS", "PACE_PACKAGE_FAST", "WARM_IMPORT_EXTENSIONS", "WARM_NO_BREAKER",
+                "WARM_IMPORT_STRIP", "STACK_HINTS", "STACK_DRIVER", "LINE_PREFIX"}
+
+
+def code_tokens(path: str):
+    """(line, text) of every name and string in a module, its comments and docstrings left out."""
+    import io, tokenize
+    prev = None
+    with open(path, encoding="utf-8") as f:
+        source = f.read()
+    for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+        doc = (tok.type == tokenize.STRING and prev in (tokenize.INDENT, tokenize.NEWLINE, tokenize.NL, None)
+               and tok.string.lstrip("rbuRBU").startswith(('"""', "'''")))
+        if tok.type in (tokenize.STRING, tokenize.NAME) and not doc:
+            for n, text in enumerate(tok.string.split("\n"), tok.start[0]):
+                yield n, text
+        if tok.type not in (tokenize.NL, tokenize.COMMENT):
+            prev = tok.type
+
+
+class CoreNamesNoTool(unittest.TestCase):
+    """DESIGN §19: core holds what is true for every stack; what one stack's tools print or need lives
+    in its module."""
+
+    def test_no_core_module_names_a_stack_s_tool(self):
+        words = [w for m in spry.STACK_MODULES for w in m.words]
+        found = []
+        for module in CORE:
+            path = os.path.join(REPO, "src", "spry", module + ".py")
+            for n, text in code_tokens(path):
+                hit = next((w for w in words if re.search(r"(?<![\w-])" + re.escape(w) + r"(?![\w-])", text, re.I)), None)
+                if hit:
+                    found.append(f"{module}.py:{n}: {hit}")
+        self.assertEqual(found, [], "move it to the stack module whose word it is")
+
+    def test_the_joined_tables_are_assigned_in_joined_py_alone(self):
+        import ast
+        found = []
+        for module in CORE:
+            if module == "joined":
+                continue
+            with open(os.path.join(REPO, "src", "spry", module + ".py"), encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for node in tree.body:
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+                found += [f"{module}.py: {n.id}" for t in targets for n in ast.walk(t)
+                          if isinstance(n, ast.Name) and n.id in JOINED_NAMES]
+        self.assertEqual(found, [])
+
+    def test_one_driver_is_the_default_and_it_is_its_file(self):
+        defaults = [(m.name, d["file"]) for m in spry.STACK_MODULES for d in m.drivers.values() if d.get("default")]
+        self.assertEqual(defaults, [("ts", "vitest-driver.mjs")])
+        with open(os.path.join(REPO, "src", "spry", "stacks", "ts", "vitest-driver.mjs"), encoding="utf-8") as f:
+            self.assertEqual(spry.STACK_DRIVER, f.read())
+
+    def test_each_driver_file_is_javascript_node_reads(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not on PATH")
+        for m in spry.STACK_MODULES:
+            for name in (f for f in m.files if f.endswith(".mjs")):
+                with self.subTest(name):
+                    path = os.path.join(REPO, "src", "spry", "stacks", m.name, name)
+                    done = subprocess.run([node, "--check", path], capture_output=True, text=True)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_every_stack_module_names_its_words_and_no_stray_field(self):
+        self.assertEqual([m.name for m in spry.STACK_MODULES], ["ts", "py", "go", "rust", "ruby"])
+        self.assertTrue(all(m.words and m.title for m in spry.STACK_MODULES))
+        with self.assertRaises(TypeError):
+            spry.StackModule("x", "X", ("x",), ruls=())
 
 
 class WarmImports(unittest.TestCase):

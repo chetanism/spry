@@ -161,7 +161,7 @@ def check(project: Project):
     if related and not (isinstance(related, str) and "{files}" in related):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.steps.related` is a command with `{files}` where the step's changed source files go, "
-                        "e.g. `npx vitest related --run {files}`", "error")
+                        "e.g. " + ", ".join(f"`{h}`" for h in STACK_HINTS["related"]), "error")
     falsify_conf = project.config.get("falsify") if isinstance(project.config.get("falsify"), dict) else {}
     cover_conf = falsify_conf.get("coverage") if isinstance(falsify_conf.get("coverage"), dict) else {}
     for n, runner in enumerate(falsify_conf.get("runners") or [], 1):
@@ -975,15 +975,6 @@ def changed_criteria(project: Project, base: str):
                     project.problem(story.doc, story.acs[ac]["line"],
                                     f"{ref} changed since {base}, and {where}:{at} still check the old wording — "
                                     f"{todo}", "warning")
-
-
-# What a test asserts with — a line holding one, removed or changed, may have loosened the test.
-# A matcher on a line of its own (`.toBe(1)` under `expect(x)`) counts too.
-ASSERTION_LINE = re.compile(r"\bexpect\s*\(|\bassert\w*\b|\.should\b|^\s*\.(?:not\.|resolves\.|rejects\.)*to[A-Z]\w*\s*\("
-                            r"|\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail)\b|\brequire\.\w+\(")
-# A test switched off: a line added with one of these runs nothing.
-SKIP_LINE = re.compile(r"\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\bx(?:it|describe|test)\s*\(|@pytest\.mark\.(?:skip|xfail)"
-                       r"|@unittest\.skip|\bt\.Skip\w*\(|\bpytest\.skip\(")
 
 
 def loosened_tests(project: Project, base: str) -> list:

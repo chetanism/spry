@@ -303,7 +303,7 @@ def split_check(project: Project, slice_id: str, base: str | None = None, say=pr
     command = str(project.config.get("tests", {}).get("list") or "")
     if "{files}" not in command:
         raise PlanError("tests.list is the runner's command that lists the tests in {files}, one per line "
-                        "(`vitest list {files}`, `pytest --collect-only -q {files}`)")
+                        "(" + ", ".join(f"`{h}`" for h in STACK_HINTS["list"]) + ")")
     if current_branch(project) not in (branch_of(item), slice_branch(item)):
         raise PlanError(f"switch to {slice_branch(item)} first: the tests now are listed in this tree")
     base = base or project.config.get("main_branch", default("main_branch"))

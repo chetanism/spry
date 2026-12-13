@@ -205,6 +205,12 @@ class Patch(unittest.TestCase):
         done = self.run_tool(new, "patch", "apply")
         self.assertIn("- slots: kept, but #42 shipped: upstream did it differently — review", done.stdout)
 
+    def test_a_patch_to_a_stack_module_or_the_joined_tables_changes_a_check(self):
+        made = lambda modules: spry.ToolPatch(1, "x", "x.patch", {"Modules": modules}, [])  # noqa: E731
+        self.assertTrue(spry.changes_a_check(made("stacks/ts/stack.py")))
+        self.assertTrue(spry.changes_a_check(made("plan.py, joined.py")))
+        self.assertFalse(spry.changes_a_check(made("stack.py, pace.py")))
+
     def test_a_shallow_clone_saves_with_its_own_copy(self):
         def git(*args, cwd=None):
             subprocess.run(["git", *args], cwd=cwd or self.root, check=True, capture_output=True)
