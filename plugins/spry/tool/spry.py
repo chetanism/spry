@@ -3483,7 +3483,13 @@ def release(project: Project, slice_id: str) -> str:
 
 # ---------------------------------------------------------------- pr-body
 
+PR_BODY_MAX = 60_000    # bytes; past this nobody reads the rows, and GitHub refused a body of 633 KB (it kept one of 119 KB)
+FOLDED_ROWS_MAX = 50    # rows a folded body still names one by one
+
+
 def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
+    """The slice file as the PR's body. One too long to read — a `--whole` falsify table runs to
+    hundreds of rows — gives the table as counts and the rows a person must judge."""
     item = project.items.get(slice_id)
     if item is None or item.type != "slice":
         raise SystemExit(f"no slice {slice_id}")
@@ -3494,8 +3500,15 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     body = re.sub(r"<!-- guide:.*?-->\n?", "", "\n".join(lines[start:]), flags=re.S)
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
     parent = f" · {item.parent.label}" if item.parent else ""
-    review = reviewer_page(project, item, base)
-    return f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n{review}{body}\n"
+    head = f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n"
+    whole = f"{head}{reviewer_page(project, item, base)}{body}\n"
+    rows = falsify_table(item)
+    if len(whole.encode("utf-8")) <= PR_BODY_MAX or not rows:
+        return whole
+    note = (f"### Falsify\n\n- {len(rows)} rows, too many for a PR body: the counts are under "
+            f"*For the reviewer*, the table in `{project.rel(item.doc)}`\n\n")
+    body = re.sub(r"^### Falsify\n.*?(?=^#{2,3} |\Z)", lambda _m: note, body, flags=re.S | re.M).strip()
+    return f"{head}{reviewer_page(project, item, base, fold=True)}{body}\n"
 
 
 FRESH_CONTEXT = default("slices.fresh_context")   # `slices.fresh_context`: tokens of context above which a skill, or a slice's next step, starts in a fresh session
@@ -4239,7 +4252,22 @@ def issues_command(project: Project, args) -> int:
     return 0
 
 
-def reviewer_page(project: Project, item: Item, base: str | None) -> str:
+def folded_falsify(rows: list) -> list:
+    """The rows not caught, for a body too long to name each: those the base branch misses too as one
+    count, then the others, up to FOLDED_ROWS_MAX."""
+    same = re.compile(r"survived — (?:survived at \S+ too|" + NOTHING_LOST_ROW.pattern + r")")
+    results = [(r[0], r[-1].strip()) for r in rows if r[-1].strip().lower() != "caught"]
+    judge = [(control, result) for control, result in results if not same.fullmatch(result)]
+    out = []
+    if len(results) > len(judge):
+        out.append(f"  - {len(results) - len(judge)} survived on the base branch too: this branch lost nothing there")
+    out += [f"  - `{control}` — {result}" for control, result in judge[:FOLDED_ROWS_MAX]]
+    if len(judge) > FOLDED_ROWS_MAX:
+        out.append(f"  - and {len(judge) - FOLDED_ROWS_MAX} more not caught, in the slice file")
+    return out
+
+
+def reviewer_page(project: Project, item: Item, base: str | None, fold: bool = False) -> str:
     """What a person must judge, on one screen: the criteria in words, what changed in them, what
     falsify could not show, and what QA checks by hand. Everything else is the work order below."""
     story = item.parent if item.parent and item.parent.type == "story" else None
@@ -4269,7 +4297,8 @@ def reviewer_page(project: Project, item: Item, base: str | None) -> str:
     if rows:
         caught = sum(1 for r in rows if r[-1].strip().lower() == "caught")
         out.append(f"- **Falsify:** {caught} of {len(rows)} caught")
-        out += [f"  - `{r[0]}` — {r[-1].strip()}" for r in rows if r[-1].strip().lower() != "caught"]
+        out += folded_falsify(rows) if fold else [
+            f"  - `{r[0]}` — {r[-1].strip()}" for r in rows if r[-1].strip().lower() != "caught"]
     if story:
         manual = [f"`{story.id}/{ac}`" for ac in item.fm.get("covers") or []
                   if not project.tests.get(f"{story.id}/{ac}")]
