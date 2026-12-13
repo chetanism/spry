@@ -416,6 +416,16 @@ Format:
 
 ## 0.122.0 · 2026-12-13
 
+### CH-172 · Setup reads every stack profile a project uses
+
+- **Touches:** `process/setup.md` (topic i, and the deploy-exclusion row), `process/templates/ci-github.yml`
+- **Why:** a project with two stacks, such as a Python service beside a TypeScript app, got one
+  stack's commands from setup; the rest was left to the developer. Setup now reads each profile the
+  project uses, with one falsify runner per stack's test files, and each stack's build ignore and CI steps.
+- **Adapt:** nothing.
+- **Migrate:** nothing. Setup runs once: this matters to a project that runs the interview again, or
+  adopts spry later.
+
 ### Taken with the tool
 
 - CH-170 · A PR body too long to read gives its falsify table as counts — over 60,000 bytes, the
