@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # <setup steps for the stack — stacks/<stack>.md>
+      # <each stack's setup steps — stacks/<stack>.md>
       - run: <each command in checks.fast, one step each, cheapest first>
   affected-tests:
     needs: [check, fast]
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # <setup steps for the stack — stacks/<stack>.md>
+      # <each stack's setup steps — stacks/<stack>.md>
       - run: <affected tests command, against origin/${{ github.base_ref }}>
       - run: <each command in tests.always, one step each; none when it is empty>
   all-tests:
@@ -58,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # <setup steps for the stack — stacks/<stack>.md>
+      # <each stack's setup steps — stacks/<stack>.md>
       - run: <all tests command>
   index:
     needs: [check, all-tests]
