@@ -2057,6 +2057,53 @@ class Falsify(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertFalse(any("quiet retry" in x for x in said), "an assertion or syntax error is not retried")
 
+    def retry_files_config(self, summary="Test Files  1 failed | 1 passed (2)"):
+        """`tests.retry_files` on; the affected tests print a vitest red naming tests/test_limit.py and
+        count their runs as `r`. Returns the log."""
+        log = self.gate_config("true")
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        self.write({"aff.py": f"import sys\nopen({log!r}, 'a').write('r\\n')\n"
+                              f"print(' FAIL  tests/test_limit.py > refuses a fourth')\nprint(' {summary}')\nsys.exit(1)\n"})
+        config["tests"].update({"affected": "python3 aff.py", "retry_files": True})
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        return log
+
+    def last_step_line(self):
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), encoding="utf-8") as handle:
+            return [json.loads(x) for x in handle][-1]
+
+    def test_retry_files_reruns_only_the_failed_file_and_a_flaky_one_passes(self):
+        log = self.retry_files_config()
+        code, said = self.gate()
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.ran(log), ["r"], "the affected tests ran once; only the failed file ran again")
+        self.assertTrue(any("once more, only that one: tests/test_limit.py" in x for x in said), said)
+        line = self.last_step_line()
+        self.assertEqual(line["rescued"], ["tests/test_limit.py"])
+        self.assertIn("rerun", line)
+        self.assertNotIn("retried", line, "today's retry did not run")
+        self.assertTrue(os.path.exists(os.path.join(self.root, ".spry", "green")), "the gate stamps as after a retry")
+
+    def test_retry_files_never_turns_a_real_failure_green(self):
+        log = self.retry_files_config()
+        self.write({"src/loans.py": LOANS_BEFORE})   # test_limit fails for real
+        code, said = self.gate()
+        self.assertEqual(code, 1, said)
+        self.assertNotIn("rescued", self.last_step_line())
+        self.assertEqual(self.gate_state()["files"], ["tests/test_limit.py"], "the file still failing is named")
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "green")))
+
+    def test_retry_files_takes_today_s_path_when_the_run_may_not_have_finished(self):
+        log = self.retry_files_config(summary="Test Files  2 failed | 1 passed (3)")
+        code, said = self.gate()
+        self.assertEqual(code, 1, said)
+        self.assertTrue(any("not only the failed files again: the summaries count 2 failed test files and the "
+                            "output names 1" in x for x in said), said)
+        self.assertNotIn("rerun", self.last_step_line())
+
     def test_gate_logs_the_files_the_affected_tests_ran(self):
         """CH-103: the step-log line names the files the runner picked, with their seconds; nothing is printed."""
         self.gate_config("true", affected="printf ' ✓ src/a.test.ts (3 tests) 1200ms\\n PASS  src/b.test.js\\n'")

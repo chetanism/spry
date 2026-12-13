@@ -404,7 +404,15 @@ first so a slow one never runs only to be thrown away by a lint error.
   re-run steps on code the branch never touched; unsure means it runs them. When the
   affected tests fail on a timeout (`tests.retry_when`) and `tests.retry` is set, the gate runs that
   once — the same tests with no parallelism — so load on a busy machine is not a red gate; a real
-  failure fails both runs.
+  failure fails both runs. With `tests.retry_files` (opt-in), a red affected run that provably
+  finished reruns only the test files it named, through their falsify runners, whatever the
+  failure: the summaries' count of failed files equals the files named — per failed task, when a
+  task runner's totals account for every task — no marker says a run stopped early or failed outside
+  a file, and neither the command, the scripts it runs nor a failed package's script or config hides a
+  second pass or a bail. Anything else takes the path above. The step's seconds are both attempts;
+  its line adds `rerun` and, when green, `rescued`. A stack module supplies the summaries, the
+  markers, its task runner's account and where a pass may hide; pytest's summary counts tests, not
+  files, so a pytest red always takes the path above.
 - **A gate says where it is**. Before its steps it prints the time they usually take
   together, and before each step its name and its usual time: the median of that step's last five
   green runs in the step log (§17). A step never timed green, or one that runs given files, gets no
@@ -894,7 +902,8 @@ it never changes anything.
     how often (`red`), the twelve most frequent: `.spry/gate/last.log` has the whole output, but
     only until the next red gate. For the affected tests and a step's related tests — the steps whose
     files the runner chooses — it holds how many test files ran and the 30 slowest with their seconds
-    (`picked`), read from vitest, jest and pytest output; the gate prints none of them. A falsify line holds its controls and how many were caught,
+    (`picked`), read from vitest, jest and pytest output, each path with its package's folder in front
+    when a task runner's prefix names the package; the gate prints none of them. A falsify line holds its controls and how many were caught,
     survived and unreliable, and `cpu`: the seconds of CPU its test processes used, on POSIX. When a
     runner has `warm`, `mode` says how each ran: `{"1": "warm", "4": "cold"}` (CH-165). A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
     fails the command. The gate figures on the page come from this log, for every agent. A slice
@@ -1051,6 +1060,8 @@ it never changes anything.
     already tested; quiet retries and the time their first attempts took. Shown only when a log
     gave one of them, so an agent that writes no session log keeps the time report it had.
   - **Gate steps:** runs, total, median and max for each step; quiet retries.
+  - **Rescued by a retry:** the test files a rerun of only the failed files rescued at least twice —
+    the flaky files to fix.
   - The slowest single calls, and the calls that ran to the agent's time limit.
   - **Before and after each change.** The page marks every change it can date:
     - an entry in `spry/knowledge/process-changes.md` (written by `/spry:process-change` and

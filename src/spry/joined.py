@@ -50,6 +50,13 @@ FAILING_FILE = tuple(re.compile(p) for p in stack_rows(
     "FAILING_FILE", "failing_file", (r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)",)))
 # A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed them.
 RAN_FILE = tuple(re.compile(p) for p in stack_rows("RAN_FILE", "ran_file"))
+# A task runner's `@pulse/ui:test: ` in front of a line: the package, then the task.
+TASK_LINE = re.compile(r"^([\w@./-]+):([\w:-]+): ")
+# What a red run prints once, counting the test files that failed (group 1) — what proves the run
+# finished, so rerunning only the files it names reruns all that failed (`tests.retry_files`).
+SUMMARIES = tuple(re.compile(p) for p in stack_rows("SUMMARIES", "summaries"))
+# What says a run did not finish, or failed outside any test file.
+INCOMPLETE = stack_regex("INCOMPLETE", "incomplete")
 # The rule a failed check names on a line of its output — what `pace` counts red gates by (§17). The
 # first pattern a line matches is its rule: every module's precise rows, then its catch-all ones.
 GATE_RULES = tuple(re.compile(p) for p in stack_rows("GATE_RULES", "check_rules") + stack_rows("GATE_RULES_LAST", "check_rules_last"))

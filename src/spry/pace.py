@@ -1642,6 +1642,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
         for name, values in sorted(steps.items(), key=lambda kv: -sum(kv[1])):
             rows.append(f"| {name} | {len(values)} | {pace_time(sum(values))} | {pace_median(values):.1f}s | {max(values):.1f}s |")
     rows += pace_picked(chosen)
+    rows += pace_rescued(chosen)
     calls =sorted(([v, k, h, s["id"]] for s in chosen for v, k, h in s.get("slowest", [])), reverse=True)[:15]
     if calls:
         rows += ["", "## Slowest single calls", "", "| time | slice | kind | command |", "|---:|---|---|---|"]
@@ -1677,6 +1678,28 @@ def pace_picked(chosen: list, top: int = 15) -> list:
         timed = c["times"]
         rows.append(f"| `{name}` | {c['picked']} | {len(c['slices'])} | "
                     + (f"{pace_time(sum(timed))} | {pace_median(timed):.1f}s |" if timed else "– | – |"))
+    return rows
+
+
+def pace_rescued(chosen: list) -> list:
+    """The section *Rescued by a retry*: the test files that failed, then passed when only the failed
+    files ran again (`tests.retry_files`), at least twice in the period — the flaky files to fix."""
+    files, reruns = {}, 0
+    for s in chosen:
+        for g in s["gates"]:
+            reruns += "rerun" in g
+            for name in g.get("rescued") or []:
+                cell = files.setdefault(name, {"times": 0, "slices": set()})
+                cell["times"] += 1
+                cell["slices"].add(s["id"])
+    flaky = sorted(((n, c) for n, c in files.items() if c["times"] >= 2), key=lambda kv: (-kv[1]["times"], kv[0]))
+    if not flaky:
+        return []
+    rows = ["", "## Rescued by a retry", "",
+            f"Test files that failed, then passed when only the failed files ran again, at least twice — of {reruns} "
+            "such reruns. A file here is flaky: it passes or fails on the same code. Fix it or record why it waits.", "",
+            "| file | rescued | slices |", "|---|---:|---:|"]
+    rows += [f"| `{name}` | {c['times']} | {len(c['slices'])} |" for name, c in flaky]
     return rows
 
 

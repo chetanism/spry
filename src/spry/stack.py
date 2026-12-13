@@ -10,7 +10,8 @@ STACK_FIELDS = {
     "markers": (), "skip_dirs": (), "test_files": (), "expect_files": (), "failed": (), "broken": (),
     "failing_file": (), "ran_file": (), "check_rules": (), "check_rules_last": (), "skip_lines": (),
     "not_run": (), "assertions": (), "name_format": (), "share": (), "worktree_env": {}, "pace": {},
-    "files": {}, "drivers": {}, "warm": {}, "hints": {}, "borrow": None, "parallel_blocker": None,
+    "files": {}, "drivers": {}, "warm": {}, "hints": {}, "summaries": (), "incomplete": (),
+    "borrow": None, "parallel_blocker": None, "package_dirs": None, "task_runs": None, "retry_blocker": None,
 }
 STACK_PACE = ("runners", "package_heads", "strip_heads", "test_heads", "package_test", "fast_tools", "package_fast")
 

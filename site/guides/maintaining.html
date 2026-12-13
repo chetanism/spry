@@ -319,7 +319,10 @@ tests to change.</p>
   in full for each of them. When its tests import different code, splitting it along those imports lets
   a change pick only its part; <code>/spry:pace</code> reads the file's imports before it proposes that.
   Read from vitest, jest and pytest output; pytest prints no time per file, so its files rank by how often
-  they were picked.</li>
+  they were picked. Under turbo, each path starts at the root, with its package's folder in front.</li>
+  <li><strong>Rescued by a retry:</strong> with <code>tests.retry_files</code> on, the test files that
+  failed and then passed when only the failed files ran again, twice or more. Each is flaky: it passes or
+  fails on the same code. Fix it, or record why it waits.</li>
   <li><strong>By size</strong>, with the spread: the lower quarter, the median and the upper quarter
   (p25 / median / p75) of spend and active time per 100 lines, for slices of each size.</li>
 </ul>

@@ -218,8 +218,8 @@ Run on whichever model the person chose; the work order holds what this session 
   wait for them; a failing test step stops the gate. A full pass is stamped against the code; while
   only documents change it runs `check` alone. So fix lint before tests run, and write documents
   after the gate, never the reverse. With `tests.retry` set, affected tests that fail on a timeout
-  run once more, quietly; a real failure fails both runs, so never re-run the gate to get past a
-  timeout.
+  run once more, quietly; with `tests.retry_files`, a red run that provably finished reruns only the
+  files that failed. A real failure fails both runs, so never re-run the gate to get past either.
 - **After a red gate read it, do not run it again.** Never cut the gate's output with `tail`, `head`
   or `grep`: its last line names the failing test files and `.spry/gate/last.log`, which holds the
   rest. Fix, rerun just those tests with `spry.py gate --failed`, and run the full gate once. On
