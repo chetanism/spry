@@ -301,27 +301,38 @@ def known_test_files(project: Project) -> list:
     return sorted({p for p in tracked if p and any(g.match(p) for g in project._test_globs())})
 
 
-def run_test_files(project: Project, files: list, say, steps: list, label: str = "failed files") -> list:
-    """Run test files through their falsify runners, one run per runner and folder, taking no lock (the
-    caller holds it). Returns the runs that failed as (label, command, output, their files)."""
+def run_test_files(project: Project, groups: dict, say, steps: list, label: str = "failed files") -> list:
+    """Run test files through their falsify runners, one run per runner and folder (`group_files`),
+    taking no lock (the caller holds it). A run fails on its exit code, on saying it ran no test, or
+    when it names the files it ran and leaves one of its own out — a runner that matched nothing
+    passes nothing. Returns the runs that failed as (label, command, output, the files still failing:
+    those of its own it names, or all of them)."""
     table, failed = runners(project), []
-    for (index, cwd), group in group_files(project, files).items():
+    for (index, cwd), group in groups.items():
         command = runner_command(project, table[index], cwd, group)
         name = f"{label}{'' if cwd == project.root else ' in ' + os.path.relpath(cwd, project.root).replace(os.sep, '/')}"
         started = time.time()
         done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
                               encoding="utf-8", errors="replace")
-        say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
-        steps.append([name, round(time.time() - started, 1), done.returncode == 0])
-        if done.returncode != 0:
-            output = done.stdout + done.stderr
+        output = done.stdout + done.stderr
+        ran = ran_files(output)
+        missed = [f for f in group if ran and not any(f == r or f.endswith("/" + r) for r in ran)]
+        empty = any(NO_TESTS.search(line) for line in ANSI.sub("", output).split("\n"))
+        ok = done.returncode == 0 and not missed and not empty
+        say(f"{'✓' if ok else '✗'} {name} · {time.time() - started:.1f}s"
+            + (f" — it ran no test of {', '.join(missed)}" if done.returncode == 0 and missed else "")
+            + (" — it ran no test" if done.returncode == 0 and empty else ""))
+        steps.append([name, round(time.time() - started, 1), ok])
+        if not ok:
             say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
-            failed.append((name, command, output, group))
+            named = failing_files(output)
+            still = [f for f in group if any(f == n or f.endswith("/" + n) for n in named)] if done.returncode else missed
+            failed.append((name, command, output, still or group))
     return failed
 
 
 RETRY_MAX = default("tests.retry_max")
-MORE_THAN_ONE_PASS = re.compile(r"&&|\|\||(?<!\\);")
+MORE_THAN_ONE_PASS = re.compile(r"&&|\|\||(?<!\\);|\n")
 
 
 def summary_count(lines: list) -> int | None:
@@ -339,6 +350,10 @@ def rerun_plan(project: Project, command: str, cwd: str, output: str) -> tuple:
     stop = next((line for line in lines if INCOMPLETE.search(TASK_LINE.sub("", line))), None)
     if stop is not None:
         return [], f"the output says a run did not finish, or failed outside a test file: {stop.strip()[:80]}"
+    short = next((w for line in lines for m in STACK_MODULES if m.summary_short
+                  and (w := m.summary_short(TASK_LINE.sub("", line)))), "")
+    if short:
+        return [], short
     if MORE_THAN_ONE_PASS.search(command):
         return [], "tests.affected runs more than one command, and a later one may not have run"
     dirs = dirs_for(project, output)
@@ -368,18 +383,25 @@ def rerun_plan(project: Project, command: str, cwd: str, output: str) -> tuple:
     limit = project.config.get("tests", {}).get("retry_max") or RETRY_MAX
     if len(named) > limit:
         return [], f"{len(named)} test files failed, more than tests.retry_max ({limit})"
-    failed_tasks = runs["failed"] if runs else []
-    why = next((w for m in STACK_MODULES if m.retry_blocker and (w := m.retry_blocker(project, command, failed_tasks, dirs))), "")
-    if why:
-        return [], why
     known, here = known_test_files(project), os.path.relpath(cwd, project.root).replace(os.sep, "/")
     files = []
     for name in named:
-        exact = [p for p in known if p == name or (here != "." and p == here + "/" + name)]
-        hits = exact or [p for p in known if p.endswith("/" + name)]
+        # a name with a package folder in front is exact; one as printed may be any file it ends
+        hits = sorted({p for p in known if p == name or p.endswith("/" + name) or (here != "." and p == here + "/" + name)})
         if len(hits) != 1:
             return [], f"{name}: {'no such test file' if not hits else 'more than one test file has that name'}"
         files.append(hits[0])
+    try:
+        groups = group_files(project, files)
+    except PlanError as e:
+        return [], str(e)
+    table = runners(project)
+    commands = [runner_command(project, table[i], c, g) for (i, c), g in groups.items()]
+    failed_tasks = runs["failed"] if runs else []
+    why = next((w for m in STACK_MODULES if m.retry_blocker
+                and (w := m.retry_blocker(project, command, failed_tasks, dirs, lines, commands))), "")
+    if why:
+        return [], why
     return files, ""
 
 
@@ -408,26 +430,27 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
         say(f"– no such test file in the project: {', '.join(missing)}")
     if not files:
         return 1
+    try:
+        groups = group_files(project, files)
+    except PlanError as e:
+        say(str(e))
+        return 1
     with heavy_lock(project, "gate --failed", say) as waited:
         if waited >= 0.1:
             seen["waited"] = round(waited, 1)
-        try:
-            failed = run_test_files(project, files, say, seen["steps"])
-        except PlanError as e:
-            say(str(e))
-            return 1
+        failed = run_test_files(project, groups, say, seen["steps"])
     if failed:
         # The record keeps the code and steps of the gate that went red: this run did not check the rest.
-        output = "\n".join(o for _n, _c, o, _g in failed)
+        still = [f for *_, group in failed for f in group]
         failed = [(n, c, o) for n, c, o, _g in failed]
         try:
             write(os.path.join(gate_dir(project), "last.log"),
                   "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed))
             write(os.path.join(gate_dir(project), "last.json"),
-                  json.dumps({**last, "files": failing_files(output) or wanted}) + "\n")
+                  json.dumps({**last, "files": still}) + "\n")
         except OSError:
             pass
-        say(gate_pointer([n for n, _c in red_steps(last)] or last.get("steps") or [], failing_files(output) or wanted))
+        say(gate_pointer([n for n, _c in red_steps(last)] or last.get("steps") or [], still))
         return 1
     if missing:
         say("– not cleared: a file the gate named is not in the project, so this run did not check all of it")
@@ -551,14 +574,11 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 say(f"  {len(files)} test file{'s' if len(files) > 1 else ''} failed — once more, only "
                     f"{'those' if len(files) > 1 else 'that one'}: {', '.join(files)}")
                 again = time.time()
-                try:
-                    bad = run_test_files(project, files, lambda text: say("  " + text), [], "the failed files")
-                except PlanError as e:
-                    say(f"  {e}")
-                    bad = [("the failed files", "", str(e), files)]
+                bad = run_test_files(project, group_files(project, files), lambda text: say("  " + text), [],
+                                     "the failed files")
                 seen["rerun"] = round(time.time() - again, 1)
                 if bad:
-                    still = [f for _n, _c, _o, group in bad for f in group]
+                    still = [f for *_, group in bad for f in group]
                     done = subprocess.CompletedProcess(done.args, 1, first + "".join(
                         f"\n== {n} · {c}\n{o}" for n, c, o, _g in bad), "")
                 else:

@@ -57,6 +57,8 @@ TASK_LINE = re.compile(r"^([\w@./-]+):([\w:-]+): ")
 SUMMARIES = tuple(re.compile(p) for p in stack_rows("SUMMARIES", "summaries"))
 # What says a run did not finish, or failed outside any test file.
 INCOMPLETE = stack_regex("INCOMPLETE", "incomplete")
+# What a run that ran no test prints, though it may pass.
+NO_TESTS = stack_regex("NO_TESTS", "no_tests")
 # The rule a failed check names on a line of its output — what `pace` counts red gates by (§17). The
 # first pattern a line matches is its rule: every module's precise rows, then its catch-all ones.
 GATE_RULES = tuple(re.compile(p) for p in stack_rows("GATE_RULES", "check_rules") + stack_rows("GATE_RULES_LAST", "check_rules_last"))

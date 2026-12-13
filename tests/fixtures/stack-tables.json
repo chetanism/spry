@@ -360,6 +360,22 @@
      "\\bStartup Error\\b",
      "ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL",
      "\\bnpm (?:ERR!|error) workspace\\b"
+    ],
+    "py": [
+     "^Interrupted: .* during collection",
+     "^_* ERROR collecting\\b"
+    ]
+   }
+  },
+  "NO_TESTS": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "\\bNo test files found\\b",
+     "\\bNo tests found\\b"
+    ],
+    "py": [
+     "\\bno tests ran\\b"
     ]
    }
   }

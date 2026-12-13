@@ -62,13 +62,23 @@ def ts_task_runs(lines: list, task_line) -> dict | None:
 
 
 TS_SCRIPT_NAMED = re.compile(r"\b(?:pnpm|yarn|npm\s+run|npm)\s+(?:-s\s+|--silent\s+)?(?:run\s+)?([\w:.-]+)")
-TS_FILE_RUN = re.compile(r"\b(?:node|tsx|bash|sh)\s+((?:\./)?[\w./-]+\.(?:[mc]?[jt]s|sh))\b")
+# a script run in one package: `pnpm -C apps/web test`, `pnpm --filter web test`, `yarn workspace web test`
+TS_PACKAGE_SCRIPT = re.compile(r"\b(?:pnpm\s+(?:-C|--dir|--filter|-F)[\s=]+|yarn\s+workspace\s+|npm\s+(?:run\s+)?(?:-w|--workspace)[\s=]+)"
+                               r"(\S+)\s+(?:run\s+)?([\w:.-]+)")
+TS_FILE_RUN = re.compile(r"\b(?:node|tsx|bash|sh)\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*((?:\./)?[\w./-]+\.(?:[mc]?[jt]s|sh))\b")
 TS_STRING = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"|`[^`]*`")
-TS_MORE_THAN_ONE = re.compile(r"&&|\|\||(?:^|\s)(?:-r|--recursive|--workspaces|--bail)\b")
+# a second pass, or a run that stops at its first failure
+TS_MORE_THAN_ONE = re.compile(r"&&|\|\||\n|(?:^|\s)(?:-r|--recursive|--workspaces|--bail|-b)(?:\s|=|$)"
+                              r"|\b(?:run-s|run-p|npm-run-all|concurrently)\b")
+TS_COMMANDISH = re.compile(r"^\s*(?:pnpm|npm|npx|yarn|node|turbo|vitest|jest|tsx)\b")
 TS_CODE = (".ts", ".js", ".mjs", ".cjs", ".mts", ".cts")
 TS_CONFIG = re.compile(r"^(?:vitest|vite|jest)\.(?:config|workspace)\.[mc]?[jt]s$")
+TS_CONFIG_FLAG = re.compile(r"(?:^|\s)(?:-c|--config)[\s=]+(\S+)")
 TS_BAIL = re.compile(r"\bbail\s*:(?!\s*(?:0|false)\b)")
 TS_IMPORT = re.compile(r"""\bfrom\s+['"](\.\.?/[^'"]+)['"]""")
+TS_BADGE = re.compile(r"\bFAIL\s+(?:\|[^|\s]+\||[\w.-]+)\s+[^\s:>|]+\.[A-Za-z]{1,5}(?=[\s>:]|$)")
+TS_VITEST_FILES = re.compile(r"\bTest Files\s+(.+?)\s+\((\d+)\)\s*$")
+TS_JEST_SUITES = re.compile(r"\bTest Suites:\s+(.+?)\s*$")
 
 
 def ts_scripts(folder: str) -> dict:
@@ -79,12 +89,76 @@ def ts_scripts(folder: str) -> dict:
     return scripts if isinstance(scripts, dict) else {}
 
 
-def ts_retry_blocker(project, command: str, failed: list, dirs: dict) -> str:
-    """Why a red run may hold a pass that never ran, so rerunning only its failed files would not be
-    the whole run: a second pass after `&&`, a run that stops at the first failure (`-r`, `--bail`, a
-    config's `bail`). Read where it hides: the command, the root scripts and repository files it
-    runs, and — for each task that failed, the only runs that can have stopped early — that
-    package's script and its vitest or jest config. Empty when none is found."""
+def ts_summary_short(line: str) -> str:
+    """Why a summary line shows a run that stopped before its end — a bail, wherever it was set:
+    vitest's `Test Files  1 failed | 1 passed (6)` counts fewer files than its total, jest's
+    `Test Suites: 1 failed, 1 of 6 total` says so. Empty when it adds up, or is no summary."""
+    m = TS_VITEST_FILES.search(line)
+    if m:
+        counted = sum(int(n) for n in re.findall(r"(\d+)\s+(?:failed|passed|skipped|todo)\b", m.group(1)))
+        return "" if counted == int(m.group(2)) else f"vitest counted {counted} of {m.group(2)} test files: the run stopped early"
+    m = TS_JEST_SUITES.search(line)
+    if m and re.search(r"\d+ of \d+ total", m.group(1)):
+        return "jest ran only some of its test files: the run stopped early"
+    return ""
+
+
+def ts_read_imports(project, path: str, budget: set) -> str:
+    """The first `bail` in a config or the repository files it imports, `vitest.shared.ts` say."""
+    todo = [path]
+    while todo:
+        path = todo.pop()
+        if path in budget or len(budget) >= 30:
+            continue
+        budget.add(path)
+        try:
+            text = read(path)
+        except OSError:
+            return f"{os.path.relpath(path, project.root)} could not be read"
+        if TS_BAIL.search(text):
+            return f"{os.path.relpath(path, project.root)} sets bail: a run stops at its first failure"
+        for rel in TS_IMPORT.findall(text):
+            base = os.path.normpath(os.path.join(os.path.dirname(path), rel))
+            for candidate in (base, base + ".ts", base + ".mts", base + ".js", base + ".mjs"):
+                if candidate.startswith(project.root + os.sep) and os.path.isfile(native(candidate)):
+                    todo.append(candidate)
+                    break
+    return ""
+
+
+def ts_folder_blocker(project, folder: str, script: str, where: str) -> str:
+    """A package's script and the configs it runs with: its `-c` file, its vitest or jest config,
+    and a `jest.bail` in its package.json."""
+    here = os.path.join(project.root, folder)
+    if re.search(r"(?<!\\);", script) or TS_MORE_THAN_ONE.search(script):
+        return f"{where} runs more than one pass, or stops at the first failure: {script.strip()[:80]}"
+    try:
+        manifest = json.loads(read(os.path.join(here, "package.json")))
+    except (OSError, ValueError):
+        manifest = {}
+    jest = manifest.get("jest") if isinstance(manifest, dict) else None
+    if isinstance(jest, dict) and jest.get("bail"):
+        return f"{where}: package.json sets jest's bail"
+    named = [os.path.normpath(os.path.join(here, c)) for c in TS_CONFIG_FLAG.findall(script)]
+    try:
+        found = [os.path.join(here, f) for f in sorted(os.listdir(native(here))) if TS_CONFIG.match(f)]
+    except OSError:
+        found = []
+    budget = set()
+    for path in named + found:
+        why = ts_read_imports(project, path, budget)
+        if why:
+            return why
+    return ""
+
+
+def ts_retry_blocker(project, command: str, failed: list, dirs: dict, lines: list, commands: list) -> str:
+    """Why a red run may hold a pass that never ran, or a rerun may not run what failed: a second pass
+    after `&&`, a run that stops at its first failure (`-r`, `--bail`, a config's `bail`), a file that
+    failed in one vitest project rerun by a runner pinned to `--project`. Reads the command, the root
+    and package scripts and repository files it runs, each failed task's package script and config,
+    and the root config when no task runner ran. It cannot read every wrapper: setting
+    `tests.retry_files` vouches for the rest. Empty when none is found."""
     root, seen, todo = ts_scripts(project.root), set(), [("tests.affected", command, 0)]
     while todo:
         where, text, depth = todo.pop()
@@ -92,10 +166,20 @@ def ts_retry_blocker(project, command: str, failed: list, dirs: dict) -> str:
             return f"{where} is a shell script: spry cannot tell whether it runs one pass"
         code = where.endswith(TS_CODE)
         for part in ([t[1:-1] for t in TS_STRING.findall(text)] if code else [text]):   # in code, only its strings run
-            if TS_MORE_THAN_ONE.search(part) or (not code and re.search(r"(?<!\\);", part)):
+            commandish = not code or TS_COMMANDISH.search(part)
+            if TS_MORE_THAN_ONE.search(part) or (commandish and re.search(r"(?<!\\);", part)):
                 return f"{where} runs more than one pass, or stops at the first failure: {part.strip()[:80]}"
             if depth >= 4:
                 continue
+            for package, name in TS_PACKAGE_SCRIPT.findall(part):
+                folder = dirs.get(package) or (package if os.path.isfile(native(os.path.join(project.root, package, "package.json"))) else
+                                               next((d for n, d in ts_package_dirs(project).items() if n == package or n.endswith("/" + package)), None))
+                if folder is None:
+                    return f"{where} runs `{name}` in {package}, which spry cannot find"
+                script = ts_scripts(os.path.join(project.root, folder)).get(name)
+                why = ts_folder_blocker(project, folder, str(script or ""), f"{package}'s `{name}` script")
+                if why:
+                    return why
             for name in TS_SCRIPT_NAMED.findall(part):
                 if name in root and "script " + name not in seen:
                     seen.add("script " + name)
@@ -109,34 +193,18 @@ def ts_retry_blocker(project, command: str, failed: list, dirs: dict) -> str:
         folder = dirs.get(package)
         if folder is None:
             return f"{package}: no package.json names it"
-        here = os.path.join(project.root, folder)
-        script = ts_scripts(here).get(task)
+        script = ts_scripts(os.path.join(project.root, folder)).get(task)
         if not isinstance(script, str):
             return f"{package} has no `{task}` script spry can read"
-        if re.search(r"(?<!\\);", script) or TS_MORE_THAN_ONE.search(script):
-            return f"{package}'s `{task}` script runs more than one pass, or stops at the first failure: {script[:80]}"
-        try:
-            configs = [os.path.join(here, f) for f in sorted(os.listdir(native(here))) if TS_CONFIG.match(f)]
-        except OSError:
-            configs = []
-        read_ones = set()
-        while configs:   # a config and the files it imports from the repository, `vitest.shared.ts` say
-            path = configs.pop()
-            if path in read_ones or len(read_ones) >= 20:
-                continue
-            read_ones.add(path)
-            try:
-                text = read(path)
-            except OSError:
-                return f"{package}: {os.path.relpath(path, project.root)} could not be read"
-            if TS_BAIL.search(text):
-                return f"{os.path.relpath(path, project.root)} sets bail: a run stops at its first failure"
-            for rel in TS_IMPORT.findall(text):
-                base = os.path.normpath(os.path.join(os.path.dirname(path), rel))
-                for candidate in (base, base + ".ts", base + ".mts", base + ".js", base + ".mjs"):
-                    if candidate.startswith(project.root + os.sep) and os.path.isfile(native(candidate)):
-                        configs.append(candidate)
-                        break
+        why = ts_folder_blocker(project, folder, script, f"{package}'s `{task}` script")
+        if why:
+            return why
+    if not failed:   # one run from the root: the root config, and a `-c` the command names
+        why = ts_folder_blocker(project, "", command, "tests.affected")
+        if why:
+            return why
+    if any(TS_BADGE.search(line) for line in lines) and any("--project" in c for c in commands):
+        return "a file failed in one vitest project, and its falsify runner picks a project with --project"
     return ""
 
 
@@ -192,6 +260,8 @@ STACK_MODULES.append(StackModule(
     hints={"related": ("npx vitest related --run {files}",), "list": ("vitest list {files}",)},
     # what a red run prints once per run, with the failed test files it counts: vitest, jest
     summaries=(r"\bTest Files\s+(\d+) failed", r"\bTest Suites:\s+(\d+) failed"),
+    # what a run that ran no test file prints, though it may exit 0
+    no_tests=(r"\bNo test files found\b", r"\bNo tests found\b"),
     # what says a run did not finish, or failed outside any file: vitest's unhandled errors, a coverage
     # threshold, a config that would not load; pnpm `-r` and npm workspaces stopping at the first failure
     incomplete=(r"\bUnhandled Errors?\b", r"^\s*Errors\s+\d+ errors?\b", r"\bERROR: Coverage\b",
@@ -202,4 +272,5 @@ STACK_MODULES.append(StackModule(
     package_dirs=ts_package_dirs,
     task_runs=ts_task_runs,
     retry_blocker=ts_retry_blocker,
+    summary_short=ts_summary_short,
 ))

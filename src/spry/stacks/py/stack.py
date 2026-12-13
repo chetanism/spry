@@ -13,7 +13,10 @@ STACK_MODULES.append(StackModule(
     ),
     # a test module that would not import, which unittest counts as an error
     broken=(r"unittest\.loader\._FailedTest", r"Failed to import test module"),
-    failing_file=(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)",),   # `ERROR path` for one that would not load
+    failing_file=(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)",),
+    # a collection error stops pytest's whole session; it ran no test of any file
+    incomplete=(r"^Interrupted: .* during collection", r"^_* ERROR collecting\b"),
+    no_tests=(r"\bno tests ran\b",),   # `ERROR path` for one that would not load
     # `path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`
     ran_file=(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)",
               r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"),
