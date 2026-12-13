@@ -1,0 +1,17 @@
+# A line of a red check's output, then a tab, then the rule 0.121.1's GATE_RULES names on it ('-' for none).
+  error unicorn(no-array-sort): Do not sort	unicorn(no-array-sort)
+  × eslint(no-var): Unexpected var	eslint(no-var)
+src/a.ts(3,1): error TS2741: Property	TS2741
+  3:7  error  Unexpected var, use let or const instead  no-var	no-var
+  3:7  error  Missing return type  @typescript-eslint/explicit-function-return-type	@typescript-eslint/explicit-function-return-type
+a.py:1:1: F401 'os' imported but unused	F401
+F401 [*] `os` imported but unused	F401
+src/x.py:4:2: E501 line too long	E501
+a.py:3: error: Incompatible types in assignment  [assignment]	assignment
+app/a.ts:1:1 lint/style/noVar ━━━	lint/style/noVar
+src/lint/rules/check.py:3:1: F401 'os' imported	F401
+src/lint/rules/check.py:3: error: Name "x" is not defined  [name-defined]	name-defined
+lint/suspicious/noExplicitAny  src/lint/style/a.py:1:1: W291	W291
+F811 [*] redefinition in src/lint/a/b.py	F811
+nothing here	-
+error: something without a rule	-
