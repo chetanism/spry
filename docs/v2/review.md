@@ -1703,6 +1703,31 @@ stack modules (0.122.0), then 4a.
 - **Not verified:** Git Bash rewriting a test name that starts with `/` into a Windows path when
   falsify runs tests by name; warm on Windows stays off.
 
+### 0.122.0, stack modules, as built
+
+#127, shipped 2026-12-13, from `proposals/stack-modules.md` revision 3, with connect's
+contribution #126.
+
+| Entry | What |
+|---|---|
+| CH-170 | taken with the tool: a PR body over 60,000 bytes folds its falsify table — *For the reviewer* counts the rows the base branch misses too and names up to 50 others; from #126, as contributed, plus a heading with a trailing space |
+| CH-171 | taken with the tool: core (`stack.py`, `joined.py`) and `stacks/{ts,py,go,rust,ruby}/stack.py`; `joined.py` joins the rows under today's names in module order, biome in `check_rules_last`; pnpm's worktree rules are the `ts` hooks `borrow` and `parallel_blocker`; the vitest driver is `stacks/ts/vitest-driver.mjs`, embedded as `TS_FILES`; profiles `ts.md`, `py.md` |
+| CH-172 | offered: setup topic i reads each profile a project uses, one falsify runner per stack's test files; the deploy-exclusion row and the CI template's setup steps per stack |
+
+- **Numbers moved:** the proposal's CH-167 and CH-168 went to 0.121.0's warm trials.
+- **Proof that nothing changes:** `tests/fixtures/stack-tables.json`, tied to 0.121.1's compiled
+  patterns in the first commit, then compared row by row (sets where order can't change an answer,
+  sequences for `RAN_FILE`, `FAILING_FILE`, `GATE_RULES`, `NAME_FORMAT` and warm's extensions);
+  `gate-rules.txt` with lines two rules both match; pace's sorting of 21 commands; the CLI snapshot
+  unchanged. The review compared both builds side by side and found no difference.
+- **Count:** code lines in core naming a tool, 66 before (39 in the driver), 0 after; `test_stack.py`
+  fails when one comes back. The tool grew 196 lines.
+- **Different from the proposal:** steps 2–6 landed as one commit; warm's `WARM_SPAWNS` and lcov
+  reading stay core (language syntax and a generic format); a patch hunk in the embedded driver is
+  still attributed to `stacks/ts/stack.py`.
+- **Next:** affected tests (`proposals/affected-tests.md`, revision 3) as 0.123.0, reviewed first
+  against this module layout; then 4a.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
