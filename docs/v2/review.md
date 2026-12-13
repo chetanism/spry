@@ -1728,6 +1728,37 @@ contribution #126.
 - **Next:** affected tests (`proposals/affected-tests.md`, revision 3) as 0.123.0, reviewed first
   against this module layout; then 4a.
 
+### 0.123.0, the affected tests' retry, as built
+
+#128, shipped 2026-12-13, from `proposals/affected-tests.md` revision 4. A plan-item review against
+0.122.0's modules came first (4 Blockers, 5 Shoulds); its Blockers on C deferred C.
+
+| Entry | What |
+|---|---|
+| CH-173 | taken with the tool: `RAN_FILE` reads vitest's colour-stripped project badge; a line under a task runner's `@pkg:task: ` prefix gets the package's folder in front of its path (`TASK_LINE` in core, the `ts` hook `package_dirs`), in `picked`, `last.json` and the gate's last line |
+| CH-174 | offered, opt-in `tests.retry_files` (`tests.retry_max`, 8): `rerun_plan` decides a red affected run provably finished; `run_test_files` reruns only the named files through their falsify runners; anything else takes `tests.retry`, and the gate says why; pace gains *Rescued by a retry* and two measures, reruns and their seconds |
+
+- **What "provably finished" is:** no `incomplete` marker (each module's rows); every summary adds up
+  to its total (the `ts` hook `summary_short`: vitest's `(T)`, jest's `X of Y total`), which catches
+  a bail wherever it was set; with a task runner (`ts` hook `task_runs`), its totals account for
+  every task and each failed task's summary counts the files it names; without one, the summaries'
+  counts equal the files named; each name is one test file a falsify runner takes; and the `ts` hook
+  `retry_blocker` finds no second pass or bail in the command, the root and package scripts it
+  names, the strings of a file it runs, a failed package's script, its `-c` file, its configs and
+  what they import, or `package.json`'s `jest.bail`. The py module declares no summary: pytest
+  counts tests, not files. A rerun passes only if it ran every file it was given.
+- **Review at close:** 1 Blocker (a bail left a summary short, read as finished — the `summary_short`
+  check), 8 Shoulds, 5 Nits, all fixed with tests; `run_test_files` now judges `gate --failed` the same
+  way, so a runner that matched nothing passes nothing there too.
+- **Different from the proposal:** C, the choice by file, is not built. connect's CI runs no tests,
+  so `merge-ready` never runs the gate and "the rest at every merge" would never run; connect's turbo
+  `globalDependencies` reach every test without an import; turbo's cache on later gates was not
+  counted. Before C: rerun the replay with those counted, and add merge enforcement while the trial
+  is on. CH-173 and CH-174 share their commits, not one commit each.
+- **For the pilots:** pulse-v2 turns A on only after dropping `&& pnpm test:statements` from
+  `scripts/keep-first-run.ts` (to `tests.always`); until then the gate says why and keeps today's retry.
+- **Next:** 4a, with #91's second half; C after its re-measure.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
