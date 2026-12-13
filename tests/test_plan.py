@@ -527,7 +527,7 @@ class PrBody(Base):
                 [f"| b{n} | {pad} | S-1/AC-1 | survived — survived at main too |" for n in range(30)] +
                 [f"| s{n} | {pad} | S-1/AC-1 | survived — logged only |" for n in range(60)])
         table = "| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + "\n".join(rows)
-        text = slice_("SL-1").replace("### Plan", "### Plan\n\n- x\n\n## Close summary\n\n### Falsify\n\n"
+        text = slice_("SL-1").replace("### Plan", "### Plan\n\n- x\n\n## Close summary\n\n### Falsify \n\n"
                                       + table + "\n\n### After\n\n- kept")
         t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): text})
         body = spry.pr_body(t.project(), "SL-1")
@@ -535,7 +535,7 @@ class PrBody(Base):
         self.assertIn("- **Falsify:** 150 of 240 caught\n  - 30 survived on the base branch too", body)
         self.assertIn("  - `s49` — survived — logged only\n  - and 10 more not caught, in the slice file", body)
         self.assertNotIn("`s50`", body)
-        self.assertIn("### Falsify\n\n- 240 rows, too many for a PR body", body)
+        self.assertIn("### Falsify\n\n- 240 rows, left out of a body too long to hold them", body)
         self.assertNotIn(pad, body)
         self.assertIn("### After\n\n- kept", body)
         small = text.replace(table, "| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + "\n".join(rows[-3:]))

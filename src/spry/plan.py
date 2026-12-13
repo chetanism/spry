@@ -1128,9 +1128,9 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     rows = falsify_table(item)
     if len(whole.encode("utf-8")) <= PR_BODY_MAX or not rows:
         return whole
-    note = (f"### Falsify\n\n- {len(rows)} rows, too many for a PR body: the counts are under "
+    note = (f"### Falsify\n\n- {len(rows)} rows, left out of a body too long to hold them: the counts are under "
             f"*For the reviewer*, the table in `{project.rel(item.doc)}`\n\n")
-    body = re.sub(r"^### Falsify\n.*?(?=^#{2,3} |\Z)", lambda _m: note, body, flags=re.S | re.M).strip()
+    body = re.sub(r"^### Falsify[ \t]*\n.*?(?=^#{2,3} |\Z)", lambda _m: note, body, flags=re.S | re.M).strip()
     return f"{head}{reviewer_page(project, item, base, fold=True)}{body}\n"
 
 

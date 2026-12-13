@@ -18,7 +18,9 @@ def stack_regex(table: str, field: str, generic=(), whole=False):
 
 
 def stack_pace(field: str) -> tuple:
-    return tuple(word for m in STACK_MODULES for word in m.pace.get(field, ()))
+    words = tuple(word for m in STACK_MODULES for word in m.pace.get(field, ()))
+    STACK_ROWS["PACE_" + field.upper()] = list(words)
+    return words
 
 
 # A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
@@ -62,11 +64,10 @@ PACE_TEST_HEADS = stack_pace("test_heads")
 PACE_PACKAGE_TEST = stack_pace("package_test")
 PACE_FAST_TOOLS = stack_pace("fast_tools")
 PACE_PACKAGE_FAST = stack_pace("package_fast")
-STACK_ROWS["PACE_RUNNERS"] = sorted(PACE_RUNNERS)
 
 WARM_IMPORT_EXTENSIONS = tuple(ext for m in STACK_MODULES for ext in m.warm.get("extensions", ()))
 WARM_NO_BREAKER = tuple(ext for m in STACK_MODULES for ext in m.warm.get("no_breaker", ()))
-WARM_IMPORT_STRIP = tuple(m.warm["strip"] for m in STACK_MODULES if m.warm.get("strip"))
+WARM_IMPORT_STRIP = tuple(tuple(m.warm["strip"]) for m in STACK_MODULES if m.warm.get("strip"))
 STACK_ROWS["WARM_IMPORT_EXTENSIONS"], STACK_ROWS["WARM_NO_BREAKER"] = list(WARM_IMPORT_EXTENSIONS), list(WARM_NO_BREAKER)
 
 # Example commands a message gives, by kind: `related`, `list`.

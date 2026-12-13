@@ -43,7 +43,7 @@ def embedded(stack: str) -> str:
         literal = 'r"""' + text + '"""'
         try:
             same = ast.literal_eval(literal) == text
-        except SyntaxError:
+        except (SyntaxError, ValueError):
             same = False
         if not same:
             raise SystemExit(f"src/spry/stacks/{stack}/{name} cannot be embedded as a raw string: "
@@ -52,16 +52,23 @@ def embedded(stack: str) -> str:
     return f"{stack.upper()}_FILES = {{\n" + "".join(rows) + "}\n\n\n"
 
 
-def stray_names(stack: str) -> list:
+def stray_names(stack: str, text: str | None = None) -> list:
     """Top-level names a stack module defines without its prefix."""
-    tree = ast.parse(read_text(os.path.join(SOURCE, "stacks", stack, "stack.py")))
-    names = []
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-            names.append(node.name)
-        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-            for target in (node.targets if isinstance(node, ast.Assign) else [node.target]):
-                names += [n.id for n in ast.walk(target) if isinstance(n, ast.Name)]
+    tree = ast.parse(text if text is not None else read_text(os.path.join(SOURCE, "stacks", stack, "stack.py")))
+    names, scopes = [], (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.ListComp, ast.SetComp,
+                         ast.DictComp, ast.GeneratorExp)
+
+    def visit(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.append(child.name)
+            elif isinstance(child, (ast.Import, ast.ImportFrom)):
+                names.extend((a.asname or a.name).split(".")[0] for a in child.names)
+            elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                names.append(child.id)
+            if not isinstance(child, scopes):
+                visit(child)
+    visit(tree)
     return [n for n in names if not (n.startswith(stack.upper() + "_") or n.startswith(stack + "_"))]
 
 

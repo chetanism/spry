@@ -435,4 +435,5 @@ Format:
 - CH-171 · Stack modules — what spry knows of each stack's test runners, linters and package
   managers lives in one module per stack (`ts`, `py`, `go`, `rust`, `ruby`), and core names none;
   nothing a project sees changes, and the profiles, which aren't vendored, take their modules'
-  names (`ts.md`, `py.md`).
+  names (`ts.md`, `py.md`); a saved patch to one of the moved tables stops `patch apply` with a
+  conflict, to be redone in `stacks/<name>/stack.py` or `joined.py`.

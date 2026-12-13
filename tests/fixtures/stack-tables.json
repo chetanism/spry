@@ -273,6 +273,72 @@
      "pytest"
     ]
    }
+  },
+  "PACE_PACKAGE_HEADS": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "npx",
+     "pnpm",
+     "npm",
+     "yarn",
+     "bunx"
+    ]
+   }
+  },
+  "PACE_STRIP_HEADS": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "npx"
+    ]
+   }
+  },
+  "PACE_TEST_HEADS": {
+   "order": false,
+   "rows": {
+    "go": [
+     "go"
+    ],
+    "rust": [
+     "cargo"
+    ]
+   }
+  },
+  "PACE_PACKAGE_TEST": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "vitest",
+     "jest",
+     "playwright"
+    ]
+   }
+  },
+  "PACE_FAST_TOOLS": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "tsc",
+     "eslint",
+     "prettier",
+     "biome"
+    ],
+    "py": [
+     "ruff",
+     "mypy"
+    ]
+   }
+  },
+  "PACE_PACKAGE_FAST": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "tsc",
+     "eslint",
+     "prettier"
+    ]
+   }
   }
  },
  "LINE_PREFIX": "^(?:[\\w@./-]+:[\\w:-]+: |[\\w.-]+\\s+\\| )?",
@@ -288,5 +354,11 @@
    "vitest list {files}",
    "pytest --collect-only -q {files}"
   ]
- }
+ },
+ "WARM_IMPORT_STRIP": [
+  [
+   "\\.[mc]?js$",
+   3
+  ]
+ ]
 }

@@ -432,7 +432,9 @@ more of the last 400 gates — so the code is written to them.</p>
 <h3 id="pr-body">pr-body</h3>
 <p>A slice's pull request body: <em>For the reviewer</em> first (covered criteria in words, criteria
 changed, falsify gaps, manual checks due), then the work order and close summary. The PR body is always
-copied from the slice file, never edited by hand.</p>
+copied from the slice file, never edited by hand. A body over 60,000 bytes folds its falsify table:
+<em>For the reviewer</em> counts the rows the base branch misses too and names up to 50 others not
+caught, and the full table stays in the slice file.</p>
 <pre><code>spry pr-body [--base BASE] slice</code></pre>
 <p><code>--base BASE</code> — the ref the PR merges into, to show criteria the branch changed.</p>
 
