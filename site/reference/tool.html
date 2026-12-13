@@ -87,7 +87,8 @@ run in another worktree to finish.</p>
   it starts (<code>→ affected tests · usually 3m20s</code>) and ends. The usual time is the median of
   that step's last five green runs in the step log; a step never timed green gets none.</li>
   <li>With <code>tests.retry</code> set, affected tests that fail on a timeout run once more with no
-  parallelism. A real failure fails both runs.</li>
+  parallelism. With <code>tests.retry_files</code>, a red run that provably finished reruns only the
+  files it named. A real failure fails both runs.</li>
   <li><code>--fast</code> — <code>check</code> and the fast checks only, no tests; stamps nothing. Each
   <code>fix</code> in <code>checks.fast</code> runs first on the files changed since <code>HEAD</code>,
   and the files it changed are named. Used for each change while building.</li>

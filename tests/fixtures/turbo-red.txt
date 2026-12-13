@@ -1,0 +1,36 @@
+$ node scripts/test-affected.ts --continue
+• turbo 2.10.12
+
+   • Packages in scope: @pulse/db, @pulse/platform, @pulse/ui
+   • Running test in 3 packages
+   • Remote caching disabled, using shared worktree cache
+
+@pulse/db:typecheck: cache hit, replaying logs 35935fdcf79023f6
+@pulse/ui:test:  ✓  unit  src/closure.test.tsx (4 tests) 339ms
+@pulse/ui:test:  Test Files  36 passed (36)
+@pulse/ui:test:       Tests  513 passed (513)
+@pulse/db:test:  ✓  unit  src/tenancy.test.ts (9 tests) 1200ms
+@pulse/db:test:  Test Files  19 passed (19)
+@pulse/platform:test:  ❯  unit  src/restriction.test.tsx (6 tests | 1 failed) 3750ms
+@pulse/platform:test:      × [T-197] puts Lift the restriction last in the drawer's footer 67ms
+@pulse/platform:test:  ❯  unit  src/closure.test.tsx (6 tests | 1 failed) 3673ms
+@pulse/platform:test:  ✓  unit  src/suspend.test.tsx (3 tests) 812ms
+@pulse/platform:test: ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+@pulse/platform:test:  FAIL   unit  src/closure.test.tsx > the Close drawer (T-197) > [T-197] puts Close in the footer
+@pulse/platform:test: AssertionError: expected <div …(2)>…(2)</div> to have a length of 3 but got 4
+@pulse/platform:test:  ❯ src/closure.test.tsx:117:29
+@pulse/platform:test:  FAIL   unit  src/restriction.test.tsx > the Restrict drawer (T-197) > [T-197] puts Lift last
+@pulse/platform:test:  ❯ src/restriction.test.tsx:117:38
+@pulse/platform:test:  Test Files  2 failed | 11 passed (13)
+@pulse/platform:test:       Tests  2 failed | 140 passed (142)
+@pulse/platform:test: [ELIFECYCLE] Test failed. See above for more details.
+@pulse/platform#test:  WARNING  command finished with error, but continuing...
+@pulse/platform#test:  ERROR  command (apps/platform) pnpm run test exited (1)
+
+ Tasks:    6 successful, 7 total
+Cached:    3 cached, 7 total
+  Time:    2m1.427s 
+Failed:    @pulse/platform#test
+
+ ERROR  run failed: command  exited (1)
+[ELIFECYCLE] Command failed with exit code 1.

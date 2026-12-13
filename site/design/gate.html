@@ -94,6 +94,23 @@ by default matching "timed out", "timeout" or "ETIMEDOUT") run once more, quietl
 parallelism. A machine under load is not a red gate; a real failure fails both runs. So the agent never
 re-runs the gate to get past a timeout.</p>
 
+<h3>Rerunning only the files that failed</h3>
+<p>With <code>tests.retry_files</code> on, a red affected run reruns only the test files it named, once,
+whatever the failure, so a flaky test costs seconds instead of the whole run again. It does this only
+when the output proves the run finished:</p>
+<ul>
+  <li>the runner's summary counts as many failed files as it names (with turbo, for every task that
+  failed, and turbo's totals account for every task);</li>
+  <li>nothing says a run stopped early or failed outside a file: an unhandled error, a coverage
+  threshold, a config that would not load, or pnpm stopping at the first package;</li>
+  <li>no second pass or bail hides in the command, in the scripts it runs, or in a failed package's
+  script or vitest config.</li>
+</ul>
+<p>Anything else takes the timeout retry above, and the gate says why. A file that fails again keeps the
+gate red. pytest counts failed tests, not files, so a pytest red always takes the timeout retry.
+<code>/spry:pace</code> lists the files a rerun rescued twice or more under <em>Rescued by a retry</em>:
+those are the flaky tests to fix.</p>
+
 <h3>Several sessions on one machine</h3>
 <p>Two or three sessions in separate worktrees can start their gates in the same minute. On a laptop that
 fills the memory, tests time out, and the gates are run again. With <code>checks.lock: true</code>, only one

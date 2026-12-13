@@ -1,0 +1,129 @@
+"""The affected tests' retry of only the files that failed (`tests.retry_files`), and the step log's
+package-qualified paths. Lines taken from a real red pulse-v2 run under turbo (fixtures/turbo-red.txt).
+`python3 tests/test_spry.py` runs every file."""
+from common import *  # noqa: F401,F403
+
+RED = open(os.path.join(HERE, "fixtures", "turbo-red.txt"), encoding="utf-8").read()
+CLOSURE, RESTRICTION = "apps/platform/src/closure.test.tsx", "apps/platform/src/restriction.test.tsx"
+
+
+class RetryFiles(unittest.TestCase):
+    def tree(self, platform_script="vitest run", files=None):
+        config = {"main_branch": "main", "tests": {"match": ["**/*.test.ts", "**/*.test.tsx"], "retry_files": True}}
+        t = Tree({"spry/spry.config.json": json.dumps(config),
+                  "package.json": json.dumps({"name": "pulse", "scripts": {"test:affected": "turbo run test --continue"}}),
+                  "apps/platform/package.json": json.dumps({"name": "@pulse/platform", "scripts": {"test": platform_script}}),
+                  "packages/ui/package.json": json.dumps({"name": "@pulse/ui", "scripts": {"test": "vitest run"}}),
+                  "packages/db/package.json": json.dumps({"name": "@pulse/db", "scripts": {"test": "vitest run"}}),
+                  CLOSURE: "x", RESTRICTION: "x", "apps/platform/src/suspend.test.tsx": "x",
+                  "packages/ui/src/closure.test.tsx": "x", "packages/db/src/tenancy.test.ts": "x", **(files or {})})
+        self.addCleanup(rmtree, t.root, True)
+        subprocess.run(["git", "init", "-q", t.root], check=True)
+        subprocess.run(["git", "-C", t.root, "add", "-A"], check=True)
+        return t.project()
+
+    def plan(self, project, output=RED, command="pnpm test:affected"):
+        return spry.rerun_plan(project, command, project.root, output)
+
+    def test_a_finished_turbo_run_reruns_its_failed_files_with_their_package_folders(self):
+        self.assertEqual(self.plan(self.tree()), ([CLOSURE, RESTRICTION], ""))
+
+    def test_a_task_runner_whose_totals_do_not_add_up_takes_today_s_path(self):
+        files, why = self.plan(self.tree(), RED.replace("6 successful, 7 total", "6 successful, 8 total"))
+        self.assertEqual((files, why), ([], "the task runner's totals do not account for every task"))
+        files, why = self.plan(self.tree(), RED.replace(" Tasks:    6 successful, 7 total\n", ""))
+        self.assertEqual(files, [], "prefixed lines with no totals: a cancelled task would be invisible")
+
+    def test_a_failed_task_whose_summary_counts_more_files_than_it_names_takes_today_s_path(self):
+        files, why = self.plan(self.tree(), RED.replace("Test Files  2 failed | 11", "Test Files  3 failed | 10"))
+        self.assertEqual((files, why), ([], "@pulse/platform#test counts 3 failed test files and names 2"))
+        killed = "\n".join(line for line in RED.split("\n") if "Test Files  2 failed" not in line)
+        self.assertIn("printed no summary", self.plan(self.tree(), killed)[1], "a task killed mid-run prints none")
+
+    def test_an_error_outside_any_file_takes_today_s_path(self):
+        for marker in ("⎯⎯⎯ Unhandled Errors ⎯⎯⎯", "   Errors  1 error", "ERROR: Coverage for lines (79%) does not meet",
+                       " ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @pulse/ui@ test: `vitest run`"):
+            with self.subTest(marker):
+                files, why = self.plan(self.tree(), RED + "@pulse/platform:test: " + marker + "\n")
+                self.assertEqual(files, [])
+                self.assertIn("did not finish", why)
+
+    def test_a_second_pass_where_it_hides_takes_today_s_path(self):
+        self.assertIn("more than one command", self.plan(self.tree(), command="pnpm a && pnpm b")[1])
+        self.assertIn("@pulse/platform's `test` script runs more than one pass",
+                      self.plan(self.tree("vitest run --project unit && vitest run --project integration"))[1])
+        project = self.tree(files={"package.json": json.dumps({"scripts": {"test:affected": "turbo run test; pnpm x"}})})
+        self.assertIn("script test:affected runs more than one pass", self.plan(project)[1], "a root script it names")
+        project = self.tree(files={"scripts/first.ts": "const DEFAULT = 'pnpm test:affected --continue && pnpm stmts';\n"
+                                                       "if (a && b) run(DEFAULT);\n"})
+        self.assertIn("scripts/first.ts runs more than one pass", self.plan(project, command="node scripts/first.ts")[1])
+        project = self.tree(files={"scripts/first.ts": "if (a && b) run('pnpm test:affected --continue');\n"})
+        self.assertEqual(self.plan(project, command="node scripts/first.ts")[1], "", "code outside a string is not a command")
+
+    def test_a_bail_in_a_failed_package_s_config_or_what_it_imports_takes_today_s_path(self):
+        project = self.tree(files={"apps/platform/vitest.config.ts": "import shared from '../../vitest.shared.ts'\n",
+                                   "vitest.shared.ts": "export default { test: { bail: 1 } }\n"})
+        self.assertIn("vitest.shared.ts sets bail", self.plan(project)[1])
+        project = self.tree(files={"apps/platform/vitest.config.ts": "export default { test: { bail: 0 } }\n"})
+        self.assertEqual(self.plan(project)[1], "", "bail: 0 never stops a run")
+        project = self.tree(files={"packages/ui/vitest.config.ts": "export default { test: { bail: 1 } }\n"})
+        self.assertEqual(self.plan(project)[1], "", "a package that passed ran to its end, bail or not")
+
+    def test_without_a_task_runner_the_summaries_must_count_every_named_file(self):
+        project = self.tree()
+        one = " ❯ src/a.test.ts (2 tests | 1 failed)\n FAIL  apps/platform/src/closure.test.tsx > x\n Test Files  1 failed | 4 passed (5)\n"
+        self.assertEqual(self.plan(project, one, "pnpm vitest run"), ([CLOSURE], ""))
+        self.assertIn("count 2 failed test files and the output names 1",
+                      self.plan(project, one.replace("1 failed |", "2 failed |"), "pnpm vitest run")[1])
+        pytest = "FAILED tests/test_a.py::test_x - boom\n===== 1 failed, 3 passed in 0.2s =====\n"
+        self.assertEqual(self.plan(project, pytest, "pytest")[1], "no summary counts the failed test files",
+                         "pytest counts tests, not files: the py module declares no summary")
+
+    def test_a_name_that_is_not_one_test_file_takes_today_s_path(self):
+        project = self.tree()
+        bare = " FAIL  src/closure.test.tsx > x\n Test Files  1 failed | 4 passed (5)\n"
+        self.assertEqual(self.plan(project, bare, "pnpm vitest run")[1],
+                         "src/closure.test.tsx: more than one test file has that name")
+        gone = " FAIL  src/gone.test.tsx > x\n Test Files  1 failed (1)\n"
+        self.assertEqual(self.plan(project, gone, "pnpm vitest run")[1], "src/gone.test.tsx: no such test file")
+
+    def test_more_failed_files_than_retry_max_takes_today_s_path(self):
+        project = self.tree()
+        project.config["tests"]["retry_max"] = 1
+        self.assertEqual(self.plan(project)[1], "2 test files failed, more than tests.retry_max (1)")
+
+
+class Rescued(unittest.TestCase):
+    def test_pace_names_the_files_a_rerun_rescued_twice_or_more(self):
+        def gate(*files):
+            return {"steps": [], "rerun": 3.0, "rescued": list(files)}
+        chosen = [{"id": "SL-1", "gates": [gate("a.test.ts"), gate("a.test.ts", "b.test.ts")]},
+                  {"id": "SL-2", "gates": [gate("a.test.ts"), {"steps": [], "rerun": 2.0}]}]
+        rows = spry.pace_rescued(chosen)
+        self.assertIn("## Rescued by a retry", rows)
+        self.assertIn("of 4 such reruns", rows[3])
+        self.assertEqual([r for r in rows if r.startswith("| `")], ["| `a.test.ts` | 3 | 2 |"], "b.test.ts once: not yet a pattern")
+        self.assertEqual(spry.pace_rescued([{"id": "SL-1", "gates": [{"steps": []}]}]), [])
+
+
+class PackagePaths(unittest.TestCase):
+    def test_a_task_s_paths_carry_its_package_folder_and_namesakes_stay_apart(self):
+        dirs = {"@pulse/platform": "apps/platform", "@pulse/ui": "packages/ui"}
+        self.assertEqual(spry.failing_files(RED, dirs), [CLOSURE, RESTRICTION])
+        ran = spry.ran_files(RED, dirs)
+        self.assertEqual(ran["packages/ui/src/closure.test.tsx"], 0.3)
+        self.assertEqual(ran[CLOSURE], 3.7, "the badge `unit`, colour stripped, is read")
+        self.assertIn("src/tenancy.test.ts", ran, "a package no manifest names keeps the path it printed")
+        self.assertEqual(spry.failing_files(RED), ["src/closure.test.tsx", "src/restriction.test.tsx"], "no dirs: as printed")
+
+    def test_the_ts_module_maps_package_names_to_folders_from_git(self):
+        t = Tree({"package.json": '{"name": "root"}', "apps/web/package.json": '{"name": "@x/web"}',
+                  "apps/web/node_modules/dep/package.json": '{"name": "dep"}', "bad/package.json": "{"})
+        self.addCleanup(rmtree, t.root, True)
+        subprocess.run(["git", "init", "-q", t.root], check=True)
+        subprocess.run(["git", "-C", t.root, "add", "-A", "-f"], check=True)
+        self.assertEqual(spry.ts_package_dirs(unittest.mock.Mock(root=t.root)), {"root": "", "@x/web": "apps/web"})
+
+
+if __name__ == "__main__":
+    unittest.main()

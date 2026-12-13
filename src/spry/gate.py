@@ -120,7 +120,33 @@ GATE_KEEP_GOING = ("fast", "all", "off")
 PICKED_KEPT = 30   # a step-log line stays short: the slowest files a test step ran
 
 
-def ran_files(output: str) -> dict:
+def package_dirs(project: Project) -> dict:
+    """{package name: its folder from the root}, from every stack module that knows its manifests."""
+    if getattr(project, "_package_dirs", None) is None:
+        found = {}
+        for m in STACK_MODULES:
+            for name, folder in (m.package_dirs(project) if m.package_dirs else {}).items():
+                found.setdefault(name, folder.replace(os.sep, "/"))
+        project._package_dirs = found
+    return project._package_dirs
+
+
+def dirs_for(project: Project, output: str) -> dict:
+    """The package folders, when a task runner's prefix is in the output; else nothing to look up."""
+    return package_dirs(project) if any(TASK_LINE.match(line) for line in ANSI.sub("", output).split("\n")) else {}
+
+
+def qualified(name: str, line: str, dirs: dict) -> str:
+    """A path a task printed is its package's: `@pulse/ui:test: … src/a.test.ts` is `packages/ui/src/a.test.ts`,
+    so namesakes in other packages stay apart."""
+    m = TASK_LINE.match(line) if dirs else None
+    folder = dirs.get(m.group(1)) if m else None
+    if not folder or name.startswith((folder + "/", "/")):
+        return name
+    return folder + "/" + name
+
+
+def ran_files(output: str, dirs: dict | None = None) -> dict:
     """{test file: seconds, or None when the runner printed none} — every file a runner's output
     says it ran. What `pace` counts as the files the affected tests picked (§17)."""
     found = {}
@@ -129,7 +155,7 @@ def ran_files(output: str) -> dict:
             m = pattern.search(line)
             if not m:
                 continue
-            name = m.group(1).replace("\\", "/")
+            name = qualified(m.group(1).replace("\\", "/"), line, dirs or {})
             seconds = None
             if m.lastindex and m.lastindex >= 3 and m.group(2):
                 seconds = float(m.group(2)) / (1000 if m.group(3) == "ms" else 1)
@@ -139,21 +165,22 @@ def ran_files(output: str) -> dict:
     return found
 
 
-def picked(output: str) -> dict:
+def picked(output: str, dirs: dict | None = None) -> dict:
     """What a gate's step-log line keeps of the files a test step ran: how many, and the
     `PICKED_KEPT` slowest as [path, seconds or None]."""
-    files = ran_files(output)
+    files = ran_files(output, dirs)
     top = sorted(files.items(), key=lambda kv: (kv[1] is None, -(kv[1] or 0), kv[0]))[:PICKED_KEPT]
     return {"n": len(files), "top": [[name, seconds] for name, seconds in top]}
 
 
-def failing_files(output: str) -> list:
-    """The test files a runner's output names as failed, as it printed them, in order."""
+def failing_files(output: str, dirs: dict | None = None) -> list:
+    """The test files a runner's output names as failed, as it printed them — with a task's package
+    folder in front, given `dirs` — in order."""
     found = []
     for line in ANSI.sub("", output).split("\n"):
         for pattern in FAILING_FILE:
             m = pattern.search(line)
-            name = m.group(1).replace("\\", "/") if m else None
+            name = qualified(m.group(1).replace("\\", "/"), line, dirs or {}) if m else None
             if name and name not in found:
                 found.append(name)
     return found
@@ -195,11 +222,11 @@ def gate_failure(project: Project):
 
 
 def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: bool, load: re.Pattern,
-                        keep_files: list | None = None) -> None:
-    """The full output of every failed step in `.spry/gate/last.log`, and what a rerun needs in `last.json`.
-    Never fails the gate."""
+                        keep_files: list | None = None, files: list | None = None) -> None:
+    """The full output of every failed step in `.spry/gate/last.log`, and what a rerun needs in `last.json`
+    (`files`, when given, are the test files still failing). Never fails the gate."""
     output = "\n".join(o for _n, _c, o in failed)
-    files = failing_files(output) or keep_files or []
+    files = files or failing_files(output, dirs_for(project, output)) or keep_files or []
     try:
         os.makedirs(native(gate_dir(project)), exist_ok=True)
         write(os.path.join(gate_dir(project), "last.log"),
@@ -267,6 +294,95 @@ def gate(project: Project, force: bool = False, say=print, fast: bool = False, f
     return code
 
 
+def known_test_files(project: Project) -> list:
+    """Every test file git knows of or would add, from the root."""
+    tracked = git(project.root, "ls-files", "--", ".").stdout.split("\n")
+    tracked += git(project.root, "ls-files", "-o", "--exclude-standard", "--", ".").stdout.split("\n")
+    return sorted({p for p in tracked if p and any(g.match(p) for g in project._test_globs())})
+
+
+def run_test_files(project: Project, files: list, say, steps: list, label: str = "failed files") -> list:
+    """Run test files through their falsify runners, one run per runner and folder, taking no lock (the
+    caller holds it). Returns the runs that failed as (label, command, output, their files)."""
+    table, failed = runners(project), []
+    for (index, cwd), group in group_files(project, files).items():
+        command = runner_command(project, table[index], cwd, group)
+        name = f"{label}{'' if cwd == project.root else ' in ' + os.path.relpath(cwd, project.root).replace(os.sep, '/')}"
+        started = time.time()
+        done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
+        steps.append([name, round(time.time() - started, 1), done.returncode == 0])
+        if done.returncode != 0:
+            output = done.stdout + done.stderr
+            say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
+            failed.append((name, command, output, group))
+    return failed
+
+
+RETRY_MAX = default("tests.retry_max")
+MORE_THAN_ONE_PASS = re.compile(r"&&|\|\||(?<!\\);")
+
+
+def summary_count(lines: list) -> int | None:
+    """The failed test files the runs' summaries count, or None when no summary counts any."""
+    counts = [int(m.group(1)) for line in lines for pattern in SUMMARIES if (m := pattern.search(line))]
+    return sum(counts) if counts else None
+
+
+def rerun_plan(project: Project, command: str, cwd: str, output: str) -> tuple:
+    """`tests.retry_files`: ([test files from the root], "") when a red affected run provably finished
+    and named every file that failed, so rerunning only those reruns all that failed; else
+    ([], why not), and the gate takes today's path. Never trusts the exit code: the summaries prove
+    the run finished."""
+    lines = ANSI.sub("", output).split("\n")
+    stop = next((line for line in lines if INCOMPLETE.search(TASK_LINE.sub("", line))), None)
+    if stop is not None:
+        return [], f"the output says a run did not finish, or failed outside a test file: {stop.strip()[:80]}"
+    if MORE_THAN_ONE_PASS.search(command):
+        return [], "tests.affected runs more than one command, and a later one may not have run"
+    dirs = dirs_for(project, output)
+    runs = next((r for m in STACK_MODULES if m.task_runs and (r := m.task_runs(lines, TASK_LINE.match)) is not None), None)
+    named = []
+    if runs is not None:
+        if not runs["complete"]:
+            return [], "the task runner's totals do not account for every task"
+        if not runs["failed"]:
+            return [], "the task runner names no failed task"
+        for package, task in runs["failed"]:
+            mine = [line for line in lines if (t := TASK_LINE.match(line)) and t.groups() == (package, task)]
+            counted, files = summary_count(mine), failing_files("\n".join(mine), dirs)
+            if counted is None:
+                return [], f"{package}#{task} printed no summary that counts failed test files"
+            if not files or counted != len(files):
+                return [], f"{package}#{task} counts {counted} failed test files and names {len(files)}"
+            named += [f for f in files if f not in named]
+        if any(f not in named for f in failing_files(output, dirs)):
+            return [], "a failed test file is named outside the tasks that failed"
+    else:
+        counted, named = summary_count(lines), failing_files(output)
+        if counted is None:
+            return [], "no summary counts the failed test files"
+        if not named or counted != len(named):
+            return [], f"the summaries count {counted} failed test files and the output names {len(named)}"
+    limit = project.config.get("tests", {}).get("retry_max") or RETRY_MAX
+    if len(named) > limit:
+        return [], f"{len(named)} test files failed, more than tests.retry_max ({limit})"
+    failed_tasks = runs["failed"] if runs else []
+    why = next((w for m in STACK_MODULES if m.retry_blocker and (w := m.retry_blocker(project, command, failed_tasks, dirs))), "")
+    if why:
+        return [], why
+    known, here = known_test_files(project), os.path.relpath(cwd, project.root).replace(os.sep, "/")
+    files = []
+    for name in named:
+        exact = [p for p in known if p == name or (here != "." and p == here + "/" + name)]
+        hits = exact or [p for p in known if p.endswith("/" + name)]
+        if len(hits) != 1:
+            return [], f"{name}: {'no such test file' if not hits else 'more than one test file has that name'}"
+        files.append(hits[0])
+    return files, ""
+
+
 def rerun_failed(project: Project, say, seen: dict) -> int:
     """`gate --failed`: only the test files the last red gate named, through their falsify runners. It
     stamps nothing, so the full gate stays the proof. When every named file passes it marks the test
@@ -281,9 +397,7 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
         say(f"the gate failed at {', '.join(last.get('steps') or ['?'])} and named no test file — "
             f"read {GATE_LOG}, then `spry.py gate --fast` or `spry.py gate`")
         return 1
-    tracked = git(project.root, "ls-files", "--", ".").stdout.split("\n")
-    tracked += git(project.root, "ls-files", "-o", "--exclude-standard", "--", ".").stdout.split("\n")
-    known = sorted({p for p in tracked if p and any(g.match(p) for g in project._test_globs())})
+    known = known_test_files(project)
     files, missing = [], []
     for name in wanted:
         hits = [p for p in known if p == name or p.endswith("/" + name)]
@@ -294,30 +408,18 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
         say(f"– no such test file in the project: {', '.join(missing)}")
     if not files:
         return 1
-    try:
-        groups = group_files(project, files)
-    except PlanError as e:
-        say(str(e))
-        return 1
-    table, failed = runners(project), []
     with heavy_lock(project, "gate --failed", say) as waited:
         if waited >= 0.1:
             seen["waited"] = round(waited, 1)
-        for (index, cwd), group in groups.items():
-            command = runner_command(project, table[index], cwd, group)
-            label = f"failed files{'' if cwd == project.root else ' in ' + os.path.relpath(cwd, project.root).replace(os.sep, '/')}"
-            started = time.time()
-            done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
-            say(f"{'✓' if done.returncode == 0 else '✗'} {label} · {time.time() - started:.1f}s")
-            seen["steps"].append([label, round(time.time() - started, 1), done.returncode == 0])
-            if done.returncode != 0:
-                output = done.stdout + done.stderr
-                say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
-                failed.append((label, command, output))
+        try:
+            failed = run_test_files(project, files, say, seen["steps"])
+        except PlanError as e:
+            say(str(e))
+            return 1
     if failed:
         # The record keeps the code and steps of the gate that went red: this run did not check the rest.
-        output = "\n".join(o for _n, _c, o in failed)
+        output = "\n".join(o for _n, _c, o, _g in failed)
+        failed = [(n, c, o) for n, c, o, _g in failed]
         try:
             write(os.path.join(gate_dir(project), "last.log"),
                   "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed))
@@ -395,6 +497,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 + (f"running {len(files)} of them" if files else "it only removed them, so none to run")
                 + ", not the affected tests (`gate --full` runs those)")
     tests = project.config.get("tests", {})
+    retry_files = tests.get("retry_files") is True
+    still = None
     retry = str(tests.get("retry") or "").strip()
     retry_when = re.compile(tests.get("retry_when") or DEFAULT_RETRY_WHEN, re.I)
     load = gate_load(project)
@@ -438,7 +542,32 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace")
             say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
-            if done.returncode != 0 and name == "affected tests" and retry and retry_when.search(done.stdout + done.stderr):
+            first = done.stdout + done.stderr
+            files, why = rerun_plan(project, command, cwd, first) if (
+                done.returncode != 0 and name == "affected tests" and retry_files) else ([], "")
+            if files:
+                # Every other file passed in this run; only these failed. A flaky one passes now, a real
+                # failure fails again, so the retry never turns red into green.
+                say(f"  {len(files)} test file{'s' if len(files) > 1 else ''} failed — once more, only "
+                    f"{'those' if len(files) > 1 else 'that one'}: {', '.join(files)}")
+                again = time.time()
+                try:
+                    bad = run_test_files(project, files, lambda text: say("  " + text), [], "the failed files")
+                except PlanError as e:
+                    say(f"  {e}")
+                    bad = [("the failed files", "", str(e), files)]
+                seen["rerun"] = round(time.time() - again, 1)
+                if bad:
+                    still = [f for _n, _c, _o, group in bad for f in group]
+                    done = subprocess.CompletedProcess(done.args, 1, first + "".join(
+                        f"\n== {n} · {c}\n{o}" for n, c, o, _g in bad), "")
+                else:
+                    seen["rescued"] = files
+                    done = subprocess.CompletedProcess(done.args, 0, first, "")
+                say(f"{'✓' if not bad else '✗'} {name}, the failed files again · {seen['rerun']}s")
+            elif why:
+                say(f"  – not only the failed files again: {why}")
+            if done.returncode != 0 and not files and name == "affected tests" and retry and retry_when.search(done.stdout + done.stderr):
                 # A test that times out under load and passes on a quiet machine is load, not code.
                 # A real failure fails both runs, so the retry never turns red into green.
                 say(f"  timed out under load — once more, quietly: {retry}")
@@ -450,22 +579,27 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
             if name in PICKED_STEPS:   # the files the runner chose: what `pace` ranks by picks and time
-                files = picked(done.stdout + done.stderr)
-                if files["n"]:
-                    seen.setdefault("picked", {})[name] = files
+                chose = picked(first if files else done.stdout + done.stderr, dirs_for(project, done.stdout + done.stderr))
+                if chose["n"]:
+                    seen.setdefault("picked", {})[name] = chose
             if done.returncode != 0:
                 output = done.stdout + done.stderr
                 say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
                 failed.append((name, command, output))
     if failed:
-        record_gate_failure(project, failed, fingerprint, fast, load)
+        # after a rerun of only the failed files, the files still failing — and any other red step's
+        others = "\n".join(o for n, _c, o in failed if still is None or n != "affected tests")
+        named = None if still is None else still + [f for f in failing_files(others, dirs_for(project, others))
+                                                    if f not in still]
+        record_gate_failure(project, failed, fingerprint, fast, load, files=named)
         checks = {name for name, *_ in steps[:fast_count]}
         red = {name: gate_rules(output) for name, _command, output in failed if name in checks}
         if any(red.values()):
             seen["red"] = {name: rules for name, rules in red.items() if rules}
         if left_out:
             say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
-        say(gate_pointer([n for n, _c, _o in failed], failing_files("\n".join(o for _n, _c, o in failed))))
+        output = "\n".join(o for _n, _c, o in failed)
+        say(gate_pointer([n for n, _c, _o in failed], named or failing_files(output, dirs_for(project, output))))
         return 1
     if fast:
         clear_gate_failure(project, names)

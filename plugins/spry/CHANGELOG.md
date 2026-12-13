@@ -437,3 +437,28 @@ Format:
   nothing a project sees changes, and the profiles, which aren't vendored, take their modules'
   names (`ts.md`, `py.md`); a saved patch to one of the moved tables stops `patch apply` with a
   conflict, to be redone in `stacks/<name>/stack.py` or `joined.py`.
+
+## 0.123.0 · 2026-12-13
+
+### CH-174 · The affected tests' retry can rerun only the files that failed
+
+- **Touches:** `tool/spry.py`, `process/slicing.md` (the gate's retry rule)
+- **Why:** a quiet retry reran every affected test, and only after a timeout: in pulse-v2 a red run
+  that turned green cost 202 s on average, and most of those rescued a flaky test, not a timeout.
+  With `tests.retry_files`, a red affected run that provably finished reruns only the files it named.
+- **Adapt:** opt in with `"retry_files": true` under `tests` (`retry_max`, default 8, caps the
+  files). It takes effect only when the run provably finished, so first check `tests.affected` is
+  one pass: no `&&` or `;` in it, in the root scripts it names, or in strings of a file it runs
+  (pulse-v2: drop `&& pnpm test:statements` from `scripts/keep-first-run.ts` and add
+  `pnpm test:statements` to `tests.always`), and pass `--continue` to turbo. Otherwise the gate keeps
+  today's retry and says why. A rescued step's seconds hold both attempts, so its usual time rises a
+  little; `pace` gains *Rescued by a retry*, the flaky files to fix.
+- **Migrate:** nothing.
+
+### Taken with the tool
+
+- CH-173 · The step log reads vitest's per-file lines under a task runner — the project badge
+  vitest prints with colour on (`✓  unit  src/a.test.ts`) and turbo's `@pulse/ui:test:` prefix,
+  whose package folder now goes in front of the path: pace's *Test files picked* was empty in both
+  pilots, and `gate --failed` resolved namesakes by their last part; from this release on the names
+  in *Test files picked* and in `.spry/gate/last.json` are paths from the root.

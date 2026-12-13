@@ -141,7 +141,7 @@
    "order": true,
    "rows": {
     "ts": [
-     "[✓✔❯×✗↓]\\s+(?:\\|[^|\\s]+\\|\\s+)?([^\\s:>|]+\\.[A-Za-z]{1,5})\\s+\\(\\d+ tests?[^)]*\\)(?:\\s+(\\d+(?:\\.\\d+)?)\\s*(ms|s)\\b)?",
+     "[✓✔❯×✗↓]\\s+(?:\\|[^|\\s]+\\|\\s+|[\\w.-]+\\s+)?([^\\s:>|]+\\.[A-Za-z]{1,5})\\s+\\(\\d+ tests?[^)]*\\)(?:\\s+(\\d+(?:\\.\\d+)?)\\s*(ms|s)\\b)?",
      "\\b(?:PASS|FAIL)\\s+(?:[\\w@./-]+\\s+)??([^\\s:>|]+\\.[A-Za-z]{1,5})(?:\\s+\\((\\d+(?:\\.\\d+)?)\\s*(ms|s)\\))?\\s*$"
     ],
     "py": [
@@ -337,6 +337,29 @@
      "tsc",
      "eslint",
      "prettier"
+    ]
+   }
+  },
+  "SUMMARIES": {
+   "order": true,
+   "rows": {
+    "ts": [
+     "\\bTest Files\\s+(\\d+) failed",
+     "\\bTest Suites:\\s+(\\d+) failed"
+    ]
+   }
+  },
+  "INCOMPLETE": {
+   "order": false,
+   "rows": {
+    "ts": [
+     "\\bUnhandled Errors?\\b",
+     "^\\s*Errors\\s+\\d+ errors?\\b",
+     "\\bERROR: Coverage\\b",
+     "failed to load config",
+     "\\bStartup Error\\b",
+     "ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL",
+     "\\bnpm (?:ERR!|error) workspace\\b"
     ]
    }
   }
