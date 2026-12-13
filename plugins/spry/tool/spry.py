@@ -98,11 +98,6 @@ from dataclasses import dataclass, field, replace
 VERSION = "0.121.1"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
-# A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
-# helper its package shares unnamed — may feed tests that never mention it.
-TEST_FILE_NAME = re.compile(r"^(test_.+\.py|.+_test\.py|.+\.(test|spec)\.[^./]+)$")
-SKIP_DIRS = {".git", "node_modules", ".spry", "dist", "build", "__pycache__", ".venv", "venv",
-             ".idea", ".turbo", "coverage", ".next", "target"}
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
 # A repository path longer than this leaves under 60 characters for the clone's own folder on Windows.
 LONG_PATH = 200
@@ -129,9 +124,6 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "planned_by", "closed_by", "audience", "branch", "pr", "issue", "closed", "rigor", "tidy"}
-# A citation on one of these lines proves nothing: the test is skipped or not written yet.
-NOT_RUN = re.compile(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b|\bx(?:it|test|describe)\s*\(|"
-                     r"@pytest\.mark\.(?:skip|xfail)\b|@unittest\.skip|\bt\.Skip\(")
 # A citation on a comment line proves nothing: only a test's name says what the test checks.
 COMMENT_LINE = re.compile(r"^\s*(#|//|/\*|\*|--|;|<!--)")
 
@@ -611,6 +603,610 @@ def tokens(text: str):
     return [w for w in re.findall(r"[a-z][a-z'-]{3,}", text.lower()) if w not in STOPWORDS]
 
 
+# module: stack.py
+# ---------------------------------------------------------------- stack modules
+
+# Core holds what is true for every stack, and what two stacks share. A stack module
+# (`src/spry/stacks/<name>/stack.py`) holds what is true of one ecosystem's tools — its test runners,
+# linters, package managers and drivers — and adds itself here once. `joined.py` joins every
+# module's rows into the tables core reads, in module order: core's generic rows, then `ts`, `py`,
+# `go`, `rust`, `ruby`, then (in GATE_RULES alone) every module's `check_rules_last`. Every module is
+# always on; anything that ever picks a module picks it per runner, never per project (DESIGN §19).
+STACK_FIELDS = {
+    "markers": (), "skip_dirs": (), "test_files": (), "expect_files": (), "failed": (), "broken": (),
+    "failing_file": (), "ran_file": (), "check_rules": (), "check_rules_last": (), "skip_lines": (),
+    "not_run": (), "assertions": (), "name_format": (), "share": (), "worktree_env": {}, "pace": {},
+    "files": {}, "drivers": {}, "warm": {}, "hints": {}, "borrow": None, "parallel_blocker": None,
+}
+STACK_PACE = ("runners", "package_heads", "strip_heads", "test_heads", "package_test", "fast_tools", "package_fast")
+
+
+class StackModule:
+    """One stack's rows and hooks. `name`, `title` and `words` (the words that name its tools, which
+    core never uses) are required; every field of STACK_FIELDS is optional."""
+
+    def __init__(self, name: str, title: str, words: tuple, **fields):
+        stray = sorted(set(fields) - set(STACK_FIELDS))
+        if stray:
+            raise TypeError(f"stack module {name}: no field {', '.join(stray)}")
+        self.name, self.title, self.words = name, title, tuple(words)
+        for field, empty in STACK_FIELDS.items():
+            setattr(self, field, fields.get(field, empty))
+
+
+STACK_MODULES: list = []
+# module: stacks/ts/stack.py
+TS_FILES = {
+    'vitest-driver.mjs': r"""// spry's vitest driver (CH-165), written by spry from the tool itself: edit the tool, not this file.
+// One long-lived vitest in this folder, driven by spry: one JSON request a line on stdin, each answered
+// by one line on stdout, `@@spry@@ ` and a JSON object; every other line is the tests' own output. The
+// arguments after the driver are the runner's own flags (`--config vitest.integration.config.ts`),
+// read as `vitest run` reads them.
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const PREFIX = '@@spry@@ ';
+const POOLS = ['forks', 'threads', 'vmThreads', 'vmForks'];
+const INSTRUMENTS = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'];
+const cwd = process.cwd();
+// a newline first, so test output with none of its own cannot run into a reply
+const say = (reply) => process.stdout.write('\n' + PREFIX + JSON.stringify(reply) + '\n');
+const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } };
+const text = (e) => String((e && (e.message || e.stack)) || e);
+process.on('unhandledRejection', (e) => process.stderr.write(`spry driver: ${(e && e.stack) || e}\n`));
+let vitest = null;
+let profiler = null;          // with `fresh_by_run`: precise coverage of this process, from before vitest starts
+const unranSeen = new Map();  // file → lines never run here, as of the last `fresh`
+let coverDir = null;          // with `include` (the map): where each `cover` writes its lcov
+
+// The inspector's callback API, as a promise: `node:inspector/promises` is newer than some Node 18s.
+async function inspect() {
+  const inspector = await import('node:inspector');
+  const session = new inspector.Session();
+  session.connect();
+  const post = (method, params) => new Promise((resolve, reject) =>
+    session.post(method, params || {}, (err, result) => (err ? reject(err) : resolve(result))));
+  await post('Profiler.enable');
+  await post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
+  return post;
+}
+
+async function start(msg) {
+  if (msg.protocol !== 1) return { refused: `protocol ${msg.protocol}; this driver speaks 1` };
+  if (msg.fresh_by_run) {
+    try { profiler = await inspect(); } catch { profiler = null; }  // no profiler: every fresh file counts as run
+  }
+  const req = createRequire(path.join(cwd, 'package.json'));
+  let pkgPath;
+  try { pkgPath = req.resolve('vitest/package.json'); } catch { return { refused: `vitest is not installed in ${cwd}` }; }
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const major = Number(String(pkg.version).split('.')[0]);
+  if (!(major >= 4)) return { refused: `vitest ${pkg.version}: a warm runner needs 4 or later` };
+  let entry;
+  try { entry = req.resolve('vitest/node'); } catch { entry = path.join(path.dirname(pkgPath), 'dist', 'node.js'); }
+  const api = await import(pathToFileURL(entry).href);
+  if (typeof api.createVitest !== 'function' || typeof api.parseCLI !== 'function') {
+    return { refused: `vitest ${pkg.version} has no createVitest or parseCLI` };
+  }
+  const parsed = api.parseCLI(['vitest', 'run', ...process.argv.slice(2)]).options;
+  delete parsed['--'];
+  delete parsed.color;
+  // the map: v8 coverage of the plan's sources, fixed for this driver's life — `include` set later is ignored
+  const include = (msg.include || []).filter((f) => INSTRUMENTS.includes(path.extname(f).toLowerCase()));
+  let covers = false;
+  if (include.length && msg.cover_dir) {
+    try { req.resolve('@vitest/coverage-v8/package.json'); covers = true; } catch { /* no map: not installed */ }
+  }
+  coverDir = covers ? msg.cover_dir : null;
+  const options = {
+    ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true,
+    coverage: covers
+      ? { enabled: true, provider: 'v8', reporter: ['lcov'], reportsDirectory: coverDir, reportOnFailure: true,
+          allowExternal: true, clean: true, thresholds: {}, include: include.map((f) => path.relative(cwd, f)) }
+      : { ...(parsed.coverage || {}), enabled: false },
+  };
+  // vitest 4 takes the mode first; 5 deprecates that form
+  vitest = major >= 5 ? await api.createVitest(options, {}, {}) : await api.createVitest('test', options, {}, {});
+  for (const name of ['invalidateFile', 'runTestFiles', 'setGlobalTestNamePattern', 'resetGlobalTestNamePattern']) {
+    if (typeof vitest[name] !== 'function') return { refused: `vitest ${pkg.version} has no ${name}` };
+  }
+  for (const p of projects()) {
+    const c = p.config || {};
+    const where = p.name ? ` in project ${p.name}` : '';
+    if (c.isolate === false) return { refused: `isolate: false${where} — a test file would see the last one's modules` };
+    if (c.browser && c.browser.enabled) return { refused: `browser mode${where}` };
+    if (c.pool && !POOLS.includes(c.pool)) return { refused: `the ${c.pool} pool${where}` };
+  }
+  if (typeof vitest.standalone === 'function') await vitest.standalone();
+  if (covers && typeof vitest.disableCoverage !== 'function') {
+    return { refused: `vitest ${pkg.version} has no disableCoverage` };
+  }
+  return { hello: 1, runner: `vitest ${pkg.version}`, ops: covers ? ['run', 'fresh', 'cover', 'nocover'] : ['run', 'fresh'],
+           instruments: INSTRUMENTS, breaker: null,
+           fresh_by_run: Boolean(profiler) };
+}
+
+function projects() {
+  return vitest.projects && vitest.projects.length ? vitest.projects : [vitest];
+}
+
+function servers() {
+  const out = new Set();
+  for (const p of [vitest, ...projects()]) {
+    try { if (p.vite) out.add(p.vite); } catch { /* not created */ }
+  }
+  return out;
+}
+
+// How many modules the driver holds for this file: 0 means invalidating it did nothing.
+function matched(file) {
+  let n = 0;
+  for (const server of servers()) {
+    const envs = server.environments ? Object.values(server.environments) : [{ moduleGraph: server.moduleGraph }];
+    for (const env of envs) {
+      const found = env && env.moduleGraph && env.moduleGraph.getModulesByFile ? env.moduleGraph.getModulesByFile(file) : null;
+      n += found ? found.size : 0;
+    }
+  }
+  return n;
+}
+
+function summarise(result, files) {
+  const wanted = new Set(files);
+  const seen = new Set();
+  let failed = 0, passed = 0, skipped = 0, moduleErrors = 0, suiteFailures = 0;
+  let firstFailure = null, firstError = null;
+  // a run's result holds every module the session ran before: only the files sent count
+  // a file in two vitest projects has a module for each: every one counts
+  const counted = new Set();
+  for (const mod of result.testModules || []) {
+    const id = real(mod.moduleId);
+    const project = mod.project && mod.project.name !== undefined ? mod.project.name : '';
+    if (!wanted.has(id) || counted.has(`${project}\0${id}`)) continue;
+    counted.add(`${project}\0${id}`);
+    seen.add(id);
+    if (typeof mod.errors !== 'function') throw new Error('this vitest has no TestModule.errors()');
+    let failedHere = 0;
+    for (const test of mod.children.allTests()) {
+      const state = test.result() ? test.result().state : 'pending';
+      if (state === 'failed') {
+        failed++;
+        failedHere++;
+        if (!firstFailure) firstFailure = test.fullName;
+      } else if (state === 'passed') passed++;
+      else skipped++;
+    }
+    const errors = mod.errors();
+    if (errors.length) {
+      moduleErrors++;
+      if (!firstError) firstError = text(errors[0]);
+    } else if (failedHere === 0 && (mod.state() === 'failed' || [...mod.children.allSuites()].some((s) => s.state() === 'failed'))) {
+      suiteFailures++;  // a `beforeAll` that threw: no test failed, yet nothing was proven
+      if (!firstError) firstError = `${path.basename(id)}: a suite failed`;
+    }
+  }
+  const unhandled = (result.unhandledErrors || []).length;
+  if (unhandled && !firstError) firstError = text(result.unhandledErrors[0]);
+  return {
+    failed, passed, skipped, ran: failed + passed, reported: seen.size, module_errors: moduleErrors,
+    suite_failures: suiteFailures, unhandled, first_failure: firstFailure, first_error: firstError,
+  };
+}
+
+async function run(msg) {
+  const files = (msg.files || []).map(real);
+  const counts = {};
+  for (const f of msg.invalidate || []) {
+    counts[f] = matched(f);
+    vitest.invalidateFile(f);
+  }
+  if (msg.pattern) vitest.setGlobalTestNamePattern(new RegExp(msg.pattern));
+  else vitest.resetGlobalTestNamePattern();
+  const t0 = Date.now();
+  let result;
+  try {
+    result = await vitest.runTestFiles(files);
+  } finally {
+    vitest.resetGlobalTestNamePattern();
+  }
+  return { ...summarise(result, files), matched: counts, ms: Date.now() - t0 };
+}
+
+// One test file with coverage, every included file listed — one never loaded with no hits.
+async function cover(msg) {
+  const file = real(msg.file);
+  const t0 = Date.now();
+  // `true`: vitest then reports every included file, so a file the test never loads shows 0, not nothing
+  const result = await vitest.runTestFiles([file], true);
+  const lcov = path.join(coverDir, 'lcov.info');
+  return { ...summarise(result, [file]), lcov: fs.existsSync(lcov) ? lcov : null, ms: Date.now() - t0 };
+}
+
+// The files a run never loads again: what `globalSetup` loaded in this process, and the config.
+function fresh() {
+  const out = new Set();
+  const add = (f) => {
+    if (typeof f === 'string' && path.isAbsolute(f) && !f.includes(`${path.sep}node_modules${path.sep}`)) out.add(real(f.split('?')[0]));
+  };
+  for (const p of [vitest, ...projects()]) {
+    let mods = null;
+    try { mods = p.runner && p.runner.evaluatedModules; } catch { /* none */ }
+    if (mods && mods.fileToModulesMap) for (const f of mods.fileToModulesMap.keys()) add(f);
+    else if (mods && mods.idToModuleMap) for (const m of mods.idToModuleMap.values()) add(m && m.file);
+    let config = null;
+    try { config = p.vite && p.vite.config; } catch { /* none */ }
+    if (config) {
+      add(config.configFile);
+      for (const f of config.configFileDependencies || []) add(path.resolve(config.root || cwd, f));
+    }
+  }
+  return out;
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+// A source map's mappings, decoded: [generated line, generated column, source, original line], all from 0.
+function segments(mappings) {
+  const out = [];
+  let src = 0, line = 0, col = 0;
+  const lines = mappings.split(';');
+  for (let g = 0; g < lines.length; g++) {
+    let gcol = 0;
+    for (const seg of lines[g].split(',')) {
+      if (!seg) continue;
+      const v = [];
+      let value = 0, shift = 0;
+      for (const ch of seg) {
+        const d = B64.indexOf(ch);
+        if (d < 0) return null;
+        value += (d & 31) << shift;
+        if (d & 32) shift += 5;
+        else { v.push(value & 1 ? -(value >>> 1) : value >>> 1); value = 0; shift = 0; }
+      }
+      gcol += v[0];
+      if (v.length >= 4) { src += v[1]; line += v[2]; col += v[3]; out.push([g, gcol, src, line]); }
+    }
+  }
+  return out;
+}
+
+// The module's transformed code, as this process's runner evaluated it.
+function evaluatedCode(file) {
+  for (const p of [vitest, ...projects()]) {
+    let nodes = null;
+    try { nodes = p.runner && p.runner.evaluatedModules && p.runner.evaluatedModules.fileToModulesMap.get(file); } catch { /* none */ }
+    for (const node of nodes || []) if (node && node.meta && typeof node.meta.code === 'string') return node.meta.code;
+  }
+  return null;
+}
+
+// {file: [lines never run in this process]} for each fresh file whose run can be read: a line counts only
+// when the source map gives it a place in the evaluated code and every such place has a count of 0.
+// Any file left out counts as run, whole.
+async function unran(files) {
+  const { result } = await profiler('Profiler.takePreciseCoverage');
+  await profiler('Profiler.stopPreciseCoverage').catch(() => {});  // once is enough: the rest of the run unmeasured
+  const scripts = new Map();
+  for (const s of result) {
+    if (!s.url.startsWith('file://')) continue;
+    let file;
+    try { file = real(fileURLToPath(s.url)); } catch { continue; }
+    if (files.has(file)) (scripts.get(file) || scripts.set(file, []).get(file)).push(s);
+  }
+  await profiler('Debugger.enable');
+  const out = {};
+  try {
+    for (const [file, list] of scripts) {
+      const code = evaluatedCode(file);
+      const inline = code ? [...code.matchAll(/sourceMappingURL=data:application\/json;(?:charset=[^;,]+;)?base64,([A-Za-z0-9+\/=]+)/g)].pop() : null;
+      if (!inline) continue;
+      let map;
+      try {
+        map = JSON.parse(Buffer.from(inline[1], 'base64').toString('utf8'));
+      } catch { continue; }
+      // one source only: a map that merges several cannot say which of them a line is
+      const segs = map && typeof map.mappings === 'string' && (map.sources || []).length === 1 ? segments(map.mappings) : null;
+      if (!segs) continue;
+      const ran = new Set(), placed = new Set();
+      for (const script of list) {
+        const { scriptSource } = await profiler('Debugger.getScriptSource', { scriptId: script.scriptId });
+        const base = scriptSource.indexOf(code.slice(0, Math.min(code.length, 400)));
+        if (base < 0) { placed.clear(); ran.clear(); break; }
+        const counts = new Int32Array(scriptSource.length).fill(-1);
+        const ranges = script.functions.flatMap((f) => f.ranges).sort((a, b) => (b.endOffset - b.startOffset) - (a.endOffset - a.startOffset));
+        for (const r of ranges) counts.fill(r.count, r.startOffset, Math.min(r.endOffset, counts.length));
+        const starts = [0];
+        for (let i = 0; i < code.length; i++) if (code.charCodeAt(i) === 10) starts.push(i + 1);
+        for (const [g, gcol, , line] of segs) {
+          if (g >= starts.length) continue;
+          const offset = base + starts[g] + gcol;
+          placed.add(line + 1);
+          if (offset >= counts.length || counts[offset] !== 0) ran.add(line + 1);
+        }
+      }
+      const prior = unranSeen.get(file);
+      const lines = [...placed].filter((n) => !ran.has(n) && (!prior || prior.has(n)));
+      unranSeen.set(file, new Set(lines));
+      out[file] = lines.sort((a, b) => a - b);
+    }
+  } finally {
+    await profiler('Debugger.disable').catch(() => {});
+  }
+  return out;
+}
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+for await (const line of rl) {
+  if (!line.trim()) continue;
+  let msg;
+  try { msg = JSON.parse(line); } catch { say({ error: 'a request that is not JSON' }); continue; }
+  if (msg.op === 'quit') break;
+  try {
+    if (msg.op === 'start') {
+      const hello = await start(msg);
+      if (hello.refused && vitest) {
+        await vitest.close().catch(() => {});
+        vitest = null;
+      }
+      say(hello);
+    } else if (!vitest) say({ error: 'not started' });
+    else if (msg.op === 'run') say(await run(msg));
+    else if (msg.op === 'cover' && coverDir) say(await cover(msg));
+    else if (msg.op === 'nocover' && coverDir) {
+      await vitest.disableCoverage();
+      coverDir = null;
+      say({ ok: true });
+    }
+    else if (msg.op === 'fresh') {
+      const files = fresh();
+      const reply = profiler ? { fresh: [...files], unran: await unran(files) } : { fresh: [...files] };
+      profiler = null;  // measured once, after the warm baseline; a later `fresh` says only the files
+      say(reply);
+    }
+    else say({ error: `unknown op ${msg.op}` });
+  } catch (e) {
+    say({ error: String((e && e.stack) || e) });
+  }
+}
+if (vitest) await vitest.close().catch(() => {});
+say({ bye: true });
+process.exit(0);
+""",
+}
+
+
+# ---------------------------------------------------------------- stack: TypeScript / Node
+
+def ts_borrow(project, source: str, link: str, rel: str) -> bool:
+    """A pnpm package's own `node_modules` holds relative links to its workspace siblings
+    (`../../packages/domain`). Linking the whole folder would resolve those in the main tree, so a
+    test would run the unmutated sibling — a false `survived`. Copy its links instead: relative ones
+    then resolve inside the worktree. The root `node_modules` (the store) is linked as usual."""
+    nested = os.path.basename(source) == "node_modules" and os.path.dirname(rel.replace(os.sep, "/")) != ""
+    if nested and os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm"))):
+        shutil.copytree(source, link, symlinks=True)
+        return True
+    return False
+
+
+def ts_parallel_blocker(project, plan: list) -> str:
+    if WINDOWS and os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm"))) and any(
+            os.path.basename(rel) == "node_modules" and os.path.dirname(rel.replace(os.sep, "/"))
+            for rel in shared_paths(project)):
+        # pnpm links packages with junctions there, which a copy follows: a worktree would test the
+        # main tree's unmutated packages — a false `survived`
+        return "Windows: pnpm's package links cannot be copied into a worktree safely"
+    return ""
+
+
+STACK_MODULES.append(StackModule(
+    "ts", "TypeScript / Node",
+    words=("vitest", "jest", "mocha", "ava", "playwright", "pnpm", "npm", "npx", "yarn", "bunx", "turbo", "tsc",
+           "eslint", "oxlint", "prettier", "biome", "node_modules"),
+    markers=("package.json",),
+    skip_dirs=("node_modules", ".turbo", ".next"),
+    test_files=(r".+\.(test|spec)\.[^./]+",),
+    expect_files=(r".+\.(test|spec)\.[^./]+",),
+    failed=(
+        r"\s*Tests\s+\d+ failed",               # vitest
+        r"Tests:\s+\d+ failed",                 # jest
+        r"\s*\d+ failing\b",                    # mocha
+        r"(# |ℹ )fail [1-9]",                   # node --test
+    ),
+    broken=(r'"before (all|each)" hook',),       # a mocha hook that failed before its tests
+    # vitest (`✓ path (3 tests) 120ms`, `❯ path (3 tests | 1 failed) 1.2s`), jest (`PASS path (5.1 s)`,
+    # the time only when slow). A line that names a test, not a file (`FAIL path > test`), is not a file run.
+    ran_file=(r"[✓✔❯×✗↓]\s+(?:\|[^|\s]+\|\s+)?([^\s:>|]+\.[A-Za-z]{1,5})\s+\(\d+ tests?[^)]*\)"
+              r"(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b)?",
+              r"\b(?:PASS|FAIL)\s+(?:[\w@./-]+\s+)??([^\s:>|]+\.[A-Za-z]{1,5})"
+              r"(?:\s+\((\d+(?:\.\d+)?)\s*(ms|s)\))?\s*$"),
+    # oxlint (`error unicorn(no-array-sort):`, `× eslint(no-var):`), tsc (`error TS2741`), eslint's own
+    # report (`3:7  error  …  no-var`); biome (`lint/style/noVar`) matches inside a path too, so it
+    # goes after every module's precise rows
+    check_rules=(r"(?:\berror|[×✖])\s+([a-z][\w-]*\([\w@/.-]+\))\s*:",
+                 r"\berror\s+(TS\d+)\b",
+                 r"^\s*\d+:\d+\s+error\s+.*?\s{2,}(@?[a-z][\w@/.-]*)\s*$"),
+    check_rules_last=(r"\b(lint/[a-z0-9]+/\w+)\b",),
+    skip_lines=(r"\b(?:it|test|describe)\.(?:skip|todo)\s*\(", r"\bx(?:it|describe|test)\s*\("),
+    not_run=(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b", r"\bx(?:it|test|describe)\s*\("),
+    # a matcher on a line of its own (`.toBe(1)` under `expect(x)`) counts too
+    assertions=(r"\bexpect\s*\(", r"^\s*\.(?:not\.|resolves\.|rejects\.)*to[A-Z]\w*\s*\("),
+    name_format=(r"%%", r"%[sdifjoOcp#]", r"\$#", r"\$\w+(?:\.\w+)*"),   # a table test's filled-in name
+    share=("node_modules",),
+    # A worktree borrows the main tree's installed dependencies, which pnpm 11 judges stale and tries to
+    # reinstall before any script — a red baseline for every control. The main tree installed them.
+    worktree_env={"npm_config_verify_deps_before_run": "false", "pnpm_config_verify_deps_before_run": "false"},
+    pace={"runners": ("vitest", "jest", "playwright", "mocha", "ava"),
+          "package_heads": ("npx", "pnpm", "npm", "yarn", "bunx"),
+          "strip_heads": ("npx",),
+          "package_test": ("vitest", "jest", "playwright"),
+          "fast_tools": ("tsc", "eslint", "prettier", "biome"),
+          "package_fast": ("tsc", "eslint", "prettier")},
+    files=TS_FILES,
+    drivers={"vitest": {"file": "vitest-driver.mjs", "default": True}},
+    warm={"extensions": ("", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js"),
+          "no_breaker": (".vue", ".svelte", ".mdx", ".astro"),   # a stray line in their outer text may still parse
+          "strip": (r"\.[mc]?js$", 3)},                          # `./a.js` names `a.ts` in TS
+    hints={"related": ("npx vitest related --run {files}",), "list": ("vitest list {files}",)},
+    borrow=ts_borrow,
+    parallel_blocker=ts_parallel_blocker,
+))
+# module: stacks/py/stack.py
+PY_FILES = {
+}
+
+
+# ---------------------------------------------------------------- stack: Python
+
+STACK_MODULES.append(StackModule(
+    "py", "Python",
+    words=("pytest", "unittest", "ruff", "mypy", "flake8", "xdist", "testmon", "venv"),
+    markers=("pyproject.toml", "setup.py"),
+    skip_dirs=("__pycache__", ".venv", "venv"),
+    test_files=(r"test_.+\.py", r".+_test\.py"),
+    expect_files=(r"test_.+\.py",),
+    failed=(
+        r"(=+ )?\d+ failed\b",                  # pytest
+        r"FAILED \((failures|errors)=",         # unittest: an exception other than an assert is an error
+    ),
+    # a test module that would not import, which unittest counts as an error
+    broken=(r"unittest\.loader\._FailedTest", r"Failed to import test module"),
+    failing_file=(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)",),   # `ERROR path` for one that would not load
+    # `path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`
+    ran_file=(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)",
+              r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"),
+    # ruff and flake8 (`a.py:1:1: F401`, `F401 [*] …`), mypy (`error: … [arg-type]`)
+    check_rules=(r":\d+:\d+:\s+([A-Z]{1,4}\d{2,4})\b",
+                 r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S",
+                 r"\berror:.*\[([a-z][a-z0-9-]+)\]\s*$"),
+    skip_lines=(r"@pytest\.mark\.(?:skip|xfail)", r"@unittest\.skip", r"\bpytest\.skip\("),
+    not_run=(r"@pytest\.mark\.(?:skip|xfail)\b", r"@unittest\.skip"),
+    share=(".venv", "venv"),
+    pace={"runners": ("pytest",), "fast_tools": ("ruff", "mypy")},
+    hints={"list": ("pytest --collect-only -q {files}",)},
+))
+# module: stacks/go/stack.py
+GO_FILES = {
+}
+
+
+# ---------------------------------------------------------------- stack: Go
+
+STACK_MODULES.append(StackModule(
+    "go", "Go",
+    words=("go test", "go.mod"),
+    markers=("go.mod",),
+    failed=(r"\s*--- FAIL: ",),
+    skip_lines=(r"\bt\.Skip\w*\(",),
+    not_run=(r"\bt\.Skip\(",),
+    assertions=(r"\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail)\b", r"\brequire\.\w+\("),   # testing, testify's require
+    pace={"test_heads": ("go",)},
+))
+# module: stacks/rust/stack.py
+RUST_FILES = {
+}
+
+
+# ---------------------------------------------------------------- stack: Rust
+
+STACK_MODULES.append(StackModule(
+    "rust", "Rust",
+    words=("cargo", "Cargo.toml"),
+    markers=("Cargo.toml",),
+    failed=(r"test result: FAILED\.",),
+    pace={"test_heads": ("cargo",)},
+))
+# module: stacks/ruby/stack.py
+RUBY_FILES = {
+}
+
+
+# ---------------------------------------------------------------- stack: Ruby
+
+STACK_MODULES.append(StackModule(
+    "ruby", "Ruby",
+    words=("rspec", "Gemfile"),
+    markers=("Gemfile",),
+    failed=(r"\d+ examples?, [1-9]\d* failures?",),
+))
+# module: joined.py
+# ---------------------------------------------------------------- joined: the tables core reads
+
+# Every table below is core's generic rows, then each stack module's in module order (stack.py).
+# STACK_ROWS keeps the rows each table was joined from, for tests/test_stack.py.
+STACK_ROWS: dict = {}
+
+
+def stack_rows(table: str, field: str, generic=()) -> list:
+    rows = list(generic) + [row for m in STACK_MODULES for row in getattr(m, field)]
+    STACK_ROWS[table] = rows
+    return rows
+
+
+def stack_regex(table: str, field: str, generic=(), whole=False):
+    """One regex: each row in a group of its own, its anchors kept inside it."""
+    joined = "|".join("(?:" + row + ")" for row in stack_rows(table, field, generic))
+    return re.compile("^(?:" + joined + ")$" if whole else joined)
+
+
+def stack_pace(field: str) -> tuple:
+    return tuple(word for m in STACK_MODULES for word in m.pace.get(field, ()))
+
+
+# A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
+# helper its package shares unnamed — may feed tests that never mention it.
+TEST_FILE_NAME = stack_regex("TEST_FILE_NAME", "test_files", whole=True)
+EXPECT_FILE_NAME = stack_regex("EXPECT_FILE_NAME", "expect_files", (r".+_test\.[^./]+",), whole=True)  # a helper or fixture runs no test
+SKIP_DIRS = set(stack_rows("SKIP_DIRS", "skip_dirs", (".git", ".spry", "dist", "build", "coverage", ".idea", "target")))
+PACKAGE_MARKERS = tuple(stack_rows("PACKAGE_MARKERS", "markers", ("pom.xml", "build.gradle")))
+# A citation on one of these lines proves nothing: the test is skipped or not written yet.
+NOT_RUN = stack_regex("NOT_RUN", "not_run")
+# What a test asserts with — a line holding one, removed or changed, may have loosened the test.
+ASSERTION_LINE = stack_regex("ASSERTION_LINE", "assertions", (r"\bassert\w*\b", r"\.should\b"))
+# A test switched off: a line added with one of these runs nothing.
+SKIP_LINE = stack_regex("SKIP_LINE", "skip_lines")
+NAME_FORMAT = stack_regex("NAME_FORMAT", "name_format")
+
+# What a runner prints when a test failed — not when it broke before any test could (no database,
+# a port in use, an import error, a package manager refusing to run). A runner's `failed` replaces
+# these. A line may carry a task runner's `api:test: ` or docker compose's `api-1  | ` in front.
+LINE_PREFIX = r"^(?:[\w@./-]+:[\w:-]+: |[\w.-]+\s+\| )?"
+FAILED_PATTERNS = tuple(LINE_PREFIX + p for p in stack_rows("FAILED_PATTERNS", "failed"))
+# Output that says the run broke, whatever else it reports.
+BROKEN_PATTERNS = tuple(stack_rows("BROKEN_PATTERNS", "broken"))
+# A failed test's file, as the runner prints it (`FAIL [project|\|project\|] path`, `FAILED path::test`).
+# A path that names no test file is dropped when `gate --failed` looks for it in the project.
+FAILING_FILE = tuple(re.compile(p) for p in stack_rows(
+    "FAILING_FILE", "failing_file", (r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)",)))
+# A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed them.
+RAN_FILE = tuple(re.compile(p) for p in stack_rows("RAN_FILE", "ran_file"))
+# The rule a failed check names on a line of its output — what `pace` counts red gates by (§17). The
+# first pattern a line matches is its rule: every module's precise rows, then its catch-all ones.
+GATE_RULES = tuple(re.compile(p) for p in stack_rows("GATE_RULES", "check_rules") + stack_rows("GATE_RULES_LAST", "check_rules_last"))
+STACK_ROWS["GATE_RULES"] = [p.pattern for p in GATE_RULES]
+DEFAULT_SHARE = tuple(stack_rows("DEFAULT_SHARE", "share"))
+WORKTREE_ENV = {k: v for m in STACK_MODULES for k, v in m.worktree_env.items()}
+
+PACE_RUNNERS = set(stack_pace("runners"))
+PACE_PACKAGE_HEADS = stack_pace("package_heads")
+PACE_STRIP_HEADS = stack_pace("strip_heads")
+PACE_TEST_HEADS = stack_pace("test_heads")
+PACE_PACKAGE_TEST = stack_pace("package_test")
+PACE_FAST_TOOLS = stack_pace("fast_tools")
+PACE_PACKAGE_FAST = stack_pace("package_fast")
+STACK_ROWS["PACE_RUNNERS"] = sorted(PACE_RUNNERS)
+
+WARM_IMPORT_EXTENSIONS = tuple(ext for m in STACK_MODULES for ext in m.warm.get("extensions", ()))
+WARM_NO_BREAKER = tuple(ext for m in STACK_MODULES for ext in m.warm.get("no_breaker", ()))
+WARM_IMPORT_STRIP = tuple(m.warm["strip"] for m in STACK_MODULES if m.warm.get("strip"))
+STACK_ROWS["WARM_IMPORT_EXTENSIONS"], STACK_ROWS["WARM_NO_BREAKER"] = list(WARM_IMPORT_EXTENSIONS), list(WARM_NO_BREAKER)
+
+# Example commands a message gives, by kind: `related`, `list`.
+STACK_HINTS = {kind: [h for m in STACK_MODULES for h in m.hints.get(kind, ())] for kind in ("related", "list")}
+# The warm driver `{driver}` names: the one any module marks `default`.
+STACK_DRIVER = next((m.files[d["file"]] for m in STACK_MODULES for d in m.drivers.values() if d.get("default")), "")
 # module: model.py
 # ---------------------------------------------------------------- model
 
@@ -1375,7 +1971,7 @@ def check(project: Project):
     if related and not (isinstance(related, str) and "{files}" in related):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.steps.related` is a command with `{files}` where the step's changed source files go, "
-                        "e.g. `npx vitest related --run {files}`", "error")
+                        "e.g. " + ", ".join(f"`{h}`" for h in STACK_HINTS["related"]), "error")
     falsify_conf = project.config.get("falsify") if isinstance(project.config.get("falsify"), dict) else {}
     cover_conf = falsify_conf.get("coverage") if isinstance(falsify_conf.get("coverage"), dict) else {}
     for n, runner in enumerate(falsify_conf.get("runners") or [], 1):
@@ -2189,15 +2785,6 @@ def changed_criteria(project: Project, base: str):
                     project.problem(story.doc, story.acs[ac]["line"],
                                     f"{ref} changed since {base}, and {where}:{at} still check the old wording — "
                                     f"{todo}", "warning")
-
-
-# What a test asserts with — a line holding one, removed or changed, may have loosened the test.
-# A matcher on a line of its own (`.toBe(1)` under `expect(x)`) counts too.
-ASSERTION_LINE = re.compile(r"\bexpect\s*\(|\bassert\w*\b|\.should\b|^\s*\.(?:not\.|resolves\.|rejects\.)*to[A-Z]\w*\s*\("
-                            r"|\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail)\b|\brequire\.\w+\(")
-# A test switched off: a line added with one of these runs nothing.
-SKIP_LINE = re.compile(r"\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\bx(?:it|describe|test)\s*\(|@pytest\.mark\.(?:skip|xfail)"
-                       r"|@unittest\.skip|\bt\.Skip\w*\(|\bpytest\.skip\(")
 
 
 def loosened_tests(project: Project, base: str) -> list:
@@ -4326,10 +4913,6 @@ command("issues", "the GitHub issues plan items came from, and the stage each is
 # module: falsify.py
 # ---------------------------------------------------------------- falsify
 
-PACKAGE_MARKERS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "pom.xml",
-                   "build.gradle", "Gemfile", "setup.py")
-
-
 class PlanError(Exception):
     pass
 
@@ -4505,9 +5088,6 @@ def load_plan(project: Project, path: str) -> list:
     return plan
 
 
-EXPECT_FILE_NAME = re.compile(r"^(test_.+\.py|.+_test\.[^./]+|.+\.(test|spec)\.[^./]+)$")  # a helper or fixture runs no test
-
-
 def expected_tests(project: Project, ref: str, where: str) -> list:
     """The tests one `expect` names: a criterion's (`S-1/AC-2`), a bug's or a task's (`B-4`, `T-7`) —
     by the ID in a test's name — or one test file by its path, for a guard a test already covers."""
@@ -4541,25 +5121,6 @@ def runner_command(project: Project, runner: dict, cwd: str, files: list, root: 
     return fill_command(runner["named"] if names else runner["command"], rels, names or None)
 
 
-# What a runner prints when a test failed — not when it broke before any test could (no database,
-# a port in use, an import error, pnpm refusing to run). A runner's `failed` replaces these.
-# A line may carry turbo's `api:test: ` or docker compose's `api-1  | ` in front.
-LINE_PREFIX = r"^(?:[\w@./-]+:[\w:-]+: |[\w.-]+\s+\| )?"
-FAILED_PATTERNS = tuple(LINE_PREFIX + p for p in (
-    r"\s*Tests\s+\d+ failed",               # vitest
-    r"Tests:\s+\d+ failed",                 # jest
-    r"(=+ )?\d+ failed\b",                  # pytest
-    r"\s*\d+ failing\b",                    # mocha
-    r"\s*--- FAIL: ",                       # go test
-    r"test result: FAILED\.",               # cargo test
-    r"FAILED \((failures|errors)=",         # unittest: an exception other than an assert is an error
-    r"\d+ examples?, [1-9]\d* failures?",   # rspec
-    r"(# |ℹ )fail [1-9]",                   # node --test
-))
-# Output that says the run broke, whatever else it reports: a test module that would not import
-# (unittest counts it as an error), a mocha hook that failed before its tests.
-BROKEN_PATTERNS = (r"unittest\.loader\._FailedTest", r"Failed to import test module",
-                   r'"before (all|each)" hook')
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -5207,9 +5768,6 @@ def slot_baselines(project: Project, groups: dict, table: list, timeout: int, tr
     return live, reds
 
 
-DEFAULT_SHARE = ("node_modules", ".venv", "venv")
-
-
 def shared_paths(project: Project) -> list:
     """Untracked folders each worktree borrows from the main tree: installed dependencies."""
     names = set(DEFAULT_SHARE)
@@ -5226,16 +5784,10 @@ def shared_paths(project: Project) -> list:
     return sorted(set(found))
 
 
-def borrow(source: str, link: str, rel: str, pnpm: bool):
-    """Give a worktree the main tree's installed dependencies.
-
-    A pnpm package's own `node_modules` holds relative links to its workspace siblings
-    (`../../packages/domain`). Linking the whole folder would resolve those in the main tree, so a
-    test would run the unmutated sibling — a false `survived`. Copy its links instead: relative ones
-    then resolve inside the worktree. The root `node_modules` (the store) is linked as usual."""
-    nested = os.path.basename(source) == "node_modules" and os.path.dirname(rel.replace(os.sep, "/")) != ""
-    if pnpm and nested:
-        shutil.copytree(source, link, symlinks=True)
+def borrow(project: Project, source: str, link: str, rel: str):
+    """Give a worktree the main tree's installed dependencies: linked, unless a stack module's
+    `borrow` hook handles the folder itself."""
+    if any(m.borrow and m.borrow(project, source, link, rel) for m in STACK_MODULES):
         return
     try:
         os.symlink(source, link, target_is_directory=os.path.isdir(native(source)))
@@ -5262,7 +5814,7 @@ def is_link(path: str) -> bool:
 def unborrow(link: str) -> bool:
     """Remove a borrowed link itself, never its target. False when it could not be removed."""
     if not is_link(link):
-        return not os.path.lexists(link) or not WINDOWS  # a pnpm copy holds only links on POSIX
+        return not os.path.lexists(link) or not WINDOWS  # a copy a hook made holds only links on POSIX
     try:
         os.unlink(link)
     except OSError:
@@ -5283,13 +5835,7 @@ def parallel_blocker(project: Project, plan: list):
     for path in sorted({f for e in plan for f in e["_tests"]}):
         if git(project.root, "ls-files", "--error-unmatch", "--", path).returncode != 0:
             return f"{path} is not committed, so a worktree would not have it"
-    if WINDOWS and os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm"))) and any(
-            os.path.basename(rel) == "node_modules" and os.path.dirname(rel.replace(os.sep, "/"))
-            for rel in shared_paths(project)):
-        # pnpm links packages with junctions there, which a copy follows: a worktree would test the
-        # main tree's unmutated packages — a false `survived`
-        return "Windows: pnpm's package links cannot be copied into a worktree safely"
-    return None
+    return next((why for m in STACK_MODULES if m.parallel_blocker and (why := m.parallel_blocker(project, plan))), None)
 
 
 def jobs_for(project: Project, wanted, controls: int) -> int:
@@ -5659,11 +6205,6 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
     return results
 
 
-# A worktree borrows the main tree's installed dependencies, which pnpm 11 judges stale and tries to
-# reinstall before any script — a red baseline for every control. The main tree installed them.
-WORKTREE_ENV = {"npm_config_verify_deps_before_run": "false", "pnpm_config_verify_deps_before_run": "false"}
-
-
 def falsify_home(project: Project) -> str:
     """Where this checkout's worktrees are kept between runs: outside the repository, one per checkout."""
     key = hashlib.sha1(os.path.realpath(project.root).encode("utf-8")).hexdigest()[:8]
@@ -5755,7 +6296,6 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     where = worktree_env(project)
     share = shared_paths(project)
     prefix = git_prefix(project.root)
-    pnpm = os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm")))
     try:
         listed, reused = registered_worktrees(project) if home else set(), 0
         for n in range(jobs):
@@ -5780,7 +6320,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                 link = os.path.join(tree, rel)
                 if not os.path.exists(native(link)):
                     os.makedirs(native(os.path.dirname(link)), exist_ok=True)
-                    borrow(os.path.join(project.root, rel), link, rel, pnpm)
+                    borrow(project, os.path.join(project.root, rel), link, rel)
         kept = f" · {reused} kept from the last run" if reused else ""
         say(f"{jobs} worktrees{kept} · sharing {', '.join(share) or 'nothing'}")
         for tree in trees:
@@ -6706,10 +7246,6 @@ def touched_tests(project: Project, fork: str) -> dict:
     return out
 
 
-# What vitest and jest fill in a table test's name with each row's values; `%%` is a literal `%`.
-NAME_FORMAT = re.compile(r"%%|%[sdifjoOcp#]|\$#|\$\w+(?:\.\w+)*")
-
-
 def names_pattern(names) -> str:
     """Test names as one regular expression, `a|b`, each name's characters taken literally but for a
     table test's placeholders (`$kind`, `%s`), which match any row's value. A plain name that holds
@@ -6850,14 +7386,13 @@ def scratch_tree(project: Project, commit: str, say=print):
         raise PlanError(f"git worktree add failed: {done.stderr.strip()}")
     inner = os.path.join(tree, git_prefix(project.root))
     share = shared_paths(project)
-    pnpm = os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm")))
     env = {**slot_env(1, 1), **WORKTREE_ENV, **worktree_env(project)}
     try:
         for rel in share:
             link = os.path.join(inner, rel)
             if not os.path.exists(native(link)):
                 os.makedirs(native(os.path.dirname(link)), exist_ok=True)
-                borrow(os.path.join(project.root, rel), link, rel, pnpm)
+                borrow(project, os.path.join(project.root, rel), link, rel)
         prepare_slot(project, inner, env, int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout"))), say)
         yield inner, env
     finally:
@@ -7306,7 +7841,6 @@ WARM_CAP = 4               # drivers alive at once in one slot
 WARM_EVERY = 50            # controls a driver runs before it is started again
 WARM_QUIT = 10             # seconds a driver has to stop after `quit`
 WARM_BREAKER = "@@ spry self-check ("  # a line JavaScript, TypeScript and Python cannot parse
-WARM_NO_BREAKER = (".vue", ".svelte", ".mdx", ".astro")  # a stray line in their outer text may still parse
 WARM_START = 2.0     # seconds a fresh test process spends before its first test, when nothing better is known
 WARM_MARGIN = 2.0    # warm only where the start-ups it saves come to twice its setup: 4 controls and up
 WARM_NO_TEST = "^@@spry: no test has this name@@$"  # the self-check's: the file loads, no test runs
@@ -7426,7 +7960,7 @@ def warm_driver_path(project: Project) -> str:
 
 
 def warm_command(project: Project, runner: dict, given: str | None = None) -> str:
-    """A runner's `warm`, with `{driver}` the shell-quoted path of spry's vitest driver — written from
+    """A runner's `warm`, with `{driver}` the shell-quoted path of spry's warm driver (the one a stack module marks `default`) — written from
     this tool, so the driver is always the tool's own version."""
     command = str(given if given is not None else runner.get("warm") or "")
     if "{driver}" in command:
@@ -7436,8 +7970,8 @@ def warm_command(project: Project, runner: dict, given: str | None = None) -> st
             current = read(path)
         except (OSError, UnicodeDecodeError):
             current = None
-        if current != VITEST_DRIVER:
-            write(path, VITEST_DRIVER)
+        if current != STACK_DRIVER:
+            write(path, STACK_DRIVER)
         command = command.replace("{driver}", shell_quote(path))
     return command
 
@@ -8084,9 +8618,6 @@ def warm_close(warms) -> bool:
     return cut
 
 
-WARM_IMPORT_EXTENSIONS = ("", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js")
-
-
 def imported_sources(project: Project, test: str) -> list:
     """The project's own source files a JS or TS test file imports by a relative path, in order."""
     try:
@@ -8098,7 +8629,7 @@ def imported_sources(project: Project, test: str) -> list:
         if not module.startswith("."):
             continue
         base = posixpath.normpath(posixpath.join(posixpath.dirname(test), module))
-        stems = [base] + ([base[:-3]] if re.search(r"\.[mc]?js$", base) else [])  # `./a.js` names `a.ts` in TS
+        stems = [base] + [base[:-cut] for strip, cut in WARM_IMPORT_STRIP if re.search(strip, base)]
         for stem in stems:
             found = next((stem + ext for ext in WARM_IMPORT_EXTENSIONS if os.path.isfile(native(os.path.join(project.root, stem + ext)))
                           and not EXPECT_FILE_NAME.match(posixpath.basename(stem + ext))), None)
@@ -8209,346 +8740,6 @@ def warm_check(project: Project, plan_path: str | None = None, candidate: str | 
                 say(f"{name} · cold ({warm.cold.get(key) or 'it did not start'})")
                 ok = False
     return 0 if ok else 1
-
-
-# spry's vitest driver, written to `.spry/falsify/driver.mjs` when a runner's `warm` names `{driver}`.
-VITEST_DRIVER = r"""// spry's vitest driver (CH-165), written by spry from the tool itself: edit the tool, not this file.
-// One long-lived vitest in this folder, driven by spry: one JSON request a line on stdin, each answered
-// by one line on stdout, `@@spry@@ ` and a JSON object; every other line is the tests' own output. The
-// arguments after the driver are the runner's own flags (`--config vitest.integration.config.ts`),
-// read as `vitest run` reads them.
-import fs from 'node:fs';
-import path from 'node:path';
-import readline from 'node:readline';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-
-const PREFIX = '@@spry@@ ';
-const POOLS = ['forks', 'threads', 'vmThreads', 'vmForks'];
-const INSTRUMENTS = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'];
-const cwd = process.cwd();
-// a newline first, so test output with none of its own cannot run into a reply
-const say = (reply) => process.stdout.write('\n' + PREFIX + JSON.stringify(reply) + '\n');
-const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } };
-const text = (e) => String((e && (e.message || e.stack)) || e);
-process.on('unhandledRejection', (e) => process.stderr.write(`spry driver: ${(e && e.stack) || e}\n`));
-let vitest = null;
-let profiler = null;          // with `fresh_by_run`: precise coverage of this process, from before vitest starts
-const unranSeen = new Map();  // file → lines never run here, as of the last `fresh`
-let coverDir = null;          // with `include` (the map): where each `cover` writes its lcov
-
-// The inspector's callback API, as a promise: `node:inspector/promises` is newer than some Node 18s.
-async function inspect() {
-  const inspector = await import('node:inspector');
-  const session = new inspector.Session();
-  session.connect();
-  const post = (method, params) => new Promise((resolve, reject) =>
-    session.post(method, params || {}, (err, result) => (err ? reject(err) : resolve(result))));
-  await post('Profiler.enable');
-  await post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
-  return post;
-}
-
-async function start(msg) {
-  if (msg.protocol !== 1) return { refused: `protocol ${msg.protocol}; this driver speaks 1` };
-  if (msg.fresh_by_run) {
-    try { profiler = await inspect(); } catch { profiler = null; }  // no profiler: every fresh file counts as run
-  }
-  const req = createRequire(path.join(cwd, 'package.json'));
-  let pkgPath;
-  try { pkgPath = req.resolve('vitest/package.json'); } catch { return { refused: `vitest is not installed in ${cwd}` }; }
-  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-  const major = Number(String(pkg.version).split('.')[0]);
-  if (!(major >= 4)) return { refused: `vitest ${pkg.version}: a warm runner needs 4 or later` };
-  let entry;
-  try { entry = req.resolve('vitest/node'); } catch { entry = path.join(path.dirname(pkgPath), 'dist', 'node.js'); }
-  const api = await import(pathToFileURL(entry).href);
-  if (typeof api.createVitest !== 'function' || typeof api.parseCLI !== 'function') {
-    return { refused: `vitest ${pkg.version} has no createVitest or parseCLI` };
-  }
-  const parsed = api.parseCLI(['vitest', 'run', ...process.argv.slice(2)]).options;
-  delete parsed['--'];
-  delete parsed.color;
-  // the map: v8 coverage of the plan's sources, fixed for this driver's life — `include` set later is ignored
-  const include = (msg.include || []).filter((f) => INSTRUMENTS.includes(path.extname(f).toLowerCase()));
-  let covers = false;
-  if (include.length && msg.cover_dir) {
-    try { req.resolve('@vitest/coverage-v8/package.json'); covers = true; } catch { /* no map: not installed */ }
-  }
-  coverDir = covers ? msg.cover_dir : null;
-  const options = {
-    ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true,
-    coverage: covers
-      ? { enabled: true, provider: 'v8', reporter: ['lcov'], reportsDirectory: coverDir, reportOnFailure: true,
-          allowExternal: true, clean: true, thresholds: {}, include: include.map((f) => path.relative(cwd, f)) }
-      : { ...(parsed.coverage || {}), enabled: false },
-  };
-  // vitest 4 takes the mode first; 5 deprecates that form
-  vitest = major >= 5 ? await api.createVitest(options, {}, {}) : await api.createVitest('test', options, {}, {});
-  for (const name of ['invalidateFile', 'runTestFiles', 'setGlobalTestNamePattern', 'resetGlobalTestNamePattern']) {
-    if (typeof vitest[name] !== 'function') return { refused: `vitest ${pkg.version} has no ${name}` };
-  }
-  for (const p of projects()) {
-    const c = p.config || {};
-    const where = p.name ? ` in project ${p.name}` : '';
-    if (c.isolate === false) return { refused: `isolate: false${where} — a test file would see the last one's modules` };
-    if (c.browser && c.browser.enabled) return { refused: `browser mode${where}` };
-    if (c.pool && !POOLS.includes(c.pool)) return { refused: `the ${c.pool} pool${where}` };
-  }
-  if (typeof vitest.standalone === 'function') await vitest.standalone();
-  if (covers && typeof vitest.disableCoverage !== 'function') {
-    return { refused: `vitest ${pkg.version} has no disableCoverage` };
-  }
-  return { hello: 1, runner: `vitest ${pkg.version}`, ops: covers ? ['run', 'fresh', 'cover', 'nocover'] : ['run', 'fresh'],
-           instruments: INSTRUMENTS, breaker: null,
-           fresh_by_run: Boolean(profiler) };
-}
-
-function projects() {
-  return vitest.projects && vitest.projects.length ? vitest.projects : [vitest];
-}
-
-function servers() {
-  const out = new Set();
-  for (const p of [vitest, ...projects()]) {
-    try { if (p.vite) out.add(p.vite); } catch { /* not created */ }
-  }
-  return out;
-}
-
-// How many modules the driver holds for this file: 0 means invalidating it did nothing.
-function matched(file) {
-  let n = 0;
-  for (const server of servers()) {
-    const envs = server.environments ? Object.values(server.environments) : [{ moduleGraph: server.moduleGraph }];
-    for (const env of envs) {
-      const found = env && env.moduleGraph && env.moduleGraph.getModulesByFile ? env.moduleGraph.getModulesByFile(file) : null;
-      n += found ? found.size : 0;
-    }
-  }
-  return n;
-}
-
-function summarise(result, files) {
-  const wanted = new Set(files);
-  const seen = new Set();
-  let failed = 0, passed = 0, skipped = 0, moduleErrors = 0, suiteFailures = 0;
-  let firstFailure = null, firstError = null;
-  // a run's result holds every module the session ran before: only the files sent count
-  // a file in two vitest projects has a module for each: every one counts
-  const counted = new Set();
-  for (const mod of result.testModules || []) {
-    const id = real(mod.moduleId);
-    const project = mod.project && mod.project.name !== undefined ? mod.project.name : '';
-    if (!wanted.has(id) || counted.has(`${project}\0${id}`)) continue;
-    counted.add(`${project}\0${id}`);
-    seen.add(id);
-    if (typeof mod.errors !== 'function') throw new Error('this vitest has no TestModule.errors()');
-    let failedHere = 0;
-    for (const test of mod.children.allTests()) {
-      const state = test.result() ? test.result().state : 'pending';
-      if (state === 'failed') {
-        failed++;
-        failedHere++;
-        if (!firstFailure) firstFailure = test.fullName;
-      } else if (state === 'passed') passed++;
-      else skipped++;
-    }
-    const errors = mod.errors();
-    if (errors.length) {
-      moduleErrors++;
-      if (!firstError) firstError = text(errors[0]);
-    } else if (failedHere === 0 && (mod.state() === 'failed' || [...mod.children.allSuites()].some((s) => s.state() === 'failed'))) {
-      suiteFailures++;  // a `beforeAll` that threw: no test failed, yet nothing was proven
-      if (!firstError) firstError = `${path.basename(id)}: a suite failed`;
-    }
-  }
-  const unhandled = (result.unhandledErrors || []).length;
-  if (unhandled && !firstError) firstError = text(result.unhandledErrors[0]);
-  return {
-    failed, passed, skipped, ran: failed + passed, reported: seen.size, module_errors: moduleErrors,
-    suite_failures: suiteFailures, unhandled, first_failure: firstFailure, first_error: firstError,
-  };
-}
-
-async function run(msg) {
-  const files = (msg.files || []).map(real);
-  const counts = {};
-  for (const f of msg.invalidate || []) {
-    counts[f] = matched(f);
-    vitest.invalidateFile(f);
-  }
-  if (msg.pattern) vitest.setGlobalTestNamePattern(new RegExp(msg.pattern));
-  else vitest.resetGlobalTestNamePattern();
-  const t0 = Date.now();
-  let result;
-  try {
-    result = await vitest.runTestFiles(files);
-  } finally {
-    vitest.resetGlobalTestNamePattern();
-  }
-  return { ...summarise(result, files), matched: counts, ms: Date.now() - t0 };
-}
-
-// One test file with coverage, every included file listed — one never loaded with no hits.
-async function cover(msg) {
-  const file = real(msg.file);
-  const t0 = Date.now();
-  // `true`: vitest then reports every included file, so a file the test never loads shows 0, not nothing
-  const result = await vitest.runTestFiles([file], true);
-  const lcov = path.join(coverDir, 'lcov.info');
-  return { ...summarise(result, [file]), lcov: fs.existsSync(lcov) ? lcov : null, ms: Date.now() - t0 };
-}
-
-// The files a run never loads again: what `globalSetup` loaded in this process, and the config.
-function fresh() {
-  const out = new Set();
-  const add = (f) => {
-    if (typeof f === 'string' && path.isAbsolute(f) && !f.includes(`${path.sep}node_modules${path.sep}`)) out.add(real(f.split('?')[0]));
-  };
-  for (const p of [vitest, ...projects()]) {
-    let mods = null;
-    try { mods = p.runner && p.runner.evaluatedModules; } catch { /* none */ }
-    if (mods && mods.fileToModulesMap) for (const f of mods.fileToModulesMap.keys()) add(f);
-    else if (mods && mods.idToModuleMap) for (const m of mods.idToModuleMap.values()) add(m && m.file);
-    let config = null;
-    try { config = p.vite && p.vite.config; } catch { /* none */ }
-    if (config) {
-      add(config.configFile);
-      for (const f of config.configFileDependencies || []) add(path.resolve(config.root || cwd, f));
-    }
-  }
-  return out;
-}
-
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-// A source map's mappings, decoded: [generated line, generated column, source, original line], all from 0.
-function segments(mappings) {
-  const out = [];
-  let src = 0, line = 0, col = 0;
-  const lines = mappings.split(';');
-  for (let g = 0; g < lines.length; g++) {
-    let gcol = 0;
-    for (const seg of lines[g].split(',')) {
-      if (!seg) continue;
-      const v = [];
-      let value = 0, shift = 0;
-      for (const ch of seg) {
-        const d = B64.indexOf(ch);
-        if (d < 0) return null;
-        value += (d & 31) << shift;
-        if (d & 32) shift += 5;
-        else { v.push(value & 1 ? -(value >>> 1) : value >>> 1); value = 0; shift = 0; }
-      }
-      gcol += v[0];
-      if (v.length >= 4) { src += v[1]; line += v[2]; col += v[3]; out.push([g, gcol, src, line]); }
-    }
-  }
-  return out;
-}
-
-// The module's transformed code, as this process's runner evaluated it.
-function evaluatedCode(file) {
-  for (const p of [vitest, ...projects()]) {
-    let nodes = null;
-    try { nodes = p.runner && p.runner.evaluatedModules && p.runner.evaluatedModules.fileToModulesMap.get(file); } catch { /* none */ }
-    for (const node of nodes || []) if (node && node.meta && typeof node.meta.code === 'string') return node.meta.code;
-  }
-  return null;
-}
-
-// {file: [lines never run in this process]} for each fresh file whose run can be read: a line counts only
-// when the source map gives it a place in the evaluated code and every such place has a count of 0.
-// Any file left out counts as run, whole.
-async function unran(files) {
-  const { result } = await profiler('Profiler.takePreciseCoverage');
-  await profiler('Profiler.stopPreciseCoverage').catch(() => {});  // once is enough: the rest of the run unmeasured
-  const scripts = new Map();
-  for (const s of result) {
-    if (!s.url.startsWith('file://')) continue;
-    let file;
-    try { file = real(fileURLToPath(s.url)); } catch { continue; }
-    if (files.has(file)) (scripts.get(file) || scripts.set(file, []).get(file)).push(s);
-  }
-  await profiler('Debugger.enable');
-  const out = {};
-  try {
-    for (const [file, list] of scripts) {
-      const code = evaluatedCode(file);
-      const inline = code ? [...code.matchAll(/sourceMappingURL=data:application\/json;(?:charset=[^;,]+;)?base64,([A-Za-z0-9+\/=]+)/g)].pop() : null;
-      if (!inline) continue;
-      let map;
-      try {
-        map = JSON.parse(Buffer.from(inline[1], 'base64').toString('utf8'));
-      } catch { continue; }
-      // one source only: a map that merges several cannot say which of them a line is
-      const segs = map && typeof map.mappings === 'string' && (map.sources || []).length === 1 ? segments(map.mappings) : null;
-      if (!segs) continue;
-      const ran = new Set(), placed = new Set();
-      for (const script of list) {
-        const { scriptSource } = await profiler('Debugger.getScriptSource', { scriptId: script.scriptId });
-        const base = scriptSource.indexOf(code.slice(0, Math.min(code.length, 400)));
-        if (base < 0) { placed.clear(); ran.clear(); break; }
-        const counts = new Int32Array(scriptSource.length).fill(-1);
-        const ranges = script.functions.flatMap((f) => f.ranges).sort((a, b) => (b.endOffset - b.startOffset) - (a.endOffset - a.startOffset));
-        for (const r of ranges) counts.fill(r.count, r.startOffset, Math.min(r.endOffset, counts.length));
-        const starts = [0];
-        for (let i = 0; i < code.length; i++) if (code.charCodeAt(i) === 10) starts.push(i + 1);
-        for (const [g, gcol, , line] of segs) {
-          if (g >= starts.length) continue;
-          const offset = base + starts[g] + gcol;
-          placed.add(line + 1);
-          if (offset >= counts.length || counts[offset] !== 0) ran.add(line + 1);
-        }
-      }
-      const prior = unranSeen.get(file);
-      const lines = [...placed].filter((n) => !ran.has(n) && (!prior || prior.has(n)));
-      unranSeen.set(file, new Set(lines));
-      out[file] = lines.sort((a, b) => a - b);
-    }
-  } finally {
-    await profiler('Debugger.disable').catch(() => {});
-  }
-  return out;
-}
-
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-for await (const line of rl) {
-  if (!line.trim()) continue;
-  let msg;
-  try { msg = JSON.parse(line); } catch { say({ error: 'a request that is not JSON' }); continue; }
-  if (msg.op === 'quit') break;
-  try {
-    if (msg.op === 'start') {
-      const hello = await start(msg);
-      if (hello.refused && vitest) {
-        await vitest.close().catch(() => {});
-        vitest = null;
-      }
-      say(hello);
-    } else if (!vitest) say({ error: 'not started' });
-    else if (msg.op === 'run') say(await run(msg));
-    else if (msg.op === 'cover' && coverDir) say(await cover(msg));
-    else if (msg.op === 'nocover' && coverDir) {
-      await vitest.disableCoverage();
-      coverDir = null;
-      say({ ok: true });
-    }
-    else if (msg.op === 'fresh') {
-      const files = fresh();
-      const reply = profiler ? { fresh: [...files], unran: await unran(files) } : { fresh: [...files] };
-      profiler = null;  // measured once, after the warm baseline; a later `fresh` says only the files
-      say(reply);
-    }
-    else say({ error: `unknown op ${msg.op}` });
-  } catch (e) {
-    say({ error: String((e && e.stack) || e) });
-  }
-}
-if (vitest) await vitest.close().catch(() => {});
-say({ bye: true });
-process.exit(0);
-"""
 # module: kit.py
 # ---------------------------------------------------------------- proc
 
@@ -9147,7 +9338,8 @@ PATCH_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 PATCH_MODULE = re.compile(r"^# module: (\S+\.py)$")
 PATCH_KEYS = ("Why", "Upstream", "Modules")
 # A patch with a hunk in one of these changes what a check proves: `status` and the update's ask name it.
-CHECK_MODULES = ("check.py", "merge.py", "gate.py", "falsify.py")
+# Every stack module (`stacks/<name>/stack.py`) counts too: its rows decide `caught`, failed files, skips.
+CHECK_MODULES = ("check.py", "merge.py", "gate.py", "falsify.py", "joined.py")
 PATCH_STATE = "patch-apply"   # under .spry/: an update stopped on a patch, until --continue, --drop or --abort
 
 
@@ -9327,7 +9519,8 @@ def upstream_open(patch: ToolPatch) -> bool:
 
 
 def changes_a_check(patch: ToolPatch) -> bool:
-    return any(m.strip() in CHECK_MODULES for m in patch.header.get("Modules", "").split(","))
+    return any(m.strip() in CHECK_MODULES or re.fullmatch(r"stacks/[^/]+/stack\.py", m.strip())
+               for m in patch.header.get("Modules", "").split(","))
 
 
 def tool_record(project) -> dict:
@@ -10120,7 +10313,7 @@ def split_check(project: Project, slice_id: str, base: str | None = None, say=pr
     command = str(project.config.get("tests", {}).get("list") or "")
     if "{files}" not in command:
         raise PlanError("tests.list is the runner's command that lists the tests in {files}, one per line "
-                        "(`vitest list {files}`, `pytest --collect-only -q {files}`)")
+                        "(" + ", ".join(f"`{h}`" for h in STACK_HINTS["list"]) + ")")
     if current_branch(project) not in (branch_of(item), slice_branch(item)):
         raise PlanError(f"switch to {slice_branch(item)} first: the tests now are listed in this tree")
     base = base or project.config.get("main_branch", default("main_branch"))
@@ -13170,22 +13363,6 @@ DEFAULT_RETRY_WHEN = default("tests.retry_when")
 LOAD_FAILURE = default("tests.load_when")
 GATE_LOG = ".spry/gate/last.log"
 GATE_KEEP_GOING = ("fast", "all", "off")
-# A failed test's file, as the runner prints it: vitest and jest (`FAIL [project|\|project\|] path`), pytest (`FAILED path::test`, `ERROR path` for one that would not load).
-# A path that names no test file is dropped when `gate --failed` looks for it in the project.
-FAILING_FILE = (re.compile(r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)"),
-                re.compile(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)"))
-
-
-# A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed
-# them: vitest (`✓ path (3 tests) 120ms`, `❯ path (3 tests | 1 failed) 1.2s`), jest (`PASS path (5.1 s)`,
-# the time only when slow), pytest (`path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`).
-# A line that names a test, not a file (`FAIL path > test`), is not a file run.
-RAN_FILE = (re.compile(r"[✓✔❯×✗↓]\s+(?:\|[^|\s]+\|\s+)?([^\s:>|]+\.[A-Za-z]{1,5})\s+\(\d+ tests?[^)]*\)"
-                       r"(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b)?"),
-            re.compile(r"\b(?:PASS|FAIL)\s+(?:[\w@./-]+\s+)??([^\s:>|]+\.[A-Za-z]{1,5})"
-                       r"(?:\s+\((\d+(?:\.\d+)?)\s*(ms|s)\))?\s*$"),
-            re.compile(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)"),
-            re.compile(r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"))
 PICKED_KEPT = 30   # a step-log line stays short: the slowest files a test step ran
 
 
@@ -13228,17 +13405,6 @@ def failing_files(output: str) -> list:
     return found
 
 
-# The rule a failed check names on a line of its output — what `pace` counts red gates by (§17). The
-# first pattern a line matches is its rule: oxlint (`error unicorn(no-array-sort):`, `× eslint(no-var):`),
-# tsc (`error TS2741`), eslint's own report (`3:7  error  …  no-var`), ruff and flake8 (`a.py:1:1: F401`,
-# `F401 [*] …`), mypy (`error: … [arg-type]`), biome (`lint/style/noVar`).
-GATE_RULES = (re.compile(r"(?:\berror|[×✖])\s+([a-z][\w-]*\([\w@/.-]+\))\s*:"),
-              re.compile(r"\berror\s+(TS\d+)\b"),
-              re.compile(r"^\s*\d+:\d+\s+error\s+.*?\s{2,}(@?[a-z][\w@/.-]*)\s*$"),
-              re.compile(r":\d+:\d+:\s+([A-Z]{1,4}\d{2,4})\b"),
-              re.compile(r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S"),
-              re.compile(r"\berror:.*\[([a-z][a-z0-9-]+)\]\s*$"),
-              re.compile(r"\b(lint/[a-z0-9]+/\w+)\b"))
 GATE_RULES_KEPT = 12   # a step-log line stays short: the rules a red check named most
 
 
@@ -13839,7 +14005,6 @@ PACE_LONE_MIN = 20   # requests that called a tool, before the share of reads in
 PACE_LIMIT = 590       # a tool call this long ran into the agent's 10-minute limit
 PACE_OTHER = re.compile(r'^\{"type":\s*"(?!(?:user|assistant|system)")')  # a record pace never reads, by its first key
 PACE_GATE_STEP = re.compile(r"^([✓✗]) (.+?) · ([\d.]+)s", re.M)
-PACE_RUNNERS = {"pytest", "vitest", "jest", "playwright", "mocha", "ava"}
 PACE_ORDER = ("gate", "falsify", "tests", "fast", "polling", "spry", "stack", "gh", "git")
 # Spend is in input-token equivalents: what each kind of token costs against one fresh input token.
 # These are the usual price ratios, not looked-up prices — `pace.token_weights` replaces any of them.
@@ -13910,12 +14075,14 @@ def pace_word_kind(words: list) -> str | None:
         return {"gate": "gate", "falsify": "falsify"}.get(sub, "spry")
     if head in ("until", "while", "sleep") or (head == "for" and "sleep" in words):
         return "polling"
-    package = head in ("npx", "pnpm", "npm", "yarn", "bunx")
-    if head in PACE_RUNNERS or (package and re.search(r"(^|\s)(vitest|jest|playwright|test|test:\S+|e2e|falsify)\b", rest)):
+    package = head in PACE_PACKAGE_HEADS
+    script_test = "|".join(PACE_PACKAGE_TEST + ("test", r"test:\S+", "e2e", "falsify"))
+    script_fast = "|".join(("lint", "typecheck") + PACE_PACKAGE_FAST + ("format", "check-types"))
+    if head in PACE_RUNNERS or (package and re.search(r"(^|\s)(" + script_test + r")\b", rest)):
         return "falsify" if "falsify" in rest else "tests"
-    if head in ("go", "cargo") and rest.startswith("test"):
+    if head in PACE_TEST_HEADS and rest.startswith("test"):
         return "tests"
-    if head in ("tsc", "eslint", "ruff", "mypy", "prettier", "biome") or (package and re.search(r"\b(lint|typecheck|tsc|eslint|prettier|format|check-types)\b", rest)):
+    if head in PACE_FAST_TOOLS or (package and re.search(r"\b(" + script_fast + r")\b", rest)):
         return "fast"
     if head in ("docker", "docker-compose"):
         return "stack"
@@ -13935,7 +14102,7 @@ def pace_runs_suite(command: str, suite: list) -> bool:
     filtered to a package or a file is not the whole suite."""
     for words in pace_segments(command):
         words = [w for w in words if not re.match(r"^\d?>", w)]
-        if words[:1] == ["npx"]:
+        if words[:1] and words[0] in PACE_STRIP_HEADS:
             words = words[1:]
         if " ".join(words) in suite:
             return True

@@ -1,9 +1,5 @@
 # ---------------------------------------------------------------- falsify
 
-PACKAGE_MARKERS = ("package.json", "pyproject.toml", "go.mod", "Cargo.toml", "pom.xml",
-                   "build.gradle", "Gemfile", "setup.py")
-
-
 class PlanError(Exception):
     pass
 
@@ -179,9 +175,6 @@ def load_plan(project: Project, path: str) -> list:
     return plan
 
 
-EXPECT_FILE_NAME = re.compile(r"^(test_.+\.py|.+_test\.[^./]+|.+\.(test|spec)\.[^./]+)$")  # a helper or fixture runs no test
-
-
 def expected_tests(project: Project, ref: str, where: str) -> list:
     """The tests one `expect` names: a criterion's (`S-1/AC-2`), a bug's or a task's (`B-4`, `T-7`) —
     by the ID in a test's name — or one test file by its path, for a guard a test already covers."""
@@ -215,25 +208,6 @@ def runner_command(project: Project, runner: dict, cwd: str, files: list, root: 
     return fill_command(runner["named"] if names else runner["command"], rels, names or None)
 
 
-# What a runner prints when a test failed — not when it broke before any test could (no database,
-# a port in use, an import error, pnpm refusing to run). A runner's `failed` replaces these.
-# A line may carry turbo's `api:test: ` or docker compose's `api-1  | ` in front.
-LINE_PREFIX = r"^(?:[\w@./-]+:[\w:-]+: |[\w.-]+\s+\| )?"
-FAILED_PATTERNS = tuple(LINE_PREFIX + p for p in (
-    r"\s*Tests\s+\d+ failed",               # vitest
-    r"Tests:\s+\d+ failed",                 # jest
-    r"(=+ )?\d+ failed\b",                  # pytest
-    r"\s*\d+ failing\b",                    # mocha
-    r"\s*--- FAIL: ",                       # go test
-    r"test result: FAILED\.",               # cargo test
-    r"FAILED \((failures|errors)=",         # unittest: an exception other than an assert is an error
-    r"\d+ examples?, [1-9]\d* failures?",   # rspec
-    r"(# |ℹ )fail [1-9]",                   # node --test
-))
-# Output that says the run broke, whatever else it reports: a test module that would not import
-# (unittest counts it as an error), a mocha hook that failed before its tests.
-BROKEN_PATTERNS = (r"unittest\.loader\._FailedTest", r"Failed to import test module",
-                   r'"before (all|each)" hook')
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 
@@ -881,9 +855,6 @@ def slot_baselines(project: Project, groups: dict, table: list, timeout: int, tr
     return live, reds
 
 
-DEFAULT_SHARE = ("node_modules", ".venv", "venv")
-
-
 def shared_paths(project: Project) -> list:
     """Untracked folders each worktree borrows from the main tree: installed dependencies."""
     names = set(DEFAULT_SHARE)
@@ -900,16 +871,10 @@ def shared_paths(project: Project) -> list:
     return sorted(set(found))
 
 
-def borrow(source: str, link: str, rel: str, pnpm: bool):
-    """Give a worktree the main tree's installed dependencies.
-
-    A pnpm package's own `node_modules` holds relative links to its workspace siblings
-    (`../../packages/domain`). Linking the whole folder would resolve those in the main tree, so a
-    test would run the unmutated sibling — a false `survived`. Copy its links instead: relative ones
-    then resolve inside the worktree. The root `node_modules` (the store) is linked as usual."""
-    nested = os.path.basename(source) == "node_modules" and os.path.dirname(rel.replace(os.sep, "/")) != ""
-    if pnpm and nested:
-        shutil.copytree(source, link, symlinks=True)
+def borrow(project: Project, source: str, link: str, rel: str):
+    """Give a worktree the main tree's installed dependencies: linked, unless a stack module's
+    `borrow` hook handles the folder itself."""
+    if any(m.borrow and m.borrow(project, source, link, rel) for m in STACK_MODULES):
         return
     try:
         os.symlink(source, link, target_is_directory=os.path.isdir(native(source)))
@@ -936,7 +901,7 @@ def is_link(path: str) -> bool:
 def unborrow(link: str) -> bool:
     """Remove a borrowed link itself, never its target. False when it could not be removed."""
     if not is_link(link):
-        return not os.path.lexists(link) or not WINDOWS  # a pnpm copy holds only links on POSIX
+        return not os.path.lexists(link) or not WINDOWS  # a copy a hook made holds only links on POSIX
     try:
         os.unlink(link)
     except OSError:
@@ -957,13 +922,7 @@ def parallel_blocker(project: Project, plan: list):
     for path in sorted({f for e in plan for f in e["_tests"]}):
         if git(project.root, "ls-files", "--error-unmatch", "--", path).returncode != 0:
             return f"{path} is not committed, so a worktree would not have it"
-    if WINDOWS and os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm"))) and any(
-            os.path.basename(rel) == "node_modules" and os.path.dirname(rel.replace(os.sep, "/"))
-            for rel in shared_paths(project)):
-        # pnpm links packages with junctions there, which a copy follows: a worktree would test the
-        # main tree's unmutated packages — a false `survived`
-        return "Windows: pnpm's package links cannot be copied into a worktree safely"
-    return None
+    return next((why for m in STACK_MODULES if m.parallel_blocker and (why := m.parallel_blocker(project, plan))), None)
 
 
 def jobs_for(project: Project, wanted, controls: int) -> int:
@@ -1333,11 +1292,6 @@ def falsify_serial(project: Project, plan: list, table: list, timeout: int, grou
     return results
 
 
-# A worktree borrows the main tree's installed dependencies, which pnpm 11 judges stale and tries to
-# reinstall before any script — a red baseline for every control. The main tree installed them.
-WORKTREE_ENV = {"npm_config_verify_deps_before_run": "false", "pnpm_config_verify_deps_before_run": "false"}
-
-
 def falsify_home(project: Project) -> str:
     """Where this checkout's worktrees are kept between runs: outside the repository, one per checkout."""
     key = hashlib.sha1(os.path.realpath(project.root).encode("utf-8")).hexdigest()[:8]
@@ -1429,7 +1383,6 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
     where = worktree_env(project)
     share = shared_paths(project)
     prefix = git_prefix(project.root)
-    pnpm = os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm")))
     try:
         listed, reused = registered_worktrees(project) if home else set(), 0
         for n in range(jobs):
@@ -1454,7 +1407,7 @@ def falsify_parallel(project: Project, plan: list, table: list, timeout: int, gr
                 link = os.path.join(tree, rel)
                 if not os.path.exists(native(link)):
                     os.makedirs(native(os.path.dirname(link)), exist_ok=True)
-                    borrow(os.path.join(project.root, rel), link, rel, pnpm)
+                    borrow(project, os.path.join(project.root, rel), link, rel)
         kept = f" · {reused} kept from the last run" if reused else ""
         say(f"{jobs} worktrees{kept} · sharing {', '.join(share) or 'nothing'}")
         for tree in trees:
@@ -2380,10 +2333,6 @@ def touched_tests(project: Project, fork: str) -> dict:
     return out
 
 
-# What vitest and jest fill in a table test's name with each row's values; `%%` is a literal `%`.
-NAME_FORMAT = re.compile(r"%%|%[sdifjoOcp#]|\$#|\$\w+(?:\.\w+)*")
-
-
 def names_pattern(names) -> str:
     """Test names as one regular expression, `a|b`, each name's characters taken literally but for a
     table test's placeholders (`$kind`, `%s`), which match any row's value. A plain name that holds
@@ -2524,14 +2473,13 @@ def scratch_tree(project: Project, commit: str, say=print):
         raise PlanError(f"git worktree add failed: {done.stderr.strip()}")
     inner = os.path.join(tree, git_prefix(project.root))
     share = shared_paths(project)
-    pnpm = os.path.isdir(native(os.path.join(project.root, "node_modules", ".pnpm")))
     env = {**slot_env(1, 1), **WORKTREE_ENV, **worktree_env(project)}
     try:
         for rel in share:
             link = os.path.join(inner, rel)
             if not os.path.exists(native(link)):
                 os.makedirs(native(os.path.dirname(link)), exist_ok=True)
-                borrow(os.path.join(project.root, rel), link, rel, pnpm)
+                borrow(project, os.path.join(project.root, rel), link, rel)
         prepare_slot(project, inner, env, int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout"))), say)
         yield inner, env
     finally:

@@ -22,7 +22,6 @@ PACE_LONE_MIN = 20   # requests that called a tool, before the share of reads in
 PACE_LIMIT = 590       # a tool call this long ran into the agent's 10-minute limit
 PACE_OTHER = re.compile(r'^\{"type":\s*"(?!(?:user|assistant|system)")')  # a record pace never reads, by its first key
 PACE_GATE_STEP = re.compile(r"^([✓✗]) (.+?) · ([\d.]+)s", re.M)
-PACE_RUNNERS = {"pytest", "vitest", "jest", "playwright", "mocha", "ava"}
 PACE_ORDER = ("gate", "falsify", "tests", "fast", "polling", "spry", "stack", "gh", "git")
 # Spend is in input-token equivalents: what each kind of token costs against one fresh input token.
 # These are the usual price ratios, not looked-up prices — `pace.token_weights` replaces any of them.
@@ -93,12 +92,14 @@ def pace_word_kind(words: list) -> str | None:
         return {"gate": "gate", "falsify": "falsify"}.get(sub, "spry")
     if head in ("until", "while", "sleep") or (head == "for" and "sleep" in words):
         return "polling"
-    package = head in ("npx", "pnpm", "npm", "yarn", "bunx")
-    if head in PACE_RUNNERS or (package and re.search(r"(^|\s)(vitest|jest|playwright|test|test:\S+|e2e|falsify)\b", rest)):
+    package = head in PACE_PACKAGE_HEADS
+    script_test = "|".join(PACE_PACKAGE_TEST + ("test", r"test:\S+", "e2e", "falsify"))
+    script_fast = "|".join(("lint", "typecheck") + PACE_PACKAGE_FAST + ("format", "check-types"))
+    if head in PACE_RUNNERS or (package and re.search(r"(^|\s)(" + script_test + r")\b", rest)):
         return "falsify" if "falsify" in rest else "tests"
-    if head in ("go", "cargo") and rest.startswith("test"):
+    if head in PACE_TEST_HEADS and rest.startswith("test"):
         return "tests"
-    if head in ("tsc", "eslint", "ruff", "mypy", "prettier", "biome") or (package and re.search(r"\b(lint|typecheck|tsc|eslint|prettier|format|check-types)\b", rest)):
+    if head in PACE_FAST_TOOLS or (package and re.search(r"\b(" + script_fast + r")\b", rest)):
         return "fast"
     if head in ("docker", "docker-compose"):
         return "stack"
@@ -118,7 +119,7 @@ def pace_runs_suite(command: str, suite: list) -> bool:
     filtered to a package or a file is not the whole suite."""
     for words in pace_segments(command):
         words = [w for w in words if not re.match(r"^\d?>", w)]
-        if words[:1] == ["npx"]:
+        if words[:1] and words[0] in PACE_STRIP_HEADS:
             words = words[1:]
         if " ".join(words) in suite:
             return True

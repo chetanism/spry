@@ -98,11 +98,6 @@ from dataclasses import dataclass, field, replace
 VERSION = "0.121.1"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
-# A test file by its name alone. Anything else `tests.match` takes — a conftest, a Go `_test.go`
-# helper its package shares unnamed — may feed tests that never mention it.
-TEST_FILE_NAME = re.compile(r"^(test_.+\.py|.+_test\.py|.+\.(test|spec)\.[^./]+)$")
-SKIP_DIRS = {".git", "node_modules", ".spry", "dist", "build", "__pycache__", ".venv", "venv",
-             ".idea", ".turbo", "coverage", ".next", "target"}
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
 # A repository path longer than this leaves under 60 characters for the clone's own folder on Windows.
 LONG_PATH = 200
@@ -129,9 +124,6 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "planned_by", "closed_by", "audience", "branch", "pr", "issue", "closed", "rigor", "tidy"}
-# A citation on one of these lines proves nothing: the test is skipped or not written yet.
-NOT_RUN = re.compile(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b|\bx(?:it|test|describe)\s*\(|"
-                     r"@pytest\.mark\.(?:skip|xfail)\b|@unittest\.skip|\bt\.Skip\(")
 # A citation on a comment line proves nothing: only a test's name says what the test checks.
 COMMENT_LINE = re.compile(r"^\s*(#|//|/\*|\*|--|;|<!--)")
 

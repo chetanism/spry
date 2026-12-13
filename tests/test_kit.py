@@ -161,18 +161,19 @@ class Windows(unittest.TestCase):
         source, link = os.path.join(root, "node_modules"), os.path.join(root, "w1", "node_modules")
         os.makedirs(source)
         refused = OSError("A required privilege is not held by the client")
+        project = self.mock.Mock(root=root)  # no node_modules/.pnpm: no stack module's hook takes it
         with self.mock.patch.object(spry.os, "symlink", side_effect=refused), \
                 self.mock.patch.object(spry.subprocess, "run") as run:
             run.return_value = subprocess.CompletedProcess([], 0, "", "")
-            spry.borrow(source, link, "node_modules", pnpm=False)
+            spry.borrow(project, source, link, "node_modules")
             self.assertEqual(run.call_args[0][0], ["cmd", "/c", "mklink", "/J", os.path.normpath(link),
                                                    os.path.normpath(source)])
             run.return_value = subprocess.CompletedProcess([], 1, "", "no")
             with self.assertRaises(spry.PlanError) as caught:
-                spry.borrow(source, link, "node_modules", pnpm=False)
+                spry.borrow(project, source, link, "node_modules")
             self.assertIn("Developer Mode", str(caught.exception))
             with self.mock.patch.object(spry, "WINDOWS", False), self.assertRaises(OSError):
-                spry.borrow(source, link, "node_modules", pnpm=False)
+                spry.borrow(project, source, link, "node_modules")
 
     def test_cleanup_removes_a_borrowed_link_never_what_it_points_at(self):
         root = tempfile.mkdtemp()

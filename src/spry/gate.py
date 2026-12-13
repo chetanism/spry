@@ -117,22 +117,6 @@ DEFAULT_RETRY_WHEN = default("tests.retry_when")
 LOAD_FAILURE = default("tests.load_when")
 GATE_LOG = ".spry/gate/last.log"
 GATE_KEEP_GOING = ("fast", "all", "off")
-# A failed test's file, as the runner prints it: vitest and jest (`FAIL [project|\|project\|] path`), pytest (`FAILED path::test`, `ERROR path` for one that would not load).
-# A path that names no test file is dropped when `gate --failed` looks for it in the project.
-FAILING_FILE = (re.compile(r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)"),
-                re.compile(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)"))
-
-
-# A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed
-# them: vitest (`✓ path (3 tests) 120ms`, `❯ path (3 tests | 1 failed) 1.2s`), jest (`PASS path (5.1 s)`,
-# the time only when slow), pytest (`path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`).
-# A line that names a test, not a file (`FAIL path > test`), is not a file run.
-RAN_FILE = (re.compile(r"[✓✔❯×✗↓]\s+(?:\|[^|\s]+\|\s+)?([^\s:>|]+\.[A-Za-z]{1,5})\s+\(\d+ tests?[^)]*\)"
-                       r"(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b)?"),
-            re.compile(r"\b(?:PASS|FAIL)\s+(?:[\w@./-]+\s+)??([^\s:>|]+\.[A-Za-z]{1,5})"
-                       r"(?:\s+\((\d+(?:\.\d+)?)\s*(ms|s)\))?\s*$"),
-            re.compile(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)"),
-            re.compile(r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"))
 PICKED_KEPT = 30   # a step-log line stays short: the slowest files a test step ran
 
 
@@ -175,17 +159,6 @@ def failing_files(output: str) -> list:
     return found
 
 
-# The rule a failed check names on a line of its output — what `pace` counts red gates by (§17). The
-# first pattern a line matches is its rule: oxlint (`error unicorn(no-array-sort):`, `× eslint(no-var):`),
-# tsc (`error TS2741`), eslint's own report (`3:7  error  …  no-var`), ruff and flake8 (`a.py:1:1: F401`,
-# `F401 [*] …`), mypy (`error: … [arg-type]`), biome (`lint/style/noVar`).
-GATE_RULES = (re.compile(r"(?:\berror|[×✖])\s+([a-z][\w-]*\([\w@/.-]+\))\s*:"),
-              re.compile(r"\berror\s+(TS\d+)\b"),
-              re.compile(r"^\s*\d+:\d+\s+error\s+.*?\s{2,}(@?[a-z][\w@/.-]*)\s*$"),
-              re.compile(r":\d+:\d+:\s+([A-Z]{1,4}\d{2,4})\b"),
-              re.compile(r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S"),
-              re.compile(r"\berror:.*\[([a-z][a-z0-9-]+)\]\s*$"),
-              re.compile(r"\b(lint/[a-z0-9]+/\w+)\b"))
 GATE_RULES_KEPT = 12   # a step-log line stays short: the rules a red check named most
 
 

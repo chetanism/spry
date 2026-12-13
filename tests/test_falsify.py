@@ -2263,8 +2263,9 @@ class Controls(unittest.TestCase):
                        "tree/packages/dom", "tree/apps/api"):
             os.makedirs(os.path.join(root, folder))
         os.symlink("../../../packages/dom", os.path.join(main, "apps/api/node_modules/dom"))
-        spry.borrow(os.path.join(main, "apps/api/node_modules"), os.path.join(tree, "apps/api/node_modules"),
-                    "apps/api/node_modules", True)
+        # the ts module's hook: main/node_modules/.pnpm says pnpm
+        spry.borrow(type("P", (), {"root": main})(), os.path.join(main, "apps/api/node_modules"),
+                    os.path.join(tree, "apps/api/node_modules"), "apps/api/node_modules")
         self.assertEqual(os.path.realpath(os.path.join(tree, "apps/api/node_modules/dom")),
                          os.path.realpath(os.path.join(tree, "packages/dom")))
 

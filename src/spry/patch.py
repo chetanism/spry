@@ -13,7 +13,8 @@ PATCH_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 PATCH_MODULE = re.compile(r"^# module: (\S+\.py)$")
 PATCH_KEYS = ("Why", "Upstream", "Modules")
 # A patch with a hunk in one of these changes what a check proves: `status` and the update's ask name it.
-CHECK_MODULES = ("check.py", "merge.py", "gate.py", "falsify.py")
+# Every stack module (`stacks/<name>/stack.py`) counts too: its rows decide `caught`, failed files, skips.
+CHECK_MODULES = ("check.py", "merge.py", "gate.py", "falsify.py", "joined.py")
 PATCH_STATE = "patch-apply"   # under .spry/: an update stopped on a patch, until --continue, --drop or --abort
 
 
@@ -193,7 +194,8 @@ def upstream_open(patch: ToolPatch) -> bool:
 
 
 def changes_a_check(patch: ToolPatch) -> bool:
-    return any(m.strip() in CHECK_MODULES for m in patch.header.get("Modules", "").split(","))
+    return any(m.strip() in CHECK_MODULES or re.fullmatch(r"stacks/[^/]+/stack\.py", m.strip())
+               for m in patch.header.get("Modules", "").split(","))
 
 
 def tool_record(project) -> dict:
