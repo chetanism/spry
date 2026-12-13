@@ -16,7 +16,8 @@ is the source of truth for every decision; read the section you are changing fir
   `src/spry/`: edit a module, then `python3 src/build.py`. Never edit `plugins/spry/tool/spry.py` by
   hand — `src/build.py --check` fails on it. `tests/snapshots/cli.json` records every command's
   arguments and the example's output; a change meant to show differently runs
-  `python3 tests/snapshot.py --update`.
+  `python3 tests/snapshot.py --update`. What spry knows of one stack's tools lives in its module,
+  `src/spry/stacks/<name>/`; core names none, and `tests/test_stack.py` fails when it does.
 - **The worked example** (`docs/example/`) must pass `check` and `index --check` — it is what people
   read first.
 - **The site** (`site/`, published to GitHub Pages) explains spry to newcomers in full. A change to

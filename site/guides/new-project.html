@@ -78,7 +78,7 @@ stack topic is for a developer; if none is present, it is skipped and noted as a
 <tr><td>f</td><td><strong>Security</strong> — who may see what, personal data, sign-in, audit</td><td><code>spry/knowledge/security.md</code>, with numbered rules <code>SEC-1</code>…</td></tr>
 <tr><td>g</td><td><strong>Performance</strong> — load, response times, devices, data volumes</td><td><code>spry/knowledge/performance.md</code>, rules <code>PERF-1</code>…</td></tr>
 <tr><td>h</td><td><strong>External services</strong> the product depends on</td><td>One folder per service under <code>spry/knowledge/external/</code></td></tr>
-<tr><td>i</td><td><strong>Stack and tests</strong> (for a developer) — language, framework, test runner, CI host; whether it is an app or a library; which upkeep tools to add</td><td>The commands spry runs for checks and tests, from spry's notes for your stack (a <em>stack profile</em>: TypeScript/Node, Python, or any other) — with tools that keep unused code and copied blocks out, each holding today's count as its ceiling so the gate stays green</td></tr>
+<tr><td>i</td><td><strong>Stack and tests</strong> (for a developer) — language, framework, test runner, CI host; whether it is an app or a library; which upkeep tools to add</td><td>The commands spry runs for checks and tests, from spry's notes for each stack your project uses (a <em>stack profile</em>: TypeScript/Node, Python, or any other) — with tools that keep unused code and copied blocks out, each holding today's count as its ceiling so the gate stays green</td></tr>
 <tr><td>j</td><td><strong>Words</strong> — every term used so far, its meaning, and the synonyms not to use</td><td><code>spry/knowledge/glossary.md</code></td></tr>
 </tbody>
 </table></div>
@@ -95,6 +95,25 @@ people later. See
   like <em>"a library card number never appears in a log"</em> written now is one an agent cannot
   quietly break in month three.</p>
 </div>
+
+<h2>Stacks spry knows</h2>
+
+<p>spry's tool reads what your test runners and linters print: which test failed, which files ran
+and how long they took, which rule a red check broke. What it knows of each stack lives in one
+module of its own, and every module is always on.</p>
+
+<table>
+  <thead><tr><th>Module</th><th>What it reads</th></tr></thead>
+  <tbody>
+  <tr><td><code>ts</code> — TypeScript / Node</td><td>Vitest, Jest, Mocha, <code>node --test</code> and Playwright output; oxlint, tsc, ESLint and Biome rules; pnpm and npm workspaces in falsify's worktrees; the warm driver</td></tr>
+  <tr><td><code>py</code> — Python</td><td>pytest and unittest output; ruff, flake8 and mypy rules; <code>.venv</code> in falsify's worktrees</td></tr>
+  <tr><td><code>go</code>, <code>rust</code>, <code>ruby</code></td><td><code>go test</code>, <code>cargo test</code> and RSpec failures, and their package files</td></tr>
+  </tbody>
+</table>
+
+<p>A project with more than one stack — a Python service beside a TypeScript app — gets every
+profile it uses in the interview, with one falsify runner for each stack's test files. Any other
+stack works through the <code>generic</code> profile: you give the commands, and spry runs them.</p>
 
 <h2>What gets written</h2>
 

@@ -1,5 +1,6 @@
 ---
 title: TypeScript / Node
+module: ts
 summary: Test commands, parallelism, falsify runners and deploy exclusion for a TypeScript or Node project.
 audience: 8
 ---

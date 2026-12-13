@@ -37,9 +37,10 @@ plugins/spry/                     # the process plugin
     compacting.md  updating.md  contributing.md
     templates/                    # every document type, one file each
   tool/spry.py                    # one file shipped, Python stdlib only, 3.10+ — built, never edited
-  stacks/                         # per-stack setup profiles (ts-node, python, generic)
+  stacks/                         # per-stack setup profiles, named for their modules (ts, py, generic)
 plugins/spry-web/                 # later: design-system and other "how to do X" skills
 src/build.py  src/spry/*.py       # the tool's source: modules joined in order into tool/spry.py
+src/spry/stacks/<name>/           # a stack module: one ecosystem's tools (§19, Core and stack modules)
 tests/                            # a test file per module, run in parallel by test_spry.py; site checks
 docs/                             # how to use spry; docs/example/ is a worked project
 ```
@@ -383,7 +384,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 The rule: **a slow check runs only when its answer could have changed**, and the cheapest checks run
 first so a slow one never runs only to be thrown away by a lint error.
 
-- The interview captures the stack; the stack profile writes:
+- The interview captures the stack; each stack profile the project uses writes:
   - parallel test execution on by default;
   - an **affected-only** command used during a slice (`vitest --changed`, turbo filters,
     `pytest-testmon`, …);
@@ -1179,7 +1180,7 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
 
 One file, standard library only, is what a project vendors and every hook runs. Its source is
 modules in `src/spry/` — parts of one namespace, none importing another — that `src/build.py` joins
-in a fixed order, each after a `# module: <name>.py` line, so a line of the built tool says which
+in a fixed order, each after a `# module: <path>.py` line, so a line of the built tool says which
 module it is from (what a patch a project carries is matched against, v2 release 3b). The built
 file is checked in; `build.py --check` fails a hand edit. Each command registers itself beside its
 code — its arguments, its handler, and whether it needs no project, only the files it touches, or
@@ -1192,6 +1193,27 @@ Windows' `bash` — found beside `git`, never WSL's — since they are written f
 no file stops the command. Without a bash, Windows falls back to `cmd.exe`. The tool reads
 files as UTF-8 with any line ending and writes LF; the whole suite runs on Windows in CI, and a
 failure there blocks a merge (0.121.1).
+
+**Core and stack modules** (0.122.0). Core holds what is true for every stack, and what two stacks
+share. A stack module, `src/spry/stacks/<name>/stack.py`, holds what is true of one ecosystem's
+tools — what its test runners print when a test fails or a file runs, its linters' rules, its
+package managers' folders and worktree rules, pace's command words, its warm driver — and adds a
+`StackModule` to `STACK_MODULES` once: `ts` (TypeScript and Node), `py`, `go`, `rust`, `ruby`.
+`joined.py` joins every module's rows into the tables core reads, under the names core always used:
+core's generic rows first, then the modules in that order, each module's rows as it gives them, and
+in `GATE_RULES` every module's catch-all rows (`check_rules_last`, biome's) after every precise one,
+since the first rule a line matches is its rule. A row two stacks share stays in core's generic rows,
+never copied. Behaviour that data cannot say is a hook a module gives (`borrow`, `parallel_blocker`),
+each deciding from what is on disk whether it applies. Files a module ships (`ts`'s
+`vitest-driver.mjs`) are embedded by the build, and `{driver}` resolves to the one a module marks
+`default`. Every module is always on; anything that ever picks a module picks it **per runner**,
+never per project — connect has a Python runner beside its vitest ones. A stack module's top-level
+names carry its prefix (`ts_`, `TS_`), which `build.py --check` enforces in the one namespace, and a
+patch to a module or to `joined.py` counts as changing a check. `tests/test_stack.py` fails when a
+core module names a module's tool word outside comments and docstrings, or assigns a joined table;
+`tests/fixtures/stack-tables.json` holds every table's rows, compared as sets where order cannot
+change an answer and as sequences where it can. Adding a stack is one folder, one profile
+(`stacks/<name>.md`, front matter `module: <name>`) and one entry in `build.py`'s `STACKS`.
 
 **Patches a project carries:** a project that needs a tool change contributes it, and until it
 ships may edit its copy and save the edit, `patch save <name> --why "…"`, as

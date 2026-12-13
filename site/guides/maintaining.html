@@ -113,6 +113,14 @@ domain words are not contributions.</p>
   <li>A row of kind <code>offered</code>, with the issue link, goes into <code>process-changes.md</code>.</li>
 </ul>
 
+<h3>Adding a stack</h3>
+
+<p>Support for a stack spry doesn't know yet is one folder, one profile and one entry:
+<code>src/spry/stacks/&lt;name&gt;/stack.py</code> holds what its test runners print and what its tools need,
+<code>stacks/&lt;name&gt;.md</code> is the profile setup reads, and <code>src/build.py</code> lists the module.
+spry's core names no tool — a test fails when it does — so a stack's knowledge can't leak into the
+rest. Offer one with <code>/spry:contribute</code>.</p>
+
 <h2>Clean up code and tests — /spry:tidy</h2>
 
 <p>Agents leave the same mess people do. A slice adds what its story needs, and no slice merges the
