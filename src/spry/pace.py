@@ -1131,8 +1131,7 @@ def pace_flags_counted(project: Project, chosen: list) -> list:
     return rows + [""]
 
 
-PACE_HOOKS_ON = ("session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit", "session_end",
-                 "long_checks")
+PACE_HOOKS_ON = tuple(AGENT_HOOK_MEANS)
 
 
 def pace_guards(project: Project, chosen: list, numbers: dict) -> list:
@@ -1168,10 +1167,12 @@ def pace_guards(project: Project, chosen: list, numbers: dict) -> list:
         counts = [len(slice_steps(i.text)) for i in (project.items.get(s["id"]) for s in chosen) if i is not None and i.type == "slice"]
         over = sum(1 for n in counts if n > STEP_DEFAULTS["max"])
         out.append(f"- `slices.steps.max` is {steps['max']} — spry ships {STEP_DEFAULTS['max']}: {over} of {len(counts)} slices have more steps than the default")
-    hooks = project.config.get("hooks") or {}
-    off = [k for k in PACE_HOOKS_ON if hooks.get(k) is False]
+    given = project.config.get("hooks")
+    on = hooks_on(project.config)
+    off = ([k for k in PACE_HOOKS_ON if k not in on] if isinstance(given, list) else
+           [k for k in PACE_HOOKS_ON if isinstance(given, dict) and given.get(k) is False])
     if off:
-        out.append("- hooks switched off: " + ", ".join(f"`hooks.{k}`" for k in off) + " — what each one checked is no longer checked as the agent works")
+        out.append("- hooks switched off: " + ", ".join(f"`{k}`" for k in off) + " — what each one checked is no longer checked as the agent works")
     if not out:
         return []
     return ["## Limits loosened or off", "", "Each is this project's choice, set beside what its slices did.", ""] + out + [""]

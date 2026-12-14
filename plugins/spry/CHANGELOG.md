@@ -581,3 +581,15 @@ Format:
   and `merge-ready` runs it too. Each run that finds something is logged, and `pace` shows the count
   under *Floor guard*.
 - **Migrate:** nothing.
+
+### CH-184 · `hooks` is one list of the hooks that are on
+
+- **Touches:** `tool/spry.py`, `process/templates/spry.config.json` (`hooks`), `process/setup.md` (*Finish* step 5)
+- **Why:** nine booleans, each `true` in both pilots, where one list says the same. A name typed wrong
+  under the object was an error about an unknown key, not a hook that stayed off.
+- **Adapt:** nothing.
+- **Migrate:** in `spry/spry.config.json`, replace the `hooks` object with the list of the names
+  that were `true`, in the same order — `check` prints the exact list to write. For all nine:
+  `"hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop",
+  "step_commit", "session_end", "long_checks"]`. The object still works until then, with a warning.
+  A name no hook has warns too.

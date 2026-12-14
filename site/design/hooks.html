@@ -56,14 +56,13 @@ the mistake is one edit old. spry ships six, and you turn each one on or off by 
 
 <h2>Turning them on</h2>
 
-<p>Each hook has a key under <code>hooks</code> in <code>spry/spry.config.json</code>. New projects
-start with all eight on; setup names each and asks which to turn off. A missing key is off, so a
-project set up before 0.34.0 sees nothing until <code>/spry:update</code> offers them.</p>
-<pre><code>"hooks": {
-  "session": true, "link_fields": true, "cited_criteria": true,
-  "check_edit": true, "merge": true, "check_stop": false,
-  "step_commit": true, "session_end": true, "long_checks": true
-}</code></pre>
+<p><code>hooks</code> in <code>spry/spry.config.json</code> is the list of the hooks that are on, by
+name; one left out is off. New projects start with all nine on; setup names each and asks which to
+turn off. Here <code>check_stop</code> is off:</p>
+<pre><code>"hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge",
+          "step_commit", "session_end", "long_checks"]</code></pre>
+<p>Before 0.126.0 it was an object of booleans, one key a hook. That still works, and <code>check</code>
+warns with the list to write instead.</p>
 <p>To turn every hook off for one session, start Claude Code with <code>SPRY_HOOKS=off</code> in its
 environment.</p>
 

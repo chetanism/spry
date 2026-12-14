@@ -332,10 +332,24 @@ class ConfigSchema(Base):
         self.assertTrue(any(level == "error" and m.startswith("`falsify.timout` is not a spry setting — under "
                                                               "`falsify`:") and "`timeout`" in m for level, m in found))
 
+    def test_hooks_is_one_list_and_the_old_object_warns_naming_it(self):
+        """CH-184: the nine booleans are one list of the hooks that are on; the object still works."""
+        self.assertEqual(self.problems({"hooks": ["session", "merge"]}), [])
+        self.assertEqual(spry.hooks_on({"hooks": ["merge", "session", "nope"]}), ["session", "merge"])
+        self.assertEqual(spry.hooks_on({"hooks": {"session": True, "merge": False, "check_edit": True}}),
+                         ["session", "check_edit"])
+        self.assertEqual(spry.hooks_on({}), [])
+        found = self.problems({"hooks": {"session": True, "merge": False, "sesion": True}})
+        self.assertIn(("warning", '`hooks` is now the list of the hooks that are on — write `"hooks": ["session"]` '
+                                  "(no hook is called sesion); the object still works until then (CH-184)"), found)
+        self.assertIn(("warning", '`hooks` names "sesion", which no hook is — the hooks: session, link_fields, '
+                                  "cited_criteria, check_edit, merge, check_stop, step_commit, session_end, long_checks"),
+                      self.problems({"hooks": ["sesion"]}))
+
     def test_a_value_of_the_wrong_kind_warns(self):
-        found = self.problems({"falsify": {"timeout": "ten"}, "hooks": {"session": 1}})
+        found = self.problems({"falsify": {"timeout": "ten"}, "hooks": "all"})
         self.assertIn(("warning", '`falsify.timeout` is "ten" — it takes number'), found)
-        self.assertIn(("warning", "`hooks.session` is 1 — it takes bool"), found)
+        self.assertIn(("warning", '`hooks` is "all" — it takes a list of hook names'), found)
         self.assertFalse(any(level == "error" for level, _ in found))
 
     def test_a_map_takes_any_key_and_a_retired_key_says_only_what_replaced_it(self):

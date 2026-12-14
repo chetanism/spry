@@ -237,16 +237,7 @@ CONFIG = [
     ("pace.token_weights", "map", {"input": 1.0, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2.0,
                                    "output": 5.0}, "what a token of each kind costs against one fresh input token"),
     ("pace.buckets", "list", [300, 700, 1300, 2500], "changed lines where one size bucket ends and the next starts"),
-    ("hooks", "object", None, "Claude Code hooks, each on with true"),
-    ("hooks.session", "bool", False, "where things stand, at session start"),
-    ("hooks.link_fields", "bool", False, "refuses a hand edit of a slice's branch, pr or owner"),
-    ("hooks.cited_criteria", "bool", False, "asks before a criterion a test cites changes"),
-    ("hooks.check_edit", "bool", False, "checks a document after an edit"),
-    ("hooks.merge", "bool", False, "merge-check before gh pr merge"),
-    ("hooks.check_stop", "bool", False, "check before the agent stops with documents changed"),
-    ("hooks.step_commit", "bool", False, "refuses a plain commit of code in a slice built in steps"),
-    ("hooks.session_end", "bool", False, "gives back the session's worktree when it ends"),
-    ("hooks.long_checks", "bool", False, "runs long checks in the background"),
+    ("hooks", "list|object", None, "the Claude Code hooks that are on, by name (`spry config --explain hooks` lists them)"),
     ("worktrees", "object", None, "the worktrees sessions build in"),
     ("worktrees.dir", "text", ".claude/worktrees", "where worktree new makes them"),
     ("worktrees.home_branch", "text", "alt{index}", "the branch a worktree rests on between slices"),
@@ -288,6 +279,31 @@ CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress"}
+# The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
+AGENT_HOOK_MEANS = {
+    "session": "where things stand, at session start",
+    "link_fields": "refuses a hand edit of a slice's branch, pr or owner",
+    "cited_criteria": "asks before a criterion a test cites changes",
+    "check_edit": "checks a document after an edit",
+    "merge": "merge-check before gh pr merge",
+    "check_stop": "check before the agent stops with documents changed",
+    "step_commit": "refuses a plain commit of code in a slice built in steps",
+    "session_end": "gives back the session's worktree when it ends",
+    "long_checks": "runs long checks in the background",
+}
+
+
+def hooks_on(config) -> list:
+    """The hooks a config turns on, in AGENT_HOOK_MEANS's order: from the list, or from the object of
+    booleans a project set up before 0.126.0 keeps until it takes CH-184."""
+    given = config.get("hooks") if isinstance(config, dict) else None
+    if isinstance(given, list):
+        names = {str(n) for n in given}
+    elif isinstance(given, dict):
+        names = {n for n, on in given.items() if on is True}
+    else:
+        names = set()
+    return [n for n in AGENT_HOOK_MEANS if n in names]
 
 
 def default(key: str):
@@ -321,6 +337,9 @@ def config_problems(config, path: str = "") -> list:
             out.append((key, f"`{key}` is not a spry setting" + (f" — under `{path}`: "
                         + ", ".join(f"`{k.rsplit('.', 1)[1]}`" for k in near) if near else ""), "error"))
             continue
+        if key == "hooks":
+            out += hooks_problems(value)
+            continue
         kind = CONFIG_KEYS[key][0]
         if value is not None and not any(config_kind(value, k) for k in kind.split("|")):
             out.append((key, f"`{key}` is {json.dumps(value)[:60]} — it takes {kind.replace('|', ' or ')}", "warning"))
@@ -330,6 +349,24 @@ def config_problems(config, path: str = "") -> list:
         elif isinstance(value, dict) and "object" in kind.split("|"):
             out += config_problems(value, key)
     return out
+
+
+def hooks_problems(value) -> list:
+    """`hooks` is the list of the hooks that are on. The object of booleans before it warns, naming the
+    list that replaces it; a name no hook has warns too."""
+    if isinstance(value, dict):
+        on = hooks_on({"hooks": value})
+        stray = sorted(set(value) - set(AGENT_HOOK_MEANS))
+        return [("hooks", "`hooks` is now the list of the hooks that are on — write `\"hooks\": "
+                 + json.dumps(on) + "`" + (f" (no hook is called {', '.join(stray)})" if stray else "")
+                 + "; the object still works until then (CH-184)", "warning")]
+    if isinstance(value, list):
+        stray = [n for n in value if n not in AGENT_HOOK_MEANS]
+        return [("hooks", f"`hooks` names {', '.join(json.dumps(n) for n in stray)}, which no hook is — the hooks: "
+                 + ", ".join(AGENT_HOOK_MEANS), "warning")] if stray else []
+    if value is not None:
+        return [("hooks", f"`hooks` is {json.dumps(value)[:60]} — it takes a list of hook names", "warning")]
+    return []
 
 
 def config_kind(value, kind: str) -> bool:
@@ -16159,8 +16196,7 @@ def pace_flags_counted(project: Project, chosen: list) -> list:
     return rows + [""]
 
 
-PACE_HOOKS_ON = ("session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit", "session_end",
-                 "long_checks")
+PACE_HOOKS_ON = tuple(AGENT_HOOK_MEANS)
 
 
 def pace_guards(project: Project, chosen: list, numbers: dict) -> list:
@@ -16196,10 +16232,12 @@ def pace_guards(project: Project, chosen: list, numbers: dict) -> list:
         counts = [len(slice_steps(i.text)) for i in (project.items.get(s["id"]) for s in chosen) if i is not None and i.type == "slice"]
         over = sum(1 for n in counts if n > STEP_DEFAULTS["max"])
         out.append(f"- `slices.steps.max` is {steps['max']} — spry ships {STEP_DEFAULTS['max']}: {over} of {len(counts)} slices have more steps than the default")
-    hooks = project.config.get("hooks") or {}
-    off = [k for k in PACE_HOOKS_ON if hooks.get(k) is False]
+    given = project.config.get("hooks")
+    on = hooks_on(project.config)
+    off = ([k for k in PACE_HOOKS_ON if k not in on] if isinstance(given, list) else
+           [k for k in PACE_HOOKS_ON if isinstance(given, dict) and given.get(k) is False])
     if off:
-        out.append("- hooks switched off: " + ", ".join(f"`hooks.{k}`" for k in off) + " — what each one checked is no longer checked as the agent works")
+        out.append("- hooks switched off: " + ", ".join(f"`{k}`" for k in off) + " — what each one checked is no longer checked as the agent works")
     if not out:
         return []
     return ["## Limits loosened or off", "", "Each is this project's choice, set beside what its slices did.", ""] + out + [""]
@@ -18340,8 +18378,7 @@ command("worktree", "the worktrees sessions build in: list, make, claim, release
 # for a tool call it cannot be about. Each acts only when its key under `hooks` in the config is true;
 # `SPRY_HOOKS=off` turns all of them off. A hook's own failure lets the call through: `check`, CI and
 # `merge-check` stay the authority, and a hook only says it sooner.
-AGENT_HOOKS = ("session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit",
-               "session_end", "long_checks")
+AGENT_HOOKS = tuple(AGENT_HOOK_MEANS)
 HOOKS_SINCE = (0, 34, 0)
 LINK_FIELDS = ("branch", "pr", "owner")
 IN_PLACE = re.compile(r"\b(?:g?sed|perl)\b[^|;&\n]*\s-[a-zA-Z]*i")
@@ -18436,7 +18473,7 @@ def hook_session(project: Project, payload: dict) -> dict | None:
     tone = os.path.join(project.root, ".spry", "tone")
     if os.path.isfile(native(tone)) and read(tone).strip():
         lines.append(f"The person set their tone to {read(tone).strip()} (spry/process/chat.md *Audience*).")
-    on = [n for n in AGENT_HOOKS if (project.config.get("hooks") or {}).get(n)]
+    on = hooks_on(project.config)
     lines.append("spry hooks on: " + ", ".join(on) + " (`hooks` in the config; SPRY_HOOKS=off turns them off).")
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
 
@@ -18664,7 +18701,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
     if busy:
         return deny(f"`spry.py {long_check(command, busy=True)}` would wait for the check lock, held by {busy}, and can "
                     "pass the 10-minute limit on a tool call: run it with `run_in_background: true` — you are told "
-                    "when it ends, so never poll it; `spry.py runs` shows the line. (`hooks.long_checks: false` turns "
+                    "when it ends, so never poll it; `spry.py runs` shows the line. (`long_checks` left out of `hooks` turns "
                     "this off.)")
     if not found:
         return None
@@ -18672,7 +18709,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
                 "command with `run_in_background: true` — you are told when it ends, so never poll it; asked how it "
                 "is going, `spry.py runs` says. "
                 "`gate --fast` needs no background while the check lock has a slot free. "
-                "(`hooks.long_checks: false` turns this off.)")
+                "(`long_checks` left out of `hooks` turns this off.)")
 
 
 def hook_step_commit(project: Project, payload: dict) -> dict | None:
@@ -18765,7 +18802,7 @@ def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
         config = json.loads(read(os.path.join(root, "spry", "spry.config.json")))
     except (OSError, ValueError):
         return 0, None
-    if not isinstance(config, dict) or not (config.get("hooks") or {}).get(name):
+    if name not in hooks_on(config):
         return 0, None
     own = os.path.join(root, "spry", "tool", "spry.py")
     if os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__):

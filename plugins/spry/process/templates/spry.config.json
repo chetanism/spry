@@ -83,17 +83,8 @@
     "token_weights": {"input": 1, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2, "output": 5},
     "buckets": [300, 700, 1300, 2500]
   },
-  "hooks": {
-    "session": true,
-    "link_fields": true,
-    "cited_criteria": true,
-    "check_edit": true,
-    "merge": true,
-    "check_stop": true,
-    "step_commit": true,
-    "session_end": true,
-    "long_checks": true
-  },
+  "hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit",
+            "session_end", "long_checks"],
   "memory": {"index_lines": 60, "index_bytes": 8000, "line_chars": 200, "stale_days": 30},
   "run": {"command": ["claude"], "args": [], "models": {}, "review": "ask", "timeout": 90, "max_sessions": 12},
   "rigor": 1,
