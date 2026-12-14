@@ -593,3 +593,12 @@ Format:
   `"hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop",
   "step_commit", "session_end", "long_checks"]`. The object still works until then, with a warning.
   A name no hook has warns too.
+
+### Taken with the tool
+
+- CH-185 · A full gate posts its result as the `spry/gate` commit status — through `gh api`, on HEAD,
+  when the tree is clean and the commit is on GitHub: `success` or `failure`, and how it went
+  (`local gate green in 4m12s`). It costs no CI minutes, shows on the pull request, and
+  `merge-ready` reads it: a green one on the PR's head stands for the gate, so a closer on another
+  machine does not run it again. A status is a record, not a lock — anyone with write access can
+  post one. `SPRY_GATE_STATUS=off` turns it off.

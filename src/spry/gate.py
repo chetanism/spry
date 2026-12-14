@@ -329,11 +329,55 @@ def gate(project: Project, force: bool = False, say=print, fast: bool = False, f
         if fork.returncode == 0 and fork.stdout.strip():
             seen["base"] = fork.stdout.strip()[:12]
     code = run_gate(project, force, say, fast, full, seen, step_tests, related)
+    if not fast and not step_tests:
+        post_gate_status(project, code, seen, time.time() - started - seen.get("waited", 0), say)
     # A wait for the lock is another run's time: `waited` records it, `seconds` leaves it out.
     pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=fast, full=full,
              force=force, **seen)
     claim_touch(project)
     return code
+
+
+GATE_STATUS = "spry/gate"   # the commit status a full gate posts on the commit it tested (CH-185)
+
+
+def post_gate_status(project: Project, code: int, seen: dict, seconds: float, say=print) -> bool:
+    """Post the gate's result as the `spry/gate` commit status on HEAD, through `gh api`: it costs no CI
+    minutes, shows on the pull request, and `merge-ready` on another machine reads it. Only for a clean
+    tree whose HEAD is on GitHub — what the gate tested must be that commit. Never fails the gate;
+    `SPRY_GATE_STATUS=off` turns it off."""
+    if os.environ.get("SPRY_GATE_STATUS", "").lower() == "off" or os.environ.get("GITHUB_ACTIONS"):
+        return False
+    if "github.com" not in git(project.root, "remote", "get-url", REMOTE).stdout:
+        return False
+    if git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        return False
+    head = git(project.root, "rev-parse", "HEAD").stdout.strip()
+    if not head or not git(project.root, "branch", "-r", "--contains", head).stdout.strip():
+        return False
+    state = "success" if code == 0 else "failure"
+    how = {"stamp": "green, stamped for this code", "documents": "only documents changed"}.get(seen.get("skipped"))
+    said = how or (f"{'green' if code == 0 else 'red'}" + (f" ({seen['mode']})" if seen.get("mode") else "")
+                   + f" in {duration(seconds)}")
+    done = gh_run(project, "api", "-X", "POST", f"repos/{{owner}}/{{repo}}/statuses/{head}", "-f", f"state={state}",
+                  "-f", f"context={GATE_STATUS}", "-f", f"description=local gate {said}"[:140])
+    if done.returncode == 0:
+        say(f"– posted `{GATE_STATUS}: {state}` on {head[:7]}")
+    return done.returncode == 0
+
+
+def gate_status(project: Project, sha: str) -> dict | None:
+    """The `spry/gate` status on a commit — {state, description, updated_at} — or None when there is
+    none or gh cannot say."""
+    done = gh_run(project, "api", f"repos/{{owner}}/{{repo}}/commits/{sha}/status")
+    try:
+        data = json.loads(done.stdout) if done.returncode == 0 and done.stdout.strip() else {}
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    found = [s for s in (data.get("statuses") or []) if isinstance(s, dict) and s.get("context") == GATE_STATUS]
+    return found[0] if found else None
 
 
 def known_test_files(project: Project) -> list:
