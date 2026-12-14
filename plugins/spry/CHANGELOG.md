@@ -463,3 +463,55 @@ Format:
   whose package folder now goes in front of the path: pace's *Test files picked* was empty in both
   pilots, and `gate --failed` resolved namesakes by their last part; from this release on the names
   in *Test files picked* and in `.spry/gate/last.json` are paths from the root.
+
+## 0.124.0 · 2026-12-14
+
+### CH-175 · Heavy runs queue for a slot by default, sized to the machine
+
+- **Touches:** `tool/spry.py`, `process/templates/spry.config.json` (`checks.lock`),
+  `process/slicing.md` (*Several sessions*)
+- **Why:** the check lock was off unless a project asked for it, so a new project's sessions in two
+  worktrees started their gates together and filled the machine. Both pilots had turned it on by
+  hand, as `{"slots": 2, "long": 15}`.
+- **Adapt:** a project with no `checks.lock` gets `{"slots": "auto", "long": 15}`: one slot for
+  every 4 cores and every 8 GiB, the fewer, from 1 to 4; a run of 15 minutes or more, or of no known
+  time, takes only the first slot. `"slots": "auto"` works in a project's own setting too. A project
+  whose config says `"lock": false` (the old template's) keeps it off: change it to take the queue.
+  A `lock` block with no `slots` now sizes itself instead of taking 2.
+- **Migrate:** nothing.
+
+### CH-176 · A full gate and falsify run pull in the main branch first
+
+- **Touches:** `tool/spry.py`, `process/slicing.md` (*Close* step 1), `process/merging.md` (step 1)
+- **Why:** main moves during the review, its fixes and falsify, and when it changed a file the slice
+  changes, the merge sent the slice back to rebase and gate again: pulse-v2 ran 0.45 full gates a
+  slice after a rebase since 0.119.0, connect 0.13.
+- **Adapt:** nothing. A full `gate` and `falsify run` fetch the main branch and, when it changed a
+  file the branch changes, rebase onto it before they start — then say to push with
+  `--force-with-lease`. A conflict is undone and stops the run; a dirty tree or a failed fetch goes on
+  without, and so does a rebase that fails for another reason (it is undone). The gate that stands in
+  for CI on a PR's head tests that exact commit: `merge-ready`'s never rebases, and merging.md step 1
+  now runs `gate --no-pull`. The step log marks a gate that rebased `pulled`.
+- **Migrate:** nothing.
+
+### CH-177 · A red gate keeps the first red's output until the next green
+
+- **Touches:** `tool/spry.py`, `process/slicing.md` (*After a red gate*)
+- **Why:** `.spry/gate/last.log` holds only the last red, so `gate --failed` or a second gate that
+  failed another way — a flaky test, a busy machine — wrote over the output that started it.
+- **Adapt:** nothing. `.spry/gate/first.log` keeps the first red since the last full green on the
+  branch, and the gate's last line names it once a later run failed differently.
+- **Migrate:** nothing.
+
+### Taken with the tool
+
+- CH-178 · The check lock hands out its slots in turn — a waiting run says its place in line, and
+  a free slot goes to the run that has waited longest among those that may take it, from the
+  `.spry/runs/` files, passing over a waiter that stopped polling; `runs` and the status line show
+  each waiting run's place and when it should start, and which slot each running run holds. A wait
+  is 0 when the slot was free at the first try.
+- CH-179 · `gate --fast` goes to the background when it would wait for the check lock — the
+  `long_checks` hook lets it run in the foreground while a slot it may take is free and wanted by no
+  run ahead, and refuses it otherwise, as it does a full gate (#91's second half).
+- CH-180 · The upkeep line says when the whole suite last ran — `whole suite last run 12 days ago,
+  14m20s` — since nothing else runs it locally.

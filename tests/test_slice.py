@@ -423,6 +423,27 @@ class Steps(Base):
         self.assertEqual(spry.run_line({**row, "step": "controls", "branch": "main", "k": 3, "n": 40, "after": None,
                                         "left": 600.0}, now=1300.0), "gate main · controls (3 of 40) · 5m00 in · about 10m00s left")
 
+    def test_a_waiting_run_says_its_place_in_line_and_when_it_starts(self):
+        """CH-178: each run ahead takes, in turn, the slot that frees first among those it may take."""
+        rows = [{"pid": 1, "what": "falsify run", "branch": "sl-1-a", "started": 0.0, "at": 1000.0, "left": 300.0,
+                 "slot": 1, "slots": 2},
+                {"pid": 2, "what": "gate", "branch": "sl-2-b", "started": 0.0, "at": 1000.0, "left": 120.0, "slot": 2,
+                 "slots": 2},
+                {"pid": 3, "what": "falsify run", "branch": "sl-3-c", "started": 0.0, "at": 1000.0, "left": 600.0,
+                 "waiting": "falsify run in /a", "waiting_since": 900.0, "slots": 2, "may_take": 1},
+                {"pid": 4, "what": "gate", "branch": "sl-4-d", "started": 0.0, "at": 1000.0, "left": 60.0,
+                 "waiting": "falsify run in /a", "waiting_since": 950.0, "slots": 2, "may_take": 2},
+                {"pid": 5, "what": "gate", "branch": "sl-5-e", "started": 0.0, "at": 1000.0, "left": 30.0}]
+        self.assertEqual(spry.queue_place(rows[3], rows, 1000.0), (2, 120.0),
+                         "the long run ahead waits for slot 1; a run holding no slot (pid 5) frees none")
+        self.assertEqual(spry.queue_place(rows[2], rows, 1000.0), (1, 300.0))
+        self.assertEqual(spry.run_line(rows[3], now=1000.0, rows=rows),
+                         "gate SL-4 · waiting for the lock 0m50 · 2nd in line, starts in about 2m00s: falsify run in /a")
+        self.assertTrue(spry.run_line(rows[1], now=1000.0, rows=rows).startswith("gate SL-2 · slot 2 of 2 · "))
+        rows[1] = {**rows[1], "left": None}
+        self.assertEqual(spry.queue_place(rows[3], rows, 1000.0), (2, None), "a time unknown on the way: no start")
+        self.assertIn("· 2nd in line: ", spry.run_line(rows[3], now=1000.0, rows=rows))
+
     def test_runs_drop_a_file_whose_process_is_gone_and_the_status_line_shows_the_rest(self):
         self.on_branch()
         folder = os.path.join(self.t.root, ".spry", "runs")

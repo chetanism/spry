@@ -19,7 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKIP = {"test_spry.py", "test_site.py"}
 BATCH = 6
 # Tests that wait for a lock with a deadline: under a full machine they time out for the load, not the code.
-TIMED = ["test_falsify.Falsify.test_a_gate_waits_for_the_lock_and_says_who_holds_it"]
+TIMED = ["test_falsify.Falsify.test_a_gate_waits_for_the_lock_and_says_who_holds_it",
+         "test_falsify.Falsify.test_a_gate_of_unknown_time_waits_for_the_first_slot_and_a_short_one_goes_on"]
 POOL = "SPRY_TESTS_POOL"   # set in the pooled runs; a TIMED test skips itself there
 
 

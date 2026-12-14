@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.123.0"
+VERSION = "0.124.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -181,8 +181,9 @@ CONFIG = [
     ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
     ("checks.docs", "list", ["spry/**", "**/*.md"], "globs of files whose change never needs a test run"),
     ("checks.generated", "list", [], "globs of files a command writes"),
-    ("checks.lock", "bool|object", False, "one gate or falsify run at a time across the clone's worktrees"),
-    ("checks.lock.slots", "whole", 2, "how many run at once"),
+    ("checks.lock", "bool|object", {"slots": "auto", "long": 15},
+     "heavy runs queue for a slot across the clone's worktrees; false is off, true one slot"),
+    ("checks.lock.slots", "whole|text", "auto", "how many run at once; auto: one per 4 cores and 8 GiB, 1 to 4"),
     ("checks.lock.long", "number", None, "minutes from which a run takes only the first slot"),
     ("checks.lock_path", "text", "", "the lock file; default: one per clone, in the temporary folder"),
     ("tests", "object", None, "how the project's tests run"),
@@ -5360,7 +5361,8 @@ LOCK_WAITED = [0.0]  # seconds this process spent waiting, for the step log
 def lock_config(project: Project) -> dict | None:
     """`checks.lock` as {"slots": n, "long": minutes or None}, or None when off. `true` is one slot;
     `{"slots": 2, "long": 5}` is two, and a run of five minutes or more — or of no known time — takes
-    only the first, so one long run never holds up a short one and two long ones never run together."""
+    only the first, so one long run never holds up a short one and two long ones never run together.
+    On by default (CH-175): `"slots": "auto"` sizes it to the machine (`machine_slots`)."""
     on = (project.config.get("checks") or {}).get("lock", default("checks.lock"))
     if on is False:
         return None
@@ -5368,11 +5370,42 @@ def lock_config(project: Project) -> dict | None:
         return {"slots": 1, "long": None}
     if isinstance(on, dict) and set(on) <= {"slots", "long"}:
         slots, long = on.get("slots", default("checks.lock.slots")), on.get("long")
+        if slots == "auto":
+            slots = machine_slots()
         if (isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1
                 and (long is None or isinstance(long, (int, float)) and not isinstance(long, bool) and long > 0)):
             return {"slots": slots, "long": float(long) if long is not None else None}
     raise SystemExit(f"spry.config.json: checks.lock is `{json.dumps(on)}` — use true, false, or "
-                     "{\"slots\": 2, \"long\": <minutes>}")
+                     "{\"slots\": 2 or \"auto\", \"long\": <minutes>}")
+
+
+def machine_memory() -> float | None:
+    """The machine's memory in GiB, or None where the system cannot say."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("free", ctypes.c_ulonglong), ("page_total", ctypes.c_ulonglong),
+                            ("page_free", ctypes.c_ulonglong), ("virtual_total", ctypes.c_ulonglong),
+                            ("virtual_free", ctypes.c_ulonglong), ("extended", ctypes.c_ulonglong)]
+            status = Status(length=ctypes.sizeof(Status))
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+            return status.total / 2 ** 30
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def machine_slots(cpus: int | None = None, memory: float | None = None) -> int:
+    """Heavy runs this machine takes at once: one for every 4 cores and every 8 GiB, the fewer of the
+    two, from 1 to 4. A test run wants both: cores for its workers, memory for its databases."""
+    cpus = cpus if cpus is not None else os.cpu_count() or 1
+    memory = memory if memory is not None else machine_memory()
+    fit = cpus // 4 if memory is None else min(cpus // 4, int(memory // 8))
+    return max(1, min(4, fit))
 
 
 def lock_path(project: Project) -> str | None:
@@ -5442,7 +5475,7 @@ def lock_slot(project: Project, what: str, say=print, seconds: float | None = No
     if not paths:
         yield 0.0
         return
-    limit = lock_config(project)["long"]
+    limit, slots = lock_config(project)["long"], len(paths)
     if limit is not None and len(paths) > 1 and (seconds is None or seconds >= limit * 60):
         why = f"about {duration(seconds)}" if seconds is not None else "no usual time yet"
         paths, kind = paths[:1], f"a long run ({why}) takes only the first slot — "
@@ -5451,23 +5484,33 @@ def lock_slot(project: Project, what: str, say=print, seconds: float | None = No
     os.makedirs(native(os.path.dirname(paths[0])), exist_ok=True)
     handles = [os.fdopen(os.open(native(p), os.O_RDWR | os.O_CREAT, 0o666), "r+", encoding="utf-8") for p in paths]
     started, told, handle, path = time.time(), False, None, None
+    me = {"pid": os.getpid(), "waiting_since": round(started, 1)}
+    run_note(slots=slots, may_take=len(paths))
     try:
         while handle is None:
-            for h, p in zip(handles, paths):
+            ahead = queue_ahead(project, me)
+            for n, (h, p) in enumerate(zip(handles, paths)):
+                # In turn (CH-178): a slot goes to the run waiting longest that may take it.
+                if any(n < may_take(w) for w in ahead):
+                    continue
                 if lock_try(h):
                     handle, path = h, p
+                    run_note(slot=n + 1)
                     break
             else:
                 if not told:
                     holders = '; '.join(lock_holder(p) for p in paths)
-                    say(f"– waiting for the lock: {kind}{holders}")
-                    run_note(waiting=holders, waiting_since=round(started, 1))
+                    place = len(ahead) + 1
+                    say(f"– waiting for the lock: {kind}" + (f"{ordinal(place)} in line; " if place > 1 else "") + holders)
+                    run_note(waiting=holders, waiting_since=me["waiting_since"])
                     told = True
+                else:
+                    run_note()   # still polling: a waiter whose file stops moving loses its place (`queue_ahead`)
                 time.sleep(LOCK_POLL)
         for h in handles:
             if h is not handle:
                 h.close()
-        waited = time.time() - started
+        waited = time.time() - started if told else 0.0   # taken at the first try: no wait, whatever the set-up took
         LOCK_WAITED[0] += waited
         if told:
             say(f"– the lock is free after {pace_time(waited)}")
@@ -5491,6 +5534,31 @@ def lock_slot(project: Project, what: str, say=print, seconds: float | None = No
         for h in handles:
             if not h.closed:
                 h.close()  # closing the file gives the lock back
+
+
+QUEUE_STALE = 15  # seconds: a waiter that has not touched its file for this long is not polling (stopped, hung)
+
+
+def may_take(row: dict) -> int:
+    """How many slots, from the first, a waiting run may take. A file without it — an older spry's —
+    counts as the first slot only: it then holds back no slot it might never take."""
+    n = row.get("may_take")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n >= 1 else 1
+
+
+def queue_ahead(project: Project, me: dict, now: float | None = None) -> list:
+    """The runs waiting for the lock in this clone that came before `me` ({"pid", "waiting_since"}),
+    from their files in `.spry/runs/` — the order the lock hands out its slots in. A waiter that has
+    stopped polling (Ctrl-Z, a hang: its file older than `QUEUE_STALE`) is passed over, so it never
+    holds back a free slot."""
+    key, now = (me["waiting_since"], me["pid"]), time.time() if now is None else now
+    return [r for r in live_runs(project) if r.get("waiting") and r.get("pid") != me["pid"]
+            and now - float(r.get("at") or 0) <= QUEUE_STALE
+            and (float(r.get("waiting_since") or 0), r.get("pid") or 0) < key]
+
+
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 # ---------------------------------------------------------------- runs
@@ -5587,13 +5655,55 @@ def run_who(row: dict) -> str:
     return f"SL-{found.group(1)}" if found else branch[:30] or "?"
 
 
-def run_line(row: dict, now: float | None = None) -> str:
-    """`gate SL-821 · affected tests (5 of 6) · 6m10 in · about 4m left`"""
+def run_left(row: dict, now: float) -> float | None:
+    """Seconds a running run still needs, by its file; None when it has no estimate."""
+    left = row.get("left")
+    return max(0.0, left - (now - float(row.get("at") or now))) if isinstance(left, (int, float)) else None
+
+
+def queue_place(row: dict, rows: list, now: float) -> tuple:
+    """A waiting run's (place in line, seconds until it starts or None). The start is worked out as the
+    lock would hand out its slots: each run ahead, in turn, takes the slot that frees first among those
+    it may take, and holds it for its usual time. Unknown as soon as one time on the way is."""
+    slots = int(row.get("slots") or 1)
+    me = (float(row.get("waiting_since") or 0), row.get("pid") or 0)
+    ahead = sorted((r for r in rows if r.get("waiting") and r is not row and r.get("pid") != row.get("pid")
+                    and now - float(r.get("at") or 0) <= QUEUE_STALE
+                    and (float(r.get("waiting_since") or 0), r.get("pid") or 0) < me),
+                   key=lambda r: (float(r.get("waiting_since") or 0), r.get("pid") or 0))
+    free = [0.0] * slots
+    for r in rows:   # a run holding no slot (the lock off, a nested run) frees none
+        n = int(r.get("slot") or 0) - 1 if not r.get("waiting") else -1
+        if 0 <= n < slots:
+            free[n] = run_left(r, now)
+            if free[n] is None:
+                return len(ahead) + 1, None
+    for r in ahead + [row]:
+        open_to = range(min(may_take(r), slots))
+        n = min(open_to, key=lambda i: free[i])
+        if r is row:
+            return len(ahead) + 1, free[n]
+        if not isinstance(r.get("left"), (int, float)):
+            return len(ahead) + 1, None
+        free[n] += r["left"]
+    return len(ahead) + 1, None
+
+
+def run_line(row: dict, now: float | None = None, rows: list | None = None) -> str:
+    """`gate SL-821 · affected tests (5 of 6) · 6m10 in · about 4m left`; with the clone's `rows`, a
+    waiting run says its place in line and when it starts, and with more than one slot, a running run
+    says which it holds."""
     now = time.time() if now is None else now
     out = [f"{row.get('what', '?')} {run_who(row)}"]
     if row.get("waiting"):
         since = float(row.get("waiting_since") or row.get("started") or now)
-        return " · ".join(out + [f"waiting for the lock {pace_time(now - since)}: {row['waiting']}"])
+        out.append(f"waiting for the lock {pace_time(now - since)}")
+        if rows is not None:
+            place, start = queue_place(row, rows, now)
+            out.append(f"{ordinal(place)} in line" + (f", starts in about {duration(start)}" if start is not None else ""))
+        return " · ".join(out) + f": {row['waiting']}"
+    if row.get("slot") and int(row.get("slots") or 1) > 1:
+        out.append(f"slot {row['slot']} of {row['slots']}")
     if row.get("step"):
         out.append(row["step"] + (f" ({row['k']} of {row['n']})" if row.get("n") else ""))
     elif row.get("n"):
@@ -5626,7 +5736,7 @@ def machine_busy() -> bool:
 def runs_report(project: Project) -> list:
     """`spry.py runs`: every heavy run in this clone, then the machine."""
     rows, load = live_runs(project), machine_load()
-    lines = [run_line(r) + ("" if r.get("root") == project.root else f" · in {r.get('root')}") for r in rows]
+    lines = [run_line(r, rows=rows) + ("" if r.get("root") == project.root else f" · in {r.get('root')}") for r in rows]
     return (lines or ["no heavy run in this clone"]) + ([f"– machine: {load}"] if load else [])
 
 
@@ -5650,7 +5760,7 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
             rows = live_runs(Project(found, load=False))
             if rows:
                 mine = [r for r in rows if os.path.realpath(r.get("root") or "") == os.path.realpath(found)] or rows
-                line = run_line(mine[0]) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
+                line = run_line(mine[0], rows=rows) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
                 out.append(line + (" · machine busy" if machine_busy() else ""))
     return "\n".join(out)
 
@@ -7959,6 +8069,8 @@ def cmd_falsify(project, args) -> int:
                       "data go in `falsify.exclude`, a guard no test can reach takes a `// invariant` comment")
             print(f"then: falsify run {project.rel(out)} --dry-run, and with --record {args.slice}")
             return 0
+        if not args.dry_run and pull_main(project, print) == "conflict":
+            return 1
         started, cpu = time.time(), children_cpu()
         WARM_MODES.clear()
         WARM_OFF[0] = bool(args.no_warm)
@@ -10597,8 +10709,8 @@ DAY = 86400
 
 
 def upkeep_line(project: Project) -> str:
-    """`Upkeep: …` — slices merged since the last tidy, tidy tasks open, and the whole suite's time
-    against 30 days before, from `tidy.md`, the plan and the step log. Shown, never written into a
+    """`Upkeep: …` — slices merged since the last tidy, tidy tasks open, when the whole suite last ran
+    (CH-180) and its time against 30 days before, from `tidy.md`, the plan and the step log. Shown, never written into a
     page the tool commits: the suite's times are this checkout's."""
     runs = tidy_runs(project)
     since = runs[-1][0].strip() if runs else ""
@@ -10613,7 +10725,11 @@ def upkeep_line(project: Project) -> str:
         parts.append("whole suite not timed yet — /spry:test-all")
     else:
         last = rows[-1]
-        said = f"whole suite {duration(last['seconds'])}" + (f", {last['files']} test files" if last.get("files") else "")
+        now = time.time()
+        days = max(0, (date(*time.localtime(now)[:3]) - date(*time.localtime(float(last.get("at") or now))[:3])).days)
+        ran = "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
+        said = (f"whole suite last run {ran}, {duration(last['seconds'])}"
+                + (f", {last['files']} test files" if last.get("files") else ""))
         older = [r for r in rows[:-1] if r.get("at", 0) <= last.get("at", 0) - 30 * DAY]
         before = older[-1] if older else (rows[0] if len(rows) > 1 else None)
         if before and before.get("seconds"):
@@ -13579,6 +13695,7 @@ DEFAULT_RETRY_WHEN = default("tests.retry_when")
 # Output of a run that broke from the machine, not the code: a rerun is what it needs.
 LOAD_FAILURE = default("tests.load_when")
 GATE_LOG = ".spry/gate/last.log"
+GATE_FIRST = ".spry/gate/first.log"  # the first red since the last green, kept while reruns write last.log
 GATE_KEEP_GOING = ("fast", "all", "off")
 PICKED_KEPT = 30   # a step-log line stays short: the slowest files a test step ran
 
@@ -13665,10 +13782,11 @@ def gate_rules(output: str) -> dict:
     return dict(sorted(found.items(), key=lambda kv: (-kv[1], kv[0]))[:GATE_RULES_KEPT])
 
 
-def gate_pointer(steps: list, files: list) -> str:
-    """The last line of a red gate, so that even `| tail -1` says where the cause is."""
+def gate_pointer(steps: list, files: list, first: bool = False) -> str:
+    """The last line of a red gate, so that even `| tail -1` says where the cause is; `first`, when an
+    earlier red on the way here kept its own output."""
     named = f" — failing: {', '.join(files[:3])}{f' (+{len(files) - 3} more)' if len(files) > 3 else ''}" if files else ""
-    return f"✗ {', '.join(steps)}{named} · full output {GATE_LOG}"
+    return f"✗ {', '.join(steps)}{named} · full output {GATE_LOG}" + (f", the first red's {GATE_FIRST}" if first else "")
 
 
 def gate_dir(project: Project) -> str:
@@ -13687,13 +13805,18 @@ def gate_failure(project: Project):
 def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: bool, load: re.Pattern,
                         keep_files: list | None = None, files: list | None = None) -> None:
     """The full output of every failed step in `.spry/gate/last.log`, and what a rerun needs in `last.json`
-    (`files`, when given, are the test files still failing). Never fails the gate."""
+    (`files`, when given, are the test files still failing). The first red since the last green is kept
+    in `first.log` too (CH-177): a rerun that fails another way, or a flaky test, never loses the
+    output that started it. Never fails the gate."""
     output = "\n".join(o for _n, _c, o in failed)
     files = files or failing_files(output, dirs_for(project, output)) or keep_files or []
     try:
         os.makedirs(native(gate_dir(project)), exist_ok=True)
-        write(os.path.join(gate_dir(project), "last.log"),
-              "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed))
+        log = "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed)
+        write(os.path.join(gate_dir(project), "last.log"), log)
+        if first_red_branch(project) != current_branch(project):   # none yet, or another branch's
+            write(os.path.join(project.root, GATE_FIRST), f"# the first red since the last green on "
+                  f"{current_branch(project)}, {time.strftime('%Y-%m-%d %H:%M')}{' (fast gate)' if fast else ''}\n\n{log}")
         write(os.path.join(gate_dir(project), "last.json"),
               json.dumps({"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), "fast": fast,
                           "steps": [n for n, _c, _o in failed], "commands": [c for _n, c, _o in failed], "files": files,
@@ -13702,9 +13825,36 @@ def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: 
         pass
 
 
+def current_branch(project: Project) -> str:
+    return git(project.root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+
+
+def first_red_branch(project: Project) -> str | None:
+    """The branch `first.log` was written on, or None without one: a checkout outlives a slice, so a red
+    on the next branch starts its own."""
+    try:
+        head = read(os.path.join(project.root, GATE_FIRST)).split("\n", 1)[0]
+    except OSError:
+        return None
+    found = re.match(r"# the first red since the last green on (\S+),", head)
+    return found.group(1) if found else ""
+
+
+def first_red_kept(project: Project) -> bool:
+    """`first.log`, of this branch, holds another run's output than `last.log`: a red came before this one."""
+    try:
+        return (first_red_branch(project) == current_branch(project)
+                and read(os.path.join(project.root, GATE_FIRST)).split("\n\n", 1)[-1] != read(os.path.join(project.root, GATE_LOG)))
+    except OSError:
+        return False
+
+
 def clear_gate_failure(project: Project, ran: set | None = None) -> None:
     """A pass forgets the red it follows — all of it, or, for a fast pass, only the steps it ran."""
     last = gate_failure(project)
+    if ran is None:   # a full green: the first red it follows goes too, whatever else is left
+        with contextlib.suppress(OSError):
+            os.remove(native(os.path.join(project.root, GATE_FIRST)))
     if last is None or (ran is not None and not set(last.get("steps") or ()) <= ran):
         return
     for name in ("last.json", "last.log"):
@@ -13736,8 +13886,10 @@ def gate_keep_going(project: Project) -> str:
 
 
 def gate(project: Project, force: bool = False, say=print, fast: bool = False, full: bool = False,
-         failed: bool = False, step_tests: list | None = None, related: str | None = None) -> int:
-    """The gate, timed into the step log (§17)."""
+         failed: bool = False, step_tests: list | None = None, related: str | None = None, pull: bool = False) -> int:
+    """The gate, timed into the step log (§17). `pull`: a full gate pulls in the main branch first
+    (`pull_main`) — the command does, unless `--no-pull`; the gate on a PR's head standing in for CI
+    (`merge-ready`'s, merging.md step 1's) tests that exact commit."""
     started, seen = time.time(), {"steps": []}
     if failed:
         code = rerun_failed(project, say, seen)
@@ -13745,6 +13897,12 @@ def gate(project: Project, force: bool = False, say=print, fast: bool = False, f
                  failed=True, **seen)
         claim_touch(project)
         return code
+    if pull and not fast and not step_tests:
+        pulled = pull_main(project, say)
+        if pulled == "conflict":
+            return 1
+        if pulled:
+            seen["pulled"] = True   # pace: a rebase the gate did before it ran, not one the merge sent back
     if not fast:   # the fork point, so pace can tell a gate after a rebase from one after the slice's own change
         fork = git(project.root, "merge-base", f"{REMOTE}/{main_branch(project)}", "HEAD")
         if fork.returncode == 0 and fork.stdout.strip():
@@ -13913,7 +14071,7 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
                   json.dumps({**last, "files": still}) + "\n")
         except OSError:
             pass
-        say(gate_pointer([n for n, _c in red_steps(last)] or last.get("steps") or [], still))
+        say(gate_pointer([n for n, _c in red_steps(last)] or last.get("steps") or [], still, first=first_red_kept(project)))
         return 1
     if missing:
         say("– not cleared: a file the gate named is not in the project, so this run did not check all of it")
@@ -13999,7 +14157,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         say(f"– not run again: the code has not changed since the gate failed at {last.get('at', '?')}")
         say("  `gate --failed` reruns the failing tests; `gate --force` runs it all again — if the cause was "
             "outside the code (a service that was down, an install), or a flaky test")
-        say(gate_pointer([n for n, _c in red], last.get("files") or []))
+        say(gate_pointer([n for n, _c in red], last.get("files") or [], first=first_red_kept(project)))
         seen["skipped"] = "failed"
         return 1
     fast_count = len(project.config.get("checks", {}).get("fast") or [])
@@ -14082,7 +14240,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         if left_out:
             say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
         output = "\n".join(o for _n, _c, o in failed)
-        say(gate_pointer([n for n, _c, _o in failed], named or failing_files(output, dirs_for(project, output))))
+        say(gate_pointer([n for n, _c, _o in failed], named or failing_files(output, dirs_for(project, output)),
+                         first=first_red_kept(project)))
         return 1
     if fast:
         clear_gate_failure(project, names)
@@ -14126,6 +14285,76 @@ def share_green(project: Project, green: dict) -> None:
         write(path, json.dumps(greens[-SHARED_GREENS:]) + "\n")
     except OSError:
         pass
+
+
+FETCH_TIMEOUT = 60  # seconds a fetch before a heavy run may take; past it the run goes on without
+REBASE_TIMEOUT = 120  # seconds the rebase may take; past it, it is undone and the run goes on without
+
+
+def git_dir(project: Project) -> str:
+    """This checkout's own git directory — a worktree's, not the clone's."""
+    done = git(project.root, "rev-parse", "--path-format=absolute", "--git-dir")
+    return done.stdout.strip() if done.returncode == 0 else os.path.join(project.root, ".git")
+
+
+def pull_main(project: Project, say) -> str:
+    """Before a full gate or a falsify run (CH-176): fetch the main branch and, when it changed a file
+    this branch changes, rebase onto it, by merging.md step 5's own rule — so the run is not done
+    again at the merge. "rebased" then; "conflict" when that rebase conflicts: it is undone, and the
+    run stops; else "" — a rebase that fails another way (an untracked file in the way, signing that
+    asks) is undone too, said, and the run goes on.
+    Nothing to do on the main branch, off a branch, with no remote, or offline; with uncommitted
+    changes it says so and goes on, never stashing them."""
+    main = main_branch(project)
+    branch = git(project.root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if not branch or branch in ("HEAD", main) or git(project.root, "remote").stdout.split().count(REMOTE) == 0:
+        return ""
+    try:
+        done = subprocess.run(["git", "-C", project.root, "fetch", "-q", REMOTE, main], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=FETCH_TIMEOUT,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except (OSError, subprocess.TimeoutExpired):
+        done = None
+    if done is None or done.returncode != 0:
+        say(f"– {main} not fetched ({last_line(done) if done else 'no answer in a minute'}) — going on without it")
+        return ""
+    base = f"{REMOTE}/{main}"
+    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip()
+    if not fork:
+        return ""
+    theirs = set(git(project.root, "diff", "--name-only", fork, base).stdout.split())
+    mine = set(git(project.root, "diff", "--name-only", fork, "HEAD").stdout.split())
+    both = sorted(theirs & mine)
+    if not both:
+        return ""
+    named = ", ".join(both[:3]) + (", …" if len(both) > 3 else "")
+    if git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        say(f"– {main} changed {named}, which this branch changes too — not rebased: the tree has uncommitted "
+            "changes. Commit them and rebase, or the merge sends the slice back")
+        return ""
+    try:   # never a prompt: no terminal to answer it (a signing passphrase), and a time limit
+        done = subprocess.run(["git", "-C", project.root, "-c", "core.editor=true", "rebase", "-q", base],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              stdin=subprocess.DEVNULL, timeout=REBASE_TIMEOUT,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_EDITOR": "true"})
+    except (OSError, subprocess.TimeoutExpired):
+        done = None
+    if done is None or done.returncode != 0:
+        clash = git(project.root, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        if os.path.isdir(native(os.path.join(git_dir(project), "rebase-merge"))) or os.path.isdir(
+                native(os.path.join(git_dir(project), "rebase-apply"))):
+            git(project.root, "rebase", "--abort")
+        if clash:
+            say(f"✗ {main} changed {named}, which this branch changes too, and rebasing onto it conflicts in "
+                f"{', '.join(clash[:3])} — undone. Rebase onto {base} by hand, resolve, and run this again")
+            return "conflict"
+        say(f"– {main} changed {named}, which this branch changes too — not rebased "
+            f"({last_line(done) if done else 'no answer in two minutes'}); going on. Rebase by hand, or the merge "
+            "sends the slice back")
+        return ""
+    say(f"– rebased onto {base} first: it changed {named}, which this branch changes too — push with "
+        "`--force-with-lease`")
+    return "rebased"
 
 
 def code_changed_since(project: Project, base: str) -> bool:
@@ -14295,6 +14524,8 @@ def args_gate(p):
     p.add_argument("--fast", action="store_true", help="spry check and the fast checks only, no tests; stamps nothing")
     p.add_argument("--full", action="store_true", help="the affected tests even when the branch changes only test files")
     p.add_argument("--failed", action="store_true", help="only the test files the last red gate named; stamps nothing")
+    p.add_argument("--no-pull", action="store_true", help="test this exact commit: do not rebase onto the main branch "
+                   "first (the gate that stands in for CI on a PR's head)")
 
 
 def cmd_gate(project, args) -> int:
@@ -14302,7 +14533,7 @@ def cmd_gate(project, args) -> int:
         # A fault a `fix` can mend never turns the fast gate red. The full gate stays read-only:
         # it is the record that the code as committed passes.
         step_fix_first(project, step_paths(project), print)
-    return gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed)
+    return gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed, pull=not args.no_pull)
 
 
 command("gate", "spry check, fast checks, affected tests — skipped while no code changed since green",
@@ -17918,31 +18149,69 @@ COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-inclu
 LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready)(?![\w-])([^;&|\n]*)")
 
 
-def long_check(command: str) -> str | None:
-    """The spry command in `command` that runs tests and can outlast a tool call's 10 minutes, or None."""
+def long_check(command: str, busy: bool = False) -> str | None:
+    """The spry command in `command` that runs tests and can outlast a tool call's 10 minutes, or None.
+    `busy`: the check lock has no slot free, so a `gate --fast` waits for one and can outlast it too."""
     for m in LONG_CHECK.finditer(command):
         verb, rest = m.group(1), m.group(2)
-        if ((verb == "gate" and "--fast" not in rest) or verb.startswith("falsify") or verb == "merge-ready"
+        if ((verb == "gate" and ("--fast" not in rest or busy)) or verb.startswith("falsify") or verb == "merge-ready"
                 or (verb == "step" and "--commit" in rest)):
             return re.sub(r"\s+", " ", f"{verb}{rest}").strip()
     return None
 
 
+def lock_busy(project: Project) -> str:
+    """Who holds or waits for the check lock when a `gate --fast` arriving now would wait (CH-179), else
+    "". The lock hands a slot to the run waiting longest that may take it, so the fast gate waits unless
+    one of the slots it may take is free and wanted by no one ahead. With no green fast gate timed yet,
+    or one of `long` minutes or more, it may take only the first. From the clone's run files; never fails."""
+    try:
+        conf = lock_config(project)
+        if conf is None or os.environ.get(LOCK_ENV):
+            return ""
+        rows = live_runs(project)
+        mine = conf["slots"]
+        if conf["long"] is not None and mine > 1:
+            steps = [name for name, *_ in gate_steps(project, fast=True)]
+            usual = step_estimates(project, steps)
+            known = sum(usual.values()) if all(name in usual for name in steps) else None
+            if known is None or known >= conf["long"] * 60:
+                mine = 1
+    except (SystemExit, OSError, ValueError):
+        return ""
+    now = time.time()
+    waiting = [r for r in rows if r.get("waiting") and now - float(r.get("at") or 0) <= QUEUE_STALE]
+    held = {int(r["slot"]) for r in rows if not r.get("waiting") and isinstance(r.get("slot"), int)}
+    if any(n + 1 not in held and not any(n < may_take(w) for w in waiting) for n in range(mine)):
+        return ""
+    return "; ".join(f"{r.get('what', '?')} {run_who(r)}" + (" (waiting)" if r.get("waiting") else "")
+                     for r in [r for r in rows if not r.get("waiting") and r.get("slot")] + waiting) or "another run"
+
+
 def hook_long_checks(project: Project, payload: dict) -> dict | None:
     """A gate, a falsify run, a step's commit or `merge-ready` run in the foreground can pass the agent's 10-minute
     limit on one call — waiting on the check lock, or on the affected tests — and the agent starts it
-    again or polls. In the background, it is told when the run ends. A session `run` started is let
-    through: it has no one to come back to, so it waits in the foreground."""
+    again or polls. In the background, it is told when the run ends. A `gate --fast` is let through
+    while the lock has a slot free; when it would wait, it goes to the background too (#91). A session
+    `run` started is let through: it has no one to come back to, so it waits in the foreground."""
     given = payload.get("tool_input") or {}
     if given.get("run_in_background") or os.environ.get(RUN_ENV):
         return None
-    found = long_check(str(given.get("command") or ""))
+    command = str(given.get("command") or "")
+    found = long_check(command)
+    busy = "" if found else (lock_busy(project) if long_check(command, busy=True) else "")
+    if busy:
+        return deny(f"`spry.py {long_check(command, busy=True)}` would wait for the check lock, held by {busy}, and can "
+                    "pass the 10-minute limit on a tool call: run it with `run_in_background: true` — you are told "
+                    "when it ends, so never poll it; `spry.py runs` shows the line. (`hooks.long_checks: false` turns "
+                    "this off.)")
     if not found:
         return None
     return deny(f"`spry.py {found}` can run the tests and pass the 10-minute limit on a tool call: run the same "
                 "command with `run_in_background: true` — you are told when it ends, so never poll it; asked how it "
                 "is going, `spry.py runs` says. "
-                "`gate --fast` needs no background. (`hooks.long_checks: false` turns this off.)")
+                "`gate --fast` needs no background while the check lock has a slot free. "
+                "(`hooks.long_checks: false` turns this off.)")
 
 
 def hook_step_commit(project: Project, payload: dict) -> dict | None:
