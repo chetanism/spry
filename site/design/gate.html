@@ -28,7 +28,7 @@ never thrown away by a lint error.</p>
 <tbody>
 <tr><td><code>gate --fast</code></td><td>Each <code>fix</code> in <code>checks.fast</code> (the formatter) on the changed files, then <code>spry check</code> → fast checks (format, lint, types, cheapest first). No tests, and it stamps nothing.</td><td>After each change while building, and for review fixes at close</td></tr>
 <tr><td><code>gate</code></td><td><code>spry check</code> → fast checks → <strong>affected</strong> tests. Every fast check runs even if one fails; the tests do not run after one, and a failing test step stops the gate</td><td>Once per slice, at close — or whenever a test's answer is what you need</td></tr>
-<tr><td>Full suite</td><td>Every test</td><td>CI on the main branch and nightly; <code>/spry:test-all</code> on request. Never by the agent as a routine step.</td></tr>
+<tr><td>Full suite</td><td>Every test</td><td><code>/spry:test-all</code> on request; CI on the main branch and nightly under <code>ci.mode: full</code>. Never by the agent as a routine step.</td></tr>
 </tbody></table></div>
 
 <p><em>Affected</em> tests are the ones your change could affect, using the test runner's own
@@ -193,7 +193,15 @@ answer. So:</p>
   red, and a file it could not find keeps it from counting as a pass. For fixing at seconds a try instead of minutes.</li>
 </ul>
 
-<h2>CI follows the same order</h2>
+<h2>What CI runs — <code>ci.mode</code></h2>
+<p><strong><code>light</code></strong>, what setup writes: one job with no dependency install, about one billed
+minute a run. On a pull request it runs <code>spry check --base</code>; on a push to the main branch it
+refreshes the progress pages and the issue stages. The tests run in the local gate, which posts its
+result on the commit as the <code>spry/gate</code> status, and <strong>the gate on the PR's head is the
+proof</strong> a merge asks for — nobody accepts an exception. The whole suite runs locally
+(<code>/spry:test-all</code>), and <code>status</code> says when it is due. <strong><code>off</code></strong>
+writes no workflow. <strong><code>full</code></strong>, for a paid plan or a public repository, runs the
+tests in CI too, in the gate's order:</p>
 <ol class="steps">
   <li><strong><code>spry check</code></strong> — which also prints <code>changed --base</code>:
   <code>code=true</code> when anything outside <code>checks.docs</code> changed.</li>
@@ -201,7 +209,8 @@ answer. So:</p>
   <li><strong>Tests</strong> — only when <code>code=true</code>.</li>
 </ol>
 <p>A pull request that changes only the plan runs in seconds. A slice pushes twice at close — once for
-the review, once at the end — because every push runs CI again.</p>
+the review, once at the end — because every push runs CI again. A project with no <code>ci</code> key is
+read as <code>full</code>.</p>
 
 <h2>After a merge: run nothing, usually</h2>
 <p>When a slice merges, did the main branch move under it? <code>changed --base &lt;PR head&gt;</code>
@@ -210,8 +219,9 @@ compares what the PR's checks saw with the main branch now:</p>
   <li><strong><code>code=false</code></strong> — the only commits the main branch gained were documents.
   Its code is exactly what the PR's checks passed. <strong>Run nothing.</strong></li>
   <li><strong><code>code=true</code></strong> — it gained code the PR never saw, and a PR green against its
-  base can be red where it landed. Wait for CI on the main branch, which runs the full suite there —
-  never run it again locally. No CI on push, or CI that cannot run → run the full suite once and say why.</li>
+  base can be red where it landed. Under <code>full</code>, wait for CI on the main branch, which runs the
+  full suite there — never run it again locally. Under <code>light</code> or <code>off</code>, or CI that
+  cannot run → run the full suite once and say why.</li>
 </ul>
 
 <h2>Why not run everything, always?</h2>

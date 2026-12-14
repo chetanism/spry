@@ -192,6 +192,19 @@ spry/
   no test cites now. A line added back elsewhere in the diff, every space aside, only moved. No field
   clears it, `criteria_approved_by:` included: a person reads the lines at the merge. In one
   project it marked 29 of 72 merged slices, nearly all restyles changing an expected class name.
+- **The floor guard** (CH-183) refuses, in `check --base`, what falsify cannot see: a new
+  suppression (each stack module names its own — `@ts-ignore`, `eslint-disable`, `# noqa`,
+  `//nolint`, `#[allow(`, `rubocop:disable` …; one the diff removes elsewhere only moved), a test
+  file deleted or left with no assertion, a threshold lowered in a checker's own config file (a
+  coverage number down, a strict switch false, a rule's severity cut from `error`; the files by
+  stack), and a new or changed `spry/tool/patches/` file. It reads only the diff, so it costs seconds
+  and needs no baseline. Let through: a line under the step, `allow: <file> <what>`; migrations; a
+  `chore(spry): update` branch, except a patch; the tests a tidy or test-review task's slice deletes
+  or empties. CI finds the slice from `GITHUB_HEAD_REF`; `merge-ready` runs it too; each run that
+  finds something is logged, and `pace` counts them (*Floor guard*).
+- **Migration numbers** (CH-188): `check` refuses two migrations in one folder (`migrations/`,
+  `migrate/`) that share a number — `.up` and `.down` of one name are one — and with `--base`, a
+  migration the branch added whose number the base has under another name.
 
 ## 7. Audience and tone
 
@@ -396,8 +409,10 @@ first so a slow one never runs only to be thrown away by a lint error.
   - parallel test execution on by default;
   - an **affected-only** command used during a slice (`vitest --changed`, turbo filters,
     `pytest-testmon`, …);
-  - the full suite in CI on `main` and nightly, and on demand — never by the agent as a routine
-    step: not on a slice, not at close, not after a merge (the merge waits for CI on `main` only when `main` moved under the PR).
+  - the full suite on demand (`/spry:test-all`), and in CI on `main` and nightly under `ci.mode:
+    full` — never by the agent as a routine step: not on a slice, not at close, not after a merge
+    (the merge waits for CI on `main` only when `main` moved under the PR, and under light or off
+    says to run `/spry:test-all`).
 - **`gate`** runs `spry check` → `checks.fast` (format, lint, types, cheapest first) → affected
   tests. Every fast check runs even if one fails, and the tests then do not run (`gate.keep_going`:
   `fast`, the default; `all` runs the tests anyway; `off` stops at the first failure); a failing test
@@ -514,8 +529,20 @@ first so a slow one never runs only to be thrown away by a lint error.
   building, and for review fixes at close. It runs each `fix` in `checks.fast` on the files changed
   since `HEAD` first, as `step --commit` does, and names the files it changed. The full gate never
   changes a file: it is the record that the code as committed passes. The full gate runs once per slice, at close.
-- **CI** follows the same order: `check` (which also prints `changed --base` → `code=true|false`),
-  then fast checks, then tests — and the last two only when `code` is true. Slice close pushes twice: once for the review, once at its end.
+- **CI** follows `ci.mode` (CH-182). **`light`**, the template's: one job, no install, about one
+  billed minute — `check --base` on a PR; `index` and `issues --sync` on a push to the main branch.
+  The tests run in the local gate, and **the gate on the PR's head is the proof** `merge-ready` asks
+  for: no `!`, no reason, no `--ci-local`; the squash's trailer says `CI: ci.mode light; gate green
+  locally at <sha>`. The upkeep line says when the whole suite is due (7 days). **`off`**: no
+  workflow; `merge-finish` refreshes the tables and syncs issues itself. **`full`** (no `ci` key reads
+  as this): the gate's order in CI — `check` (which also prints `changed --base` → `code=true|false`),
+  then fast checks, then tests, the last two only when `code` is true — and a run that never started
+  is stood in for by the gate, accepted at the ask (CH-15). An adopted project's workflow is merged
+  into, never replaced. Slice close pushes twice: once for the review, once at its end.
+- **`spry/gate`** (CH-185): a full gate on a clean tree whose commit is on GitHub posts its result
+  as that commit status through `gh api` — no minutes, shown on the PR. `merge-ready` takes a green
+  one on the PR's head as the gate, so a closer on another machine does not run it again. A status
+  is a record, not a lock.
 - `spry tests --slowest` reads JUnit XML and names the slowest tests.
 - `test-all` runs the whole suite on demand, part by part (`tests.parts`), starting the local
   services (`stack`) only when they are down and stopping only what it started. Report only.
@@ -1196,7 +1223,7 @@ agent looked for the config at the root three times, problems in documents surfa
 close (SL-195), and a criterion tests cited was edited unseen until `check --base` (pulse #2). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merge-check` before
 `gh pr merge`. `merge` does not check CI; step 1 still does.
 
-| Key under `hooks` | When | Does |
+| Name in `hooks` | When | Does |
 |---|---|---|
 | `session` | session start, resume, clear, compaction | tells the agent where the config and tool are, the slice this branch builds, the person's tone, which hooks are on; with `worktrees`, the worktree the session is in and whether it holds its claim (§24) |
 | `session_end` | the session ends | releases the worktree claims the session holds — not on `/clear` (§24) |
@@ -1208,7 +1235,9 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
 | `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (CH-179, #91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
-- **One switch each**, `hooks.<key>` in `spry.config.json`, off when missing. `SPRY_HOOKS=off` turns all of them off for one session.
+- **One list**, `hooks` in `spry.config.json`: the names that are on; one left out is off (CH-184).
+  The object of booleans before it still works, and `check` warns with the list to write.
+  `SPRY_HOOKS=off` turns all of them off for one session.
 - **No process for a call it cannot be about.** A settled decision (2026-10-29) rejected hooks for pace because
   they start a process on every tool call. These are filtered in `hooks/hooks.json` by tool and by
   an `if` rule (`Bash(gh pr merge *)`, `Edit(**/spry/plan/**)`, `Edit(**/*.md)`), so a Bash call
@@ -1295,11 +1324,13 @@ function a contract and breaks without a word when its meaning changes; a patch 
 kind, its default — the only place a default is written — and what it means; the site's
 configuration page lists the same keys. `check` refuses a key that is not in it, naming the keys
 of its block, and warns on a value of the wrong kind; a key a release retired keeps its own warning
-until it is removed.
+until it is removed. `spry config --explain [KEY] [--all]` (CH-187) reads the same table: each key
+set, its value, its default when it differs, and what it means.
 
 | Command | Does |
 |---|---|
-| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides; with `--base`, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, and IDs the branch and the base both took |
+| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, migrations sharing a number; with `--base`, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
+| `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
 | `status [--level]` | roll-up from §6 |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
 | `coverage` | the coverage page (§13): defined vs done, built but not proven |
@@ -1327,7 +1358,7 @@ until it is removed.
 | `review-check <payload> --diff [--own]` | would GitHub take this review? every anchor on lines the diff shows, suggestions closed, not overlapping and not a no-op, and only `COMMENT` on your own PR |
 | `merge-message <slice>` | the squash commit: subject, summary, `Slice:` / `Parent:` / `Covers:` trailers |
 | `publish <slice> open\|review\|ready [--owner] [--build]` | a slice's pull request, filed: `open` — `state: open`, branch, `planned_by`, and `owner` only with `--build` or `--owner` (§27), refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
-| `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (a run that started no step never ran, and the gate on the PR's head stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
+| `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (under `ci.mode` light or off the gate on the PR's head is the proof, or a green `spry/gate` status on it; under full, a run that started no step never ran, and the gate stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
 | `merge-finish [<pr>\|<slice>] [--ci-local]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables when CI left them stale, `issues --sync`, what is unblocked |
 | `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches" |
 | `patch list \| save <name> [--why] [--upstream] \| apply [--continue \| --drop \| --abort]` | the project's own patches to the tool (above): list them; save an edit as one, or the last one again; apply them to the plugin's tool, run with the plugin's copy by `/spry:update` |
@@ -1360,7 +1391,7 @@ until it is removed.
 | `slice-build` | 8 | Builds a published work order on its branch, on whichever model the person chose; stops to ask when the plan is wrong or short; commits, nothing pushed, then stops for a fresh `slice-close` |
 | `slice-close` | 8 | Rebase, then the close summary from the diff, AC proof, done list; review and its fixes on the draft PR; then falsify and the gate, once; PR body refreshed with both parts |
 | `review` | 8 | Fresh eyes — a new agent, never the author's session — on a slice PR (against its work order), a plan PR or item (against its parent, the code and the glossary), or any other PR; verified findings as blocker / should / nit, posted only on a yes as one inline comment per line with a suggested change for wording; `COMMENT` only on your own PR; on your own PR one answer can be *post, fix, then merge*, done by this session, never the reviewing agent (`process/reviewing.md`) |
-| `merge` | 8 | `merge-ready`, the ask, then `merge-finish` — checks green — or, when CI never started, the gate on the PR's head, accepted at the ask and named in a `CI:` trailer —, `merge-check`, PR body current, approval, base not moved → squash with trailers → waits for CI on main if main moved under the PR → progress tables written when CI left them stale → what is unblocked |
+| `merge` | 8 | `merge-ready`, the ask, then `merge-finish` — checks green and, under `ci.mode` light or off, the gate on the PR's head — or, when CI never started, the gate on the PR's head, accepted at the ask and named in a `CI:` trailer —, `merge-check`, PR body current, approval, base not moved → squash with trailers → waits for CI on main if main moved under the PR → progress tables written when CI left them stale → what is unblocked |
 | `bug` / `task` | 4 / 7 | Record one, attached to its parent |
 | `status` | reader's | Roll-up explained at the asker's tone |
 | `work-report` | reader's | What one person built between two dates: each story, task and bug with 2–3 lines on their part, written from the close summaries, and its slices by ID and title; what they are building now. Report only |
@@ -1492,7 +1523,9 @@ small slices the design review left 0.05 Blockers a slice, and the review at clo
   `"rigor": 0` in the config, with the nearest value winning as for every level. A slice at
   level 0 is light only while it changes at most `slices.light.max_lines` lines of code (300 —
   the size the numbers above are for) and no file under `slices.light.never` (migrations and SQL
-  by default), named in its plan or changed on its branch. The agent is never asked to judge
+  by default), named in its plan or changed on its branch — and, whatever the globs, the branch's
+  diff adds no dependency to a manifest a stack reads, drops no column, changes no contract file
+  (`.proto`, OpenAPI, GraphQL) and removes or changes no public declaration (CH-186). The agent is never asked to judge
   "small" or "easy to undo": light leaves a reading out, so its limits are measured.
 - **Where it shows:** `brief SL-n --as <skill>` has a `## Rigor` section for a level 0 slice and
   none otherwise, so a project that never asks pays nothing; `step SL-n --ranges` prints one

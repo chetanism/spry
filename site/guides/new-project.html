@@ -78,7 +78,7 @@ stack topic is for a developer; if none is present, it is skipped and noted as a
 <tr><td>f</td><td><strong>Security</strong> — who may see what, personal data, sign-in, audit</td><td><code>spry/knowledge/security.md</code>, with numbered rules <code>SEC-1</code>…</td></tr>
 <tr><td>g</td><td><strong>Performance</strong> — load, response times, devices, data volumes</td><td><code>spry/knowledge/performance.md</code>, rules <code>PERF-1</code>…</td></tr>
 <tr><td>h</td><td><strong>External services</strong> the product depends on</td><td>One folder per service under <code>spry/knowledge/external/</code></td></tr>
-<tr><td>i</td><td><strong>Stack and tests</strong> (for a developer) — language, framework, test runner, CI host; whether it is an app or a library; which upkeep tools to add</td><td>The commands spry runs for checks and tests, from spry's notes for each stack your project uses (a <em>stack profile</em>: TypeScript/Node, Python, or any other) — with tools that keep unused code and copied blocks out, each holding today's count as its ceiling so the gate stays green</td></tr>
+<tr><td>i</td><td><strong>Stack and tests</strong> (for a developer) — language, framework, test runner, CI host and plan, and whether the repository is public — which picks <code>ci.mode</code>; whether it is an app or a library; which upkeep tools to add</td><td>The commands spry runs for checks and tests, from spry's notes for each stack your project uses (a <em>stack profile</em>: TypeScript/Node, Python, or any other) — with tools that keep unused code and copied blocks out, each holding today's count as its ceiling so the gate stays green</td></tr>
 <tr><td>j</td><td><strong>Words</strong> — every term used so far, its meaning, and the synonyms not to use</td><td><code>spry/knowledge/glossary.md</code></td></tr>
 </tbody>
 </table></div>
@@ -121,7 +121,7 @@ stack works through the <code>generic</code> profile: you give the commands, and
 
 <pre class="tree" data-label="Files"><code>AGENTS.md                  <span class="c"># what every agent reads first — kept under 150 lines</span>
 CLAUDE.md                  <span class="c"># one line: @AGENTS.md</span>
-.github/workflows/spry.yml <span class="c"># CI: spry check, fast checks, tests</span>
+.github/workflows/spry.yml <span class="c"># CI: spry check, and the tests only under ci.mode full</span>
 .github/CODEOWNERS         <span class="c"># who reviews what (skipped when solo)</span>
 spry/
   README.md                <span class="c"># the entry point for people — written last</span>
