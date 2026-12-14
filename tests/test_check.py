@@ -927,5 +927,51 @@ class FloorGuard(Base):
         with unittest.mock.patch.dict(os.environ, {"GITHUB_HEAD_REF": "sl-1-a"}):
             self.assertEqual(spry.slice_here(self.t.project()).id, "SL-1")
 
+
+class MigrationNumbers(Base):
+    """CH-188: two migrations in one folder never share a number."""
+
+    def test_two_migrations_with_one_number_are_refused_and_up_and_down_are_one(self):
+        files = {**base(), "db/migrations/0001_init.sql": "x", "db/migrations/0002_loans.sql": "x",
+                 "db/migrations/000003_due.up.sql": "x", "db/migrations/000003_due.down.sql": "x",
+                 "docs/migrations/0001_how.md": "x", "other/migrations/0001_init.sql": "x"}
+        t = self.tree_files(files)
+        run = git_repo(t.root)
+        self.assertEqual(spry.migration_clashes(t.project()), [])
+        run("switch", "-qc", "sl-1-a")
+        with open(os.path.join(t.root, "db/migrations/0002_fines.sql"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        run("add", "-A")
+        run("commit", "-qm", "fines")
+        self.assertEqual(spry.migration_clashes(t.project()),
+                         [("db/migrations/0002_loans.sql", "migrations `db/migrations/0002_fines.sql`, `db/migrations/0002_loans.sql` "
+                                                           "share the number 0002 — renumber the one this branch added")])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = spry.main(["--root", t.root, "check"])
+        self.assertEqual(code, 1)
+        self.assertIn("share the number 0002", out.getvalue(), "the check command, not every check()")
+
+    def test_with_base_a_number_the_base_took_under_another_name_is_refused_before_the_merge(self):
+        t = self.tree_files({**base(), "db/migrate/20261201000000_init.rb": "x"})
+        run = git_repo(t.root)
+        run("switch", "-qc", "sl-1-a")
+        os.makedirs(os.path.join(t.root, "db/migrate"), exist_ok=True)
+        with open(os.path.join(t.root, "db/migrate/20261202000000_fines.rb"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        run("add", "-A")
+        run("commit", "-qm", "fines")
+        run("switch", "-q", "main")
+        with open(os.path.join(t.root, "db/migrate/20261202000000_loans.rb"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        run("add", "-A")
+        run("commit", "-qm", "loans")
+        run("switch", "-q", "sl-1-a")
+        self.assertEqual(spry.migration_clashes(t.project()), [], "the branch alone has no clash")
+        self.assertEqual(spry.migration_clashes(t.project(), "main"),
+                         [("db/migrate/20261202000000_fines.rb", "`db/migrate/20261202000000_fines.rb` takes the number "
+                                                                 "20261202000000, which main already has as "
+                                                                 "`db/migrate/20261202000000_loans.rb` — renumber it")])
+
 if __name__ == "__main__":
     unittest.main()
