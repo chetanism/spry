@@ -84,7 +84,8 @@ class Tidy(Base):
         self.assertEqual(said, ["split: the tests differ — 1 gone, 0 new", "- gone: T-1 refuses"])
 
     def test_the_upkeep_line_counts_merges_since_the_last_tidy_open_tidy_tasks_and_the_suites_time(self):
-        """CH-111: one line in serve and status — never in a page the tool commits."""
+        """CH-111: one line in serve and status — never in a page the tool commits. CH-180: it says when
+        the whole suite last ran."""
         t, run = self.repo("code")
         p = t.project()
         self.assertEqual(spry.upkeep_line(p), "Upkeep: 1 slice merged and no tidy yet · 1 tidy task open · "
@@ -101,7 +102,9 @@ class Tidy(Base):
                       spry.test_all_record(p, ["unit=120", "integration=600"]))
         line = spry.upkeep_line(t.project())
         self.assertEqual(line, "Upkeep: 0 slices merged since the last tidy (2026-10-01) · 1 tidy task open · "
-                               "whole suite 12m00s, 2 test files — +20% time, -98% files in 30 days")
+                               "whole suite last run today, 12m00s, 2 test files — +20% time, -98% files in 30 days")
+        with unittest.mock.patch.object(spry.time, "time", return_value=now + 12 * 86400 + 60):   # CH-180
+            self.assertIn("whole suite last run 12 days ago, 12m00s", spry.upkeep_line(t.project()))
         with open(os.path.join(t.root, "spry", "BACKLOG.md"), "w", encoding="utf-8") as handle:
             handle.write(BACKLOG_PAGE)
         self.assertIn('<p class="upkeep">Upkeep: 0 slices merged', spry.serve_response(t.project(), "/spry/BACKLOG.md")[2].decode())
