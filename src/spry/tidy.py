@@ -370,8 +370,8 @@ DAY = 86400
 
 
 def upkeep_line(project: Project) -> str:
-    """`Upkeep: …` — slices merged since the last tidy, tidy tasks open, and the whole suite's time
-    against 30 days before, from `tidy.md`, the plan and the step log. Shown, never written into a
+    """`Upkeep: …` — slices merged since the last tidy, tidy tasks open, when the whole suite last ran
+    (CH-180) and its time against 30 days before, from `tidy.md`, the plan and the step log. Shown, never written into a
     page the tool commits: the suite's times are this checkout's."""
     runs = tidy_runs(project)
     since = runs[-1][0].strip() if runs else ""
@@ -386,7 +386,11 @@ def upkeep_line(project: Project) -> str:
         parts.append("whole suite not timed yet — /spry:test-all")
     else:
         last = rows[-1]
-        said = f"whole suite {duration(last['seconds'])}" + (f", {last['files']} test files" if last.get("files") else "")
+        now = time.time()
+        days = max(0, (date(*time.localtime(now)[:3]) - date(*time.localtime(float(last.get("at") or now))[:3])).days)
+        ran = "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
+        said = (f"whole suite last run {ran}, {duration(last['seconds'])}"
+                + (f", {last['files']} test files" if last.get("files") else ""))
         older = [r for r in rows[:-1] if r.get("at", 0) <= last.get("at", 0) - 30 * DAY]
         before = older[-1] if older else (rows[0] if len(rows) > 1 else None)
         if before and before.get("seconds"):
