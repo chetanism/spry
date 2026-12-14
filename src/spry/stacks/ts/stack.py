@@ -255,6 +255,12 @@ STACK_MODULES.append(StackModule(
     # the floor guard (CH-183): a comment that switches a checker off, and the files a threshold lives in
     suppressions=(r"@ts-(?:ignore|expect-error|nocheck)\b", r"\beslint-disable", r"\b(?:istanbul|c8|v8) ignore\b",
                   r"\bStryker disable\b", r"\bbiome-ignore\b", r"\boxlint-disable"),
+    # … unless it is narrow: one line and a rule named, a block with a rule and a reason (`-- why`), or an
+    # expected error (which fails once nothing is left to quiet). A coverage or mutation ignore hides code
+    # from the very measures, and `@ts-ignore` quiets anything, so neither ever is
+    reasoned=(r"\b(?:es|ox)lint-disable-(?:next-)?line\s+[\w@/()-]+",
+              r"\b(?:es|ox)lint-disable\s+[\w@/()-]+(?:\s*,\s*[\w@/()-]+)*\s+--\s*\S",
+              r"\bbiome-ignore\s+\S+:\s*\S", r"@ts-expect-error\b"),
     floor_files=(r"(?:vitest|vite|jest)\.(?:config|workspace)\.[cm]?[jt]s", r"jest\.config\.json", r"tsconfig[\w.-]*\.json",
                  r"\.eslintrc(?:\.\w+)?", r"eslint\.config\.[cm]?[jt]s", r"stryker\.conf(?:ig)?\.\w+", r"\.(?:c8|nyc)rc(?:\.\w+)?",
                  r"biome\.jsonc?", r"\.oxlintrc\.json"),

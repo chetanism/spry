@@ -23,6 +23,7 @@ STACK_MODULES.append(StackModule(
     words=("cargo", "Cargo.toml"),
     markers=("Cargo.toml",),
     suppressions=(r"#!?\[allow\(", r"#\[cfg_attr\([^]]*\ballow\("),
+    reasoned=(r"#\[allow\(", r"#!\[allow\([^]]*\breason\s*=\s*\""),   # an item's lint named; a crate's needs a reason
     floor_files=(r"\.?clippy\.toml", r"tarpaulin\.toml"),
     public_lines=(r"^\s*pub\s+(?:async\s+)?(?:unsafe\s+)?(?:fn|struct|enum|trait|type|const|static)\s+(\w+)",),
     dependencies=lambda name, text: rust_dependencies(name, text),

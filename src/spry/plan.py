@@ -1247,13 +1247,13 @@ def light_content(project: Project, fork: str, head: str) -> str | None:
     reads, a dropped column, a contract file changed, or a public declaration removed or changed in
     code. None when it is none of these."""
     tests = project._test_globs()
-    names = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..{head}").stdout.split()
+    names = [p for p in git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..{head}").stdout.split("\n") if p]
     readers = [m.dependencies for m in STACK_MODULES if m.dependencies]
     for path in names:
         readers_here = [r for r in readers if r(posixpath.basename(path), "") is not None]
         if not readers_here:
             continue
-        before, after = git(project.root, "show", f"{fork}:{path}"), git(project.root, "show", f"{head}:{path}")
+        before, after = git(project.root, "show", f"{fork}:./{path}"), git(project.root, "show", f"{head}:./{path}")
         for reader in readers_here:
             had, has = reader(posixpath.basename(path), before.stdout if before.returncode == 0 else ""), \
                 reader(posixpath.basename(path), after.stdout if after.returncode == 0 else "")

@@ -11,6 +11,7 @@ STACK_MODULES.append(StackModule(
     words=("rspec", "Gemfile"),
     markers=("Gemfile",),
     suppressions=(r"\brubocop:disable\b", r":nocov:"),
+    reasoned=(r"\brubocop:disable\s+[A-Z]\w*/\w+",),
     floor_files=(r"\.rubocop\.yml", r"\.simplecov"),
     dependencies=lambda name, text: ruby_dependencies(name, text),
     failed=(r"\d+ examples?, [1-9]\d* failures?",),

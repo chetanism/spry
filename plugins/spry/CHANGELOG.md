@@ -546,7 +546,8 @@ Format:
   repository.
 - **What the tool does:** `merge-ready` takes the gate on the PR's head as the proof under light or
   off. The `!` line, the person's accepting it, and `--ci-local` are gone. A check light runs
-  that is red or pending still blocks. The squash commit's trailer reads
+  that is red or pending still blocks. `merge-finish` refuses under light or off unless the PR's head
+  has a green gate: its `spry/gate` status (CH-185) or this clone's green stamp for that code. The squash commit's trailer reads
   `CI: ci.mode light; gate green locally at <sha>`. Once the main branch gained code under the PR,
   `merge-finish` says to run `/spry:test-all`. The upkeep line in `status` says when the whole suite
   is due (7 days or more) under light or off. Setup asks for the CI plan and the repository's
@@ -565,12 +566,24 @@ Format:
   `check --base` then lets it through as a warning. A project with its own rule for suppressions can
   drop it.
 - **What it refuses, from the diff alone:**
-  - a new suppression, read from each stack module: `@ts-ignore`, `eslint-disable`,
-    `istanbul ignore`, `Stryker disable`, `# noqa`, `# type: ignore`, `//nolint`, `#[allow(`,
-    `rubocop:disable`, and more. One the same diff removes elsewhere only moved;
-  - a test file deleted (a renamed one is not), or left with no assertion;
+  - a new blanket suppression, read from each stack module: `@ts-ignore`, `@ts-nocheck`, a
+    file-wide `eslint-disable` with no reason, a bare `# noqa` or `# type: ignore`, a bare `//nolint`,
+    a crate-wide `#![allow(` with no reason. Coverage and mutation ignores are always refused:
+    `istanbul ignore`, `c8 ignore`, `Stryker disable`, `pragma: no cover`, `:nocov:`. A narrow
+    exception is the linter's own record, and passes: one line with its rule named
+    (`oxlint-disable-next-line no-await-in-loop -- why`), `# noqa: E501`, `@ts-expect-error`. So
+    does a suppression the same diff removes elsewhere, or one only quoted in a comment. Run over
+    the pilots' slices merged since 2026-11-15, the guard refused 1 of 238 in connect (a new patch)
+    and 2 of 405 in pulse-v2 (a deleted test file, one of them a tidy split, which CI lets through).
+    Refusing every suppression would have stopped 94 and 102 of them, nearly all on
+    `oxlint-disable-next-line <rule> -- <reason>`. Documents and generated files are not read for
+    suppressions (`checks.docs`, `checks.generated`): a document may name one;
+  - a test file deleted (a renamed one is not, nor one whose code went with it), or left with no
+    assertion;
   - a threshold lowered in a checker's own config file: a coverage number down, a strict switch
-    turned false, a rule's severity cut from `error`. The files are named by each stack;
+    turned false, a rule's severity cut from `error`, or the file deleted with it. The files are
+    named by each stack. A setting moved into another of them — `strict` into the
+    `tsconfig.base.json` that `tsconfig.json` extends — went nowhere;
   - a new or changed `spry/tool/patches/` file, since a patch can change a check.
 - **Let through:**
   - what the work order names;
@@ -592,7 +605,8 @@ Format:
   that were `true`, in the same order — `check` prints the exact list to write. For all nine:
   `"hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop",
   "step_commit", "session_end", "long_checks"]`. The object still works until then, with a warning.
-  A name no hook has warns too.
+  A name no hook has warns too. **First, every plugin on the team at 0.126.0 or later:** an older
+  plugin's hooks read `hooks` as an object, and with the list each of its hooks fails and is off.
 
 ### Taken with the tool
 
@@ -600,7 +614,10 @@ Format:
   when the tree is clean and the commit is on GitHub: `success` or `failure`, and how it went
   (`local gate green in 4m12s`). It costs no CI minutes, shows on the pull request, and
   `merge-ready` reads it: a green one on the PR's head stands for the gate, so a closer on another
-  machine does not run it again. A status is a record, not a lock — anyone with write access can
+  machine does not run it again. `publish ready` posts it once the close's commit is pushed, since its
+  gate runs with the slice file still uncommitted. It is not counted as a CI check: under
+  `ci.mode: full`, a PR whose CI never started is still *not run*, and a red local gate does not make
+  green CI red. A status is a record, not a lock — anyone with write access can
   post one. `SPRY_GATE_STATUS=off` turns it off.
 - CH-186 · Light reads what the branch changed, not only where — a new dependency in a manifest a
   stack reads (`package.json`, `pyproject.toml` or `requirements*.txt`, `go.mod`, `Cargo.toml`,
@@ -613,10 +630,13 @@ Format:
   never had is said so (and `check` refuses it), a retired one warns until it is removed. `KEY`
   narrows to one key, set or not, and a key typed wrong names the ones near it; `--all` adds every key
   left at its default.
-- CH-188 · `check` refuses two migrations in one folder that share a number — any file or folder
-  under a `migrations` or `migrate` folder named `<number>_<name>`: `0042_add_due.sql`, a 14-digit
-  stamp, Diesel's `2024-01-01-000000_x/`. An `.up` and a `.down` of one name are one migration.
-  Merged from two branches, such a pair makes the runner refuse to load, or run one and skip the
-  other. With `--base`, a migration the branch added whose number the base already has under
-  another name is refused before the merge shows it. Both pilots built this by hand; connect can
-  drop its `migrations:numbers` script.
+- CH-188 · `check --base` refuses a migration number taken twice — a migration the branch adds whose
+  number another in its folder has under another name, the base's or another the branch adds,
+  before the merge shows it.
+  Merged, such a pair makes the runner refuse to load, or run one and skip the other. A migration
+  is any file or folder under a `migrations` or `migrate` folder named `<number>_<name>`:
+  `0042_add_due.sql`, a 14-digit stamp, Laravel's `2024_01_01_000000_x.php`, Diesel's
+  `2024-01-01-000000_x/`. An `.up` and a `.down` of one name are one migration. A pair already on
+  the base is history (Django keeps both after `makemigrations --merge`), and an applied migration
+  is not renamed, so it is never refused. Both pilots built this by hand; connect can drop its
+  `migrations:numbers` script.
