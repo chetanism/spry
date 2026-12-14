@@ -32,6 +32,9 @@ class Steps(Base):
         self.run_git = git_repo(self.t.root)
         self.run_git("checkout", "-qb", "sl-1-a")
 
+    def run_git_out(self, *args):
+        return subprocess.run(["git", *args], cwd=self.t.root, check=True, capture_output=True, text=True).stdout.strip()
+
     def test_steps_are_read_from_the_work_order(self):
         steps = spry.slice_steps(self.text)
         self.assertEqual([(s["n"], s["title"], s["covers"]) for s in steps],
@@ -152,6 +155,45 @@ class Steps(Base):
         project = self.t.project()
         self.assertEqual(spry.light(project, project.items["SL-1"]), (False, "`src/lend.ts` is under `slices.light.never`"))
         self.assertIn("**Level 0 asked, not light:**", spry.brief(project, "SL-1", skill="slice-build"))
+
+    def test_light_never_takes_a_new_dependency_a_dropped_column_or_a_changed_contract(self):
+        """CH-186: what a path glob cannot see, read from the diff."""
+        self.write("package.json", '{"dependencies": {"a": "1"}}\n')
+        self.write("src/api.ts", "export function lend(id: string) {\n  return id\n}\nexport const LIMIT = 3\n")
+        self.write("go/api.go", "package api\n\nfunc Lend(id string) string {\n\treturn id\n}\n")
+        self.on_branch()
+        self.set_rigor(0, max_lines=300)
+        self.run_git("add", "-A")
+        self.run_git("commit", "-qm", "rigor")
+        fork = self.run_git_out("rev-parse", "HEAD")
+
+        def after(files, message):
+            for rel, text in files.items():
+                self.write(rel, text)
+            self.run_git("add", "-A")
+            self.run_git("commit", "-qm", message)
+            return spry.light_content(self.t.project(), fork, "HEAD")
+
+        self.assertIsNone(after({"src/api.ts": "export function lend(id: string) {\n  return id.trim()\n}\nexport const LIMIT = 4\n",
+                                 "package.json": '{"dependencies": {"a": "2"}}\n',
+                                 "src/new.ts": "export function more() {}\n"}, "a body, a value, a version, a new export"))
+        self.assertEqual(after({"package.json": '{"dependencies": {"a": "2", "left-pad": "1"}}\n'}, "dep"),
+                         "a new dependency, `left-pad`, in `package.json`")
+        self.run_git("reset", "-q", "--hard", "HEAD~1")
+        self.assertEqual(after({"src/api.ts": "export function lend(id: number) {\n  return id\n}\nexport const LIMIT = 4\n"}, "sig"),
+                         "a public declaration removed or changed, `export function lend(id: string) {` in `src/api.ts`")
+        self.run_git("reset", "-q", "--hard", "HEAD~1")
+        self.assertEqual(after({"db/0002.sql": "ALTER TABLE loans DROP COLUMN due;\n"}, "column"),
+                         "a dropped column, in `db/0002.sql`")
+        self.run_git("reset", "-q", "--hard", "HEAD~1")
+        self.assertEqual(after({"api/loans.proto": "syntax = \"proto3\";\n"}, "proto"), "a contract changed: `api/loans.proto`")
+        self.run_git("reset", "-q", "--hard", "HEAD~1")
+        os.remove(os.path.join(self.t.root, "go/api.go"))
+        self.assertEqual(after({}, "gone"), "a public declaration removed or changed, `func Lend(id string) string {` in `go/api.go`")
+        project = self.t.project()
+        self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
+                         (False, "a public declaration removed or changed, `func Lend(id string) string {` in `go/api.go` — "
+                                 "never light, whatever the paths"))
 
     def test_the_nearest_rigor_wins_and_only_built_levels_are_taken(self):
         self.set_rigor(0)

@@ -4708,9 +4708,74 @@ def light(project: Project, item: Item, base: str | None = None, head: str | Non
     kept = sorted(p for p in paths if any(g.match(p) for g in never))
     if kept:
         return False, f"`{kept[0]}`" + (f" and {len(kept) - 1} more" if len(kept) > 1 else "") + " is under `slices.light.never`"
+    if lines is not None:
+        found = light_content(project, fork, head)
+        if found:
+            return False, found + " — never light, whatever the paths"
     if lines is not None and lines > conf["max_lines"]:
         return False, f"{lines} lines of code changed, over `slices.light.max_lines` ({conf['max_lines']})"
     return True, (f"{lines} lines of code changed, " if lines is not None else "") + f"`slices.light.max_lines` is {conf['max_lines']}"
+
+
+# What no path glob can see, so light never takes it whatever `slices.light.never` says (CH-186): a column
+# dropped, and a contract — a schema other programs read — changed.
+DROPPED_COLUMN = re.compile(r"(?i)\bDROP\s+COLUMN\b|\b(?:drop_column|remove_column|dropColumns?|RemoveField)\b")
+CONTRACT_FILES = ("**/*.proto", "**/*.graphql", "**/*.gql", "**/openapi*.json", "**/openapi*.yaml", "**/openapi*.yml",
+                  "**/swagger*.json", "**/swagger*.yaml", "**/swagger*.yml", "**/*.avsc")
+
+
+def public_head(text: str) -> str | None:
+    """A public declaration's head — the line up to its body or value, spaces aside — or None."""
+    if not PUBLIC_LINE.pattern or not PUBLIC_LINE.search(text):
+        return None
+    return unspaced(re.split(r"\{|\s=\s|=>", text, 1)[0])
+
+
+def light_content(project: Project, fork: str, head: str) -> str | None:
+    """Why a branch is not light from what it changed, not where: a new dependency in a manifest a stack
+    reads, a dropped column, a contract file changed, or a public declaration removed or changed in
+    code. None when it is none of these."""
+    tests = project._test_globs()
+    names = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..{head}").stdout.split()
+    readers = [m.dependencies for m in STACK_MODULES if m.dependencies]
+    for path in names:
+        readers_here = [r for r in readers if r(posixpath.basename(path), "") is not None]
+        if not readers_here:
+            continue
+        before, after = git(project.root, "show", f"{fork}:{path}"), git(project.root, "show", f"{head}:{path}")
+        for reader in readers_here:
+            had, has = reader(posixpath.basename(path), before.stdout if before.returncode == 0 else ""), \
+                reader(posixpath.basename(path), after.stdout if after.returncode == 0 else "")
+            if has is not None and has - (had or set()):
+                new = sorted(has - (had or set()))
+                return f"a new dependency, `{new[0]}`" + (f" and {len(new) - 1} more" if len(new) > 1 else "") + f", in `{path}`"
+    contracts = [glob_regex(g) for g in CONTRACT_FILES]
+    changed = sorted(p for p in names if any(g.match(p) for g in contracts))
+    if changed:
+        return f"a contract changed: `{changed[0]}`"
+    diff = git(project.root, "diff", "--relative", "-U0", "--no-renames", f"{fork}..{head}", "--", ".", ":(exclude)spry")
+    current, removed, added = None, [], set()
+    for line in diff.stdout.split("\n"):
+        if line.startswith("--- "):   # a deleted file keeps its old path: its declarations went with it
+            current = line[6:] if line.startswith("--- a/") else None
+        elif line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else current
+        elif current is None or any(g.match(current) for g in tests) or line.startswith(("+++", "---")):
+            continue
+        elif line.startswith("+"):
+            if DROPPED_COLUMN.search(line[1:]):
+                return f"a dropped column, in `{current}`"
+            declared = public_head(line[1:])
+            if declared:
+                added.add(declared)
+        elif line.startswith("-"):
+            declared = public_head(line[1:])
+            if declared:
+                removed.append((current, declared, line[1:].strip()))
+    gone = [(path, text) for path, declared, text in removed if declared not in added]
+    if gone:
+        return f"a public declaration removed or changed, `{gone[0][1][:60]}` in `{gone[0][0]}`"
+    return None
 
 
 def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head: str | None) -> str:
