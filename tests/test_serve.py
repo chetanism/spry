@@ -103,6 +103,116 @@ class Serve(Base):
         self.assertIn("no estimate yet", rendered)
         self.assertNotIn("Time:", self.get(few, f"/{S}/README.md")[2].decode(), "no range below 30 measured slices")
 
+    def test_the_backlog_in_serve_says_when_each_row_was_added_and_since_when_at_its_stage(self):
+        """From this clone's git history, in `serve` alone: *Added* is the first commit of the row's file, kept
+        across a folder rename and read again only for new commits; *Stage* says since when, from the author
+        dates of the slice's branch, so a rebase keeps them; a stage the tree has not committed says so."""
+        t = self.tree(**{"spry__BACKLOG.md": BACKLOG_PAGE,
+                         self.key(f"{S}/SL-2-a.md"): slice_("SL-2", state="planned", covers="[]"),
+                         self.key(f"{S}/SL-4-a.md"): slice_("SL-4", state="planned", covers="[]")})
+
+        def run(*args, at=None):
+            env = dict(os.environ, GIT_AUTHOR_DATE=at, GIT_COMMITTER_DATE="2026-12-01T00:00:00") if at else None
+            done = subprocess.run(["git", *args], cwd=t.root, capture_output=True, text=True, env=env)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout
+
+        def stamp(when):
+            return int(time.mktime(time.strptime(when, "%Y-%m-%dT%H:%M:%S")))
+
+        with open(os.path.join(t.root, ".gitignore"), "w", encoding="utf-8") as handle:
+            handle.write(".spry/\n")
+        run("init", "-q", "-b", "main")
+        run("config", "user.email", "t@t")
+        run("config", "user.name", "t")
+        run("add", "-A")
+        run("commit", "-qm", "plan", at="2026-10-01T10:00:00")
+        run("mv", S, S[:-1] + "t")
+        run("commit", "-qm", "rename", at="2026-10-02T10:00:00")
+        p = t.project()
+        added = spry.backlog_added(p)
+        self.assertEqual(added["SL-2"], stamp("2026-10-01T10:00:00"), "a renamed folder keeps the first date")
+        self.assertEqual(added["S-1"], stamp("2026-10-01T10:00:00"))
+        moved = S[:-1] + "t"
+        slice_path = os.path.join(t.root, moved, "SL-2-a.md")
+        run("checkout", "-q", "-b", "sl-2-a")
+        text = slice_("SL-2", state="open", covers="[]").replace("owner: A\n", "")
+        with open(slice_path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        run("commit", "-qam", "open", at="2026-10-03T10:00:00")
+        with open(slice_path, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("state: open\n", "state: open\nowner: A\n"))
+        run("commit", "-qam", "taken", at="2026-10-04T10:00:00")
+        with open(slice_path, "a", encoding="utf-8") as handle:
+            handle.write("more\n")
+        run("commit", "-qam", "built", at="2026-10-05T10:00:00")
+        run("checkout", "-q", "main")
+        run("checkout", "-q", "-b", "sl-4-a")
+        with open(os.path.join(t.root, moved, "SL-4-a.md"), "a", encoding="utf-8") as handle:
+            handle.write("planned more\n")
+        run("commit", "-qam", "plan", at="2026-10-03T12:00:00")
+        run("checkout", "-q", "main")
+        p = t.project()
+        rendered = spry.backlog_block(p, os.path.join(p.spry, "BACKLOG.md"), local=spry.backlog_local(p))
+        self.assertIn(f"| planning · since {spry.local_time(stamp('2026-10-02T10:00:00'))} |", rendered,
+                      "every commit on the branch at its stage, as at the fork: the fork's time")
+        with open(os.path.join(t.root, "notes.md"), "w", encoding="utf-8") as handle:
+            handle.write("main moves on\n")
+        run("add", "notes.md")
+        run("commit", "-qm", "main moves", at="2026-10-08T10:00:00")
+        for branch in ("sl-2-a", "sl-4-a"):
+            run("checkout", "-q", branch)
+            run("rebase", "-q", "main")
+        calls = []
+        real = spry.git
+        spry.git = lambda root, *args, **kw: calls.append(args) or real(root, *args, **kw)
+        try:
+            run("checkout", "-q", "main")
+            spry.ADDED_CACHE.clear()
+            spry.backlog_added(t.project())
+        finally:
+            spry.git = real
+        walked = [a for a in calls if "log" in a]
+        self.assertTrue(walked and any(".." in x for x in walked[0]), f"back on main: only what it lacks — {walked}")
+        with open(os.path.join(t.root, moved, "SL-3-a.md"), "w", encoding="utf-8") as handle:
+            handle.write(slice_("SL-3", state="planned", covers="[]"))
+        p = t.project()
+        rendered = spry.backlog_block(p, os.path.join(p.spry, "BACKLOG.md"), local=spry.backlog_local(p))
+        rows = {re.search(r"\[(SL-\d+) ", line).group(1): line for line in rendered.split("\n") if re.match(r"\| \d+ \| \[SL-", line)}
+        self.assertIn(f"| building · since {spry.local_time(stamp('2026-10-04T10:00:00'))} |", rows["SL-2"],
+                      "the commit that began the run at this stage, not the later one")
+        self.assertIn(f"| planning · since {spry.local_time(stamp('2026-10-03T12:00:00'))} |", rows["SL-4"],
+                      "rebased onto a later main: its own first commit, never the new fork's time")
+        self.assertTrue(rows["SL-2"].endswith(f"| {spry.local_time(stamp('2026-10-01T10:00:00'))} |"))
+        self.assertTrue(rows["SL-3"].endswith("| not committed |"))
+        self.assertIn("| Unblocks | Added |", rendered)
+        with open(os.path.join(t.root, ".spry", "view", "added.json"), encoding="utf-8") as handle:
+            kept = json.load(handle)
+        self.assertEqual(kept["added"]["SL-2"], stamp("2026-10-01T10:00:00"))
+        run("add", "-A")
+        run("commit", "-qm", "SL-3", at="2026-10-06T10:00:00")
+        spry.ADDED_CACHE.clear()
+        self.assertEqual(spry.backlog_added(t.project())["SL-3"], stamp("2026-10-06T10:00:00"), "only the new commit read")
+        for page in (spry.backlog_block(p, os.path.join(p.spry, "BACKLOG.md")), spry.status(p, None)):
+            self.assertNotIn("Added", page)
+            self.assertNotIn("since 2026", page)
+        spry.view(p)
+        with open(os.path.join(t.root, ".spry", "view", "BACKLOG.md"), encoding="utf-8") as handle:
+            self.assertNotIn("Added", handle.read(), "the local view stays as it is")
+        bare = self.tree(**{"spry__BACKLOG.md": BACKLOG_PAGE, self.key(f"{S}/SL-2-a.md"): slice_("SL-2", state="planned")})
+        self.assertIn("| — |", spry.backlog_block(bare.project(), os.path.join(bare.project().spry, "BACKLOG.md"),
+                                                  local=spry.backlog_local(bare.project())), "no history to read")
+        if os.name != "nt":  # serve builds no generated block on Windows yet
+            page = self.get(t, "/spry/BACKLOG.md")[2].decode()
+            self.assertIn("<th>Added</th>", page)
+            self.assertIn("building · since", page)
+        run("checkout", "-q", "sl-2-a")
+        with open(slice_path, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("state: open\n", "state: open\nowner: A\nclosed_by: A\n"))
+        p = t.project()
+        rendered = spry.backlog_block(p, os.path.join(p.spry, "BACKLOG.md"), local=spry.backlog_local(p))
+        self.assertIn("| closing · since not committed |", rendered)
+
     def test_the_patches_page_shows_each_patch_and_what_check_says_of_the_tool(self):
         tool = 'VERSION = "0.120.0"\nPATCHES = 1\nx = 3\n'
         patch = ("Why: our words\nUpstream: not yet\nModules: falsify.py\n\n--- a/spry/tool/spry.py\n"

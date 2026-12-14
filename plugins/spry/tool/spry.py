@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.124.0"
+VERSION = "0.125.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -2677,11 +2677,14 @@ def page_trim(text: str, sections: list | None = None, rows: int | None = None, 
     return out
 
 
-def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None) -> str:
+def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None,
+                  local: dict | None = None) -> str:
     """The backlog page: what is being built, what to build next, and what stands in the way. With
     `ready_only` the slices table is *Ready to build*, its blocked rows left out — what an agent
     choosing a slice reads. `hide` leaves out the rows under those top-level items (`serve`'s
-    milestone picker); a blocker under one is still named, so a row never loses why it waits."""
+    milestone picker); a blocker under one is still named, so a row never loses why it waits. `local`
+    (`serve` alone, `backlog_local`) adds what this clone's git history says: an *Added* column on every
+    table, and on *In progress* since when the slice is at its stage."""
     items = backlog(project)
     where = {}
     for key, label in (("planning", "needs planning"), ("slicing", "needs slicing"), ("blocked", "blocked"),
@@ -2735,6 +2738,9 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         out = ["", f"### {title}", "", intro, ""]
         if not rows:
             return out + ["_None._"]
+        if local:
+            head += " Added |"
+        rows = [f"{row} {local['added'](item)} |" if local else row for item, row in rows]
         cols = head.count("|") - 1
         return out + ["| # " + head, "|--:|" + "---|" * cols] + [f"| {n} {row}" for n, row in enumerate(rows, 1)]
 
@@ -2742,6 +2748,10 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         covers = ", ".join(s.fm.get("covers") or []) or "—"
         return (f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {covers} | {owner(s)} | "
                 + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |")
+
+    def since(item, stage):
+        said = local["since"](item, stage) if local else ""
+        return f" · since {said}" if said else ""
 
     out = []
     def held(stage, who):
@@ -2751,27 +2761,27 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
                    "the slice file at its branch's tip. Pick up those that *need a builder* (`/spry:slice-build SL-n`); "
                    "leave the rest to whoever holds them.",
                    "| Slice | Type | Part of | Stage | Who | Where | Unblocks |",
-                   [f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage} | {held(stage, who)} | {branch} | {unblocks(s)} |"
+                   [(s, f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage}{since(s, stage)} | {held(stage, who)} | {branch} | {unblocks(s)} |")
                     for s, branch, stage, who in items["progress"] if shown(s)])
     if ready_only:
         out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
                        "| Slice | Type | Part of | Covers | Owner | Unblocks |",
-                       [slice_row(s, [], False) for s, _ in items["ready"] if shown(s)])
+                       [(s, slice_row(s, [], False)) for s, _ in items["ready"] if shown(s)])
     else:
         out += section("Slices", "Planned slices: those ready to build first — the first row is next, and "
                        "`/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named "
                        "with where it stands and who owns it. *Unblocks* is what waits on the slice, or on "
                        "something it is part of — between two ready rows, the one that frees more.",
                        "| Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |",
-                       [slice_row(s, waits) for s, waits in items["ready"] + items["blocked"] if shown(s)])
+                       [(s, slice_row(s, waits)) for s, waits in items["ready"] + items["blocked"] if shown(s)])
     out += section("Needs slicing", "Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. "
                    "Those *Blocked by* unfinished work come last.",
                    "| Item | Type | Part of | Missing | Owner | Blocked by |",
-                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} "
-                    f"| {owner(i)} | {blocked_by(waits)} |" for i, need, waits in items["slicing"] if shown(i)])
+                   [(i, f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} "
+                    f"| {owner(i)} | {blocked_by(waits)} |") for i, need, waits in items["slicing"] if shown(i)])
     out += section("Needs planning", "Product's next step: finish a draft, or add what an item is still missing.",
                    "| Item | Type | Part of | Needs | Owner |",
-                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {need} | {owner(i)} |"
+                   [(i, f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {need} | {owner(i)} |")
                     for i, need in items["planning"] if shown(i)])
     return "\n".join(out[1:])
 
@@ -11562,6 +11572,124 @@ def serve_page(project: Project, title: str, main: str, current: Item | None = N
     return page.encode("utf-8")
 
 
+# ---------------------------------------------------------------- when a row was added, and since when at its stage
+# Read from this clone's git history, so shown in `serve` alone: CI's shallow checkout has no history,
+# and `backlog` and `view` stay as they are (a git walk on every checkout hook would slow them).
+
+ADDED_CACHE, SINCE_CACHE, ADDED_LOCK = {}, {}, threading.Lock()
+
+
+def local_time(seconds: int) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(seconds))
+
+
+def backlog_added(project: Project) -> dict:
+    """{item ID: when its file was first committed} — from `git log` over the plan folder, the earliest
+    add kept for each ID, so a renamed file or folder keeps its date. Kept in `.spry/view/added.json`
+    with the commit it was read at; a later read walks only the commits that one lacks — after a rebase
+    or a switch of branch too — and the whole history only when that commit is gone. None when the history
+    cannot be read: no commit yet, a shallow clone, git failing."""
+    with ADDED_LOCK:   # `serve` reads it ahead in the background (`Snapshot`); a page waits for that read
+        return added_read(project)
+
+
+def added_read(project: Project) -> dict | None:
+    head = git(project.root, "rev-parse", "HEAD").stdout.strip()
+    if not head or git(project.root, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        return None
+    if (project.root, head) in ADDED_CACHE:
+        return ADDED_CACHE[(project.root, head)]
+    path = os.path.join(project.root, ".spry", "view", "added.json")
+    try:
+        kept = json.loads(read(path))
+        found, since = {k: int(v) for k, v in kept["added"].items()}, str(kept["head"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        found, since = {}, ""
+    if since != head:
+        if not since or git(project.root, "cat-file", "-e", f"{since}^{{commit}}").returncode != 0:
+            found, span = {}, [head]
+        else:   # what that commit lacks; an ID it dated keeps the earliest date either way
+            span = [f"{since}..{head}"]
+        done = git(project.root, "-c", "log.showRoot=true", "log", "--diff-filter=A", "--no-renames", "--format=@%at",
+                   "--name-only", *span, "--", project.rel(project.plan_dir) or ".")
+        if done.returncode != 0:
+            return None
+        prefixes = "|".join(sorted((re.escape(p) for p in project.type_of_prefix), key=len, reverse=True))
+        named = re.compile(rf"^({prefixes})-(\d+)(?:-|\.md$|$)")
+        at = 0
+        for line in done.stdout.split("\n"):
+            if line.startswith("@"):
+                at = int(line[1:] or 0)
+                continue
+            ids = [m.group(1) + "-" + m.group(2) for part in line.split("/") for m in [named.match(part)] if m]
+            if ids and at:
+                found[ids[-1]] = min(at, found.get(ids[-1], at))
+        try:
+            os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+            write(path, json.dumps({"head": head, "added": found}, sort_keys=True) + "\n")
+        except OSError:
+            pass
+    ADDED_CACHE.clear()
+    ADDED_CACHE[(project.root, head)] = found
+    return found
+
+
+def stage_since(project: Project, item: Item, ref: str, stage: str) -> str:
+    """When a slice being worked on reached the stage the backlog shows: the first commit of the run of
+    revisions on its branch that give that stage — the fork's time when the stage began at or before it.
+    "not committed" when this tree is on the branch and its own text gives another stage than its last
+    commit. "" when the branch cannot be read."""
+    name = ref.split("/", 1)[1] if ref.startswith(REMOTE + "/") else ref
+    if not name:
+        return ""
+    path = "./" + project.rel(item.doc)
+
+    def stage_at(rev):
+        done = git(project.root, "show", f"{rev}:{path}")
+        if done.returncode != 0:
+            return None
+        fm, _, _ = parse_front_matter(done.stdout)
+        return slice_stage(fm or {}, done.stdout)[0]
+
+    if current_branch(project) == name:
+        tip = "HEAD"
+        if stage_at(tip) != stage:
+            return "not committed"
+    else:
+        tip = next((c for c in (f"{REMOTE}/{name}", name)
+                    if git(project.root, "rev-parse", "-q", "--verify", f"{c}^{{commit}}").returncode == 0), None)
+        if tip is None:
+            return ""
+    sha = git(project.root, "rev-parse", tip).stdout.strip()
+    key = (project.root, item.id, sha, stage)
+    if key in SINCE_CACHE:
+        return SINCE_CACHE[key]
+    main = main_branch(project)
+    fork = next((f for f in (git(project.root, "merge-base", base, tip).stdout.strip() for base in (f"{REMOTE}/{main}", main)) if f), "")
+    span = f"{fork}..{tip}" if fork else tip
+    revs = [line.split() for line in git(project.root, "log", "--format=%H %at", span, "--", path).stdout.split("\n") if line.strip()]
+    at = None
+    for rev, when in revs:   # newest first, back to the first of the run at this stage
+        if stage_at(rev) != stage:
+            break
+        at = int(when)
+    else:
+        if fork and (not revs or stage_at(fork) == stage):   # it began at or before the fork: the earlier time
+            forked = int(git(project.root, "log", "-1", "--format=%at", fork).stdout.strip() or 0)
+            at = min(forked, at) if at and forked else at or forked or None
+    said = local_time(at) if at else ""
+    SINCE_CACHE[key] = said
+    return said
+
+
+def backlog_local(project: Project) -> dict:
+    """What `backlog_block` adds in `serve`: each row's *Added*, and *since* on a slice's stage."""
+    added = backlog_added(project)
+    branches = slice_branches(project)
+    return {"added": lambda item: "—" if added is None else local_time(added[item.id]) if item.id in added else "not committed",
+            "since": lambda item, stage: stage_since(project, item, branches.get(item.id) or branch_of(item), stage)}
+
+
 class Snapshot:
     """The plan as last read, for `serve`. A page asked for more than SERVE_STALE seconds after the
     last read is answered from it while a fresh read runs in the background, so pages come at once
@@ -11572,6 +11700,15 @@ class Snapshot:
         self.root, self.lock, self.busy = root, threading.Lock(), False
         self.project = Project(root)
         self.makers, self.at = block_makers(self.project), time.time()
+        threading.Thread(target=self.ahead, args=(self.project,), daemon=True).start()
+
+    @staticmethod
+    def ahead(project):
+        """The backlog's *Added* dates, read before a page asks: the first walk of a long history takes seconds."""
+        try:
+            backlog_added(project)
+        except Exception:  # a page reads them again, and says what went wrong
+            pass
 
     def get(self) -> tuple:
         with self.lock:
@@ -11586,6 +11723,7 @@ class Snapshot:
             makers = block_makers(project)
             with self.lock:
                 self.project, self.makers = project, makers
+            self.ahead(project)
         except BaseException:  # a config broken mid-edit: keep showing the last good read
             pass
         finally:
@@ -11671,10 +11809,11 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     same = lambda p: os.path.normcase(os.path.normpath(p))  # noqa: E731 — Windows: `/` and `\` name one file
     makers = {same(k): v for k, v in (block_makers(project) if makers is None else makers).items()}
     for name, make, _required in makers.get(same(doc), []):
-        if name == "backlog" and hide:
-            make = lambda: backlog_block(project, doc, hide=hide)  # noqa: E731
+        page = name == "backlog" and same(doc) == same(os.path.join(project.spry, "BACKLOG.md"))
+        if page or (name == "backlog" and hide):   # the backlog page: this clone's dates, rendered only
+            make = lambda: backlog_block(project, doc, hide=hide, local=backlog_local(project) if page else None)  # noqa: E731
         made = make()
-        if name == "backlog" and same(doc) == same(os.path.join(project.spry, "BACKLOG.md")):
+        if page:
             made = backlog_times(project, made)   # this clone's hint, rendered only: never in the file
         text = replace_block(text, name, made) or text
     item = next((i for i in project.items.values() if same(i.doc) == same(doc)), None)

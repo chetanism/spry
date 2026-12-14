@@ -515,3 +515,13 @@ Format:
   run ahead, and refuses it otherwise, as it does a full gate (#91's second half).
 - CH-180 · The upkeep line says when the whole suite last ran — `whole suite last run 12 days ago,
   14m20s` — since nothing else runs it locally.
+
+## 0.125.0 · 2026-12-14
+
+### Taken with the tool
+
+- CH-181 · `serve`'s backlog says when each row was added and since when a slice is at its stage — an
+  *Added* column on every table, from the first commit of the row's file (kept across a rename), and
+  `building · since 2026-12-14 16:37` on *In progress*, from the author dates on the slice's branch, so
+  a rebase keeps them once the branch has a commit. Read from this clone's git history, so in `serve`
+  alone: the committed backlog, `backlog`, `view` and `status` stay as they are.
