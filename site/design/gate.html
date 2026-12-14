@@ -68,6 +68,18 @@ documents since it forked from <code>origin/&lt;main&gt;</code>, stamp or no sta
 other people's code, or a fresh worktree, then doesn't re-run tests on code the branch never touched.
 When the gate is unsure, it runs them.</p>
 
+<h3>The main branch first</h3>
+<p>The main branch keeps moving while a slice is reviewed, fixed and falsified. If it changed a file the
+slice also changes, the merge sends the slice back to rebase — and the gate runs again. So a full
+<code>gate</code> and <code>falsify run</code> fetch the main branch before they start and, when it changed
+one of the slice's files, rebase onto it first:</p>
+<pre><code>– rebased onto origin/main first: it changed src/loans.py, which this branch changes too — push with `--force-with-lease`</code></pre>
+<p>A fetch that fails or takes over a minute changes nothing: the run goes on. With uncommitted changes it
+says so and goes on — it never stashes your work. A rebase that conflicts is undone, and the run stops
+and says to rebase by hand; one that fails for another reason, such as an untracked file in the way, is
+undone and the run goes on. The gate that stands in for CI on a pull request tests that exact commit:
+<code>merge-ready</code>'s never rebases, and the merge step runs <code>gate --no-pull</code>.</p>
+
 <h3>A branch that changed only tests</h3>
 <p>A slice that only adds or fixes tests — a flaky test made steady, a criterion given its proof —
 changes no code another test could notice. The affected run would still test every package that
@@ -116,26 +128,34 @@ those are the flaky tests to fix.</p>
 
 <h3>Several sessions on one machine</h3>
 <p>Two or three sessions in separate worktrees can start their gates in the same minute. On a laptop that
-fills the memory, tests time out, and the gates are run again. With <code>checks.lock: true</code>, only one
-gate or falsify run executes its commands at a time, across every worktree of the clone. A run that has
-to wait prints one line — who holds the lock, and for how long — and then goes on:</p>
-<pre><code>– waiting for the lock: falsify run in /work/app-sl-12 (pid 4242) has held it for 2m05</code></pre>
-<p>The operating system holds the lock, so it is gone the moment its process dies: nothing is ever left
-to clear. <code>spry check</code>, and a gate skipped because nothing changed, never wait. The wait is not
+fills the memory, tests time out, and the gates are run again. So gates and falsify runs queue for a
+<em>slot</em>, across every worktree of the clone. This is on by default: the number of slots comes
+from the machine (one for every 4 cores and every 8 GiB of memory, the fewer, from 1 to 4). A run that
+has to wait prints one line — its place in line, who holds the slots, and for how long — and then goes on:</p>
+<pre><code>– waiting for the lock: 2nd in line; falsify run in /work/app-sl-12 (pid 4242) has held it for 2m05</code></pre>
+<p>Slots go <strong>in turn</strong>: a run arriving now never takes a slot from one already waiting. The
+operating system holds each slot, so it is gone the moment its process dies: nothing is ever left to
+clear. <code>spry check</code>, and a gate skipped because nothing changed, never wait. The wait is not
 counted as the gate's own time. A script that takes the lock itself sets <code>SPRY_LOCK_HELD</code>, and
 the spry it starts runs directly. spry only puts the runs in a queue; how many workers each one uses stays
 your project's setting.</p>
-<p>One lock means a two-minute gate waits behind an hour of falsify. With
-<code>"lock": {"slots": 2, "long": 5}</code> two runs go at once, but a long one — its usual time, from
-the last green gates or the falsify estimate, is 5 minutes or more, or not known yet — waits for the
-first slot only. A short gate always finds the second; two long runs still take turns:</p>
+<p>One slot would mean a two-minute gate waits behind an hour of falsify. So a <em>long</em> run — its
+usual time, from the last green gates or the falsify estimate, is 15 minutes or more (<code>long</code>),
+or not known yet — waits for the first slot only. A short gate always finds another; two long runs still
+take turns:</p>
 <pre><code>– waiting for the lock: a long run (about 42m10s) takes only the first slot — falsify run in /work/app-sl-12 (pid 4242) has held it for 2m05</code></pre>
+<p>A long run is never paused partway for a short one: mid-step it still holds its database, ports and
+processes, and the first-slot rule already keeps the other slots free. <code>"lock": {"slots": 2, "long": 5}</code>
+sets both by hand, <code>true</code> is one slot, and <code>false</code> turns the queue off.</p>
+<p>A <code>gate --fast</code> takes no tests and is quick, so the agent runs it in the foreground — unless
+it would wait for a slot. Then the <code>long_checks</code> hook sends it to the background too, as it does a
+full gate, so a wait never runs into the agent's 10-minute limit on one call.</p>
 
 <h3>How far a run has got</h3>
 <p>A full gate or a falsify run goes in the background and says nothing until it ends, often ten minutes
 or more later. While it runs, it keeps a small file in <code>.spry/runs/</code> up to date: its step, how
 many of how many, and about how long is left, from the usual time of each step in the step log. While it
-waits for the lock, it says whose run it waits on. <code>spry.py runs</code> lists every run in the clone
+waits for the lock, it says whose run it waits on, its place in line, and about when it starts. <code>spry.py runs</code> lists every run in the clone
 with the machine's load, and the agent runs it when you ask how a run is going.</p>
 <p>To see it without asking, put it in Claude Code's status line, once per clone:</p>
 <pre><code>python3 spry/tool/spry.py statusline --install</code></pre>
@@ -154,7 +174,9 @@ answer. So:</p>
   <li><strong>The full output is kept.</strong> A failing step's output goes to
   <code>.spry/gate/last.log</code>, and the <em>last line</em> the gate prints names the failing test files
   and that path — so even <code>gate | tail -1</code> says where the cause is. Test files are read from
-  vitest, jest and pytest output; an unknown runner still gets the path.</li>
+  vitest, jest and pytest output; an unknown runner still gets the path. The first red since the last
+  green is kept as well, in <code>.spry/gate/first.log</code>, so a rerun that fails another way, or a
+  flaky test, never loses the output that started it.</li>
   <li><strong>The same code is not run twice for the same red.</strong> If the code and the commands are
   the same as when a gate failed, the gate shows that failure instead of running again.
   <code>gate --force</code> runs it all, for a flaky test, a busy machine, or a cause outside the code

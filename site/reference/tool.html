@@ -70,9 +70,10 @@ written rules into rules that are actually enforced.</p>
 <h3 id="gate">gate</h3>
 <p>The one command that says "this code is good to go": <code>spry check</code>, then the fast checks
 (format, lint, types — cheapest first), then the affected tests. Every fast check runs even if one fails; a failing
-test step stops the gate. With <code>checks.lock</code> on, the checks and tests wait for any gate or falsify
-run in another worktree to finish.</p>
-<pre><code>spry gate [--force] [--fast] [--full] [--failed]</code></pre>
+test step stops the gate. The checks and tests queue for a slot of <code>checks.lock</code>, in turn, with
+the gates and falsify runs in other worktrees. A full gate first pulls in the main branch when it changed
+a file the branch changes, and stops if that rebase conflicts.</p>
+<pre><code>spry gate [--force] [--fast] [--full] [--failed] [--no-pull]</code></pre>
 <ul>
   <li>A pass is stamped in <code>.spry/green</code> against a fingerprint of the code. While the code
   matches, the gate runs <code>check</code> alone — so fixing a document after the tests passed never
@@ -93,7 +94,8 @@ run in another worktree to finish.</p>
   <code>fix</code> in <code>checks.fast</code> runs first on the files changed since <code>HEAD</code>,
   and the files it changed are named. Used for each change while building.</li>
   <li>A red gate keeps the failing steps&rsquo; full output in <code>.spry/gate/last.log</code>, and its last
-  line names the failing test files and that path. On the same code and commands, the next gate does not
+  line names the failing test files and that path; the first red since the last green stays in
+  <code>first.log</code>. On the same code and commands, the next gate does not
   run again: it shows that failure (<code>--force</code> runs it anyway). A failure that looks like the
   machine &mdash; a timeout, a worker that would not start, a port in use, a service that refused
   the connection (<code>tests.load_when</code> replaces that list) &mdash; runs again. The record is per
@@ -103,6 +105,8 @@ run in another worktree to finish.</p>
   Stamps nothing. When they all pass it marks the test steps cleared so the full gate runs on the same
   code; a check that is still red stays red, and a file it could not find keeps it from counting.</li>
   <li><code>--full</code> — the affected tests even when the branch changed only test files.</li>
+  <li><code>--no-pull</code> — test this exact commit: no rebase onto the main branch first. The gate that
+  stands in for CI on a pull request's head runs it.</li>
 </ul>
 <p>More: <a href="../design/gate.html">The gate and test speed</a>.</p>
 
@@ -185,7 +189,7 @@ overlap, none is a no-op.</p>
 <h3 id="status">status</h3>
 <p>Done versus total at every level, grouped by parent: milestones, epics, features, stories, slices.
 Without an <code>id</code>, it starts with the upkeep line: slices merged since the last tidy, tidy tasks
-open, and the whole suite's time against 30 days before.</p>
+open, when the whole suite last ran, and its time against 30 days before.</p>
 <pre><code>spry status [--level LEVEL] [--all] [id]</code></pre>
 <ul>
   <li>A plan over 100 lines prints only the levels that fit and says how to go deeper.</li>

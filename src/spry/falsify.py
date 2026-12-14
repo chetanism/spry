@@ -230,7 +230,8 @@ LOCK_WAITED = [0.0]  # seconds this process spent waiting, for the step log
 def lock_config(project: Project) -> dict | None:
     """`checks.lock` as {"slots": n, "long": minutes or None}, or None when off. `true` is one slot;
     `{"slots": 2, "long": 5}` is two, and a run of five minutes or more — or of no known time — takes
-    only the first, so one long run never holds up a short one and two long ones never run together."""
+    only the first, so one long run never holds up a short one and two long ones never run together.
+    On by default (CH-175): `"slots": "auto"` sizes it to the machine (`machine_slots`)."""
     on = (project.config.get("checks") or {}).get("lock", default("checks.lock"))
     if on is False:
         return None
@@ -238,11 +239,42 @@ def lock_config(project: Project) -> dict | None:
         return {"slots": 1, "long": None}
     if isinstance(on, dict) and set(on) <= {"slots", "long"}:
         slots, long = on.get("slots", default("checks.lock.slots")), on.get("long")
+        if slots == "auto":
+            slots = machine_slots()
         if (isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1
                 and (long is None or isinstance(long, (int, float)) and not isinstance(long, bool) and long > 0)):
             return {"slots": slots, "long": float(long) if long is not None else None}
     raise SystemExit(f"spry.config.json: checks.lock is `{json.dumps(on)}` — use true, false, or "
-                     "{\"slots\": 2, \"long\": <minutes>}")
+                     "{\"slots\": 2 or \"auto\", \"long\": <minutes>}")
+
+
+def machine_memory() -> float | None:
+    """The machine's memory in GiB, or None where the system cannot say."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("free", ctypes.c_ulonglong), ("page_total", ctypes.c_ulonglong),
+                            ("page_free", ctypes.c_ulonglong), ("virtual_total", ctypes.c_ulonglong),
+                            ("virtual_free", ctypes.c_ulonglong), ("extended", ctypes.c_ulonglong)]
+            status = Status(length=ctypes.sizeof(Status))
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+            return status.total / 2 ** 30
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def machine_slots(cpus: int | None = None, memory: float | None = None) -> int:
+    """Heavy runs this machine takes at once: one for every 4 cores and every 8 GiB, the fewer of the
+    two, from 1 to 4. A test run wants both: cores for its workers, memory for its databases."""
+    cpus = cpus if cpus is not None else os.cpu_count() or 1
+    memory = memory if memory is not None else machine_memory()
+    fit = cpus // 4 if memory is None else min(cpus // 4, int(memory // 8))
+    return max(1, min(4, fit))
 
 
 def lock_path(project: Project) -> str | None:
@@ -312,7 +344,7 @@ def lock_slot(project: Project, what: str, say=print, seconds: float | None = No
     if not paths:
         yield 0.0
         return
-    limit = lock_config(project)["long"]
+    limit, slots = lock_config(project)["long"], len(paths)
     if limit is not None and len(paths) > 1 and (seconds is None or seconds >= limit * 60):
         why = f"about {duration(seconds)}" if seconds is not None else "no usual time yet"
         paths, kind = paths[:1], f"a long run ({why}) takes only the first slot — "
@@ -321,23 +353,33 @@ def lock_slot(project: Project, what: str, say=print, seconds: float | None = No
     os.makedirs(native(os.path.dirname(paths[0])), exist_ok=True)
     handles = [os.fdopen(os.open(native(p), os.O_RDWR | os.O_CREAT, 0o666), "r+", encoding="utf-8") for p in paths]
     started, told, handle, path = time.time(), False, None, None
+    me = {"pid": os.getpid(), "waiting_since": round(started, 1)}
+    run_note(slots=slots, may_take=len(paths))
     try:
         while handle is None:
-            for h, p in zip(handles, paths):
+            ahead = queue_ahead(project, me)
+            for n, (h, p) in enumerate(zip(handles, paths)):
+                # In turn (CH-178): a slot goes to the run waiting longest that may take it.
+                if any(n < may_take(w) for w in ahead):
+                    continue
                 if lock_try(h):
                     handle, path = h, p
+                    run_note(slot=n + 1)
                     break
             else:
                 if not told:
                     holders = '; '.join(lock_holder(p) for p in paths)
-                    say(f"– waiting for the lock: {kind}{holders}")
-                    run_note(waiting=holders, waiting_since=round(started, 1))
+                    place = len(ahead) + 1
+                    say(f"– waiting for the lock: {kind}" + (f"{ordinal(place)} in line; " if place > 1 else "") + holders)
+                    run_note(waiting=holders, waiting_since=me["waiting_since"])
                     told = True
+                else:
+                    run_note()   # still polling: a waiter whose file stops moving loses its place (`queue_ahead`)
                 time.sleep(LOCK_POLL)
         for h in handles:
             if h is not handle:
                 h.close()
-        waited = time.time() - started
+        waited = time.time() - started if told else 0.0   # taken at the first try: no wait, whatever the set-up took
         LOCK_WAITED[0] += waited
         if told:
             say(f"– the lock is free after {pace_time(waited)}")
@@ -361,6 +403,31 @@ def lock_slot(project: Project, what: str, say=print, seconds: float | None = No
         for h in handles:
             if not h.closed:
                 h.close()  # closing the file gives the lock back
+
+
+QUEUE_STALE = 15  # seconds: a waiter that has not touched its file for this long is not polling (stopped, hung)
+
+
+def may_take(row: dict) -> int:
+    """How many slots, from the first, a waiting run may take. A file without it — an older spry's —
+    counts as the first slot only: it then holds back no slot it might never take."""
+    n = row.get("may_take")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n >= 1 else 1
+
+
+def queue_ahead(project: Project, me: dict, now: float | None = None) -> list:
+    """The runs waiting for the lock in this clone that came before `me` ({"pid", "waiting_since"}),
+    from their files in `.spry/runs/` — the order the lock hands out its slots in. A waiter that has
+    stopped polling (Ctrl-Z, a hang: its file older than `QUEUE_STALE`) is passed over, so it never
+    holds back a free slot."""
+    key, now = (me["waiting_since"], me["pid"]), time.time() if now is None else now
+    return [r for r in live_runs(project) if r.get("waiting") and r.get("pid") != me["pid"]
+            and now - float(r.get("at") or 0) <= QUEUE_STALE
+            and (float(r.get("waiting_since") or 0), r.get("pid") or 0) < key]
+
+
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 # ---------------------------------------------------------------- runs
@@ -457,13 +524,55 @@ def run_who(row: dict) -> str:
     return f"SL-{found.group(1)}" if found else branch[:30] or "?"
 
 
-def run_line(row: dict, now: float | None = None) -> str:
-    """`gate SL-821 · affected tests (5 of 6) · 6m10 in · about 4m left`"""
+def run_left(row: dict, now: float) -> float | None:
+    """Seconds a running run still needs, by its file; None when it has no estimate."""
+    left = row.get("left")
+    return max(0.0, left - (now - float(row.get("at") or now))) if isinstance(left, (int, float)) else None
+
+
+def queue_place(row: dict, rows: list, now: float) -> tuple:
+    """A waiting run's (place in line, seconds until it starts or None). The start is worked out as the
+    lock would hand out its slots: each run ahead, in turn, takes the slot that frees first among those
+    it may take, and holds it for its usual time. Unknown as soon as one time on the way is."""
+    slots = int(row.get("slots") or 1)
+    me = (float(row.get("waiting_since") or 0), row.get("pid") or 0)
+    ahead = sorted((r for r in rows if r.get("waiting") and r is not row and r.get("pid") != row.get("pid")
+                    and now - float(r.get("at") or 0) <= QUEUE_STALE
+                    and (float(r.get("waiting_since") or 0), r.get("pid") or 0) < me),
+                   key=lambda r: (float(r.get("waiting_since") or 0), r.get("pid") or 0))
+    free = [0.0] * slots
+    for r in rows:   # a run holding no slot (the lock off, a nested run) frees none
+        n = int(r.get("slot") or 0) - 1 if not r.get("waiting") else -1
+        if 0 <= n < slots:
+            free[n] = run_left(r, now)
+            if free[n] is None:
+                return len(ahead) + 1, None
+    for r in ahead + [row]:
+        open_to = range(min(may_take(r), slots))
+        n = min(open_to, key=lambda i: free[i])
+        if r is row:
+            return len(ahead) + 1, free[n]
+        if not isinstance(r.get("left"), (int, float)):
+            return len(ahead) + 1, None
+        free[n] += r["left"]
+    return len(ahead) + 1, None
+
+
+def run_line(row: dict, now: float | None = None, rows: list | None = None) -> str:
+    """`gate SL-821 · affected tests (5 of 6) · 6m10 in · about 4m left`; with the clone's `rows`, a
+    waiting run says its place in line and when it starts, and with more than one slot, a running run
+    says which it holds."""
     now = time.time() if now is None else now
     out = [f"{row.get('what', '?')} {run_who(row)}"]
     if row.get("waiting"):
         since = float(row.get("waiting_since") or row.get("started") or now)
-        return " · ".join(out + [f"waiting for the lock {pace_time(now - since)}: {row['waiting']}"])
+        out.append(f"waiting for the lock {pace_time(now - since)}")
+        if rows is not None:
+            place, start = queue_place(row, rows, now)
+            out.append(f"{ordinal(place)} in line" + (f", starts in about {duration(start)}" if start is not None else ""))
+        return " · ".join(out) + f": {row['waiting']}"
+    if row.get("slot") and int(row.get("slots") or 1) > 1:
+        out.append(f"slot {row['slot']} of {row['slots']}")
     if row.get("step"):
         out.append(row["step"] + (f" ({row['k']} of {row['n']})" if row.get("n") else ""))
     elif row.get("n"):
@@ -496,7 +605,7 @@ def machine_busy() -> bool:
 def runs_report(project: Project) -> list:
     """`spry.py runs`: every heavy run in this clone, then the machine."""
     rows, load = live_runs(project), machine_load()
-    lines = [run_line(r) + ("" if r.get("root") == project.root else f" · in {r.get('root')}") for r in rows]
+    lines = [run_line(r, rows=rows) + ("" if r.get("root") == project.root else f" · in {r.get('root')}") for r in rows]
     return (lines or ["no heavy run in this clone"]) + ([f"– machine: {load}"] if load else [])
 
 
@@ -520,7 +629,7 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
             rows = live_runs(Project(found, load=False))
             if rows:
                 mine = [r for r in rows if os.path.realpath(r.get("root") or "") == os.path.realpath(found)] or rows
-                line = run_line(mine[0]) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
+                line = run_line(mine[0], rows=rows) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
                 out.append(line + (" · machine busy" if machine_busy() else ""))
     return "\n".join(out)
 
@@ -2829,6 +2938,8 @@ def cmd_falsify(project, args) -> int:
                       "data go in `falsify.exclude`, a guard no test can reach takes a `// invariant` comment")
             print(f"then: falsify run {project.rel(out)} --dry-run, and with --record {args.slice}")
             return 0
+        if not args.dry_run and pull_main(project, print) == "conflict":
+            return 1
         started, cpu = time.time(), children_cpu()
         WARM_MODES.clear()
         WARM_OFF[0] = bool(args.no_warm)

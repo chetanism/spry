@@ -421,23 +421,39 @@ first so a slow one never runs only to be thrown away by a lint error.
   green runs in the step log (§17). A step never timed green, or one that runs given files, gets no
   estimate. Output is written line by line even into a pipe, so a gate run in the background shows
   each step as it starts and ends.
-- **One heavy run at a time** (`checks.lock`, off by default). Sessions in separate worktrees that
-  start a gate or a falsify run together fill a laptop's memory, and the timeouts that follow are
-  retried. With the switch on, the gate's checks and tests and `falsify run` hold one lock for as
-  long as they run — a file in the system's temporary folder named after the clone's common git
-  directory (`checks.lock_path` names another), so every worktree shares it. The system holds the
-  lock, so it goes when the process dies. A run that waits says once who holds it and for how
-  long; the wait is over before any command starts, so it never counts against a timeout, and the
-  step log keeps it apart as `waited`. Commands the run starts see `SPRY_LOCK_HELD`, and a spry
-  started with it set runs directly. `spry check` and a gate skipped on its stamp never wait. spry
-  orders the runs; worker counts stay the project's. `{"slots": 2, "long": 5}` lets two runs go at
-  once, each slot its own file (`x.lock`, `x.lock.2`); a run whose usual time — the gate's step
-  medians, the falsify estimate — is `long` minutes or more, or unknown, takes only the first, so a
-  short run never waits behind a long one and two long ones never run together.
+- **Heavy runs queue for a slot** (`checks.lock`, on by default since 0.124.0, CH-175; in turn, CH-178).
+  Sessions in separate worktrees that start a gate or a falsify run together fill a laptop's
+  memory, and the timeouts that follow are retried. The gate's checks and tests and `falsify run`
+  hold a slot for as long as they run — each slot a file in the system's temporary folder named
+  after the clone's common git directory (`x.lock`, `x.lock.2`; `checks.lock_path` names another),
+  so every worktree shares them. The system holds the lock, so it goes when the process dies. The
+  default, `{"slots": "auto", "long": 15}`, gives one slot for every 4 cores and every 8 GiB, the
+  fewer, from 1 to 4; `true` is one slot, `false` turns it off. A run whose usual time — the gate's
+  step medians, the falsify estimate — is `long` minutes or more, or unknown, takes only the first
+  slot, so a short run never waits behind a long one and two long ones never run together.
+  - **In turn.** A waiting run writes `waiting_since` in its run file (below); a free slot goes to
+    the run that has waited longest among those that may take it, so a run arriving now never
+    takes a slot from one already in line, and a long run waiting for the first slot never holds
+    back a short one that can take another. Each waiter writes how many slots it may take
+    (`may_take`); a file without it, an older spry's, counts as the first slot only. A waiter touches
+    its file every poll, and one untouched for 15 s — stopped with Ctrl-Z, hung — is passed over, so
+    it never holds back a free slot.
+  - A run that waits says once its place in line and who holds the slots; the wait is over before
+    any command starts, so it never counts against a timeout, and the step log keeps it apart as
+    `waited` (0 when the slot was free at the first try). Commands the run starts see
+    `SPRY_LOCK_HELD`, and a spry started with it set runs directly. `spry check` and a gate
+    skipped on its stamp never wait. spry orders the runs; worker counts stay the project's.
+  - **Not between steps.** A long run is never paused for a short one: mid-step it still holds its
+    database, ports and processes, and the `long` slot rule already keeps a slot for short runs.
+    Lock waits were under 1% of both pilots' time (2h26 and 1h56 over five weeks) when 4a was
+    built; a yield between steps waits on that rising.
 - **A heavy run says how far it has got.** While a gate (fast or full) or a falsify run lasts, it
   keeps `.spry/runs/<pid>.json` in the main checkout up to date: what it is, its branch, its step
   and *k of n* (falsify's controls), the time left — the usual time of the step and of those after
-  it, or of the controls left over the workers — and, while it waits for the lock, who holds it. It
+  it, or of the controls left over the workers — and, while it waits for the lock, who holds it,
+  its place in line and when it starts: each run ahead in turn takes the slot that frees first among
+  those it may take, for its usual time, and the start is unknown once one time on the way is. A
+  run holding a slot says which, when there is more than one. It
   is written when something changes, never on a timer: a reader works out the time since, and a
   step past its usual time is said. The file goes when the run ends; a reader removes one whose
   process is gone. `spry.py runs` lists them with the machine's load; `spry.py statusline` is
@@ -454,6 +470,17 @@ first so a slow one never runs only to be thrown away by a lint error.
   `*.spec.*` — a conftest or a Go `_test.go` helper feeds tests that never name it), when any other
   file mentions one (a shared helper's importers), or when no runner takes one; `gate --full`
   always does. The changed tests get no quiet retry.
+- **The main branch first** (CH-176). A full `gate` and `falsify run` fetch the main branch before
+  they start and, when it changed a file the branch changes, rebase onto it — merging.md step 5's
+  own rule, applied before the run instead of sending the slice back after it. Main moves during the
+  review, its fixes and falsify; pulse-v2 ran 0.45 full gates a slice after a rebase. A fetch that
+  fails or takes over a minute, a branch that is the main one, or no remote: the run goes on. With
+  uncommitted changes it says so and goes on, never stashing them. A rebase that conflicts is undone,
+  and the run stops with what to do; one that fails another way (an untracked file in the way,
+  signing that would ask — it never gets a terminal, and has two minutes) is undone, said, and the
+  run goes on. The gate on a PR's head that stands in for CI tests that exact commit: `merge-ready`'s
+  never rebases, and merging.md step 1 runs `gate --no-pull`. After a rebase it says to push with
+  `--force-with-lease`.
 - **A red gate says why**. The full output of every failed step goes to `.spry/gate/last.log`
   and `last.json` (git-ignored, per checkout), and the **last line** the gate prints names the failing
   steps, the failing test files and the log — so `gate | tail -1` still shows the cause. Files are
@@ -462,7 +489,10 @@ first so a slow one never runs only to be thrown away by a lint error.
   it shows that failure and says `--force` runs it. An output that looks like the machine
   (`tests.retry_when`, and `tests.load_when` — default `Failed to start forks worker`, a port in use,
   a refused connection, a missing command) is marked `load` and does run again. The record is per
-  checkout. A full pass forgets the red; a fast pass forgets only the steps it ran. **`gate --failed`**
+  checkout. A full pass forgets the red; a fast pass forgets only the steps it ran. The first red
+  since the last full pass on this branch is kept in `.spry/gate/first.log` too, and the last line
+  names it once a later run failed another way: a rerun or a flaky test never loses the output that
+  started it (CH-177). A checkout outlives a slice, so a red on another branch starts its own. **`gate --failed`**
   reruns just the test files the red gate named, found in the project by their printed path and run
   through the falsify runners; it stamps nothing, so the full gate stays the proof. When every file
   passes it marks the test steps `cleared` — the full gate then runs on the same code — but a check
@@ -899,7 +929,7 @@ it never changes anything.
     `.spry/pace/steps.jsonl` of the main checkout, shared by its worktrees. A line holds when it
     ran, the branch, the command and its seconds. A gate's line also holds each step's seconds,
     the code's fingerprint, a full gate's fork point (so a gate after a rebase is counted apart, not
-    as the slice's second), whether it ran tests, and the outcome: passed, failed, skipped on the
+    as the slice's second; `pulled` when the gate did that rebase itself), whether it ran tests, and the outcome: passed, failed, skipped on the
     stamp, docs only, tests only, or a quiet retry with the seconds its first attempt took
     (`retry_lost`). For a fast check that failed it holds the rules the check's output named and
     how often (`red`), the twelve most frequent: `.spry/gate/last.log` has the whole output, but
@@ -1167,7 +1197,7 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
-| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
+| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (CH-179, #91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
 - **One switch each**, `hooks.<key>` in `spry.config.json`, off when missing. `SPRY_HOOKS=off` turns all of them off for one session.
@@ -1734,7 +1764,8 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
 ### Reminders — in `serve` and `status`
 
 - **One line, at the top of the backlog**, in `serve` (and its home page) and in `/spry:status`:
-  `Upkeep: 18 slices merged since the last tidy · 4 tidy tasks open · whole suite 14m 20s, +22% in 30 days`.
+  `Upkeep: 18 slices merged since the last tidy · 4 tidy tasks open · whole suite last run 12 days ago, 14m 20s, +22% in 30 days`
+  — when it last ran since 0.124.0 (CH-180): nothing else runs the whole suite locally.
   It is read from `tidy.md`'s last run, the plan and the step log. No quota: the person decides
   when; the line keeps a backlog from being forgotten, as connect's was for two months. Shown,
   never written into `BACKLOG.md`: the step log is per checkout, so the committed page would

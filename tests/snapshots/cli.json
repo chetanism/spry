@@ -758,6 +758,20 @@
        "metavar": null,
        "nargs": 0,
        "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "no_pull",
+       "flags": [
+        "--no-pull"
+       ],
+       "help": "test this exact commit: do not rebase onto the main branch first (the gate that stands in for CI on a PR's head)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
       }
      ],
      "help": "spry check, fast checks, affected tests — skipped while no code changed since green"

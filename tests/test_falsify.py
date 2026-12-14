@@ -1494,12 +1494,19 @@ class Falsify(unittest.TestCase):
         with open(lock, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "", "nobody holds it after the run")
 
-    def test_the_lock_is_off_unless_asked_for_and_one_per_clone(self):
+    def test_the_lock_is_on_unless_turned_off_sized_to_the_machine_and_one_per_clone(self):
+        """CH-175: with no `checks.lock`, heavy runs queue for slots sized to the machine, a long run in the first."""
         project = spry.Project(self.root)
-        self.assertIsNone(spry.lock_path(project))
+        with unittest.mock.patch.object(spry, "machine_slots", return_value=3):
+            self.assertEqual(spry.lock_config(project), {"slots": 3, "long": 15.0})
+        self.assertEqual([spry.machine_slots(c, m) for c, m in [(2, 4.0), (8, 16.0), (16, 16.0), (16, 64.0), (64, 512.0),
+                                                                 (8, None)]], [1, 2, 2, 4, 4, 2])
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({**config, "checks": {"lock": False}}, handle)
+        self.assertIsNone(spry.lock_path(spry.Project(self.root)))
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({**config, "checks": {"lock": True}}, handle)
         self.commit("lock")
@@ -1548,7 +1555,50 @@ class Falsify(unittest.TestCase):
             self.assertEqual(said, [f"– waiting for the lock: a long run ({why}) takes only the first slot — "
                                         "falsify run in /work/other (pid 4242) has held it for 2m05"], said)
 
+    def test_a_slot_goes_to_the_run_waiting_longest_that_may_take_it(self):
+        """CH-178: slots go in turn. A run already waiting comes first, even for a slot free now; a long one
+        waiting may take only the first slot, so a short run arriving after it still takes the second. A
+        waiter that stopped polling, or an older spry's that says nothing of the slots it may take, holds
+        back no slot it would not take."""
+        lock = self.lock_on({"slots": 2, "long": 5})
+        project = spry.Project(self.root)
+        folder = spry.runs_dir(project)
+        os.makedirs(folder, exist_ok=True)
+        other, now = os.getppid(), time.time()   # a live process that is not this one
+
+        def waiting(at=None, **more):
+            with open(os.path.join(folder, f"{other}.json"), "w", encoding="utf-8") as handle:
+                json.dump({"pid": other, "what": "falsify run", "branch": "sl-9-x", "started": now - 60,
+                           "at": time.time() if at is None else at, "waiting": "gate in /x", "waiting_since": now - 30,
+                           "slots": 2, **more}, handle)
+
+        def takes():
+            said = []
+            try:
+                with unittest.mock.patch.object(spry.time, "sleep", side_effect=TimeoutError):
+                    with spry.heavy_lock(project, "gate", said.append, 60) as waited:
+                        self.assertEqual(waited, 0.0)
+                        return os.environ["SPRY_LOCK_HELD"], said
+            except TimeoutError:
+                return None, said
+
+        waiting(may_take=2)
+        held, said = takes()
+        self.assertIsNone(held, "a short run in line comes first, for either slot")
+        self.assertTrue(said and said[0].startswith("– waiting for the lock: 2nd in line; "), said)
+        waiting(may_take=1)
+        self.assertEqual(takes()[0], lock + ".2", "the second slot is not the long run's to take")
+        waiting()
+        self.assertEqual(takes()[0], lock + ".2", "an older spry's waiter: the first slot only")
+        waiting(may_take=2, at=time.time() - 60)
+        self.assertEqual(takes()[0], lock, "a waiter that stopped polling loses its place")
+        waiting(may_take=1)
+        with spry.heavy_lock(project, "gate", lambda _x: None, 60):
+            with open(os.path.join(folder, f"{os.getpid()}.json"), encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle)["slot"], 2, "the run file says which slot it holds")
+
     @unittest.skipIf(os.name == "nt", "holds the lock with flock")
+    @unittest.skipIf(os.environ.get("SPRY_TESTS_POOL"), "timed: run alone after the pool (tests/test_spry.py)")
     def test_a_gate_of_unknown_time_waits_for_the_first_slot_and_a_short_one_goes_on(self):
         log = self.gate_config("echo f >> LOG")
         lock = self.lock_on({"slots": 2, "long": 5})
@@ -1702,6 +1752,81 @@ class Falsify(unittest.TestCase):
         self.gate()
         self.assertEqual(self.ran(log)[2:], ["f", "r"], "so the full gate runs, though the code is the same")
 
+    def on_main(self, files, message):
+        """The main branch gains a commit on the remote, while sl-1 stays where it was."""
+        self.git("checkout", "-q", "main")
+        self.write(files)
+        self.git("add", "--", *files)
+        self.git("commit", "-q", "-m", message)
+        self.git("push", "-q", "origin", "main")
+        self.git("checkout", "-q", "sl-1")
+
+    def test_a_full_gate_and_falsify_run_pull_in_main_when_it_changed_the_slice_s_files(self):
+        """CH-176: merging.md step 5's rule, before the run instead of after it: main changed a file the slice
+        changes, so the gate rebases first — or stops, the rebase undone, when it conflicts."""
+        remote = tempfile.mkdtemp()
+        self.addCleanup(rmtree, remote)
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
+        self.git("remote", "add", "origin", remote)
+        self.git("push", "-q", "origin", "main")
+        log = self.gate_config("echo f >> LOG")
+        self.commit("gate config")
+        project, said = spry.Project(self.root), []
+        self.assertEqual(spry.pull_main(project, said.append), "")
+        self.on_main({"README.md": "about\n"}, "docs")
+        self.assertEqual((spry.pull_main(project, said.append), said), ("", []), "main changed none of the slice's files")
+        self.on_main({"src/loans.py": "# loans\n" + LOANS_BEFORE}, "a header")
+        self.write({"notes.txt": "x"})
+        self.git("add", "notes.txt")
+        self.assertEqual(spry.pull_main(project, said.append), "")
+        self.assertIn("not rebased: the tree has uncommitted changes", said[-1])
+        self.git("reset", "-q", "notes.txt")
+        os.remove(os.path.join(self.root, "notes.txt"))
+        said = []
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(spry.main(["--root", self.root, "gate"]), 0)
+        self.assertIn("– rebased onto origin/main first: it changed src/loans.py", out.getvalue())
+        self.assertEqual(self.git("merge-base", "origin/main", "HEAD").strip(), self.git("rev-parse", "origin/main").strip())
+        self.assertTrue(spry.pace_steps(project)[-1].get("pulled"), "pace tells this rebase from one the merge sent back")
+        self.on_main({"src/loans.py": "def lend(count, overdue):\n    return 'no'\n"}, "a clash")
+        before = self.git("rev-parse", "HEAD")
+        code, said = self.gate_pulling()
+        self.assertEqual(code, 1)
+        self.assertTrue(said[-1].startswith("✗ main changed src/loans.py, which this branch changes too, and rebasing "
+                                            "onto it conflicts in src/loans.py — undone"), said)
+        self.assertEqual((self.git("rev-parse", "HEAD"), self.git("status", "--porcelain", "--untracked-files=no")), (before, ""))
+        self.assertEqual(self.ran(log), ["f", "t"], "the conflicted gate ran nothing")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(spry.main(["--root", self.root, "gate", "--no-pull", "--force"]), 0)
+        self.assertNotIn("rebas", out.getvalue(), "--no-pull tests this exact commit (merging.md step 1)")
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+        plan = self.plan([self.guard("    if count >= 3:", ["S-1/AC-1"])])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(spry.main(["--root", self.root, "falsify", "run", plan]), 1)
+        self.assertIn("rebasing onto it conflicts", out.getvalue())
+
+    def test_a_rebase_that_fails_for_another_reason_than_a_conflict_is_undone_and_the_run_goes_on(self):
+        """CH-176: an untracked file in the way of main's own is no conflict to resolve: say it, and go on."""
+        remote = tempfile.mkdtemp()
+        self.addCleanup(rmtree, remote)
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
+        self.git("remote", "add", "origin", remote)
+        self.git("push", "-q", "origin", "main")
+        self.on_main({"src/loans.py": "# loans\n" + LOANS_BEFORE, "notes.txt": "main's\n"}, "a header and notes")
+        self.write({"notes.txt": "mine, untracked\n"})
+        before, said = self.git("rev-parse", "HEAD"), []
+        self.assertEqual(spry.pull_main(spry.Project(self.root), said.append), "")
+        self.assertTrue(said[-1].startswith("– main changed src/loans.py, which this branch changes too — not rebased ("),
+                        said)
+        self.assertEqual(self.git("rev-parse", "HEAD"), before)
+        with open(os.path.join(self.root, "notes.txt"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "mine, untracked\n", "nothing of the person's is touched")
+        self.assertFalse(os.path.isdir(os.path.join(self.root, ".git", "rebase-merge")), "no rebase left half done")
+
+    def gate_pulling(self):
+        said = []
+        return spry.gate(spry.Project(self.root), say=said.append, pull=True), said
+
     def test_gate_failed_that_fails_keeps_the_red_for_the_next_one(self):
         log = self.gate_config("echo f >> LOG")
         self.red_config(log, "FAILED tests/test_limit.py::t - boom")
@@ -1714,8 +1839,23 @@ class Falsify(unittest.TestCase):
             json.dump(config, handle)
         said = []
         self.assertEqual(spry.gate(spry.Project(self.root), say=said.append, failed=True), 1)
-        self.assertEqual(said[-1], "✗ affected tests — failing: tests/test_limit.py · full output .spry/gate/last.log", said)
+        self.assertEqual(said[-1], "✗ affected tests — failing: tests/test_limit.py · full output .spry/gate/last.log, "
+                                   "the first red's .spry/gate/first.log", said)
         self.assertEqual(self.gate_state()["steps"], ["affected tests"])
+        # CH-177: the rerun failed another way; the output that started it is kept until a full green
+        with open(os.path.join(self.root, ".spry", "gate", "first.log"), encoding="utf-8") as handle:
+            self.assertIn("boom", handle.read())
+        with open(os.path.join(self.root, ".spry", "gate", "last.log"), encoding="utf-8") as handle:
+            self.assertNotIn("boom", handle.read())
+        spry.clear_gate_failure(spry.Project(self.root), {"lint"})
+        self.assertTrue(os.path.exists(os.path.join(self.root, ".spry", "gate", "first.log")), "a fast green keeps it")
+        self.git("checkout", "-q", "-b", "sl-2")
+        self.assertFalse(spry.first_red_kept(spry.Project(self.root)), "another branch's first red is not named")
+        spry.record_gate_failure(spry.Project(self.root), [("lint", "lint", "E1 bad")], "x", True, re.compile("^$"))
+        with open(os.path.join(self.root, ".spry", "gate", "first.log"), encoding="utf-8") as handle:
+            self.assertIn("on sl-2", handle.read(), "the next branch's first red replaces it")
+        spry.clear_gate_failure(spry.Project(self.root))
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "gate", "first.log")), "a full green drops it")
 
     def test_gate_failed_says_why_it_has_nothing_to_run(self):
         said = []

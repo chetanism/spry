@@ -182,11 +182,12 @@ So:</p>
   tree the run is in, to create and migrate that slot's database. Integration tests can then run in
   parallel without a runner of your own. A setup that fails stops the run. The script that
   <a href="../guides/team.html#worktrees">sets up a worktree</a> sets up a slot the same way.</li>
-  <li><strong>One heavy run at a time, if you ask.</strong> With <code>checks.lock: true</code> a falsify run
-  waits for any gate or falsify run in another worktree of the clone to finish, and holds the same
-  <a href="gate.html">lock</a> while it runs. The wait ends before the first test starts, so it never
-  counts against <code>falsify.timeout</code>. With two <a href="gate.html">slots</a>, a falsify run of
-  <code>long</code> minutes or more takes only the first, so short gates keep going beside it.</li>
+  <li><strong>Heavy runs take turns.</strong> A falsify run queues for a <a href="gate.html">slot</a> with
+  the gates and falsify runs in other worktrees of the clone, and holds it while it runs. The wait ends
+  before the first test starts, so it never counts against <code>falsify.timeout</code>. A falsify run of
+  <code>long</code> minutes or more (15 by default) takes only the first slot, so short gates keep going
+  beside it. Before it starts, it pulls in the main branch when that changed the slice's files, as the
+  full gate does.</li>
 </ul>
 
 <h3 id="warm">A warm runner</h3>

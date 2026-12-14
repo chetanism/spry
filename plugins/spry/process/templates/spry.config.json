@@ -1,6 +1,6 @@
 {
-  "spry": "0.123.0",
-  "spry_baseline": "CH-174",
+  "spry": "0.124.0",
+  "spry_baseline": "CH-180",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -34,7 +34,7 @@
     ],
     "docs": ["spry/**", "**/*.md"],
     "generated": [],
-    "lock": false
+    "lock": {"slots": "auto", "long": 15}
   },
   "tests": {
     "match": ["<glob of test files, e.g. **/*.test.ts>"],

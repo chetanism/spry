@@ -182,6 +182,48 @@ class AgentHooks(Base):
         with unittest.mock.patch.dict(os.environ, {spry.RUN_ENV: "1"}):
             self.assertIsNone(bash("python3 spry/tool/spry.py gate"))
 
+    def test_a_fast_gate_goes_to_the_background_when_it_would_wait_for_the_lock(self):
+        """CH-179, #91: `gate --fast` runs in the foreground while a slot it may take is free and wanted by no
+        run ahead of it; when it would wait — and could pass the 10-minute limit — it is refused. A fast
+        gate never timed green may take only the first slot, as the lock would give it."""
+        config = os.path.join(self.t.root, "spry", "spry.config.json")
+
+        def configure(**checks):
+            with open(config, "w", encoding="utf-8") as handle:
+                json.dump({**self.ON, "checks": {"lock": {"slots": 2, "long": 15}, **checks}}, handle)
+
+        configure()
+        fast = {"command": "python3 spry/tool/spry.py gate --fast 2>&1 | tail -3"}
+        decide = lambda **more: self.decision(self.hook("long_checks", tool_name="Bash", tool_input={**fast, **more}))  # noqa: E731
+        folder = os.path.join(self.t.root, ".spry", "runs")
+        os.makedirs(folder)
+
+        def run(name, **row):
+            now = time.time()
+            with open(os.path.join(folder, f"{name}.json"), "w", encoding="utf-8") as handle:
+                json.dump({"pid": os.getpid(), "what": "gate", "branch": "sl-7-x", "started": now, "at": now, **row}, handle)
+
+        run("1", what="falsify run", slot=1)
+        self.assertIsNone(decide(), "the second slot is free")
+        run("2", slot=2)
+        reply = self.hook("long_checks", tool_name="Bash", tool_input=fast)
+        self.assertEqual(self.decision(reply), "deny")
+        self.assertIn("would wait for the check lock, held by falsify run SL-7; gate SL-7",
+                      reply["hookSpecificOutput"]["permissionDecisionReason"])
+        os.remove(os.path.join(folder, "2.json"))
+        run("3", waiting="falsify run in /x", waiting_since=time.time(), may_take=2)
+        self.assertEqual(decide(), "deny", "a short run in line takes the free slot first")
+        run("3", waiting="falsify run in /x", waiting_since=time.time(), may_take=1)
+        self.assertIsNone(decide(), "a long run in line waits for the first slot: the second is the fast gate's")
+        run("3", waiting="falsify run in /x", waiting_since=time.time() - 60, at=time.time() - 60, may_take=2)
+        self.assertIsNone(decide(), "a waiter that stopped polling holds back nothing")
+        configure(fast=[{"name": "lint", "run": "true"}])
+        self.assertEqual(decide(), "deny", "lint never timed green: the fast gate may take only the held first slot")
+        self.assertIsNone(decide(run_in_background=True))
+        with open(config, "w", encoding="utf-8") as handle:
+            json.dump({**self.ON, "checks": {"lock": False}}, handle)
+        self.assertIsNone(decide(), "no lock, no wait")
+
     def test_hooks_file_names_only_hooks_the_tool_has(self):
         with open(os.path.join(REPO, "plugins", "spry", "hooks", "hooks.json"), encoding="utf-8") as handle:
             text = handle.read()

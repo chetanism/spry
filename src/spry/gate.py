@@ -116,6 +116,7 @@ DEFAULT_RETRY_WHEN = default("tests.retry_when")
 # Output of a run that broke from the machine, not the code: a rerun is what it needs.
 LOAD_FAILURE = default("tests.load_when")
 GATE_LOG = ".spry/gate/last.log"
+GATE_FIRST = ".spry/gate/first.log"  # the first red since the last green, kept while reruns write last.log
 GATE_KEEP_GOING = ("fast", "all", "off")
 PICKED_KEPT = 30   # a step-log line stays short: the slowest files a test step ran
 
@@ -202,10 +203,11 @@ def gate_rules(output: str) -> dict:
     return dict(sorted(found.items(), key=lambda kv: (-kv[1], kv[0]))[:GATE_RULES_KEPT])
 
 
-def gate_pointer(steps: list, files: list) -> str:
-    """The last line of a red gate, so that even `| tail -1` says where the cause is."""
+def gate_pointer(steps: list, files: list, first: bool = False) -> str:
+    """The last line of a red gate, so that even `| tail -1` says where the cause is; `first`, when an
+    earlier red on the way here kept its own output."""
     named = f" — failing: {', '.join(files[:3])}{f' (+{len(files) - 3} more)' if len(files) > 3 else ''}" if files else ""
-    return f"✗ {', '.join(steps)}{named} · full output {GATE_LOG}"
+    return f"✗ {', '.join(steps)}{named} · full output {GATE_LOG}" + (f", the first red's {GATE_FIRST}" if first else "")
 
 
 def gate_dir(project: Project) -> str:
@@ -224,13 +226,18 @@ def gate_failure(project: Project):
 def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: bool, load: re.Pattern,
                         keep_files: list | None = None, files: list | None = None) -> None:
     """The full output of every failed step in `.spry/gate/last.log`, and what a rerun needs in `last.json`
-    (`files`, when given, are the test files still failing). Never fails the gate."""
+    (`files`, when given, are the test files still failing). The first red since the last green is kept
+    in `first.log` too (CH-177): a rerun that fails another way, or a flaky test, never loses the
+    output that started it. Never fails the gate."""
     output = "\n".join(o for _n, _c, o in failed)
     files = files or failing_files(output, dirs_for(project, output)) or keep_files or []
     try:
         os.makedirs(native(gate_dir(project)), exist_ok=True)
-        write(os.path.join(gate_dir(project), "last.log"),
-              "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed))
+        log = "".join(f"== {name} · {command}\n{out.rstrip()}\n\n" for name, command, out in failed)
+        write(os.path.join(gate_dir(project), "last.log"), log)
+        if first_red_branch(project) != current_branch(project):   # none yet, or another branch's
+            write(os.path.join(project.root, GATE_FIRST), f"# the first red since the last green on "
+                  f"{current_branch(project)}, {time.strftime('%Y-%m-%d %H:%M')}{' (fast gate)' if fast else ''}\n\n{log}")
         write(os.path.join(gate_dir(project), "last.json"),
               json.dumps({"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), "fast": fast,
                           "steps": [n for n, _c, _o in failed], "commands": [c for _n, c, _o in failed], "files": files,
@@ -239,9 +246,36 @@ def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: 
         pass
 
 
+def current_branch(project: Project) -> str:
+    return git(project.root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+
+
+def first_red_branch(project: Project) -> str | None:
+    """The branch `first.log` was written on, or None without one: a checkout outlives a slice, so a red
+    on the next branch starts its own."""
+    try:
+        head = read(os.path.join(project.root, GATE_FIRST)).split("\n", 1)[0]
+    except OSError:
+        return None
+    found = re.match(r"# the first red since the last green on (\S+),", head)
+    return found.group(1) if found else ""
+
+
+def first_red_kept(project: Project) -> bool:
+    """`first.log`, of this branch, holds another run's output than `last.log`: a red came before this one."""
+    try:
+        return (first_red_branch(project) == current_branch(project)
+                and read(os.path.join(project.root, GATE_FIRST)).split("\n\n", 1)[-1] != read(os.path.join(project.root, GATE_LOG)))
+    except OSError:
+        return False
+
+
 def clear_gate_failure(project: Project, ran: set | None = None) -> None:
     """A pass forgets the red it follows — all of it, or, for a fast pass, only the steps it ran."""
     last = gate_failure(project)
+    if ran is None:   # a full green: the first red it follows goes too, whatever else is left
+        with contextlib.suppress(OSError):
+            os.remove(native(os.path.join(project.root, GATE_FIRST)))
     if last is None or (ran is not None and not set(last.get("steps") or ()) <= ran):
         return
     for name in ("last.json", "last.log"):
@@ -273,8 +307,10 @@ def gate_keep_going(project: Project) -> str:
 
 
 def gate(project: Project, force: bool = False, say=print, fast: bool = False, full: bool = False,
-         failed: bool = False, step_tests: list | None = None, related: str | None = None) -> int:
-    """The gate, timed into the step log (§17)."""
+         failed: bool = False, step_tests: list | None = None, related: str | None = None, pull: bool = False) -> int:
+    """The gate, timed into the step log (§17). `pull`: a full gate pulls in the main branch first
+    (`pull_main`) — the command does, unless `--no-pull`; the gate on a PR's head standing in for CI
+    (`merge-ready`'s, merging.md step 1's) tests that exact commit."""
     started, seen = time.time(), {"steps": []}
     if failed:
         code = rerun_failed(project, say, seen)
@@ -282,6 +318,12 @@ def gate(project: Project, force: bool = False, say=print, fast: bool = False, f
                  failed=True, **seen)
         claim_touch(project)
         return code
+    if pull and not fast and not step_tests:
+        pulled = pull_main(project, say)
+        if pulled == "conflict":
+            return 1
+        if pulled:
+            seen["pulled"] = True   # pace: a rebase the gate did before it ran, not one the merge sent back
     if not fast:   # the fork point, so pace can tell a gate after a rebase from one after the slice's own change
         fork = git(project.root, "merge-base", f"{REMOTE}/{main_branch(project)}", "HEAD")
         if fork.returncode == 0 and fork.stdout.strip():
@@ -450,7 +492,7 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
                   json.dumps({**last, "files": still}) + "\n")
         except OSError:
             pass
-        say(gate_pointer([n for n, _c in red_steps(last)] or last.get("steps") or [], still))
+        say(gate_pointer([n for n, _c in red_steps(last)] or last.get("steps") or [], still, first=first_red_kept(project)))
         return 1
     if missing:
         say("– not cleared: a file the gate named is not in the project, so this run did not check all of it")
@@ -536,7 +578,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         say(f"– not run again: the code has not changed since the gate failed at {last.get('at', '?')}")
         say("  `gate --failed` reruns the failing tests; `gate --force` runs it all again — if the cause was "
             "outside the code (a service that was down, an install), or a flaky test")
-        say(gate_pointer([n for n, _c in red], last.get("files") or []))
+        say(gate_pointer([n for n, _c in red], last.get("files") or [], first=first_red_kept(project)))
         seen["skipped"] = "failed"
         return 1
     fast_count = len(project.config.get("checks", {}).get("fast") or [])
@@ -619,7 +661,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         if left_out:
             say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
         output = "\n".join(o for _n, _c, o in failed)
-        say(gate_pointer([n for n, _c, _o in failed], named or failing_files(output, dirs_for(project, output))))
+        say(gate_pointer([n for n, _c, _o in failed], named or failing_files(output, dirs_for(project, output)),
+                         first=first_red_kept(project)))
         return 1
     if fast:
         clear_gate_failure(project, names)
@@ -663,6 +706,76 @@ def share_green(project: Project, green: dict) -> None:
         write(path, json.dumps(greens[-SHARED_GREENS:]) + "\n")
     except OSError:
         pass
+
+
+FETCH_TIMEOUT = 60  # seconds a fetch before a heavy run may take; past it the run goes on without
+REBASE_TIMEOUT = 120  # seconds the rebase may take; past it, it is undone and the run goes on without
+
+
+def git_dir(project: Project) -> str:
+    """This checkout's own git directory — a worktree's, not the clone's."""
+    done = git(project.root, "rev-parse", "--path-format=absolute", "--git-dir")
+    return done.stdout.strip() if done.returncode == 0 else os.path.join(project.root, ".git")
+
+
+def pull_main(project: Project, say) -> str:
+    """Before a full gate or a falsify run (CH-176): fetch the main branch and, when it changed a file
+    this branch changes, rebase onto it, by merging.md step 5's own rule — so the run is not done
+    again at the merge. "rebased" then; "conflict" when that rebase conflicts: it is undone, and the
+    run stops; else "" — a rebase that fails another way (an untracked file in the way, signing that
+    asks) is undone too, said, and the run goes on.
+    Nothing to do on the main branch, off a branch, with no remote, or offline; with uncommitted
+    changes it says so and goes on, never stashing them."""
+    main = main_branch(project)
+    branch = git(project.root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if not branch or branch in ("HEAD", main) or git(project.root, "remote").stdout.split().count(REMOTE) == 0:
+        return ""
+    try:
+        done = subprocess.run(["git", "-C", project.root, "fetch", "-q", REMOTE, main], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=FETCH_TIMEOUT,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+    except (OSError, subprocess.TimeoutExpired):
+        done = None
+    if done is None or done.returncode != 0:
+        say(f"– {main} not fetched ({last_line(done) if done else 'no answer in a minute'}) — going on without it")
+        return ""
+    base = f"{REMOTE}/{main}"
+    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip()
+    if not fork:
+        return ""
+    theirs = set(git(project.root, "diff", "--name-only", fork, base).stdout.split())
+    mine = set(git(project.root, "diff", "--name-only", fork, "HEAD").stdout.split())
+    both = sorted(theirs & mine)
+    if not both:
+        return ""
+    named = ", ".join(both[:3]) + (", …" if len(both) > 3 else "")
+    if git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        say(f"– {main} changed {named}, which this branch changes too — not rebased: the tree has uncommitted "
+            "changes. Commit them and rebase, or the merge sends the slice back")
+        return ""
+    try:   # never a prompt: no terminal to answer it (a signing passphrase), and a time limit
+        done = subprocess.run(["git", "-C", project.root, "-c", "core.editor=true", "rebase", "-q", base],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              stdin=subprocess.DEVNULL, timeout=REBASE_TIMEOUT,
+                              env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_EDITOR": "true"})
+    except (OSError, subprocess.TimeoutExpired):
+        done = None
+    if done is None or done.returncode != 0:
+        clash = git(project.root, "diff", "--name-only", "--diff-filter=U").stdout.split()
+        if os.path.isdir(native(os.path.join(git_dir(project), "rebase-merge"))) or os.path.isdir(
+                native(os.path.join(git_dir(project), "rebase-apply"))):
+            git(project.root, "rebase", "--abort")
+        if clash:
+            say(f"✗ {main} changed {named}, which this branch changes too, and rebasing onto it conflicts in "
+                f"{', '.join(clash[:3])} — undone. Rebase onto {base} by hand, resolve, and run this again")
+            return "conflict"
+        say(f"– {main} changed {named}, which this branch changes too — not rebased "
+            f"({last_line(done) if done else 'no answer in two minutes'}); going on. Rebase by hand, or the merge "
+            "sends the slice back")
+        return ""
+    say(f"– rebased onto {base} first: it changed {named}, which this branch changes too — push with "
+        "`--force-with-lease`")
+    return "rebased"
 
 
 def code_changed_since(project: Project, base: str) -> bool:
@@ -832,6 +945,8 @@ def args_gate(p):
     p.add_argument("--fast", action="store_true", help="spry check and the fast checks only, no tests; stamps nothing")
     p.add_argument("--full", action="store_true", help="the affected tests even when the branch changes only test files")
     p.add_argument("--failed", action="store_true", help="only the test files the last red gate named; stamps nothing")
+    p.add_argument("--no-pull", action="store_true", help="test this exact commit: do not rebase onto the main branch "
+                   "first (the gate that stands in for CI on a PR's head)")
 
 
 def cmd_gate(project, args) -> int:
@@ -839,7 +954,7 @@ def cmd_gate(project, args) -> int:
         # A fault a `fix` can mend never turns the fast gate red. The full gate stays read-only:
         # it is the record that the code as committed passes.
         step_fix_first(project, step_paths(project), print)
-    return gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed)
+    return gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed, pull=not args.no_pull)
 
 
 command("gate", "spry check, fast checks, affected tests — skipped while no code changed since green",

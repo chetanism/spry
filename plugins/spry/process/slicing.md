@@ -222,9 +222,9 @@ Run on whichever model the person chose; the work order holds what this session 
   files that failed. A real failure fails both runs, so never re-run the gate to get past either.
 - **After a red gate read it, do not run it again.** Never cut the gate's output with `tail`, `head`
   or `grep`: its last line names the failing test files and `.spry/gate/last.log`, which holds the
-  rest. Fix, rerun just those tests with `spry.py gate --failed`, and run the full gate once. On
-  unchanged code the gate shows the last failure instead of running again; `--force` is for a flaky
-  test or a busy machine.
+  rest (`first.log`, the first red, when a rerun failed another way). Fix, rerun just those tests
+  with `spry.py gate --failed`, and run the full gate once. On unchanged code the gate shows the
+  last failure instead of running again; `--force` is for a flaky test or a busy machine.
 - **Never run the full suite** (`tests.all`). CI runs it on the main branch and nightly;
   `/spry:test-all` runs it when a person asks.
 - **Push only at close:** once for the review, once when it ends. Each push runs CI again.
@@ -248,8 +248,8 @@ that merges.
    says the session's context is past `slices.fresh_context`, stop: `[Run] /clear`, then
    `/spry:slice-close SL-<n>`.
 1. **Rebase:** `spry.py take SL-<n> --for close` (refused → ask, as in *Build* step 1). Tree
-   committed; when the brief says `origin/<main>` has moved, rebase onto it — a rebase after the
-   gate means a second gate. `spry.py gate --fast` passes.
+   committed; when the brief says `origin/<main>` has moved, rebase onto it. The full gate and
+   `falsify run` pull it in too when it changed the slice's files. `spry.py gate --fast` passes.
 2. **What changed:** compare the diff (`git diff <main>...HEAD`) with each step's plan under `###
    Steps`; write only the differences and why. Delete the section if none.
 3. **Proof:** every criterion in `covers` has a citing test, or tell QA which need a manual check
@@ -339,8 +339,8 @@ worktree and agent session:
   `spry.py claim SL-<n> --no-switch`, then `git worktree add ../<repo>-sl-<n> sl-<n>-<slug>`, and
   start a session there.
 - Each worktree has its own `.spry/green`, so one gate never vouches for the other.
-- With `checks.lock: true`, gates and falsify runs in different worktrees run one after the
-  other: a run that waits prints who holds the lock, then goes on. Do not stop or retry it.
+- Gates and falsify runs queue for the lock (`checks.lock`, on by default): a run that waits prints
+  its place in line and who holds it, then goes on. Do not stop or retry it.
 - They merge one at a time; the second rebases if the first touched anything it touches
   (`merging.md` step 5).
 

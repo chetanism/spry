@@ -274,31 +274,69 @@ COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-inclu
 LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready)(?![\w-])([^;&|\n]*)")
 
 
-def long_check(command: str) -> str | None:
-    """The spry command in `command` that runs tests and can outlast a tool call's 10 minutes, or None."""
+def long_check(command: str, busy: bool = False) -> str | None:
+    """The spry command in `command` that runs tests and can outlast a tool call's 10 minutes, or None.
+    `busy`: the check lock has no slot free, so a `gate --fast` waits for one and can outlast it too."""
     for m in LONG_CHECK.finditer(command):
         verb, rest = m.group(1), m.group(2)
-        if ((verb == "gate" and "--fast" not in rest) or verb.startswith("falsify") or verb == "merge-ready"
+        if ((verb == "gate" and ("--fast" not in rest or busy)) or verb.startswith("falsify") or verb == "merge-ready"
                 or (verb == "step" and "--commit" in rest)):
             return re.sub(r"\s+", " ", f"{verb}{rest}").strip()
     return None
 
 
+def lock_busy(project: Project) -> str:
+    """Who holds or waits for the check lock when a `gate --fast` arriving now would wait (CH-179), else
+    "". The lock hands a slot to the run waiting longest that may take it, so the fast gate waits unless
+    one of the slots it may take is free and wanted by no one ahead. With no green fast gate timed yet,
+    or one of `long` minutes or more, it may take only the first. From the clone's run files; never fails."""
+    try:
+        conf = lock_config(project)
+        if conf is None or os.environ.get(LOCK_ENV):
+            return ""
+        rows = live_runs(project)
+        mine = conf["slots"]
+        if conf["long"] is not None and mine > 1:
+            steps = [name for name, *_ in gate_steps(project, fast=True)]
+            usual = step_estimates(project, steps)
+            known = sum(usual.values()) if all(name in usual for name in steps) else None
+            if known is None or known >= conf["long"] * 60:
+                mine = 1
+    except (SystemExit, OSError, ValueError):
+        return ""
+    now = time.time()
+    waiting = [r for r in rows if r.get("waiting") and now - float(r.get("at") or 0) <= QUEUE_STALE]
+    held = {int(r["slot"]) for r in rows if not r.get("waiting") and isinstance(r.get("slot"), int)}
+    if any(n + 1 not in held and not any(n < may_take(w) for w in waiting) for n in range(mine)):
+        return ""
+    return "; ".join(f"{r.get('what', '?')} {run_who(r)}" + (" (waiting)" if r.get("waiting") else "")
+                     for r in [r for r in rows if not r.get("waiting") and r.get("slot")] + waiting) or "another run"
+
+
 def hook_long_checks(project: Project, payload: dict) -> dict | None:
     """A gate, a falsify run, a step's commit or `merge-ready` run in the foreground can pass the agent's 10-minute
     limit on one call — waiting on the check lock, or on the affected tests — and the agent starts it
-    again or polls. In the background, it is told when the run ends. A session `run` started is let
-    through: it has no one to come back to, so it waits in the foreground."""
+    again or polls. In the background, it is told when the run ends. A `gate --fast` is let through
+    while the lock has a slot free; when it would wait, it goes to the background too (#91). A session
+    `run` started is let through: it has no one to come back to, so it waits in the foreground."""
     given = payload.get("tool_input") or {}
     if given.get("run_in_background") or os.environ.get(RUN_ENV):
         return None
-    found = long_check(str(given.get("command") or ""))
+    command = str(given.get("command") or "")
+    found = long_check(command)
+    busy = "" if found else (lock_busy(project) if long_check(command, busy=True) else "")
+    if busy:
+        return deny(f"`spry.py {long_check(command, busy=True)}` would wait for the check lock, held by {busy}, and can "
+                    "pass the 10-minute limit on a tool call: run it with `run_in_background: true` — you are told "
+                    "when it ends, so never poll it; `spry.py runs` shows the line. (`hooks.long_checks: false` turns "
+                    "this off.)")
     if not found:
         return None
     return deny(f"`spry.py {found}` can run the tests and pass the 10-minute limit on a tool call: run the same "
                 "command with `run_in_background: true` — you are told when it ends, so never poll it; asked how it "
                 "is going, `spry.py runs` says. "
-                "`gate --fast` needs no background. (`hooks.long_checks: false` turns this off.)")
+                "`gate --fast` needs no background while the check lock has a slot free. "
+                "(`hooks.long_checks: false` turns this off.)")
 
 
 def hook_step_commit(project: Project, payload: dict) -> dict | None:
