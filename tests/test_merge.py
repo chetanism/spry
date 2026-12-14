@@ -291,6 +291,48 @@ class MergeFlow(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("✓ the tests run in the local gate (ci.mode off)", out)
 
+    def test_a_green_spry_gate_status_on_the_head_stands_for_the_gate(self):
+        """CH-185: a closer on another machine sees the gate that ran — no gate here."""
+        self.ci_mode("light")
+        status = {"statuses": [{"context": "spry/gate", "state": "success", "description": "local gate green in 4m",
+                                "updated_at": "2026-12-15T10:20:00Z"}]}
+        plain = self.gh
+        def gh(project, *args, input=None):
+            if args[:1] == ("api",) and args[1].endswith("/status"):
+                self.calls.append(args)
+                return subprocess.CompletedProcess(args, 0, json.dumps(status), "")
+            return plain(project, *args, input=input)
+        def no_gate(*a, **k):
+            raise AssertionError("the gate ran")
+        with unittest.mock.patch.object(self, "gh", gh), unittest.mock.patch.object(spry, "gate", no_gate):
+            code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("`spry/gate` green on the PR's head — local gate green in 4m, 2026-12-15 10:20", out)
+        status["statuses"][0]["state"] = "failure"
+        with unittest.mock.patch.object(self, "gh", gh), unittest.mock.patch.object(spry, "gate", lambda *a, **k: 0):
+            self.assertIn("gate green on the PR's head", self.run_tool("merge-ready", "1")[1], "a red one runs the gate")
+
+    def test_a_full_gate_posts_its_result_on_a_clean_pushed_head(self):
+        posted = []
+        def gh(_project, *args, input=None):
+            posted.append(args)
+            return subprocess.CompletedProcess(args, 0, "{}", "")
+        project = spry.Project(self.root)
+        with unittest.mock.patch.object(spry, "gh_run", gh), \
+                unittest.mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", "SPRY_GATE_STATUS": ""}):
+            self.assertFalse(spry.post_gate_status(project, 0, {}, 60), "the remote is not GitHub")
+            self.git("remote", "set-url", "origin", "https://github.com/o/r.git")
+            self.git("config", "remote.origin.pushurl", self.remote)
+            self.assertTrue(spry.post_gate_status(project, 0, {"mode": "tests-only"}, 61, say=lambda _t: None))
+            self.assertEqual(posted[-1][:4], ("api", "-X", "POST", "repos/{owner}/{repo}/statuses/" + self.git("rev-parse", "HEAD")))
+            self.assertIn("description=local gate green (tests-only) in 1m01s", posted[-1])
+            self.assertIn("state=success", posted[-1])
+            self.edit(f"{S}/SL-1-a.md", "state: closed", "state: open")
+            self.assertFalse(spry.post_gate_status(project, 1, {}, 5), "a dirty tree is not the commit")
+            self.git("commit", "-qam", "unpushed")
+            self.assertFalse(spry.post_gate_status(project, 1, {}, 5), "GitHub does not know the commit")
+        self.assertEqual(len(posted), 1)
+
     def test_under_ci_mode_light_finish_merges_with_the_mode_in_the_trailer(self):
         self.ci_mode("light")
         code, out = self.run_tool("merge-finish", "1")

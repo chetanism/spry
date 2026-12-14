@@ -399,6 +399,10 @@ def head_gate(project: Project, view: dict, base: str, on_branch: bool, head_her
     errors = base_check_errors(project.root, base)
     if errors:
         return [("block", f"check --base {base}: {e}") for e in errors]
+    posted = gate_status(project, str(view.get("headRefOid") or ""))
+    if posted and posted.get("state") == "success":   # a closer on another machine sees the gate that ran
+        return [("ok", f"{why}; `{GATE_STATUS}` green on the PR's head — {posted.get('description') or 'posted'}"
+                       + (f", {str(posted['updated_at'])[:16].replace('T', ' ')}" if posted.get("updated_at") else ""))]
     if gate(project, say=lambda text: say("  " + text)) != 0:
         return [("block", f"{why}, and the gate on the PR's head is red — fix it as for red CI")]
     return [("ok", f"{why}; gate green on the PR's head")]
