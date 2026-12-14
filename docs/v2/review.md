@@ -1812,6 +1812,27 @@ November, flagged on one slice each.
   place in line, now that waiting runs say it.
 - **Next:** 4b, CI and config; affected tests' C after its re-measure.
 
+### 0.125.0, when a backlog row was added, as built
+
+#132, shipped 2026-12-14, standalone after 4a. It was §11 of `proposals/pick-up-estimate.md`,
+missed when #112 shipped as CH-161: the time range went in, the dates did not.
+
+| Entry | What |
+|---|---|
+| CH-181 | taken with the tool: an *Added* column on every table of `serve`'s backlog — the first commit adding the row's file, the earliest add per ID so a renamed folder keeps its date, author dates since a rebase rewrites commit times; "not committed" for an item not yet in git, "—" with no readable history or in a shallow clone. *Stage* on *In progress* rows says "· since <time>": the first commit of the run at that stage on the slice's branch, or the fork's time if earlier. Kept in `.spry/view/added.json`, so a later read walks only `<kept>..HEAD`, and read ahead in the background when `serve` starts. Only `serve` shows them: `backlog`, `view`, `status` and the committed block are unchanged |
+
+- **Cost:** the first walk took 10–15 s on pulse-v2 (5,900 commits) under heavy load; from the kept
+  file, 0.03 s.
+- **On the real plans:** every live item in connect and pulse-v2 got a date; pulse-v2's two slices
+  in progress showed stage times matching their branches.
+- **Review at close:** all fixed with tests — the CH line wrapped so the version check missed it;
+  the fork's time overwriting an earlier one after a rebase; a branch switch or rebase forcing the
+  full walk again; items from the root commit read as "not committed" under `log.showRoot=false`;
+  a shallow clone giving wrong dates.
+- **What it changed in how releases are checked:** every section of a proposal is checked off
+  against what was built before the release is called shipped.
+- **Next:** unchanged — 4b, CI and config.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
