@@ -319,7 +319,15 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   `view`, and a line on an unfinished slice's, story's, task's or bug's page — "about 1h30, likely
   1h–2h", from this clone's pace history (§17). Never in the committed block, `backlog` or `status`,
   which the agent reads, nor written into any plan file; `slicing.md` sends the agent to `backlog`
-  and `coverage` for fresh pages, never `view` (CH-162). Dot-folders and `SKIP_DIRS` are never served.
+  and `coverage` for fresh pages, never `view` (CH-162). **When each row was added** (CH-181): the
+  backlog here has an *Added* column on every table — the first commit of the row's file, the
+  earliest add per ID so a rename keeps it — and *Stage* reads `building · since <time>` on *In
+  progress*: the first commit of the run of revisions on the slice's branch at that stage (author
+  dates, which a rebase keeps; the fork's time when it began at or before it; `not committed` when
+  this tree's own edit gives another stage). Git history is this clone's, so `serve` alone shows
+  them; the dates are kept in `.spry/view/added.json`, and a later read walks only the commits it
+  lacks. A slice with no commit on its branch yet dates from the fork, which a rebase moves.
+  Dot-folders and `SKIP_DIRS` are never served.
   **The QA page** (`/-/qa`) answers what to test next, per ready story's criterion: *ready to
   test* (a closed slice built it, a scenario is ready, no run yet), *failing*, *run again* (a slice
   covering it, or of a bug that breaks it, closed after its last pass), *needs scenarios* (no

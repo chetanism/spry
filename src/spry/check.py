@@ -649,11 +649,14 @@ def page_trim(text: str, sections: list | None = None, rows: int | None = None, 
     return out
 
 
-def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None) -> str:
+def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None,
+                  local: dict | None = None) -> str:
     """The backlog page: what is being built, what to build next, and what stands in the way. With
     `ready_only` the slices table is *Ready to build*, its blocked rows left out — what an agent
     choosing a slice reads. `hide` leaves out the rows under those top-level items (`serve`'s
-    milestone picker); a blocker under one is still named, so a row never loses why it waits."""
+    milestone picker); a blocker under one is still named, so a row never loses why it waits. `local`
+    (`serve` alone, `backlog_local`) adds what this clone's git history says: an *Added* column on every
+    table, and on *In progress* since when the slice is at its stage."""
     items = backlog(project)
     where = {}
     for key, label in (("planning", "needs planning"), ("slicing", "needs slicing"), ("blocked", "blocked"),
@@ -707,6 +710,9 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         out = ["", f"### {title}", "", intro, ""]
         if not rows:
             return out + ["_None._"]
+        if local:
+            head += " Added |"
+        rows = [f"{row} {local['added'](item)} |" if local else row for item, row in rows]
         cols = head.count("|") - 1
         return out + ["| # " + head, "|--:|" + "---|" * cols] + [f"| {n} {row}" for n, row in enumerate(rows, 1)]
 
@@ -714,6 +720,10 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         covers = ", ".join(s.fm.get("covers") or []) or "—"
         return (f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {covers} | {owner(s)} | "
                 + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |")
+
+    def since(item, stage):
+        said = local["since"](item, stage) if local else ""
+        return f" · since {said}" if said else ""
 
     out = []
     def held(stage, who):
@@ -723,27 +733,27 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
                    "the slice file at its branch's tip. Pick up those that *need a builder* (`/spry:slice-build SL-n`); "
                    "leave the rest to whoever holds them.",
                    "| Slice | Type | Part of | Stage | Who | Where | Unblocks |",
-                   [f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage} | {held(stage, who)} | {branch} | {unblocks(s)} |"
+                   [(s, f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage}{since(s, stage)} | {held(stage, who)} | {branch} | {unblocks(s)} |")
                     for s, branch, stage, who in items["progress"] if shown(s)])
     if ready_only:
         out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
                        "| Slice | Type | Part of | Covers | Owner | Unblocks |",
-                       [slice_row(s, [], False) for s, _ in items["ready"] if shown(s)])
+                       [(s, slice_row(s, [], False)) for s, _ in items["ready"] if shown(s)])
     else:
         out += section("Slices", "Planned slices: those ready to build first — the first row is next, and "
                        "`/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named "
                        "with where it stands and who owns it. *Unblocks* is what waits on the slice, or on "
                        "something it is part of — between two ready rows, the one that frees more.",
                        "| Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |",
-                       [slice_row(s, waits) for s, waits in items["ready"] + items["blocked"] if shown(s)])
+                       [(s, slice_row(s, waits)) for s, waits in items["ready"] + items["blocked"] if shown(s)])
     out += section("Needs slicing", "Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. "
                    "Those *Blocked by* unfinished work come last.",
                    "| Item | Type | Part of | Missing | Owner | Blocked by |",
-                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} "
-                    f"| {owner(i)} | {blocked_by(waits)} |" for i, need, waits in items["slicing"] if shown(i)])
+                   [(i, f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} "
+                    f"| {owner(i)} | {blocked_by(waits)} |") for i, need, waits in items["slicing"] if shown(i)])
     out += section("Needs planning", "Product's next step: finish a draft, or add what an item is still missing.",
                    "| Item | Type | Part of | Needs | Owner |",
-                   [f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {need} | {owner(i)} |"
+                   [(i, f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {need} | {owner(i)} |")
                     for i, need in items["planning"] if shown(i)])
     return "\n".join(out[1:])
 
