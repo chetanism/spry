@@ -65,6 +65,24 @@ written rules into rules that are actually enforced.</p>
   text changed under a test, a QA scenario or a check-log row that relied on it; a refusal when the
   branch changed a generated block; and an ID the branch and the base both took. CI passes it on pull
   requests.</li>
+  <li>With <code>--base</code>, the <strong>floor guard</strong> refuses what falsify cannot see: a new
+  suppression (<code>@ts-ignore</code>, <code>eslint-disable</code>, <code># noqa</code>, <code>//nolint</code>, …), a test
+  file deleted or left with no assertion, a threshold lowered in a checker's config (a coverage number,
+  a strict switch, a rule's severity), and a new or changed patch to the tool. A work order lets one
+  through with a line under its step, <code>allow: &lt;file&gt; &lt;what&gt;</code>; so do migrations, a
+  <code>chore(spry): update</code> branch (except a patch), and the tests a tidy task deletes.
+  <code>pace</code> counts each.</li>
+</ul>
+
+<h3 id="config">config</h3>
+<p>What the config says, key by key.</p>
+<pre><code>spry config --explain [KEY] [--all]</code></pre>
+<ul>
+  <li>Each key the config sets, its value, its default when it differs, and what it means. A key spry
+  never had is said so — <code>check</code> refuses it; a key a release retired warns until it is removed.</li>
+  <li><code>KEY</code> narrows it to one key and the keys under it, set or not; <code>hooks</code> lists every
+  hook, on or off. A key typed wrong names the ones it is near.</li>
+  <li><code>--all</code> — also every key left at its default.</li>
 </ul>
 
 <h3 id="gate">gate</h3>
@@ -107,6 +125,9 @@ a file the branch changes, and stops if that rebase conflicts.</p>
   <li><code>--full</code> — the affected tests even when the branch changed only test files.</li>
   <li><code>--no-pull</code> — test this exact commit: no rebase onto the main branch first. The gate that
   stands in for CI on a pull request's head runs it.</li>
+  <li>A full gate on a clean tree whose commit is on GitHub posts its result as the <code>spry/gate</code>
+  commit status, through <code>gh api</code>: it shows on the pull request, and <code>merge-ready</code> on
+  any machine takes a green one on the PR's head as the gate. <code>SPRY_GATE_STATUS=off</code> turns it off.</li>
 </ul>
 <p>More: <a href="../design/gate.html">The gate and test speed</a>.</p>
 

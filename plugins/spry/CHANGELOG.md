@@ -608,3 +608,8 @@ Format:
   (`.proto`, OpenAPI, GraphQL, Avro) or a public declaration removed or changed in code (TypeScript's
   `export`, Go's capitalised names, Rust's `pub`) makes a level-0 slice not light, whatever
   `slices.light.never` says. A body, a value or a new export does not.
+- CH-187 · `spry config --explain [KEY]` — each key the config sets, its value, its default when it
+  differs and what it means, from the one schema; `hooks` lists every hook, on or off; a key spry
+  never had is said so (and `check` refuses it), a retired one warns until it is removed. `KEY`
+  narrows to one key, set or not, and a key typed wrong names the ones near it; `--all` adds every key
+  left at its default.

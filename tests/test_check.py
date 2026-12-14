@@ -332,6 +332,24 @@ class ConfigSchema(Base):
         self.assertTrue(any(level == "error" and m.startswith("`falsify.timout` is not a spry setting — under "
                                                               "`falsify`:") and "`timeout`" in m for level, m in found))
 
+    def test_config_explain_says_each_key_its_default_and_what_it_means(self):
+        """CH-187: `spry config --explain` — and it refuses only a key spry never had."""
+        config = {"ci": {"mode": "light"}, "rigor": 1, "hooks": ["merge"], "slices": {"pick": "ask"}, "colour": "red"}
+        lines = spry.config_explain(config)
+        self.assertIn('ci.mode = "light" (default "full") — light: check alone, the tests in the local gate · off: no '
+                      "workflow · full: the tests in CI too", lines)
+        self.assertIn("rigor = 1 (the default) — the level every slice works at: 0 or 1", lines)
+        self.assertIn('hooks = ["merge"] — the Claude Code hooks that are on, by name (`spry config --explain hooks` lists them)', lines)
+        self.assertIn("  on  merge — merge-check before gh pr merge", lines)
+        self.assertIn("  off session — where things stand, at session start", lines)
+        self.assertIn('slices.pick = "ask" — retired: check warns until it is removed', lines)
+        self.assertIn('colour = "red" — not a spry setting: check refuses it', lines)
+        self.assertNotIn("Left at the default:", lines)
+        self.assertIn("Left at the default:", spry.config_explain(config, every=True))
+        one = spry.config_explain(config, "falsify.timeout")
+        self.assertEqual(one, ["", "Not set — the default:", "falsify.timeout = 600 — seconds before a test run is stopped"])
+        self.assertEqual(spry.config_explain(config, "timout"), ["`timout` is not a spry setting — did you mean `falsify.timeout`, `run.timeout`?"])
+
     def test_hooks_is_one_list_and_the_old_object_warns_naming_it(self):
         """CH-184: the nine booleans are one list of the hooks that are on; the object still works."""
         self.assertEqual(self.problems({"hooks": ["session", "merge"]}), [])

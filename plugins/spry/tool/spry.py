@@ -3424,6 +3424,72 @@ def cmd_check(project, args) -> int:
 command("check", "consistency of the plan, knowledge and links", args_check, cmd_check)
 
 
+def config_explain(config: dict, only: str | None = None, every: bool = False) -> list:
+    """`spry config --explain`: each key the config sets — its value, its default when it differs, and what
+    it means — then, with `every`, each key left at its default. A key spry never had is said so; a key a
+    release retired warns until it is removed. `only` narrows to one key and the keys under it."""
+    out, seen = [], set()
+
+    def said(value) -> str:
+        text = json.dumps(value, ensure_ascii=False)
+        return text if len(text) <= 70 else text[:67] + "…"
+
+    def walk(block, path):
+        for name, value in block.items():
+            key = f"{path}.{name}" if path else str(name)
+            seen.add(key)
+            if only and not (key == only or key.startswith(only + ".") or only.startswith(key + ".")):
+                continue
+            if key in CONFIG_RETIRED or any(key.startswith(r + ".") for r in CONFIG_RETIRED):
+                out.append(f"{key} = {said(value)} — retired: check warns until it is removed")
+                continue
+            if key not in CONFIG_KEYS:
+                out.append(f"{key} = {said(value)} — not a spry setting: check refuses it")
+                continue
+            kind, default_value, means = CONFIG_KEYS[key]
+            if key == "hooks":
+                on = hooks_on(config)
+                out.append(f"hooks = {said(on)} — {means}")
+                out.extend(f"  {'on ' if n in on else 'off'} {n} — {m}" for n, m in AGENT_HOOK_MEANS.items())
+                continue
+            if isinstance(value, dict) and "object" in kind.split("|"):
+                walk(value, key)
+                continue
+            differs = default_value is not None and value != default_value
+            out.append(f"{key} = {said(value)}" + (f" (default {said(default_value)})" if differs else
+                                                    " (the default)" if value == default_value else "") + f" — {means}")
+
+    walk(config if isinstance(config, dict) else {}, "")
+    if every or only:
+        rest = [(k, v) for k, v in CONFIG_KEYS.items() if k not in seen and v[0] != "object"
+                and not any(k.startswith(s + ".") and CONFIG_KEYS.get(s, ("",))[0] != "object" for s in seen)
+                and (not only or k == only or k.startswith(only + "."))]
+        if rest:
+            out.append("")
+            out.append("Left at the default:" if not only else "Not set — the default:")
+            out += [f"{k} = {said(d) if d is not None else 'off'} — {m}" for k, (_kind, d, m) in rest]
+    if only and not out:
+        near = [k for k in CONFIG_KEYS if only.lower() in k.lower()] or sorted(
+            {k for k in CONFIG_KEYS for _ in difflib.get_close_matches(only.lower(), [k.lower(), k.rsplit(".", 1)[-1].lower()], 1, 0.8)})
+        out.append(f"`{only}` is not a spry setting" + (" — did you mean " + ", ".join(f"`{k}`" for k in near[:5]) + "?" if near else ""))
+    return out
+
+
+def args_config(p):
+    p.add_argument("--explain", nargs="?", const="", metavar="KEY",
+                   help="what each key the config sets means, its default when it differs; a KEY narrows to it")
+    p.add_argument("--all", action="store_true", help="also every key left at its default")
+
+
+def cmd_config(project, args) -> int:
+    lines = config_explain(project.config, args.explain or None, args.all)
+    print("\n".join(lines) if lines else "the config sets nothing")
+    return 1 if any(line.endswith("check refuses it") for line in lines) else 0
+
+
+command("config", "what each config key means, its value and its default (--explain)", args_config, cmd_config, needs="light")
+
+
 def cmd_coverage(project, args) -> int:
     print(coverage_block(project, os.path.join(project.spry, "COVERAGE.md")))
     return 0
@@ -18963,7 +19029,7 @@ command("agent-hook", "for Claude Code's hooks: one hook call, its payload on st
         args_agent_hook, cmd_agent_hook, needs="none")
 # module: main.py
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
-COMMAND_ORDER = ["check", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
+COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
                  "statusline", "hooks", "index", "related", "link", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "patch", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
