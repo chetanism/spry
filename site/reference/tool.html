@@ -497,13 +497,14 @@ It commits only files under <code>spry/</code>, and refuses while code is uncomm
 </ul>
 
 <h3 id="merge-ready">merge-ready</h3>
-<p>Everything <code>/spry:merge</code> checks before its ask, in one report: the PR's checks (a run
-that started no step never ran, and then the gate on the PR's head stands in for CI),
+<p>Everything <code>/spry:merge</code> checks before its ask, in one report: the PR's checks (under
+<code>ci.mode</code> light or off, the gate on the PR's head is the proof — a green <code>spry/gate</code>
+status on it counts; under full, a run that started no step never ran, and then the gate stands in for CI),
 <code>merge-check</code>, the PR body (refreshed when it differs from the slice file), approval when
 there is a team, and whether the main branch moved under the PR's files. Exits 1 if anything blocks
 the merge. It ends with the ask and the exact <code>merge-finish</code> command to run on a yes.</p>
 <pre><code>spry merge-ready [--wait [MINUTES]] [pr | slice]</code></pre>
-<p>With no target, the current branch's slice. Run it on the PR's branch, in the background: when CI did not run it runs the gate.</p>
+<p>With no target, the current branch's slice. Run it on the PR's branch, in the background: when CI runs no tests or did not run, it runs the gate.</p>
 <p><code>--wait</code> — when checks are still pending, wait for them on this machine (up to 30 minutes,
 or <code>MINUTES</code>), then report. Run in the background, it costs the agent one call where polling
 <code>gh pr checks</code> cost one a look.</p>
@@ -515,7 +516,7 @@ or <code>MINUTES</code>), then report. Run in the background, it costs the agent
 never saw, writes the progress tables when CI left them stale, runs <code>issues --sync</code>, and
 names what is unblocked.</p>
 <pre><code>spry merge-finish [--ci-local REASON] [pr | slice]</code></pre>
-<p><code>--ci-local REASON</code> — as <code>merge-ready</code> printed it, when CI never ran.</p>
+<p><code>--ci-local REASON</code> — as <code>merge-ready</code> printed it, when CI never ran under <code>ci.mode: full</code>. Under light or off it is not needed: the trailer names the mode.</p>
 
 <h3 id="merge-message">merge-message</h3>
 <p>The squash commit for a slice: subject, summary, and the <code>Slice:</code>, <code>Parent:</code>

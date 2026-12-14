@@ -203,9 +203,16 @@ squashes and does everything after it.</p>
     writes them. Then it reports what is now unblocked.</p></li>
 </ol>
 
+<h3>When CI runs no tests</h3>
+
+<p>Under <code>ci.mode: light</code> (what setup writes) or <code>off</code>, CI runs no tests: the gate on
+the PR's exact head is the proof. A green <code>spry/gate</code> status on that commit counts, so a gate
+that ran on another machine is not run again; otherwise <code>merge-ready</code> runs it. Nothing is asked
+for it, and the squash commit's <code>CI:</code> trailer names the mode.</p>
+
 <h3>When CI never ran</h3>
 
-<p>A billing lock, used-up minutes or an outage can stop CI from starting at all. A check that never
+<p>Under <code>full</code>, a billing lock, used-up minutes or an outage can stop CI from starting at all. A check that never
 ran is neither green nor red. Then the gate stands in for CI, on the PR's exact head: if it's green,
 the ask says <em>CI did not run (reason); gate green locally</em>, you accept it, and the squash commit
 carries a <code>CI:</code> trailer saying so. This is decided fresh for every merge — CI that was down
