@@ -256,6 +256,39 @@
      ],
      "help": "write .github/CODEOWNERS from team.review"
     },
+    "config": {
+     "args": [
+      {
+       "choices": null,
+       "const": "''",
+       "default": "None",
+       "dest": "explain",
+       "flags": [
+        "--explain"
+       ],
+       "help": "what each key the config sets means, its default when it differs; a KEY narrows to it",
+       "kind": "_StoreAction",
+       "metavar": "KEY",
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "all",
+       "flags": [
+        "--all"
+       ],
+       "help": "also every key left at its default",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "what each config key means, its value and its default (--explain)"
+    },
     "coverage": {
      "args": [],
      "help": "defined vs done for the whole plan, and what is built but not proven"
