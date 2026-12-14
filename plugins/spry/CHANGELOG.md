@@ -613,3 +613,10 @@ Format:
   never had is said so (and `check` refuses it), a retired one warns until it is removed. `KEY`
   narrows to one key, set or not, and a key typed wrong names the ones near it; `--all` adds every key
   left at its default.
+- CH-188 · `check` refuses two migrations in one folder that share a number — any file or folder
+  under a `migrations` or `migrate` folder named `<number>_<name>`: `0042_add_due.sql`, a 14-digit
+  stamp, Diesel's `2024-01-01-000000_x/`. An `.up` and a `.down` of one name are one migration.
+  Merged from two branches, such a pair makes the runner refuse to load, or run one and skip the
+  other. With `--base`, a migration the branch added whose number the base already has under
+  another name is refused before the merge shows it. Both pilots built this by hand; connect can
+  drop its `migrations:numbers` script.

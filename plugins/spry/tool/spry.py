@@ -95,7 +95,7 @@ import urllib.parse
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.125.0"
+VERSION = "0.126.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -3235,6 +3235,56 @@ def loosened_warnings(project: Project, base: str):
                         "warning")
 
 
+# ---------------------------------------------------------------- migration numbers (CH-188)
+
+# A migration's number and name, from the file or folder under a `migrations` or `migrate` folder:
+# `0042_add_due.sql`, `20261210182637_a_void.sql`, `000001_init.up.sql` (its `.down.sql` is the same
+# migration), Diesel's `2024-01-01-000000_create_users/`.
+MIGRATION_NAME = re.compile(r"^(\d+(?:-\d+)*)_([^.]+)")
+MIGRATION_FOLDER = re.compile(r"(?:^|/)(?:migrations|migrate)/([^/]+)")
+
+
+def migration_entries(paths) -> dict:
+    """{(folder, number): {name: entry}} for the migrations among `paths`, documents and tests aside."""
+    out: dict = {}
+    for path in paths:
+        found = MIGRATION_FOLDER.search(path)
+        if not found or path.endswith(".md") or path.startswith("spry/"):
+            continue
+        entry = found.group(1)
+        named = MIGRATION_NAME.match(entry)
+        if named:
+            folder = path[:found.start(1)]
+            out.setdefault((folder, named.group(1)), {}).setdefault(named.group(2), folder + entry)
+    return out
+
+
+def migration_clashes(project: Project, base: str | None = None) -> list:
+    """[(path, message)]: two migrations in one folder that share a number — merged from two branches,
+    the runner refuses to load, or runs one and skips the other. With `base`, also a migration the
+    branch added whose number the base already has under another name, before the merge shows it."""
+    done = git(project.root, "ls-files")
+    if done.returncode != 0:
+        return []
+    mine = migration_entries(done.stdout.split("\n"))
+    out = []
+    for (folder, number), names in sorted(mine.items()):
+        if len(names) > 1:
+            entries = sorted(names.values())
+            out.append((entries[-1], f"migrations {', '.join(f'`{e}`' for e in entries)} share the number {number} — "
+                                     "renumber the one this branch added"))
+    if base:
+        theirs = migration_entries(git(project.root, "ls-tree", "-r", "--name-only", base).stdout.split("\n"))
+        for key, names in sorted(mine.items()):
+            taken = theirs.get(key, {})
+            for name, entry in sorted(names.items()):
+                others = [e for n, e in taken.items() if n != name]
+                if others and name not in taken and len(names) == 1:
+                    out.append((entry, f"`{entry}` takes the number {key[1]}, which {base} already has as "
+                                       f"`{others[0]}` — renumber it"))
+    return out
+
+
 # ---------------------------------------------------------------- the floor guard (CH-183)
 
 # A threshold's key, when a smaller number is a lower floor; a switch's key, when false is a lower one;
@@ -3409,6 +3459,9 @@ def cmd_check(project, args) -> int:
         loosened_warnings(project, args.base)
         tidy_warnings(project, args.base)
         floor_guard(project, args.base, log=True)
+    # Here, not in `check()`: a git call the gate and the hooks need not pay for. CI runs this command.
+    for path, message in migration_clashes(project, args.base):
+        project.problem(os.path.join(project.root, path), 1, message)
     problems = check(project)
     for p in problems:
         print(p)
@@ -12756,6 +12809,8 @@ def base_check_errors(root: str, base: str) -> list:
     id_collisions(project, base)
     step_warnings(project, base)
     floor_guard(project, base)
+    for path, message in migration_clashes(project, base):
+        project.problem(os.path.join(project.root, path), 1, message)
     return [str(p) for p in check(project) if p.level == "error"]
 
 

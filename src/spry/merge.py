@@ -368,6 +368,8 @@ def base_check_errors(root: str, base: str) -> list:
     id_collisions(project, base)
     step_warnings(project, base)
     floor_guard(project, base)
+    for path, message in migration_clashes(project, base):
+        project.problem(os.path.join(project.root, path), 1, message)
     return [str(p) for p in check(project) if p.level == "error"]
 
 
