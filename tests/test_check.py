@@ -316,6 +316,16 @@ class ConfigSchema(Base):
         t = self.tree_files({**base(), "spry/spry.config.json": json.dumps({**CONFIG, **config})})
         return [(p.level, p.message) for p in spry.check(t.project()) if "spry.config.json" in p.path]
 
+    def test_ci_mode_takes_light_off_or_full(self):
+        """CH-182: any other word warns, and reads as full."""
+        def warned(ci):
+            t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "ci": ci})})
+            return [str(p) for p in spry.check(t.project()) if p.level == "warning"], spry.ci_mode(t.project())
+        self.assertEqual(warned({"mode": "light"}), ([], "light"))
+        said, mode = warned({"mode": "lite"})
+        self.assertProblem(said, "`ci.mode` is \"lite\" — it takes light, off, full; read as full")
+        self.assertEqual(mode, "full")
+
     def test_a_key_spry_never_had_is_an_error_naming_its_neighbours(self):
         found = self.problems({"falsify": {"timout": 60}, "colour": "red"})
         self.assertIn(("error", "`colour` is not a spry setting"), found)

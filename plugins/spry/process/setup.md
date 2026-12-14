@@ -47,7 +47,7 @@ document both work. Everything after is drafted from it, so read it twice.
 | f | Security — who may see what, personal data, sign-in, audit | `knowledge/security.md`, rules `SEC-n` (`templates/knowledge-topic.md`) |
 | g | Performance — load, response times, devices, data volumes | `knowledge/performance.md`, rules `PERF-n` (`templates/knowledge-topic.md`) |
 | h | External services — each one the product depends on | `knowledge/external/<service>/INDEX.md` each |
-| i | Stack and tests (developer) — language, framework, test runner, CI host; an app or a library; which upkeep tools to add (`stacks/<stack>.md` → *Upkeep tools*) | `checks`, `tests`, `stack` and `falsify` in config, from each `stacks/<stack>.md` the project uses, one falsify runner per stack's test files — the upkeep tools in `checks.fast` with today's counts as ceilings; `explore` may wait for the first `/spry:explore` |
+| i | Stack and tests (developer) — language, framework, test runner, CI host and plan, the repository's visibility; an app or a library; which upkeep tools to add (`stacks/<stack>.md` → *Upkeep tools*) | `checks`, `tests`, `stack`, `falsify` and `ci.mode` in config, from each `stacks/<stack>.md` the project uses, one falsify runner per stack's test files — the upkeep tools in `checks.fast` with today's counts as ceilings; `explore` may wait for the first `/spry:explore` |
 | j | Words — every term used so far, its meaning, its synonyms | `knowledge/glossary.md` (`templates/glossary.md`) |
 
 ## 3. Write the rest
@@ -65,7 +65,7 @@ document both work. Everything after is drafted from it, so read it twice.
 | `CLAUDE.md` | the single line `@AGENTS.md` |
 | `.gitignore` | add `.spry/` |
 | deploy exclusion | `spry/` in `.dockerignore`, or each stack's build ignore — `stacks/<stack>.md` |
-| `.github/workflows/spry.yml` | `templates/ci-github.yml`, commands filled in |
+| `.github/workflows/spry.yml` | by `ci.mode`, from topic i's plan and visibility: `light` (the default) `templates/ci-light.yml`; `full` (a paid plan or a public repository) `templates/ci-github.yml`, commands filled in; `off`, none |
 | `.github/CODEOWNERS` | `python3 spry/tool/spry.py codeowners`; skip when solo |
 | `.github/ISSUE_TEMPLATE/request.yml`, `bug.yml` | `templates/issue-forms/`, when people ask for work in issues (topic b); the `spry:` labels are made by the first `issues --sync` |
 | `spry/README.md` | `templates/project-readme.md` — **last**: it marks setup finished |

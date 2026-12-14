@@ -258,7 +258,8 @@ def criteria_and_code(project: Project, item: Item, base: str) -> list:
 
 def merge_message(project: Project, slice_id: str, ci_local: str | None = None) -> str:
     """Subject, blank line, body: the slice summary, then the trailers. For `gh pr merge --squash`.
-    `ci_local`: why CI never ran — the trailer says the gate stood in for it, at which commit."""
+    `ci_local`: why CI never ran — the trailer says the gate stood in for it, at which commit. Under
+    `ci.mode` light or off the gate is the proof, and the trailer says so without a reason."""
     item = project.items.get(slice_id)
     if item is None or item.type != "slice":
         raise SystemExit(f"no slice {slice_id}")
@@ -270,9 +271,11 @@ def merge_message(project: Project, slice_id: str, ci_local: str | None = None) 
         trailers.append(f"Parent: {item.parent.id}")
     if item.parent and item.parent.type == "story" and item.fm.get("covers"):
         trailers.append("Covers: " + ", ".join(f"{item.parent.id}/{ac}" for ac in item.fm["covers"]))
-    if ci_local:
+    mode = ci_mode(project)
+    if ci_local or mode != "full":
         head = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip() or "?"
-        trailers.append(f"CI: did not run ({' '.join(ci_local.split())}); gate green locally at {head}")
+        trailers.append(f"CI: did not run ({' '.join(ci_local.split())}); gate green locally at {head}" if ci_local
+                        else f"CI: ci.mode {mode}; gate green locally at {head}")
     steps = [f"{s['n']}. {s['title']}" for s in slice_steps(item.text) if s["n"]]
     steps = ["Steps:"] + steps if len(steps) > 1 else []
     return (f"{item.id} {item.title}{pr}\n\n" + ("\n".join(summary) + "\n\n" if summary else "") +
@@ -385,6 +388,21 @@ def ci_wait(project: Project, pr: str, minutes: float, say=print) -> tuple:
     return state, said
 
 
+def head_gate(project: Project, view: dict, base: str, on_branch: bool, head_here: str, why: str, say=print) -> list:
+    """[(level, text)]: `check --base`, then the gate, on the PR's head — the proof when CI runs no tests.
+    A green stamp for this exact code counts, so a gate that just passed is not run again."""
+    dirty = git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+    if not on_branch or dirty or head_here != view.get("headRefOid"):
+        return [("block", f"{why}; the gate stands in on the PR's head — check out `{view.get('headRefName')}` at "
+                          f"{str(view.get('headRefOid'))[:7]}, working tree clean, and run this again")]
+    errors = base_check_errors(project.root, base)
+    if errors:
+        return [("block", f"check --base {base}: {e}") for e in errors]
+    if gate(project, say=lambda text: say("  " + text)) != 0:
+        return [("block", f"{why}, and the gate on the PR's head is red — fix it as for red CI")]
+    return [("ok", f"{why}; gate green on the PR's head")]
+
+
 def merge_ready(project: Project, given: str | None, say=print, wait: float | None = None) -> int:
     """merging.md → Merge, steps 1–5: every check the merge needs, then the one ask and the command
     that merges. Changes nothing but a stale PR body. Exit 0 ready, 1 not. With `wait`, pending checks
@@ -412,8 +430,14 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
 
     # 1. checks
     state, said = ci_wait(project, pr, wait, say) if wait else ci_state(project, pr)
-    ci_local = None
-    if state == "green":
+    ci_local, mode, gated = None, ci_mode(project), False
+    if mode != "full" and state in ("green", "not-run"):
+        # CI runs no tests under light or off: the gate on the PR's head is the proof, not an exception.
+        lines.append(("ok", f"checks: {said}" if state == "green" else f"checks: none ran — {said}"))
+        gated = True
+        lines += head_gate(project, view, base, on_branch, head_here,
+                           f"the tests run in the local gate (ci.mode {mode})", say)
+    elif state == "green":
         lines.append(("ok", f"checks: {said}"))
     elif state == "pending":
         lines.append(("block", f"checks {said} — `spry.py merge-ready {pr} --wait` waits for them, in the background"))
@@ -427,14 +451,10 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
                                    f"check out `{view.get('headRefName')}` at {str(view.get('headRefOid'))[:7]}, "
                                    "working tree clean, and run this again"))
         else:
-            errors = base_check_errors(project.root, base)
-            if errors:
-                lines += [("block", f"check --base {base}: {e}") for e in errors]
-            elif gate(project, say=lambda text: say("  " + text)) != 0:
-                lines.append(("block", "CI did not run, and the gate on the PR's head is red — fix it as for red CI"))
-            else:
-                lines.append(("warn", f"CI did not run ({said}); gate green locally — the person accepts this, "
-                                      "and the commit says so"))
+            gated = True
+            found = head_gate(project, view, base, on_branch, head_here, f"CI did not run ({said})", say)
+            lines += [("warn", f"CI did not run ({said}); gate green locally — the person accepts this, "
+                               "and the commit says so") if level == "ok" else (level, text) for level, text in found]
 
     stop = context_stop(project, f"/spry:merge {pr}")
     if stop:
@@ -477,7 +497,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
         else:
             lines.append(("ok", f"base: {main} has not moved" if moved == "0"
                           else f"base: {main} gained {moved} commit{'s' if moved != '1' else ''}, none on this PR's files"))
-        if not ci_local:  # with CI not run, step 1 ran it already
+        if not gated:  # with the gate standing in, step 1 ran it already
             lines += [("block", f"check --base {base}: {e}") for e in base_check_errors(project.root, base)]
 
     mark = {"ok": "✓", "warn": "!", "block": "✗"}
@@ -629,13 +649,19 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
         say(f"✗ this tree is on `{current_branch(project) or 'HEAD'}` — `git checkout {branch}` and run merge-ready first")
         return 1
     state, said = ci_state(project, pr)
-    if ci_local and state != "not-run":
+    mode = ci_mode(project)
+    if mode != "full":
+        ci_local = None   # under light or off the gate is the proof; the trailer says the mode
+        if state not in ("green", "not-run"):
+            say(f"✗ checks {said} — never merge a red or pending PR; merge-ready says what to do")
+            return 1
+    elif ci_local and state != "not-run":
         say(f"✗ --ci-local, but CI {'ran: ' + said if state != 'unknown' else 'cannot be read: ' + said} — run merge-ready again")
         return 1
-    if not ci_local and state != "green":
+    elif not ci_local and state != "green":
         say(f"✗ checks {said} — never merge a red or pending PR; merge-ready says what to do")
         return 1
-    if ci_local and git(project.root, "rev-parse", "HEAD").stdout.strip() != head:
+    if (ci_local or mode != "full") and git(project.root, "rev-parse", "HEAD").stdout.strip() != head:
         say(f"✗ the gate stood in on this tree's HEAD, which is not the PR's head {head[:7]} — run merge-ready again")
         return 1
     checked = merge_check(project, item.id, f"{REMOTE}/{main}")
@@ -675,7 +701,7 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
             if runs:
                 break
             time.sleep(5)
-        if not runs or ci_local:
+        if not runs or ci_local or mode != "full":
             say(f"! {main} gained code the PR's checks never saw, and no CI runs on it here — "
                 "run the full suite once: /spry:test-all")
         else:

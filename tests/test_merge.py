@@ -261,6 +261,43 @@ class MergeFlow(unittest.TestCase):
         with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 1):
             self.assertIn("the gate on the PR's head is red", self.run_tool("merge-ready", "1")[1])
 
+    def ci_mode(self, mode):
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            conf = json.load(handle)
+        conf["ci"] = {"mode": mode}
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(conf, handle)
+        self.git("commit", "-qam", "ci mode")
+        self.git("push", "-q", "origin", "sl-1-a")
+
+    def test_under_ci_mode_light_the_gate_on_the_head_is_the_proof_and_nobody_accepts_an_exception(self):
+        """CH-182: CI runs no tests under light, so the local gate is the proof — no reason asked, no `!`."""
+        self.ci_mode("light")
+        with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 0):
+            code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ the tests run in the local gate (ci.mode light); gate green on the PR's head", out)
+        self.assertNotIn("!", out.split("ready — ask")[0])
+        self.assertIn("then: spry.py merge-finish 1\n", out + "\n")
+        with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 1):
+            self.assertIn("the gate on the PR's head is red", self.run_tool("merge-ready", "1")[1])
+        self.checks[0]["bucket"] = "fail"
+        self.assertIn("✗ checks red", self.run_tool("merge-ready", "1")[1], "light's own check still counts")
+        self.checks.clear()
+        self.ci_mode("off")
+        with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 0):
+            code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ the tests run in the local gate (ci.mode off)", out)
+
+    def test_under_ci_mode_light_finish_merges_with_the_mode_in_the_trailer(self):
+        self.ci_mode("light")
+        code, out = self.run_tool("merge-finish", "1")
+        self.assertEqual(code, 0, out)
+        merge = [c for c in self.calls if c[:2] == ("pr", "merge")][0]
+        self.assertIn("CI: ci.mode light; gate green locally at", merge[merge.index("--body") + 1])
+
     def test_another_branch_a_team_without_approval_and_a_moved_base_block(self):
         self.git("switch", "-q", "main")
         self.assertIn("✗ this tree is on `main` — `git checkout sl-1-a`", self.run_tool("merge-ready", "1")[1])

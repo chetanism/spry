@@ -580,6 +580,13 @@ def main_branch(project: Project) -> str:
     return project.config.get("main_branch", default("main_branch"))
 
 
+def ci_mode(project: Project) -> str:
+    """`ci.mode`: `full` (the tests run in CI), `light` (CI runs `check` alone; the local gate on a PR's
+    head is the proof) or `off` (no workflow). Any other word reads as the default, and `check` warns."""
+    mode = (project.config.get("ci") or {}).get("mode") if isinstance(project.config.get("ci"), dict) else None
+    return mode if mode in CONFIG_WORDS["ci.mode"] else default("ci.mode")
+
+
 def remote_tip(project: Project, main: str) -> str | None:
     """The main branch's commit on the remote now, or None when the remote cannot be read."""
     done = git(project.root, "ls-remote", REMOTE, f"refs/heads/{main}")

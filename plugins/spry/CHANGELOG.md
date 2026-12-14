@@ -525,3 +525,30 @@ Format:
   `building · since 2026-12-14 16:37` on *In progress*, from the author dates on the slice's branch, so
   a rebase keeps them once the branch has a commit. Read from this clone's git history, so in `serve`
   alone: the committed backlog, `backlog`, `view` and `status` stay as they are.
+
+## 0.126.0 · 2026-12-15
+
+### CH-182 · `ci.mode`: CI runs `check` alone, and the local gate on the PR's head is the proof
+
+- **Touches:** `tool/spry.py`, `process/templates/ci-light.yml` (new), `process/templates/ci-github.yml`
+  (its header), `process/templates/spry.config.json` (`ci.mode`), `process/merging.md` (step 1, step 8),
+  `process/setup.md` (topic i, the workflow row)
+- **Why:** the template's CI installs every dependency and runs the tests on each push, each PR and
+  nightly. Both pilots ran out of free minutes with it, and cut it down by hand (connect's
+  `spry.yml` runs only `check --base`). Then each merge asked the person to accept CI that did not
+  run (CH-15), though the local gate had already run the tests on the PR's head.
+- **Adapt:** set `"ci": {"mode": "light"}` and change the jobs inside your existing `spry.yml`,
+  **never replacing it**. Keep its pinned action SHAs, `permissions`, timeouts, branches and comments,
+  and leave any workflow spry did not write as it is. Under `light`, a pull request runs
+  `check --base` and a push to the main branch runs `index` and `issues --sync` — one job, no install,
+  as in `templates/ci-light.yml`. A push job that commits the tables under a ruleset bypass keeps
+  doing so. `off` writes no workflow; `full` keeps today's template, for a paid plan or a public
+  repository.
+- **What the tool does:** `merge-ready` takes the gate on the PR's head as the proof under light or
+  off. The `!` line, the person's accepting it, and `--ci-local` are gone. A check light runs
+  that is red or pending still blocks. The squash commit's trailer reads
+  `CI: ci.mode light; gate green locally at <sha>`. Once the main branch gained code under the PR,
+  `merge-finish` says to run `/spry:test-all`. The upkeep line in `status` says when the whole suite
+  is due (7 days or more) under light or off. Setup asks for the CI plan and the repository's
+  visibility, and picks the mode from them.
+- **Migrate:** nothing. A project with no `ci` key reads as `full`, as today.

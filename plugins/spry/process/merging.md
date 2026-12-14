@@ -15,7 +15,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
 **The tool runs them**, so the agent reads one report instead of running each command:
 
 - `python3 spry/tool/spry.py merge-ready <n>` — steps 1–5 on the PR's branch: one `✓`, `!` or `✗` line
-  each, a stale PR body refreshed, and — when CI never ran — the gate on the PR's head. It ends with
+  each, a stale PR body refreshed, and — under `ci.mode` light or off, or when CI never ran — the gate on the PR's head. It ends with
   the ask for step 6 and the command for step 7. `✗` → stop and say what it says; never work round it.
   **Checks still pending** → `merge-ready <n> --wait`, run in the background: it waits on this
   machine (up to 30 minutes; `--wait <min>`) and reports once — never `gh pr checks`, `sleep` or a
@@ -30,16 +30,13 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
 1. **Checks are green:** `gh pr checks <n>`. Red → stop and say which. Pending → wait (`gh pr checks
    <n> --watch`, one call), or stop and say so. **Never merge a red or pending PR.** Nothing on the platform may stop it, so this step is
    the only guard.
-   - **A check that never ran is not green, and not red.** CI could not start — a billing lock, used-up
-     minutes, an outage: its jobs failed with no step run
-     (`gh run view <run> --json jobs -q '.jobs[] | [.name, .conclusion, (.steps | length)]'` shows
-     `0`), or the PR has no checks though the repository has CI. A job that ran a step and failed is
-     red.
-   - Then **the gate stands in for CI**, on the PR's head: the branch checked out, the working tree
-     clean, `git rev-parse HEAD` equal to `headRefOid`. Run `spry.py check --base origin/<main>`, then
-     `spry.py gate --no-pull` — a green stamp for this exact code counts, a tests-only one included, so a gate
-     that just passed is not run again. Red → stop, as for red CI. Green → carry `CI did not run (<reason>); gate green locally`
-     to step 6, and pass `--ci-local "<reason>"` to `merge-message` at step 7.
+   - **`ci.mode` light or off:** CI runs no tests, so **the gate on the PR's head is the proof** — the
+     branch checked out, the tree clean, `git rev-parse HEAD` equal to `headRefOid`: `spry.py check --base
+     origin/<main>`, then `spry.py gate --no-pull` (a green stamp for this exact code counts). Red → stop.
+   - **Under `full`, a check that never ran is not green, and not red:** its jobs failed with no step run
+     (`gh run view <run> --json jobs -q '.jobs[] | [.name, .conclusion, (.steps | length)]'` shows `0`), or
+     the PR has no checks though the repository has CI. The gate stands in as above; green → carry `CI did
+     not run (<reason>); gate green locally` to step 6, and `--ci-local "<reason>"` to `merge-message`.
    - Never from memory: each merge looks at its own checks. CI that was down yesterday may be up.
 2. **The slice is ready:** on the PR's branch,
    `python3 spry/tool/spry.py merge-check SL-<n> --base origin/<main>`.
@@ -92,7 +89,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
        be red against the main branch it landed on. **Wait for CI on the main branch** — it runs
        the full suite there; never run it again here.
        `gh run list --branch <main> --commit $(git rev-parse HEAD) --json databaseId`, then
-       `gh run watch <id> --exit-status`. No CI on push, or CI that cannot run (step 1) → offer
+       `gh run watch <id> --exit-status`. No CI on push, `ci.mode` light or off, or CI that cannot run → offer
        the full suite once (`/spry:test-all`), and say why. Red → say so at once, and offer a bug or a revert — never
        leave it.
    - **The progress tables:** `git pull --ff-only`, then `python3 spry/tool/spry.py index --check`.
