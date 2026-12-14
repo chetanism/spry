@@ -339,6 +339,8 @@ def ci_state(project: Project, pr: str) -> tuple:
         checks = None
     if checks is None or (done.returncode != 0 and not checks and "no checks" not in (done.stderr or "")):
         return "unknown", f"gh could not read the checks: {last_line(done)}"
+    # the local gate's own status is no CI run: `head_gate` reads it apart (CH-185)
+    checks = [c for c in checks if not (isinstance(c, dict) and c.get("name") == GATE_STATUS)]
     if not checks:
         return "not-run", ("the PR has no checks though the repository has CI" if has_ci(project)
                            else "the repository has no CI")
@@ -408,6 +410,23 @@ def head_gate(project: Project, view: dict, base: str, on_branch: bool, head_her
     if gate(project, say=lambda text: say("  " + text)) != 0:
         return [("block", f"{why}, and the gate on the PR's head is red — fix it as for red CI")]
     return [("ok", f"{why}; gate green on the PR's head")]
+
+
+def gate_green_on(project: Project, sha: str) -> bool:
+    """A green gate on the commit `sha`: its `spry/gate` status, or this clone's green stamp for the code,
+    with the tree clean at `sha`."""
+    posted = gate_status(project, sha)
+    if posted and posted.get("state") == "success":
+        return True
+    if git(project.root, "rev-parse", "HEAD").stdout.strip() != sha or \
+            git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        return False
+    try:
+        stamp = json.loads(read(os.path.join(project.root, ".spry", "green")))
+    except (OSError, ValueError):
+        stamp = {}
+    code = code_fingerprint(project)
+    return bool(code) and (stamp.get("code") == code or any(g.get("code") == code for g in shared_greens(project)))
 
 
 def merge_ready(project: Project, given: str | None, say=print, wait: float | None = None) -> int:
@@ -668,6 +687,9 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
     elif not ci_local and state != "green":
         say(f"✗ checks {said} — never merge a red or pending PR; merge-ready says what to do")
         return 1
+    if mode != "full" and not gate_green_on(project, head):
+        say(f"✗ no green gate on the PR's head {head[:7]} — under ci.mode {mode} the gate is the proof: run merge-ready first")
+        return 1
     if (ci_local or mode != "full") and git(project.root, "rev-parse", "HEAD").stdout.strip() != head:
         say(f"✗ the gate stood in on this tree's HEAD, which is not the PR's head {head[:7]} — run merge-ready again")
         return 1
@@ -703,7 +725,7 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
     else:
         sha = git(project.root, "rev-parse", "HEAD").stdout.strip()
         runs: list = []
-        for _ in range(6):  # a push takes a moment to start its run
+        for _ in range(6 if mode == "full" and not ci_local else 0):  # a push takes a moment to start its run
             runs = main_runs(project, "--commit", sha)
             if runs:
                 break

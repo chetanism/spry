@@ -336,6 +336,18 @@ class MergeFlow(unittest.TestCase):
     def test_under_ci_mode_light_finish_merges_with_the_mode_in_the_trailer(self):
         self.ci_mode("light")
         code, out = self.run_tool("merge-finish", "1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("✗ no green gate on the PR's head", out, "nothing shows the gate ran")
+        self.assertFalse([c for c in self.calls if c[:2] == ("pr", "merge")])
+        self.checks.append({"name": "spry/gate", "bucket": "fail", "link": ""})
+        status = {"statuses": [{"context": "spry/gate", "state": "success"}]}
+        plain = self.gh
+        def gh(project, *args, input=None):
+            if args[:1] == ("api",) and args[1].endswith("/status"):
+                return subprocess.CompletedProcess(args, 0, json.dumps(status), "")
+            return plain(project, *args, input=input)
+        with unittest.mock.patch.object(self, "gh", gh):
+            code, out = self.run_tool("merge-finish", "1")
         self.assertEqual(code, 0, out)
         merge = [c for c in self.calls if c[:2] == ("pr", "merge")][0]
         self.assertIn("CI: ci.mode light; gate green locally at", merge[merge.index("--body") + 1])
@@ -415,6 +427,16 @@ class MergeFlow(unittest.TestCase):
         self.assertEqual(self.git("log", "-1", "--format=%s", "main", root=self.remote),
                          "chore(spry): refresh progress after #1 [skip ci]")
         self.assertIn("→ unblocked: SL-2 Slice SL-2 — the next planned slice of S-1", out)
+
+    def test_the_gate_s_own_status_is_no_ci_check(self):
+        """Under full, a PR whose CI never started is still not-run when the gate posted `spry/gate`."""
+        self.checks[:] = [{"name": "spry/gate", "bucket": "pass", "link": ""}]
+        with unittest.mock.patch.object(spry, "gh_run", self.gh):
+            self.assertEqual(spry.ci_state(spry.Project(self.root), "1")[0], "not-run")
+            self.checks.append({"name": "test", "bucket": "pass", "link": "https://x/actions/runs/7/job/1"})
+            self.checks[0]["bucket"] = "fail"
+            self.assertEqual(spry.ci_state(spry.Project(self.root), "1"), ("green", "1 check green"),
+                             "a red local gate is not red CI")
 
     def test_finish_refuses_what_ready_would(self):
         self.checks[0]["bucket"] = "fail"

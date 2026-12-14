@@ -917,6 +917,47 @@ class FloorGuard(Base):
         self.change({"src/b.test.ts": None}, "chore(spry): update to 0.126.0")
         self.assertEqual(self.found()[0], [])
 
+    def test_a_test_deleted_with_its_code_and_a_narrow_or_quoted_suppression_lowered_nothing(self):
+        self.change({"src/a.ts": None, "src/a.test.ts": None,
+                     "src/c.ts": "// oxlint-disable-next-line no-await-in-loop -- one at a time\n"
+                                 "// eslint-disable-next-line no-console\n"
+                                 "// @ts-expect-error the old shape\n"
+                                 "// the refusal is the `@ts-ignore` line\n"
+                                 "/* eslint-disable */\n"
+                                 "/* istanbul ignore next */\n"})
+        self.assertEqual(self.found()[0], [("src/c.ts", "new suppression `eslint-disable`"),
+                                           ("src/c.ts", "new suppression `istanbul ignore`")])
+
+    def test_a_moved_file_a_document_and_a_setting_moved_between_configs_lowered_nothing(self):
+        """The review's findings: a rename carries its suppression; a document may name one; a setting moved
+        into the file another extends went nowhere."""
+        self.change({"src/a.ts": "// @ts-ignore\nexport function a(x: number) { return x }\n",
+                     ".coveragerc": "[report]\nfail_under = 90\n"}, "first")
+        self.run("switch", "-q", "main")
+        self.run("merge", "-q", "--ff-only", "sl-1-a")
+        self.run("switch", "-q", "sl-1-a")
+        self.run("mv", "src/a.ts", "src/z.ts")
+        self.run("commit", "-qm", "rename")
+        self.change({"AGENTS.md": "Never add `// @ts-ignore` or a bare # noqa.\n// @ts-ignore\n",
+                     "tsconfig.json": '{\n  "extends": "./tsconfig.base.json"\n}\n',
+                     "tsconfig.base.json": '{\n  "strict": true\n}\n'})
+        self.assertEqual(self.found(), ([], []))
+        self.change({".coveragerc": None}, "no coverage floor")
+        self.assertEqual(self.found()[0], [(".coveragerc", "threshold removed: `fail_under` was 90")])
+
+    def test_allow_names_a_dotfile(self):
+        slice_doc = os.path.join(self.t.root, S, "SL-1-a.md")
+        with open(slice_doc, encoding="utf-8") as handle:
+            text = handle.read()
+        self.change({".eslintrc.json": '{\n  "no-console": "error"\n}\n'}, "first")
+        self.run("switch", "-q", "main")
+        self.run("merge", "-q", "--ff-only", "sl-1-a")
+        self.run("switch", "-q", "sl-1-a")
+        self.change({".eslintrc.json": '{\n  "no-console": "warn"\n}\n'})
+        self.assertEqual(self.found()[0], [(".eslintrc.json", "threshold lowered: `no-console` from `error` to `warn`")])
+        self.change({f"{S}/SL-1-a.md": text.replace("### Plan\n", "### Plan\n\nallow: ./.eslintrc.json no-console warns\n")})
+        self.assertEqual(self.found()[0], [])
+
     def test_a_new_or_changed_patch_counts_even_in_an_update_branch(self):
         self.change({"spry/tool/patches/1-mine.patch": "--- a\n+++ b\n"}, "chore(spry): update to 0.126.0")
         self.assertEqual(self.found()[0], [("spry/tool/patches/1-mine.patch",
@@ -929,49 +970,55 @@ class FloorGuard(Base):
 
 
 class MigrationNumbers(Base):
-    """CH-188: two migrations in one folder never share a number."""
+    """CH-188: a migration the branch adds never shares a number with another in its folder."""
 
-    def test_two_migrations_with_one_number_are_refused_and_up_and_down_are_one(self):
-        files = {**base(), "db/migrations/0001_init.sql": "x", "db/migrations/0002_loans.sql": "x",
-                 "db/migrations/000003_due.up.sql": "x", "db/migrations/000003_due.down.sql": "x",
-                 "docs/migrations/0001_how.md": "x", "other/migrations/0001_init.sql": "x"}
-        t = self.tree_files(files)
+    def branch(self, base_files, on_main=(), on_branch=()):
+        t = self.tree_files({**base(), **base_files})
         run = git_repo(t.root)
-        self.assertEqual(spry.migration_clashes(t.project()), [])
-        run("switch", "-qc", "sl-1-a")
-        with open(os.path.join(t.root, "db/migrations/0002_fines.sql"), "w", encoding="utf-8") as handle:
-            handle.write("x")
+        def add(rel):
+            path = os.path.join(t.root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("x")
+        for rel in on_main:
+            add(rel)
+        if on_main:
+            run("add", "-A")
+            run("commit", "-qm", "main moved")
+            run("switch", "-qc", "old", "HEAD~1")
+        else:
+            run("switch", "-qc", "old")
+        for rel in on_branch:
+            add(rel)
         run("add", "-A")
-        run("commit", "-qm", "fines")
-        self.assertEqual(spry.migration_clashes(t.project()),
-                         [("db/migrations/0002_loans.sql", "migrations `db/migrations/0002_fines.sql`, `db/migrations/0002_loans.sql` "
-                                                           "share the number 0002 — renumber the one this branch added")])
+        run("commit", "-qm", "branch", "--allow-empty")
+        return t
+
+    def test_a_number_the_base_or_the_branch_took_under_another_name_is_refused(self):
+        t = self.branch({"db/migrations/0001_init.sql": "x", "db/migrations/000003_due.up.sql": "x",
+                         "docs/migrations/0001_how.md": "x"},
+                        on_main=["db/migrations/0002_loans.sql"],
+                        on_branch=["db/migrations/0002_fines.sql", "db/migrations/000003_due.down.sql",
+                                   "db/migrations/0004_a.sql", "db/migrations/0004_b.sql"])
+        self.assertEqual(spry.migration_clashes(t.project(), "main"), [
+            ("db/migrations/0002_fines.sql", "`db/migrations/0002_fines.sql` takes the number 0002, which main already has "
+                                             "as `db/migrations/0002_loans.sql` — renumber it"),
+            ("db/migrations/0004_a.sql", "`db/migrations/0004_a.sql` takes the number 0004, which this branch also gives "
+                                         "`db/migrations/0004_b.sql` — renumber it"),
+            ("db/migrations/0004_b.sql", "`db/migrations/0004_b.sql` takes the number 0004, which this branch also gives "
+                                         "`db/migrations/0004_a.sql` — renumber it")])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = spry.main(["--root", t.root, "check"])
+            code = spry.main(["--root", t.root, "check", "--base", "main"])
         self.assertEqual(code, 1)
-        self.assertIn("share the number 0002", out.getvalue(), "the check command, not every check()")
+        self.assertIn("takes the number 0002", out.getvalue())
 
-    def test_with_base_a_number_the_base_took_under_another_name_is_refused_before_the_merge(self):
-        t = self.tree_files({**base(), "db/migrate/20261201000000_init.rb": "x"})
-        run = git_repo(t.root)
-        run("switch", "-qc", "sl-1-a")
-        os.makedirs(os.path.join(t.root, "db/migrate"), exist_ok=True)
-        with open(os.path.join(t.root, "db/migrate/20261202000000_fines.rb"), "w", encoding="utf-8") as handle:
-            handle.write("x")
-        run("add", "-A")
-        run("commit", "-qm", "fines")
-        run("switch", "-q", "main")
-        with open(os.path.join(t.root, "db/migrate/20261202000000_loans.rb"), "w", encoding="utf-8") as handle:
-            handle.write("x")
-        run("add", "-A")
-        run("commit", "-qm", "loans")
-        run("switch", "-q", "sl-1-a")
-        self.assertEqual(spry.migration_clashes(t.project()), [], "the branch alone has no clash")
-        self.assertEqual(spry.migration_clashes(t.project(), "main"),
-                         [("db/migrate/20261202000000_fines.rb", "`db/migrate/20261202000000_fines.rb` takes the number "
-                                                                 "20261202000000, which main already has as "
-                                                                 "`db/migrate/20261202000000_loans.rb` — renumber it")])
+    def test_a_pair_already_on_the_base_and_laravel_s_dates_are_no_clash(self):
+        t = self.branch({"app/migrations/0004_add_x.py": "x", "app/migrations/0004_add_y.py": "x",
+                         "database/migrations/2024_01_01_000000_create_users_table.php": "x"},
+                        on_branch=["database/migrations/2024_03_02_101500_create_loans_table.php",
+                                   "app/migrations/0005_merge.py"])
+        self.assertEqual(spry.migration_clashes(t.project(), "main"), [])
 
 if __name__ == "__main__":
     unittest.main()

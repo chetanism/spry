@@ -49,6 +49,8 @@ STACK_MODULES.append(StackModule(
     skip_lines=(r"@pytest\.mark\.(?:skip|xfail)", r"@unittest\.skip", r"\bpytest\.skip\("),
     suppressions=(r"#\s*noqa\b", r"#\s*type:\s*ignore\b", r"#\s*pragma:\s*no\s*cover\b", r"#\s*pylint:\s*disable\b",
                   r"#\s*(?:mypy|pyright):\s*ignore\b"),
+    reasoned=(r"#\s*noqa:\s*[A-Z]+\d+", r"#\s*type:\s*ignore\[[\w-]+", r"#\s*pylint:\s*disable=[\w-]+",
+              r"#\s*pyright:\s*ignore\[[\w-]+"),
     floor_files=(r"pyproject\.toml", r"setup\.cfg", r"\.coveragerc", r"mypy\.ini", r"\.?ruff\.toml", r"\.flake8",
                  r"tox\.ini", r"pytest\.ini"),
     dependencies=lambda name, text: py_dependencies(name, text),

@@ -1073,7 +1073,7 @@ def loosened_warnings(project: Project, base: str):
 # A migration's number and name, from the file or folder under a `migrations` or `migrate` folder:
 # `0042_add_due.sql`, `20261210182637_a_void.sql`, `000001_init.up.sql` (its `.down.sql` is the same
 # migration), Diesel's `2024-01-01-000000_create_users/`.
-MIGRATION_NAME = re.compile(r"^(\d+(?:-\d+)*)_([^.]+)")
+MIGRATION_NAME = re.compile(r"^(\d+(?:[-_]\d+)*)_((?=[A-Za-z0-9]*[A-Za-z])[^.]+)")   # Laravel: 2024_01_01_000000_x
 MIGRATION_FOLDER = re.compile(r"(?:^|/)(?:migrations|migrate)/([^/]+)")
 
 
@@ -1092,29 +1092,30 @@ def migration_entries(paths) -> dict:
     return out
 
 
-def migration_clashes(project: Project, base: str | None = None) -> list:
-    """[(path, message)]: two migrations in one folder that share a number — merged from two branches,
-    the runner refuses to load, or runs one and skips the other. With `base`, also a migration the
-    branch added whose number the base already has under another name, before the merge shows it."""
+def migration_clashes(project: Project, base: str) -> list:
+    """[(path, message)]: a migration the branch added that shares its number with another in the same
+    folder — the base's, or another the branch added. Merged, the runner refuses to load, or runs one
+    and skips the other. Only what the branch brings: a pair already on the base (Django keeps both
+    after `makemigrations --merge`) is history, and renaming an applied migration is not a fix."""
     done = git(project.root, "ls-files")
-    if done.returncode != 0:
+    theirs_done = git(project.root, "ls-tree", "-r", "--name-only", base, "--", ".")
+    if done.returncode != 0 or theirs_done.returncode != 0:
         return []
-    mine = migration_entries(done.stdout.split("\n"))
+    prefix = git(project.root, "rev-parse", "--show-prefix").stdout.strip()
+    theirs_paths = {p[len(prefix):] if prefix and p.startswith(prefix) else p for p in theirs_done.stdout.split("\n")}
+    mine, theirs = migration_entries(done.stdout.split("\n")), migration_entries(theirs_paths)
     out = []
-    for (folder, number), names in sorted(mine.items()):
-        if len(names) > 1:
-            entries = sorted(names.values())
-            out.append((entries[-1], f"migrations {', '.join(f'`{e}`' for e in entries)} share the number {number} — "
-                                     "renumber the one this branch added"))
-    if base:
-        theirs = migration_entries(git(project.root, "ls-tree", "-r", "--name-only", base).stdout.split("\n"))
-        for key, names in sorted(mine.items()):
-            taken = theirs.get(key, {})
-            for name, entry in sorted(names.items()):
-                others = [e for n, e in taken.items() if n != name]
-                if others and name not in taken and len(names) == 1:
-                    out.append((entry, f"`{entry}` takes the number {key[1]}, which {base} already has as "
-                                       f"`{others[0]}` — renumber it"))
+    for key, names in sorted(mine.items()):
+        # by name, the base's first: an `.up` and a `.down` of one name are one migration
+        everyone = sorted({**names, **theirs.get(key, {})}.items(), key=lambda kv: (kv[1] not in theirs_paths, kv[1]))
+        for name, entry in sorted(names.items()):
+            if name in theirs.get(key, {}):
+                continue
+            other = next((e for n, e in everyone if n != name), None)
+            if other:
+                out.append((entry, f"`{entry}` takes the number {key[1]}, which "
+                                   + (f"{base} already has as `{other}`" if other in theirs_paths
+                                      else f"this branch also gives `{other}`") + " — renumber it"))
     return out
 
 
@@ -1156,47 +1157,48 @@ def floor_allows(item) -> list:
     """[(path or glob, what)] from the work order's `allow: <file> <what>` lines, one under a step."""
     if item is None:
         return []
-    return [(m.group(1).strip("./") or m.group(1), m.group(2).strip()) for line in item.text.split("\n")
+    return [(re.sub(r"^\./", "", m.group(1)).rstrip("/"), m.group(2).strip()) for line in item.text.split("\n")
             for m in [FLOOR_ALLOW.match(line)] if m]
 
 
-def floor_breaches(project: Project, base: str) -> tuple:
+def floor_breaches(project: Project, base: str, head: str = "HEAD", item="here") -> tuple:
     """([(path, line, what)], [(path, line, what, allowed by)]) — the floors the branch lowered against
     `base`, from the diff alone: a new suppression, a test file deleted or left with no assertion, a
     threshold lowered in a checker's config, a new or changed patch to spry's tool. A line the same
     diff removes elsewhere only moved. Let through: what the work order names in `allow:`; migrations;
     in a `chore(spry): update` branch, all but a patch; in a tidy or test-review task's slice, the
     tests it deletes or empties."""
-    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip()
+    fork = git(project.root, "merge-base", base, head).stdout.strip()
     if not fork:
         return [], []
     found = []
-    item = slice_here(project)
-    subjects = git(project.root, "log", "--format=%s", f"{fork}..HEAD").stdout.split("\n")
+    item = slice_here(project) if item == "here" else item
+    subjects = git(project.root, "log", "--format=%s", f"{fork}..{head}").stdout.split("\n")
     update = any(s.startswith("chore(spry): update") for s in subjects)
     tidy = bool(item and item.parent and item.parent.type == "task"
                 and str(item.parent.fm.get("tidy", "")).strip() in TIDY_KINDS + ("test-review",))
     migrations = [glob_regex(g) for g in MIGRATION_DIRS]
     tests = project._test_globs()
-    status = git(project.root, "diff", "--name-status", "-M", f"{fork}..HEAD")
-    for row in status.stdout.split("\n"):
-        cells = row.split("\t")
-        if len(cells) < 2:
-            continue
-        kind, path = cells[0][:1], cells[-1]
+    status = git(project.root, "diff", "--name-status", "-M", "--relative", f"{fork}..{head}")
+    rows = [(cells[0][:1], cells[-1]) for cells in (row.split("\t") for row in status.stdout.split("\n")) if len(cells) >= 2]
+    gone = {posixpath.splitext(path)[0] for kind, path in rows if kind == "D"}
+    for kind, path in rows:
         if path.startswith(FLOOR_PATCHES) and path.endswith(".patch") and kind in "AMR":
             found.append((path, 1, "a new or changed patch to spry's tool — a patch can change a check", True))
-        elif kind == "D" and any(g.match(path) for g in tests) and not path.startswith("spry/"):
+        elif kind == "D" and any(g.match(path) for g in tests) and not path.startswith("spry/") \
+                and floor_subject(path) not in gone:   # a test whose code went with it lowered nothing
             found.append((path, 1, "test file deleted", False))
-    diff = git(project.root, "diff", "--relative", "-U0", "--no-renames", f"{fork}..HEAD", "--", ".", ":(exclude)spry")
+    diff = git(project.root, "diff", "--relative", "-U0", "--no-renames", f"{fork}..{head}", "--", ".", ":(exclude)spry")
     removed, added, current, at = {}, [], None, 0
     for line in diff.stdout.split("\n"):
-        if line.startswith("+++ "):
-            current = line[6:] if line.startswith("+++ b/") else None
+        if line.startswith("--- "):   # a deleted or renamed file keeps its old path: what it held moved or went
+            current = line[6:] if line.startswith("--- a/") else None
+        elif line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else current
         elif line.startswith("@@"):
             hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", line)
             at = int(hunk.group(1)) if hunk else 0
-        elif current is None or line.startswith(("--- ", "diff ", "index ")):
+        elif current is None or line.startswith(("diff ", "index ")):
             continue
         elif line.startswith("-"):
             removed.setdefault(current, []).append(line[1:])
@@ -1206,36 +1208,45 @@ def floor_breaches(project: Project, base: str) -> tuple:
     # a suppression the diff also removes, in any file, only moved
     moved = collections.Counter(unspaced(hit.group(0)) for lines in removed.values() for t in lines
                                 for hit in [SUPPRESSION_LINE.search(t) if SUPPRESSION_LINE.pattern else None] if hit)
+    quiet = [glob_regex(g) for g in (project.config.get("checks") or {}).get("docs", DEFAULT_DOCS)
+             + (project.config.get("checks") or {}).get("generated", [])]
     by_file: dict = {}
     for path, at, text in added:
         by_file.setdefault(path, []).append((at, text))
+        if any(g.match(path) for g in quiet):   # a document may name a suppression; a generated file is not written
+            continue
         hit = SUPPRESSION_LINE.search(text) if SUPPRESSION_LINE.pattern else None
+        if hit and ((REASONED_LINE.pattern and REASONED_LINE.search(text))
+                    or text[max(0, hit.start() - 1):hit.start()] in ("`", "'", '"')):
+            hit = None   # a narrow exception, the linter's own record — or a mention of one, quoted
         if hit and moved[unspaced(hit.group(0))] > 0:
             moved[unspaced(hit.group(0))] -= 1
         elif hit:
             found.append((path, at, f"new suppression `{hit.group(0).strip()}`", False))
-    for path in sorted(set(by_file) | set(removed)):
-        if not FLOOR_FILE.pattern or not FLOOR_FILE.match(posixpath.basename(path)):
-            continue
-        old = {}
+    # A setting is matched by its key across every checker config the diff touches: moved from
+    # `tsconfig.json` into the `tsconfig.base.json` it extends, it went nowhere.
+    floor_paths = sorted(p for p in set(by_file) | set(removed) if FLOOR_FILE.pattern and FLOOR_FILE.match(posixpath.basename(p)))
+    old: dict = {}
+    for path in floor_paths:
         for text in removed.get(path, []):
             setting = FLOOR_SETTING.match(text)
             if setting and floor_value(setting.group(2)) is not None:
-                old.setdefault(setting.group(1), floor_value(setting.group(2)))
+                old.setdefault(setting.group(1), (path, floor_value(setting.group(2))))
+    for path in floor_paths:
         for at, text in by_file.get(path, []):
             setting = FLOOR_SETTING.match(text)
             if not setting or setting.group(1) not in old:
                 continue
-            was, now = old.pop(setting.group(1)), floor_value(setting.group(2))
+            was, now = old.pop(setting.group(1))[1], floor_value(setting.group(2))
             if now is not None and floor_lowered(setting.group(1), was, now):
                 found.append((path, at, f"threshold lowered: `{setting.group(1)}` from {floor_said(was)} to {floor_said(now)}", False))
-        for key, was in old.items():   # a setting removed outright falls to the checker's default
-            if floor_lowered(key, was, False if isinstance(was, bool) else 0.0 if isinstance(was, float) else "off"):
-                found.append((path, 1, f"threshold removed: `{key}` was {floor_said(was)}", False))
+    for key, (path, was) in old.items():   # a setting removed outright falls to the checker's default
+        if floor_lowered(key, was, False if isinstance(was, bool) else 0.0 if isinstance(was, float) else "off"):
+            found.append((path, 1, f"threshold removed: `{key}` was {floor_said(was)}", False))
     for path in sorted(p for p in set(by_file) | set(removed) if any(g.match(p) for g in tests)):
         if removed.get(path) and any(ASSERTION_LINE.search(t) for t in removed[path]):
-            before = git(project.root, "show", f"{fork}:{path}")
-            after = git(project.root, "show", f"HEAD:{path}")
+            before = git(project.root, "show", f"{fork}:./{path}")
+            after = git(project.root, "show", f"{head}:./{path}")
             if (before.returncode == 0 and after.returncode == 0 and ASSERTION_LINE.search(before.stdout)
                     and not ASSERTION_LINE.search(after.stdout)):
                 found.append((path, 1, "test file left with no assertion", False))
@@ -1250,6 +1261,15 @@ def floor_breaches(project: Project, base: str) -> tuple:
         else:
             refused.append((path, at, what))
     return refused, allowed
+
+
+def floor_subject(path: str) -> str:
+    """The file a test file is named for, without its extension: `src/a.test.ts` → `src/a`,
+    `pkg/a_test.go` → `pkg/a`, `tests/test_a.py` → `tests/a`."""
+    stem = posixpath.splitext(path)[0]
+    folder, name = posixpath.split(stem)
+    name = re.sub(r"(?:[._-](?:test|spec|integration))+$", "", re.sub(r"^test_", "", name))
+    return posixpath.join(folder, name)
 
 
 def floor_said(value) -> str:
@@ -1292,9 +1312,8 @@ def cmd_check(project, args) -> int:
         loosened_warnings(project, args.base)
         tidy_warnings(project, args.base)
         floor_guard(project, args.base, log=True)
-    # Here, not in `check()`: a git call the gate and the hooks need not pay for. CI runs this command.
-    for path, message in migration_clashes(project, args.base):
-        project.problem(os.path.join(project.root, path), 1, message)
+        for path, message in migration_clashes(project, args.base):   # not in `check()`: a git call the gate need not pay
+            project.problem(os.path.join(project.root, path), 1, message)
     problems = check(project)
     for p in problems:
         print(p)

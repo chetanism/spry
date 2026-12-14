@@ -192,19 +192,24 @@ spry/
   no test cites now. A line added back elsewhere in the diff, every space aside, only moved. No field
   clears it, `criteria_approved_by:` included: a person reads the lines at the merge. In one
   project it marked 29 of 72 merged slices, nearly all restyles changing an expected class name.
-- **The floor guard** (CH-183) refuses, in `check --base`, what falsify cannot see: a new
-  suppression (each stack module names its own — `@ts-ignore`, `eslint-disable`, `# noqa`,
-  `//nolint`, `#[allow(`, `rubocop:disable` …; one the diff removes elsewhere only moved), a test
-  file deleted or left with no assertion, a threshold lowered in a checker's own config file (a
+- **The floor guard** (CH-183) refuses, in `check --base`, what falsify cannot see: a new blanket
+  suppression (each stack module names its own — `@ts-ignore`, a file-wide `eslint-disable` with no
+  reason, a bare `# noqa` or `//nolint`) and any coverage or mutation ignore (`istanbul ignore`,
+  `Stryker disable`, `pragma: no cover`). A narrow one — one line and its rule named, as
+  `oxlint-disable-next-line no-await-in-loop -- why`, `# noqa: E501`, `@ts-expect-error` — is the
+  linter's own record and passes, as does one the diff removes elsewhere or only quotes: refusing
+  every suppression would have stopped 94 of 238 connect slices and 102 of 405 in pulse-v2; this
+  rule stopped 1 and 2. Also a test file deleted (not renamed, nor gone with its code) or left with no assertion, a threshold lowered in a checker's own config file (a
   coverage number down, a strict switch false, a rule's severity cut from `error`; the files by
   stack), and a new or changed `spry/tool/patches/` file. It reads only the diff, so it costs seconds
   and needs no baseline. Let through: a line under the step, `allow: <file> <what>`; migrations; a
   `chore(spry): update` branch, except a patch; the tests a tidy or test-review task's slice deletes
   or empties. CI finds the slice from `GITHUB_HEAD_REF`; `merge-ready` runs it too; each run that
   finds something is logged, and `pace` counts them (*Floor guard*).
-- **Migration numbers** (CH-188): `check` refuses two migrations in one folder (`migrations/`,
-  `migrate/`) that share a number — `.up` and `.down` of one name are one — and with `--base`, a
-  migration the branch added whose number the base has under another name.
+- **Migration numbers** (CH-188): `check --base` refuses a migration the branch adds (under
+  `migrations/` or `migrate/`) whose number another in its folder has under another name — the
+  base's or the branch's. `.up` and `.down` of one name are one; a pair already on the base is never
+  refused. Not in every `check`: a git call the gate and the hooks need not pay for.
 
 ## 7. Audience and tone
 
@@ -541,8 +546,9 @@ first so a slow one never runs only to be thrown away by a lint error.
   into, never replaced. Slice close pushes twice: once for the review, once at its end.
 - **`spry/gate`** (CH-185): a full gate on a clean tree whose commit is on GitHub posts its result
   as that commit status through `gh api` — no minutes, shown on the PR. `merge-ready` takes a green
-  one on the PR's head as the gate, so a closer on another machine does not run it again. A status
-  is a record, not a lock.
+  one on the PR's head as the gate, so a closer on another machine does not run it again; `publish
+  ready` posts it after the close's push, and `merge-finish` under light or off refuses without it or
+  a local green stamp. It is not a CI check: `ci_state` leaves it out. A status is a record, not a lock.
 - `spry tests --slowest` reads JUnit XML and names the slowest tests.
 - `test-all` runs the whole suite on demand, part by part (`tests.parts`), starting the local
   services (`stack`) only when they are down and stopping only what it started. Report only.
@@ -1329,7 +1335,7 @@ set, its value, its default when it differs, and what it means.
 
 | Command | Does |
 |---|---|
-| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, migrations sharing a number; with `--base`, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
+| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides; with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
 | `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
 | `status [--level]` | roll-up from §6 |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |

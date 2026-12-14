@@ -13,6 +13,7 @@ STACK_MODULES.append(StackModule(
     failed=(r"\s*--- FAIL: ",),
     skip_lines=(r"\bt\.Skip\w*\(",),
     suppressions=(r"//\s*nolint\b", r"//\s*lint:ignore\b"),
+    reasoned=(r"//\s*nolint:[\w,-]+", r"//\s*lint:ignore\s+\w+"),
     floor_files=(r"\.golangci\.(?:ya?ml|toml|json)",),
     public_lines=(r"^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)", r"^type\s+([A-Z]\w*)"),
     dependencies=lambda name, text: go_dependencies(name, text),

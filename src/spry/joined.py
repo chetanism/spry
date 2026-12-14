@@ -37,6 +37,8 @@ ASSERTION_LINE = stack_regex("ASSERTION_LINE", "assertions", (r"\bassert\w*\b", 
 SKIP_LINE = stack_regex("SKIP_LINE", "skip_lines")
 # The floor guard (CH-183): a comment that switches a checker off, added, is a lowered floor …
 SUPPRESSION_LINE = stack_regex("SUPPRESSION_LINE", "suppressions")
+# … unless it names its rule and says why — where the tool has no way to say why, names its code.
+REASONED_LINE = stack_regex("REASONED_LINE", "reasoned")
 # … and so is a threshold lowered in one of these files, by name.
 FLOOR_FILE = stack_regex("FLOOR_FILE", "floor_files", whole=True)
 # Light (CH-186): a public declaration, its name in the first group.

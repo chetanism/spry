@@ -122,6 +122,8 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
     commit_docs(project, [p for p in tree_changes(project) if p == rel or p.startswith("spry/")],
                 f"docs(slice): {slice_id} close summary\n\nSlice: {slice_id}", say)
     push_branch(project, branch, say)
+    # The gate ran with the slice file changed, so it could not post; the commit added only documents.
+    post_gate_status(project, 0, {"skipped": "stamp"}, 0, lambda text: say("  " + text))
     refresh_body(pr, base)
     done = gh_run(project, "pr", "ready", pr)
     if done.returncode != 0:
