@@ -762,7 +762,9 @@ Expected on new slices — estimates, to be replaced by the pace columns:
 
 - **A machine-wide queue, on by default.** Slots are set from CPU and memory; every gate runs in
   the background and reports once.
-- **A long check yields to a short one, between steps.** A run is never paused mid-step: it still
+- **A long check yields to a short one, between steps — not built (0.124.0 as built).** The `long`
+  slot rule already keeps a slot for short runs, and lock waits were under 1% of the pilots' time.
+  The rule as planned: a run is never paused mid-step: it still
   holds its database, ports and processes. Between two steps (falsify's controls, the gate's parts)
   nothing is held, so the holder looks at the queue. If a waiting run is expected to take under about
   10 minutes (its usual time from `pace`, or the gate's `expected`), the holder steps aside, lets it
@@ -1351,7 +1353,7 @@ of every session. Line counts after release 8 are estimates.
 | 2b | **Context** | nine skills a person starts made user-invoked, 19 left model-started (§3 *Skills and process files*, from the count of 2026-12-10); `retro` cut, offered alone since `chat.md` names it | description tokens a session (~1,030 → ~640); the model's starts of the 19 unchanged |
 | 3 | **Split the tool** | AGENTS.md "one file shipped" first; modules + build; one config schema; `main` as a dispatch table; a snapshot of every command's arguments and the example's output, unchanged by the split; the test suite split per module and run in parallel; a Windows run of the tool's tests; the duplicate functions merged; the built file marking where each module starts (`# module: gate.py`), which 3b reads; nothing else changes, every test green | not by `pace`: a control expecting no change; test time; size of later diffs |
 | 3b | **Patches a project carries** | `patch save` and `patch apply`, `tool.stock` and `tool.patched` in config, `check` failing on an unsaved edit, `/spry:update` merging each patch with `git merge-file` and giving each a verdict, the `PATCHES` line so hooks run the patched tool, the tool saying it is patched (`--version`, `status`, `check`, `vendor --diff`, contribute issues, pace shares), a patch that changes a check named; the never-edit text replaced in its six places and DESIGN §3 and §19, `updating.md` with no line added — offered alone, *skip*: the project's copy of `updating.md` keeps the old line, and an edit to the tool is still overwritten | not by `pace`, since no slice changes: tests across two real release files (applies, held, partly held, conflict, shallow clone, unsaved edit); a patch made at 3b merges at 4a or stops on its conflict, none lost without a word |
-| 4a | **Gates** | queue on by default with background gates, reading and writing 0.113.0's `.spry/runs/` files, so `runs` and the status line show a run's place in the queue, when it starts and who holds each slot, and `gate --fast` waiting for a slot shows (#91); a long check yields between steps to a short run waiting, at most once every 15–30 minutes, then goes next; mend lint; refuse reruns; `falsify run` and the full gate pull in the main branch first when it changed the slice's files; the first failing run's log kept; `status`'s upkeep line saying when `test-all` last ran | full gates with tests a slice (→ 1); gates after a rebase; quiet retries; how far the gate's `expected` time was off; how long short runs waited behind long ones, and what yields cost |
+| 4a | **Gates** | queue on by default with background gates, reading and writing 0.113.0's `.spry/runs/` files, so `runs` and the status line show a run's place in the queue, when it starts and who holds each slot, and `gate --fast` waiting for a slot shows (#91); (a long check yielding between steps to a short run was planned here, then not built: see 0.124.0 as built); mend lint; refuse reruns; `falsify run` and the full gate pull in the main branch first when it changed the slice's files; the first failing run's log kept; `status`'s upkeep line saying when `test-all` last ran | full gates with tests a slice (→ 1); gates after a rebase; quiet retries; how far the gate's `expected` time was off; how long short runs waited behind long ones, and what yields cost |
 | 4b | **CI and config** | `spry/gate` status; `ci.mode`, merged into an adopted project's own workflow; the floor guard, a new or changed `spry/tool/patches/` file counted as a lowered floor, update PRs included; `light.never` tested on the diff's content (a new dependency, a deleted column, a changed contract); the `hooks.*` booleans as one list, migrated in both projects' config; `spry config --explain`, refusing only keys spry never had; migration-number uniqueness as a stack check | CI minutes; suppressions and deleted tests caught |
 | 5a | **Review** | the `### Choices taken` section in the plugin's slice template, merged into both projects' copies, which already have it; design review always, `slices.design_review` removed from both projects' config by migration; Nits collapsed; one reviewer up to N steps; one fix wave; the choices taken alone, listed in the merge ask; the `pace` skill trimmed | review spend; Blockers found |
 | 5b | **Proof** | one baseline file for every ratchet, its migration moving today's `checks.fast` ceilings and `.jscpd-baseline.json` in; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar; `What must keep working` in bugs with pin before change in slices, and design review asking where each new guard lives | falsify hours; survivors → tests; falsify seconds a control; tests lost |
@@ -1767,6 +1769,43 @@ contribution #126.
 - **For the pilots:** pulse-v2 turns A on only after dropping `&& pnpm test:statements` from
   `scripts/keep-first-run.ts` (to `tests.always`); until then the gate says why and keeps today's retry.
 - **Next:** 4a, with #91's second half; C after its re-measure.
+
+### Release 4a (0.124.0), gates, as built
+
+#130, shipped 2026-12-14, once both pilots had run about 15 slices on 0.119.0 or later (connect 15,
+pulse-v2 23). The baseline, `pace --compare` at each project's 0.119.0 commit, 15 and 20 slices a
+side: full gates after a rebase 0.13 (connect) and 0.45 (pulse-v2) a slice, repeated on unchanged
+code 0.13 and 0.15, quiet retries 0.13 and 0.30; lock waits 2h26 and 1h56 over all slices since
+November, flagged on one slice each.
+
+| Entry | What |
+|---|---|
+| CH-175 | offered: `checks.lock` defaults to `{"slots": "auto", "long": 15}`; `machine_slots` gives one slot for every 4 cores and every 8 GiB, the fewer, 1 to 4 (`GlobalMemoryStatusEx` on Windows, `sysconf` elsewhere); a `lock` block without `slots` sizes itself instead of taking 2; the template's `"lock": false` became the default |
+| CH-176 | offered: `pull_main` before a full `gate` and `falsify run` — fetch (60 s), rebase onto `origin/<main>` when it changed a file the branch changes (no terminal, 120 s); a conflict (`--diff-filter=U`) is undone and stops the run, any other failure is undone and goes on, a dirty tree goes on unrebased; `gate --no-pull`, which merging.md step 1 now runs; the step log's `pulled` |
+| CH-177 | offered: `.spry/gate/first.log`, the first red since the last full green on the branch; the gate's last line names it once a later run failed differently |
+| CH-178 | taken with the tool: slots go in turn — `lock_slot` skips a slot an earlier waiter may take (`queue_ahead`, `may_take`; a file without it, an older spry's, counts as the first slot only; a waiter touches its file every poll and is passed over after 15 s untouched); `queue_place` gives a waiting run's place and start; a holder records its `slot`; `waited` is 0 at a first-try slot |
+| CH-179 | taken with the tool: `lock_busy` in the `long_checks` hook — a `gate --fast` goes to the background when no slot it may take is free and unwanted by a run ahead; a fast gate never timed green may take only the first slot (#91, closed) |
+| CH-180 | taken with the tool: the upkeep line says when the whole suite last ran, in calendar days |
+
+- **Not built:** the yield between steps (#129). A run cannot be paused mid-step — it still holds its
+  database, ports and processes — and between steps the pilots' `long: 15` already keeps the second
+  slot for short runs; lock waits were under 1% of both projects' time. #101's lock per control,
+  deferred to 4a, falls with it. Built if *how long short runs waited behind long ones* rises.
+- **Already there, so not built:** mend lint (CH-131, 0.112.0); refusing a rerun on the same
+  fingerprint and the same red (0.x). Where the 0.13–0.15 repeated gates on unchanged code come
+  from was not traced in this release; nothing in 4a changes them.
+- **Review at close:** 6 Shoulds and 2 Nits, all fixed with tests — the gate standing in for CI rebasing the PR's head (now `--no-pull`); a stopped waiter
+  stalling the queue (the heartbeat); a waiter of another version or config leaving a slot idle
+  (`may_take`); the hook wrong both ways; `first.log` outliving its branch; every failed rebase read
+  as a conflict; an estimate lost to a run file with no slot; "today" meaning 24 hours.
+- **CI found two more:** the rebase needs a git identity (CI has none, so the test gives one; a
+  machine without one gets "not rebased" and goes on), and `machine_slots(8, None)` read the
+  runner's memory instead of none.
+- **Different from the plan:** the CHs share two commits (CH-180 alone, CH-175 to CH-179 together),
+  not one each. A second timed lock test runs alone after the pool.
+- **To measure on the pilots:** gates after a rebase (0.13, 0.45), `pulled` gates, lock waits and
+  place in line, now that waiting runs say it.
+- **Next:** 4b, CI and config; affected tests' C after its re-measure.
 
 ## 7. What the fresh review changed
 
