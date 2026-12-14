@@ -35,6 +35,12 @@ NOT_RUN = stack_regex("NOT_RUN", "not_run")
 ASSERTION_LINE = stack_regex("ASSERTION_LINE", "assertions", (r"\bassert\w*\b", r"\.should\b"))
 # A test switched off: a line added with one of these runs nothing.
 SKIP_LINE = stack_regex("SKIP_LINE", "skip_lines")
+# The floor guard (CH-183): a comment that switches a checker off, added, is a lowered floor …
+SUPPRESSION_LINE = stack_regex("SUPPRESSION_LINE", "suppressions")
+# … and so is a threshold lowered in one of these files, by name.
+FLOOR_FILE = stack_regex("FLOOR_FILE", "floor_files", whole=True)
+# Light (CH-186): a public declaration, its name in the first group.
+PUBLIC_LINE = stack_regex("PUBLIC_LINE", "public_lines")
 NAME_FORMAT = stack_regex("NAME_FORMAT", "name_format")
 
 # What a runner prints when a test failed — not when it broke before any test could (no database,

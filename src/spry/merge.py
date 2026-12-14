@@ -367,6 +367,7 @@ def base_check_errors(root: str, base: str) -> list:
     changed_blocks(project, base)
     id_collisions(project, base)
     step_warnings(project, base)
+    floor_guard(project, base)
     return [str(p) for p in check(project) if p.level == "error"]
 
 

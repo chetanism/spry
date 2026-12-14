@@ -626,6 +626,7 @@ STACK_FIELDS = {
     "markers": (), "skip_dirs": (), "test_files": (), "expect_files": (), "failed": (), "broken": (),
     "failing_file": (), "ran_file": (), "check_rules": (), "check_rules_last": (), "skip_lines": (),
     "not_run": (), "assertions": (), "name_format": (), "share": (), "worktree_env": {}, "pace": {},
+    "suppressions": (), "floor_files": (), "public_lines": (), "dependencies": None,
     "files": {}, "drivers": {}, "warm": {}, "hints": {}, "summaries": (), "incomplete": (), "no_tests": (),
     "borrow": None, "parallel_blocker": None, "package_dirs": None, "task_runs": None, "retry_blocker": None,
     "summary_short": None,
@@ -1199,6 +1200,17 @@ def ts_retry_blocker(project, command: str, failed: list, dirs: dict, lines: lis
     return ""
 
 
+def ts_dependencies(name: str, text: str):
+    """The packages a `package.json` depends on, every kind; None for any other file."""
+    if name != "package.json":
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return set()
+    return {dep for kind in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+            for dep in (data.get(kind) or {} if isinstance(data, dict) else {})}
+
 STACK_MODULES.append(StackModule(
     "ts", "TypeScript / Node",
     words=("vitest", "jest", "mocha", "ava", "playwright", "pnpm", "npm", "npx", "yarn", "bunx", "turbo", "tsc",
@@ -1232,6 +1244,15 @@ STACK_MODULES.append(StackModule(
     not_run=(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b", r"\bx(?:it|test|describe)\s*\("),
     # a matcher on a line of its own (`.toBe(1)` under `expect(x)`) counts too
     assertions=(r"\bexpect\s*\(", r"^\s*\.(?:not\.|resolves\.|rejects\.)*to[A-Z]\w*\s*\("),
+    # the floor guard (CH-183): a comment that switches a checker off, and the files a threshold lives in
+    suppressions=(r"@ts-(?:ignore|expect-error|nocheck)\b", r"\beslint-disable", r"\b(?:istanbul|c8|v8) ignore\b",
+                  r"\bStryker disable\b", r"\bbiome-ignore\b", r"\boxlint-disable"),
+    floor_files=(r"(?:vitest|vite|jest)\.(?:config|workspace)\.[cm]?[jt]s", r"jest\.config\.json", r"tsconfig[\w.-]*\.json",
+                 r"\.eslintrc(?:\.\w+)?", r"eslint\.config\.[cm]?[jt]s", r"stryker\.conf(?:ig)?\.\w+", r"\.(?:c8|nyc)rc(?:\.\w+)?",
+                 r"biome\.jsonc?", r"\.oxlintrc\.json"),
+    # light (CH-186): a public declaration removed or changed is a changed contract
+    public_lines=(r"^\s*export\s+(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+(\w+)",),
+    dependencies=lambda name, text: ts_dependencies(name, text),
     name_format=(r"%%", r"%[sdifjoOcp#]", r"\$#", r"\$\w+(?:\.\w+)*"),   # a table test's filled-in name
     share=("node_modules",),
     # A worktree borrows the main tree's installed dependencies, which pnpm 11 judges stale and tries to
@@ -1272,6 +1293,28 @@ PY_FILES = {
 
 # ---------------------------------------------------------------- stack: Python
 
+def py_dependencies(name: str, text: str):
+    """The packages a `pyproject.toml` or a `requirements*.txt` names; None for any other file. Read
+    by pattern, as Python 3.10 has no TOML reader."""
+    lead = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)")
+    if re.fullmatch(r"requirements[\w.-]*\.txt", name):
+        return {m.group(1).lower() for line in text.split("\n") if not line.strip().startswith(("#", "-"))
+                for m in [lead.match(line)] if m}
+    if name != "pyproject.toml":
+        return None
+    out, section = set(), ""
+    for array in re.findall(r"(?m)^\s*[\w-]*dependencies\s*=\s*\[(.*?)\]", text, re.S):
+        out |= {m.group(1).lower() for q in re.findall(r"[\"']([^\"']+)[\"']", array) for m in [lead.match(q)] if m}
+    for line in text.split("\n"):
+        head = re.match(r"^\s*\[([^]]+)\]", line)
+        if head:
+            section = head.group(1)
+        elif re.match(r"tool\.poetry\.(?:[\w.-]+\.)?dependencies$", section):
+            found = re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*=", line)
+            if found and found.group(1).lower() != "python":
+                out.add(found.group(1).lower())
+    return out
+
 STACK_MODULES.append(StackModule(
     "py", "Python",
     words=("pytest", "unittest", "ruff", "mypy", "flake8", "xdist", "testmon", "venv"),
@@ -1297,6 +1340,11 @@ STACK_MODULES.append(StackModule(
                  r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S",
                  r"\berror:.*\[([a-z][a-z0-9-]+)\]\s*$"),
     skip_lines=(r"@pytest\.mark\.(?:skip|xfail)", r"@unittest\.skip", r"\bpytest\.skip\("),
+    suppressions=(r"#\s*noqa\b", r"#\s*type:\s*ignore\b", r"#\s*pragma:\s*no\s*cover\b", r"#\s*pylint:\s*disable\b",
+                  r"#\s*(?:mypy|pyright):\s*ignore\b"),
+    floor_files=(r"pyproject\.toml", r"setup\.cfg", r"\.coveragerc", r"mypy\.ini", r"\.?ruff\.toml", r"\.flake8",
+                 r"tox\.ini", r"pytest\.ini"),
+    dependencies=lambda name, text: py_dependencies(name, text),
     not_run=(r"@pytest\.mark\.(?:skip|xfail)\b", r"@unittest\.skip"),
     share=(".venv", "venv"),
     pace={"runners": ("pytest",), "fast_tools": ("ruff", "mypy")},
@@ -1309,12 +1357,22 @@ GO_FILES = {
 
 # ---------------------------------------------------------------- stack: Go
 
+def go_dependencies(name: str, text: str):
+    """The modules a `go.mod` requires; None for any other file."""
+    if name != "go.mod":
+        return None
+    return set(re.findall(r"(?m)^\s*(?:require\s+)?([\w.~-]+\.[\w./~-]+)\s+v\d", text))
+
 STACK_MODULES.append(StackModule(
     "go", "Go",
     words=("go test", "go.mod"),
     markers=("go.mod",),
     failed=(r"\s*--- FAIL: ",),
     skip_lines=(r"\bt\.Skip\w*\(",),
+    suppressions=(r"//\s*nolint\b", r"//\s*lint:ignore\b"),
+    floor_files=(r"\.golangci\.(?:ya?ml|toml|json)",),
+    public_lines=(r"^func\s+(?:\([^)]*\)\s*)?([A-Z]\w*)", r"^type\s+([A-Z]\w*)"),
+    dependencies=lambda name, text: go_dependencies(name, text),
     not_run=(r"\bt\.Skip\(",),
     assertions=(r"\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail)\b", r"\brequire\.\w+\("),   # testing, testify's require
     pace={"test_heads": ("go",)},
@@ -1326,10 +1384,32 @@ RUST_FILES = {
 
 # ---------------------------------------------------------------- stack: Rust
 
+def rust_dependencies(name: str, text: str):
+    """The crates a `Cargo.toml` depends on, every kind; None for any other file."""
+    if name != "Cargo.toml":
+        return None
+    out, section = set(), ""
+    for line in text.split("\n"):
+        head = re.match(r"^\s*\[([^]]+)\]", line)
+        if head:
+            section = head.group(1).strip()
+            table = re.match(r"(?:.+\.)?(?:dev-|build-)?dependencies\.([\w-]+)$", section)
+            if table:
+                out.add(table.group(1))
+        elif re.match(r"(?:.+\.)?(?:dev-|build-)?dependencies$", section):
+            found = re.match(r"^\s*([\w-]+)\s*=", line)
+            if found:
+                out.add(found.group(1))
+    return out
+
 STACK_MODULES.append(StackModule(
     "rust", "Rust",
     words=("cargo", "Cargo.toml"),
     markers=("Cargo.toml",),
+    suppressions=(r"#!?\[allow\(", r"#\[cfg_attr\([^]]*\ballow\("),
+    floor_files=(r"\.?clippy\.toml", r"tarpaulin\.toml"),
+    public_lines=(r"^\s*pub\s+(?:async\s+)?(?:unsafe\s+)?(?:fn|struct|enum|trait|type|const|static)\s+(\w+)",),
+    dependencies=lambda name, text: rust_dependencies(name, text),
     failed=(r"test result: FAILED\.",),
     pace={"test_heads": ("cargo",)},
 ))
@@ -1340,10 +1420,19 @@ RUBY_FILES = {
 
 # ---------------------------------------------------------------- stack: Ruby
 
+def ruby_dependencies(name: str, text: str):
+    """The gems a `Gemfile` names; None for any other file."""
+    if name != "Gemfile":
+        return None
+    return set(re.findall(r"(?m)^\s*gem\s+[\"']([^\"']+)[\"']", text))
+
 STACK_MODULES.append(StackModule(
     "ruby", "Ruby",
     words=("rspec", "Gemfile"),
     markers=("Gemfile",),
+    suppressions=(r"\brubocop:disable\b", r":nocov:"),
+    floor_files=(r"\.rubocop\.yml", r"\.simplecov"),
+    dependencies=lambda name, text: ruby_dependencies(name, text),
     failed=(r"\d+ examples?, [1-9]\d* failures?",),
 ))
 # module: joined.py
@@ -1384,6 +1473,12 @@ NOT_RUN = stack_regex("NOT_RUN", "not_run")
 ASSERTION_LINE = stack_regex("ASSERTION_LINE", "assertions", (r"\bassert\w*\b", r"\.should\b"))
 # A test switched off: a line added with one of these runs nothing.
 SKIP_LINE = stack_regex("SKIP_LINE", "skip_lines")
+# The floor guard (CH-183): a comment that switches a checker off, added, is a lowered floor …
+SUPPRESSION_LINE = stack_regex("SUPPRESSION_LINE", "suppressions")
+# … and so is a threshold lowered in one of these files, by name.
+FLOOR_FILE = stack_regex("FLOOR_FILE", "floor_files", whole=True)
+# Light (CH-186): a public declaration, its name in the first group.
+PUBLIC_LINE = stack_regex("PUBLIC_LINE", "public_lines")
 NAME_FORMAT = stack_regex("NAME_FORMAT", "name_format")
 
 # What a runner prints when a test failed — not when it broke before any test could (no database,
@@ -3103,6 +3198,163 @@ def loosened_warnings(project: Project, base: str):
                         "warning")
 
 
+# ---------------------------------------------------------------- the floor guard (CH-183)
+
+# A threshold's key, when a smaller number is a lower floor; a switch's key, when false is a lower one;
+# and the words a rule's severity falls to.
+FLOOR_NUMBER_KEY = re.compile(r"(?i)(?:lines|branches|functions|statements|fail_under|threshold|minimum|min_coverage|"
+                              r"\bbreak\b|coverage)")
+FLOOR_SWITCH_KEY = re.compile(r"(?i)(?:strict|noImplicit|noUnchecked|noUnused|noFallthrough|exactOptional|"
+                              r"disallow|warn_unused|check_untyped|fail_on|\bfail\b)")
+FLOOR_SETTING = re.compile(r"""^\s*["']?([\w.@/-]+)["']?\s*[:=]\s*(.*?)\s*,?\s*$""")
+FLOOR_WEAKER = {"warn", "warning", "off", "ignore", "none", "info", "hint", "allow"}
+FLOOR_ALLOW = re.compile(r"^\s*(?:[-*]\s+)?allow:\s*`?([^`\s]+)`?\s*(.*)$")
+FLOOR_PATCHES = "spry/tool/patches/"
+MIGRATION_DIRS = ("**/migrations/**", "**/migrate/**")
+
+
+def floor_value(text: str):
+    """A setting's value: a number, true or false, or a lower-case word; None when it is none of these."""
+    text = text.strip().strip("\"'").strip()
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+        return float(text)
+    low = text.lower()
+    return {"true": True, "false": False}.get(low, low if re.fullmatch(r"[a-z]+", low) else None)
+
+
+def floor_lowered(key: str, old, new) -> bool:
+    if isinstance(old, bool) or isinstance(new, bool):
+        return old is True and new is not True and bool(FLOOR_SWITCH_KEY.search(key))
+    if isinstance(old, float) and isinstance(new, float):
+        return new < old and bool(FLOOR_NUMBER_KEY.search(key))
+    if isinstance(old, float) and old == 2 and new in FLOOR_WEAKER:   # a rule at 2 (error) set to off or warn
+        return True
+    return old == "error" and (new in FLOOR_WEAKER or new in (0.0, 1.0))
+
+
+def floor_allows(item) -> list:
+    """[(path or glob, what)] from the work order's `allow: <file> <what>` lines, one under a step."""
+    if item is None:
+        return []
+    return [(m.group(1).strip("./") or m.group(1), m.group(2).strip()) for line in item.text.split("\n")
+            for m in [FLOOR_ALLOW.match(line)] if m]
+
+
+def floor_breaches(project: Project, base: str) -> tuple:
+    """([(path, line, what)], [(path, line, what, allowed by)]) — the floors the branch lowered against
+    `base`, from the diff alone: a new suppression, a test file deleted or left with no assertion, a
+    threshold lowered in a checker's config, a new or changed patch to spry's tool. A line the same
+    diff removes elsewhere only moved. Let through: what the work order names in `allow:`; migrations;
+    in a `chore(spry): update` branch, all but a patch; in a tidy or test-review task's slice, the
+    tests it deletes or empties."""
+    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip()
+    if not fork:
+        return [], []
+    found = []
+    item = slice_here(project)
+    subjects = git(project.root, "log", "--format=%s", f"{fork}..HEAD").stdout.split("\n")
+    update = any(s.startswith("chore(spry): update") for s in subjects)
+    tidy = bool(item and item.parent and item.parent.type == "task"
+                and str(item.parent.fm.get("tidy", "")).strip() in TIDY_KINDS + ("test-review",))
+    migrations = [glob_regex(g) for g in MIGRATION_DIRS]
+    tests = project._test_globs()
+    status = git(project.root, "diff", "--name-status", "-M", f"{fork}..HEAD")
+    for row in status.stdout.split("\n"):
+        cells = row.split("\t")
+        if len(cells) < 2:
+            continue
+        kind, path = cells[0][:1], cells[-1]
+        if path.startswith(FLOOR_PATCHES) and path.endswith(".patch") and kind in "AMR":
+            found.append((path, 1, "a new or changed patch to spry's tool — a patch can change a check", True))
+        elif kind == "D" and any(g.match(path) for g in tests) and not path.startswith("spry/"):
+            found.append((path, 1, "test file deleted", False))
+    diff = git(project.root, "diff", "--relative", "-U0", "--no-renames", f"{fork}..HEAD", "--", ".", ":(exclude)spry")
+    removed, added, current, at = {}, [], None, 0
+    for line in diff.stdout.split("\n"):
+        if line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("@@"):
+            hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", line)
+            at = int(hunk.group(1)) if hunk else 0
+        elif current is None or line.startswith(("--- ", "diff ", "index ")):
+            continue
+        elif line.startswith("-"):
+            removed.setdefault(current, []).append(line[1:])
+        elif line.startswith("+"):
+            added.append((current, at, line[1:]))
+            at += 1
+    # a suppression the diff also removes, in any file, only moved
+    moved = collections.Counter(unspaced(hit.group(0)) for lines in removed.values() for t in lines
+                                for hit in [SUPPRESSION_LINE.search(t) if SUPPRESSION_LINE.pattern else None] if hit)
+    by_file: dict = {}
+    for path, at, text in added:
+        by_file.setdefault(path, []).append((at, text))
+        hit = SUPPRESSION_LINE.search(text) if SUPPRESSION_LINE.pattern else None
+        if hit and moved[unspaced(hit.group(0))] > 0:
+            moved[unspaced(hit.group(0))] -= 1
+        elif hit:
+            found.append((path, at, f"new suppression `{hit.group(0).strip()}`", False))
+    for path in sorted(set(by_file) | set(removed)):
+        if not FLOOR_FILE.pattern or not FLOOR_FILE.match(posixpath.basename(path)):
+            continue
+        old = {}
+        for text in removed.get(path, []):
+            setting = FLOOR_SETTING.match(text)
+            if setting and floor_value(setting.group(2)) is not None:
+                old.setdefault(setting.group(1), floor_value(setting.group(2)))
+        for at, text in by_file.get(path, []):
+            setting = FLOOR_SETTING.match(text)
+            if not setting or setting.group(1) not in old:
+                continue
+            was, now = old.pop(setting.group(1)), floor_value(setting.group(2))
+            if now is not None and floor_lowered(setting.group(1), was, now):
+                found.append((path, at, f"threshold lowered: `{setting.group(1)}` from {floor_said(was)} to {floor_said(now)}", False))
+        for key, was in old.items():   # a setting removed outright falls to the checker's default
+            if floor_lowered(key, was, False if isinstance(was, bool) else 0.0 if isinstance(was, float) else "off"):
+                found.append((path, 1, f"threshold removed: `{key}` was {floor_said(was)}", False))
+    for path in sorted(p for p in set(by_file) | set(removed) if any(g.match(p) for g in tests)):
+        if removed.get(path) and any(ASSERTION_LINE.search(t) for t in removed[path]):
+            before = git(project.root, "show", f"{fork}:{path}")
+            after = git(project.root, "show", f"HEAD:{path}")
+            if (before.returncode == 0 and after.returncode == 0 and ASSERTION_LINE.search(before.stdout)
+                    and not ASSERTION_LINE.search(after.stdout)):
+                found.append((path, 1, "test file left with no assertion", False))
+    allows, refused, allowed = floor_allows(item), [], []
+    for path, at, what, patch in found:
+        named = next((f"`allow: {p}`" for p, _w in allows if p == path or glob_regex(p).match(path)), None)
+        why = (named or ("a migration" if not patch and any(g.match(path) for g in migrations) else None)
+               or ("a `chore(spry): update` branch" if update and not patch else None)
+               or (f"a {item.parent.fm.get('tidy')} task's slice" if tidy and what.startswith("test file") else None))
+        if why:
+            allowed.append((path, at, what, why))
+        else:
+            refused.append((path, at, what))
+    return refused, allowed
+
+
+def floor_said(value) -> str:
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, float):
+        return f"{value:g}"
+    return f"`{value}`"
+
+
+def floor_guard(project: Project, base: str, log: bool = False) -> None:
+    """`check --base`: an error for each floor the branch lowered, a warning for each the work order or
+    the branch's kind lets through. Logged for `pace` when anything was found."""
+    refused, allowed = floor_breaches(project, base)
+    for path, at, what in refused:
+        project.problem(os.path.join(project.root, path), at,
+                        f"{what} since {base} — the floor guard refuses it: fix it, or name it in the work order "
+                        f"as `allow: {path} <what>` under its step")
+    for path, at, what, why in allowed:
+        project.problem(os.path.join(project.root, path), at, f"{what} since {base} — let through: {why}", "warning")
+    if log and (refused or allowed):
+        pace_log(project, "floor", 0, refused=len(refused), allowed=len(allowed),
+                 kinds=sorted({re.sub(r"[:`].*", "", w).strip() for _p, _a, w in refused}))
+
+
 # ---------------------------------------------------------------- commands
 
 def args_check(p):
@@ -3119,6 +3371,7 @@ def cmd_check(project, args) -> int:
         step_warnings(project, args.base)
         loosened_warnings(project, args.base)
         tidy_warnings(project, args.base)
+        floor_guard(project, args.base, log=True)
     problems = check(project)
     for p in problems:
         print(p)
@@ -10404,8 +10657,11 @@ def tidy_kind(project: Project, item: Item | None):
 
 
 def slice_here(project: Project) -> Item | None:
-    """The slice this branch builds, when one names it."""
+    """The slice this branch builds, when one names it. In a pull request's CI the checkout is the
+    merge commit, on no branch: GitHub names the PR's branch in `GITHUB_HEAD_REF`."""
     branch = current_branch(project)
+    if branch in ("", "HEAD") and os.environ.get("GITHUB_HEAD_REF"):
+        branch = os.environ["GITHUB_HEAD_REF"]
     if not branch or branch in ("HEAD", main_branch(project)):
         return None
     found = [s for s in project.of_type("slice") if branch in (branch_of(s), slice_branch(s))]
@@ -12331,6 +12587,7 @@ def base_check_errors(root: str, base: str) -> list:
     changed_blocks(project, base)
     id_collisions(project, base)
     step_warnings(project, base)
+    floor_guard(project, base)
     return [str(p) for p in check(project) if p.level == "error"]
 
 
@@ -16302,6 +16559,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                     if kinds.get(k, 0) >= 1:
                         rows.append(f"| {PACE_LABEL[k]} | {pace_time(kinds[k])} | {pace_share(kinds[k], total)} |")
     rows += pace_returned(chosen, conf["weights"])
+    rows += pace_floor(project, chosen)
     changes = [compare] if compare else pace_merged(chosen, [c for c in pace_changes(project) if chosen[0]["first"] < c[0] < chosen[-1]["last"]])
     if not compare:   # the newest few, and every spry update however busy the day around it
         changes = [c for n, c in enumerate(changes) if n >= len(changes) - PACE_CHANGES_SHOWN or PACE_UPDATE + ":" in c[1]]
@@ -16484,8 +16742,25 @@ def pace_rescued(chosen: list) -> list:
     return rows
 
 
-PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "By size", "By level",
+PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "Floor guard", "By size", "By level",
                 "Before and after each change")
+
+
+def pace_floor(project: Project, chosen: list) -> list:
+    """What the floor guard (CH-183) refused and let through while the chosen slices were built, from
+    each `check --base` that found something — what falsify cannot see: suppressions, tests deleted or
+    emptied, thresholds lowered, patches."""
+    if not chosen:
+        return []
+    start, end = min(s["first"] for s in chosen), max(s["last"] for s in chosen)
+    rows = [r for r in pace_steps(project) if r.get("command") == "floor" and start <= (r.get("at") or 0) <= end + DAY]
+    if not rows:
+        return []
+    kinds = collections.Counter(k for r in rows for k in r.get("kinds") or [])
+    return ["", "## Floor guard", "",
+            f"{sum(r.get('refused', 0) for r in rows)} refused and {sum(r.get('allowed', 0) for r in rows)} let through, "
+            f"in {len(rows)} `check --base` runs" + (": " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()) if kinds else "")
+            + ". A refusal counts again each time `check --base` finds it.", ""]
 
 
 def pace_returned(chosen: list, weights: dict) -> list:

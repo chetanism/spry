@@ -818,5 +818,20 @@ class Pace(Base):
             self.assertEqual(handle.read(), page, "the whole page is still written")
 
 
+
+class PaceFloor(unittest.TestCase):
+    def test_the_floor_guard_s_refusals_are_counted_in_the_slices_window(self):
+        """CH-183: what `check --base` refused, from the step log, while the chosen slices were built."""
+        rows = [{"at": 100, "command": "floor", "refused": 2, "allowed": 1, "kinds": ["new suppression", "test file deleted"]},
+                {"at": 150, "command": "floor", "refused": 1, "allowed": 0, "kinds": ["new suppression"]},
+                {"at": 10 ** 9, "command": "floor", "refused": 5, "allowed": 0, "kinds": ["x"]},
+                {"at": 120, "command": "gate", "seconds": 3}]
+        with unittest.mock.patch.object(spry, "pace_steps", lambda _p: rows):
+            said = spry.pace_floor(None, [{"first": 90, "last": 200}])
+        self.assertEqual(said[1], "## Floor guard")
+        self.assertIn("3 refused and 1 let through, in 2 `check --base` runs: new suppression 2, test file deleted 1", said[3])
+        with unittest.mock.patch.object(spry, "pace_steps", lambda _p: rows[3:]):
+            self.assertEqual(spry.pace_floor(None, [{"first": 90, "last": 200}]), [])
+
 if __name__ == "__main__":
     unittest.main()

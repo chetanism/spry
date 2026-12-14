@@ -1531,6 +1531,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                     if kinds.get(k, 0) >= 1:
                         rows.append(f"| {PACE_LABEL[k]} | {pace_time(kinds[k])} | {pace_share(kinds[k], total)} |")
     rows += pace_returned(chosen, conf["weights"])
+    rows += pace_floor(project, chosen)
     changes = [compare] if compare else pace_merged(chosen, [c for c in pace_changes(project) if chosen[0]["first"] < c[0] < chosen[-1]["last"]])
     if not compare:   # the newest few, and every spry update however busy the day around it
         changes = [c for n, c in enumerate(changes) if n >= len(changes) - PACE_CHANGES_SHOWN or PACE_UPDATE + ":" in c[1]]
@@ -1713,8 +1714,25 @@ def pace_rescued(chosen: list) -> list:
     return rows
 
 
-PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "By size", "By level",
+PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "Floor guard", "By size", "By level",
                 "Before and after each change")
+
+
+def pace_floor(project: Project, chosen: list) -> list:
+    """What the floor guard (CH-183) refused and let through while the chosen slices were built, from
+    each `check --base` that found something — what falsify cannot see: suppressions, tests deleted or
+    emptied, thresholds lowered, patches."""
+    if not chosen:
+        return []
+    start, end = min(s["first"] for s in chosen), max(s["last"] for s in chosen)
+    rows = [r for r in pace_steps(project) if r.get("command") == "floor" and start <= (r.get("at") or 0) <= end + DAY]
+    if not rows:
+        return []
+    kinds = collections.Counter(k for r in rows for k in r.get("kinds") or [])
+    return ["", "## Floor guard", "",
+            f"{sum(r.get('refused', 0) for r in rows)} refused and {sum(r.get('allowed', 0) for r in rows)} let through, "
+            f"in {len(rows)} `check --base` runs" + (": " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()) if kinds else "")
+            + ". A refusal counts again each time `check --base` finds it.", ""]
 
 
 def pace_returned(chosen: list, weights: dict) -> list:

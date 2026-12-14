@@ -106,9 +106,9 @@ exception to `chat.md`'s single `(recommended)`.
      - `src/lend.ts` — `lend` returns `AtLimit` at the limit
      ```
 
-     `check` refuses steps not numbered from 1, more than `slices.steps.max`, a step without
-     `Covers:`, a criterion a step names that the slice's `covers` does not, and one the slice
-     covers that no step does.
+     `check` refuses steps not numbered from 1, more than `slices.steps.max`, a step without `Covers:`,
+     or a criterion one names that `covers` does not, or `covers` has that none does. A step that must add
+     a suppression, delete or empty a test, or lower a threshold says so in a line `allow: <file> <what>`.
    - `Must not`: the rules this could break, linked.
    - `Tests`: each criterion cited by a test whose name contains `<story>/AC-<n>` — an existing test
      extended (the ID in its name, assertions added) before a new one. A test gains, never loses.

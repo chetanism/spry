@@ -41,8 +41,11 @@ def tidy_kind(project: Project, item: Item | None):
 
 
 def slice_here(project: Project) -> Item | None:
-    """The slice this branch builds, when one names it."""
+    """The slice this branch builds, when one names it. In a pull request's CI the checkout is the
+    merge commit, on no branch: GitHub names the PR's branch in `GITHUB_HEAD_REF`."""
     branch = current_branch(project)
+    if branch in ("", "HEAD") and os.environ.get("GITHUB_HEAD_REF"):
+        branch = os.environ["GITHUB_HEAD_REF"]
     if not branch or branch in ("HEAD", main_branch(project)):
         return None
     found = [s for s in project.of_type("slice") if branch in (branch_of(s), slice_branch(s))]
