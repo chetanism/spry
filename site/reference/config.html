@@ -112,11 +112,8 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
     "coverage": {"command": "", "named": "", "lcov": ""}
   },
   "pace": { "away": 30, "logs": [], "flags": { … }, "token_weights": { … }, "buckets": [300, 700, 1300, 2500] },
-  "hooks": {
-    "session": true, "link_fields": true, "cited_criteria": true,
-    "check_edit": true, "merge": true, "check_stop": true, "step_commit": true,
-    "session_end": true, "long_checks": true
-  },
+  "hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge",
+            "check_stop", "step_commit", "session_end", "long_checks"],
   "memory": { "index_lines": 60, "index_bytes": 8000, "line_chars": 200, "stale_days": 30 },
   "slices": { "design_review": false, "fresh_context": 150000, "light": { "max_lines": 300, "never": ["**/migrations/**", "**/*.sql"] }, "steps": { "max": 5, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": "" } },
   "worktrees": { "dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 4, "setup": "", "share": [], "stale_after": 12 },
@@ -294,25 +291,30 @@ which stops and asks.</p>
 <h2>Agent hooks</h2>
 
 <p>Claude Code hooks that say at the moment of a mistake what <code>check</code> or
-<code>merge-check</code> would say later. Each is <code>true</code> or <code>false</code>; a missing key is
-off, so a project set up before 0.34.0 has none until it takes them. New projects start with all on.
-<code>SPRY_HOOKS=off</code> in the environment turns every one off for a session. See
+<code>merge-check</code> would say later. <code>hooks</code> is the list of the ones that are on, by name; a
+hook left out is off. New projects start with all nine on. A project set up before 0.126.0 has an
+object of booleans instead, which still works: <code>check</code> warns and names the list that
+replaces it. <code>SPRY_HOOKS=off</code> in the environment turns every one off for a session. See
 <a href="../design/hooks.html">Agent hooks</a> for what each does and how to add your own.</p>
 
 <table>
   <thead><tr><th>Key</th><th>Means</th></tr></thead>
   <tbody>
-    <tr><td><code>hooks.session</code></td><td>At session start, resume, clear and compaction: tells the agent where the config and tool are, the slice this branch builds, your tone, and which hooks are on.</td></tr>
-    <tr><td><code>hooks.link_fields</code></td><td>Refuses a hand edit of a slice's <code>branch</code>, <code>pr</code> or <code>owner</code> and names the <code>link</code> command that sets it.</td></tr>
-    <tr><td><code>hooks.cited_criteria</code></td><td>Asks you before a story's criterion changes or is dropped when a test already cites it.</td></tr>
-    <tr><td><code>hooks.check_edit</code></td><td>After an edit of a document, checks that one file and sends its errors back to the agent.</td></tr>
-    <tr><td><code>hooks.merge</code></td><td>Runs <code>merge-check</code> before <code>gh pr merge</code> of a slice's pull request, made from its branch, and refuses the merge if anything blocks it.</td></tr>
-    <tr><td><code>hooks.check_stop</code></td><td>Before the agent finishes with documents changed, runs <code>check</code>; on errors it goes back once to fix them, and the same documents are not checked again.</td></tr>
-    <tr><td><code>hooks.long_checks</code></td><td>Refuses a <code>spry.py gate</code> (not <code>--fast</code>), <code>falsify run</code>, <code>step --commit</code> or <code>merge-ready</code> run in the foreground, and says to run it in the background — where it can't hit the 10-minute limit on a tool call, and the agent is told when it ends.</td></tr>
-    <tr><td><code>hooks.step_commit</code></td><td>On a slice built in steps, refuses a <code>git commit</code> of code and names <code>spry.py step --commit</code>, which runs the fast checks and marks the commit as its step. A <code>--fixup</code>, an amend, or a commit of staged documents goes through.</td></tr>
-    <tr><td><code>hooks.session_end</code></td><td>When a session ends, gives back the worktree it claimed, so another session can take it at once. A <code>/clear</code> keeps it.</td></tr>
+    <tr><td><code>hooks</code></td><td>The hooks that are on, for example <code>["session", "merge", "long_checks"]</code>. <code>spry config --explain hooks</code> lists every name.</td></tr>
   </tbody>
 </table>
+
+<ul>
+  <li><code>session</code> — At session start, resume, clear and compaction: tells the agent where the config and tool are, the slice this branch builds, your tone, and which hooks are on.</li>
+  <li><code>link_fields</code> — Refuses a hand edit of a slice's <code>branch</code>, <code>pr</code> or <code>owner</code> and names the <code>link</code> command that sets it.</li>
+  <li><code>cited_criteria</code> — Asks you before a story's criterion changes or is dropped when a test already cites it.</li>
+  <li><code>check_edit</code> — After an edit of a document, checks that one file and sends its errors back to the agent.</li>
+  <li><code>merge</code> — Runs <code>merge-check</code> before <code>gh pr merge</code> of a slice's pull request, made from its branch, and refuses the merge if anything blocks it.</li>
+  <li><code>check_stop</code> — Before the agent finishes with documents changed, runs <code>check</code>; on errors it goes back once to fix them, and the same documents are not checked again.</li>
+  <li><code>long_checks</code> — Refuses a <code>spry.py gate</code> (not <code>--fast</code>), <code>falsify run</code>, <code>step --commit</code> or <code>merge-ready</code> run in the foreground, and says to run it in the background — where it can't hit the 10-minute limit on a tool call, and the agent is told when it ends.</li>
+  <li><code>step_commit</code> — On a slice built in steps, refuses a <code>git commit</code> of code and names <code>spry.py step --commit</code>, which runs the fast checks and marks the commit as its step. A <code>--fixup</code>, an amend, or a commit of staged documents goes through.</li>
+  <li><code>session_end</code> — When a session ends, gives back the worktree it claimed, so another session can take it at once. A <code>/clear</code> keeps it.</li>
+</ul>
 
 <h2>Worktrees</h2>
 

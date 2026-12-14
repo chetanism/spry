@@ -754,7 +754,11 @@ class Pace(Base):
                       "median peak 300k; no session is told to start fresh", page)
         self.assertIn("- `slices.steps.max_lines` is 2500 — spry ships 800: 2 of 3 slices changed more than the default — "
                       "1 bug filed later (0.50 a slice), against 0 bugs filed later (0.00 a slice) in the rest", page)
-        self.assertIn("- hooks switched off: `hooks.check_edit`", page)
+        self.assertIn("- hooks switched off: `check_edit`", page)
+        config["hooks"] = [h for h in spry.AGENT_HOOK_MEANS if h not in ("merge", "session_end")]
+        open(os.path.join(t.root, "spry/spry.config.json"), "w", encoding="utf-8").write(json.dumps(config))
+        self.assertIn("- hooks switched off: `merge`, `session_end`", spry.pace_page(t.project(), slices), "CH-184's list")
+        config["hooks"] = {"check_edit": False}
         config["slices"] = {"fresh_context": 0, "steps": {"max_lines": 0}}
         open(os.path.join(t.root, "spry/spry.config.json"), "w", encoding="utf-8").write(json.dumps(config))
         page = spry.pace_page(t.project(), slices)

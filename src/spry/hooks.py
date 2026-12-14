@@ -4,8 +4,7 @@
 # for a tool call it cannot be about. Each acts only when its key under `hooks` in the config is true;
 # `SPRY_HOOKS=off` turns all of them off. A hook's own failure lets the call through: `check`, CI and
 # `merge-check` stay the authority, and a hook only says it sooner.
-AGENT_HOOKS = ("session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit",
-               "session_end", "long_checks")
+AGENT_HOOKS = tuple(AGENT_HOOK_MEANS)
 HOOKS_SINCE = (0, 34, 0)
 LINK_FIELDS = ("branch", "pr", "owner")
 IN_PLACE = re.compile(r"\b(?:g?sed|perl)\b[^|;&\n]*\s-[a-zA-Z]*i")
@@ -100,7 +99,7 @@ def hook_session(project: Project, payload: dict) -> dict | None:
     tone = os.path.join(project.root, ".spry", "tone")
     if os.path.isfile(native(tone)) and read(tone).strip():
         lines.append(f"The person set their tone to {read(tone).strip()} (spry/process/chat.md *Audience*).")
-    on = [n for n in AGENT_HOOKS if (project.config.get("hooks") or {}).get(n)]
+    on = hooks_on(project.config)
     lines.append("spry hooks on: " + ", ".join(on) + " (`hooks` in the config; SPRY_HOOKS=off turns them off).")
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
 
@@ -328,7 +327,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
     if busy:
         return deny(f"`spry.py {long_check(command, busy=True)}` would wait for the check lock, held by {busy}, and can "
                     "pass the 10-minute limit on a tool call: run it with `run_in_background: true` — you are told "
-                    "when it ends, so never poll it; `spry.py runs` shows the line. (`hooks.long_checks: false` turns "
+                    "when it ends, so never poll it; `spry.py runs` shows the line. (`long_checks` left out of `hooks` turns "
                     "this off.)")
     if not found:
         return None
@@ -336,7 +335,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
                 "command with `run_in_background: true` — you are told when it ends, so never poll it; asked how it "
                 "is going, `spry.py runs` says. "
                 "`gate --fast` needs no background while the check lock has a slot free. "
-                "(`hooks.long_checks: false` turns this off.)")
+                "(`long_checks` left out of `hooks` turns this off.)")
 
 
 def hook_step_commit(project: Project, payload: dict) -> dict | None:
@@ -429,7 +428,7 @@ def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
         config = json.loads(read(os.path.join(root, "spry", "spry.config.json")))
     except (OSError, ValueError):
         return 0, None
-    if not isinstance(config, dict) or not (config.get("hooks") or {}).get(name):
+    if name not in hooks_on(config):
         return 0, None
     own = os.path.join(root, "spry", "tool", "spry.py")
     if os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__):
