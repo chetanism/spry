@@ -1,4 +1,5 @@
-# Written by /spry:init. Cheapest first, and tests only when code changed:
+# Written by /spry:init for `ci.mode: full`, for a paid plan or a public repository; `light`, the
+# default, is templates/ci-light.yml. Cheapest first, and tests only when code changed:
 # spry check → fast checks (format, lint, types) → tests. A change to documents alone
 # (checks.docs in spry.config.json) runs spry check and nothing else.
 # Pull requests: affected tests, then tests.always; check --base refuses generated blocks the branch changed. It runs on

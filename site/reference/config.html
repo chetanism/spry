@@ -219,6 +219,19 @@ shell, or <code>cmd.exe</code> for a team whose commands were written for it. Ru
 (<code>pnpm exec turbo</code>, not a bare <code>turbo</code>), which finds them where the shell would not. A
 script in your project that reads these keys has to follow when you move a command between them.</p>
 
+<h2>CI</h2>
+
+<p>What the workflow spry writes runs. Setup picks the mode from your CI plan and the repository's
+visibility, and writes that mode's workflow; a project with no <code>ci</code> key is read as <code>full</code>, the
+workflow it has.</p>
+
+<table>
+  <thead><tr><th>Key</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td><code>ci.mode</code></td><td><code>light</code> (new projects): one job, no dependency install, about one billed minute a run — <code>check --base</code> on a pull request, the progress tables and issue stages on a push to the main branch. The tests run in the local gate on the PR's head, which is the proof <code>merge-ready</code> asks for, and the whole suite runs locally (<code>/spry:test-all</code>; <code>status</code> says when it is due). <code>off</code>: no workflow; <code>merge-finish</code> refreshes the tables and syncs the issues itself. <code>full</code>: the tests in CI too, for a paid plan or a public repository.</td></tr>
+  </tbody>
+</table>
+
 <h2>Local services</h2>
 
 <table>

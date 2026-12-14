@@ -53,6 +53,8 @@ CONFIG = [
     ("tests.junit", "text", "", "where the runner writes JUnit XML"),
     ("tests.list", "text", "", "lists the tests in {files}, one per line"),
     ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
+    ("ci", "object", None, "what CI runs"),
+    ("ci.mode", "text", "full", "light: check alone, the tests in the local gate · off: no workflow · full: the tests in CI too"),
     ("gate", "object", None, "the gate"),
     ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),
     ("stack", "object", None, "the local services the tests need"),
@@ -133,6 +135,8 @@ CONFIG = [
     ("run.max_sessions", "whole", 12, "sessions one run may start"),
 ]
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
+# Keys that take one of a few words: `check` warns on any other.
+CONFIG_WORDS = {"ci.mode": ("light", "off", "full")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress"}
 
@@ -171,6 +175,9 @@ def config_problems(config, path: str = "") -> list:
         kind = CONFIG_KEYS[key][0]
         if value is not None and not any(config_kind(value, k) for k in kind.split("|")):
             out.append((key, f"`{key}` is {json.dumps(value)[:60]} — it takes {kind.replace('|', ' or ')}", "warning"))
+        elif key in CONFIG_WORDS and value not in CONFIG_WORDS[key]:
+            out.append((key, f"`{key}` is {json.dumps(value)[:60]} — it takes " + ", ".join(CONFIG_WORDS[key])
+                        + f"; read as {default(key)}", "warning"))
         elif isinstance(value, dict) and "object" in kind.split("|"):
             out += config_problems(value, key)
     return out

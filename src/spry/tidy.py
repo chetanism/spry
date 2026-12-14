@@ -369,6 +369,9 @@ def test_all_record(project: Project, parts: list) -> str:
 DAY = 86400
 
 
+UPKEEP_SUITE_DAYS = 7   # under ci.mode light or off, the days after which the whole suite is said to be due
+
+
 def upkeep_line(project: Project) -> str:
     """`Upkeep: …` — slices merged since the last tidy, tidy tasks open, when the whole suite last ran
     (CH-180) and its time against 30 days before, from `tidy.md`, the plan and the step log. Shown, never written into a
@@ -382,8 +385,10 @@ def upkeep_line(project: Project) -> str:
                   and not project.done(t) and t.state != "dropped"]
     parts.append(f"{len(open_tasks)} tidy task{'s' if len(open_tasks) != 1 else ''} open")
     rows = [r for r in pace_steps(project) if r.get("command") == "test-all" and isinstance(r.get("seconds"), (int, float))]
+    mode = ci_mode(project)
     if not rows:
-        parts.append("whole suite not timed yet — /spry:test-all")
+        parts.append("whole suite not timed yet — /spry:test-all"
+                     + (f"; CI never runs it (ci.mode {mode})" if mode != "full" else ""))
     else:
         last = rows[-1]
         now = time.time()
@@ -400,6 +405,8 @@ def upkeep_line(project: Project) -> str:
             if last.get("files") and before.get("files"):
                 said += f", {round(100 * (last['files'] - before['files']) / before['files']):+d}% files"
             said += f" {when}"
+        if mode != "full" and days >= UPKEEP_SUITE_DAYS:
+            said += f" — CI never runs it (ci.mode {mode}): /spry:test-all"
         parts.append(said)
     return "Upkeep: " + " · ".join(parts)
 

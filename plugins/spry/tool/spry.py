@@ -202,6 +202,8 @@ CONFIG = [
     ("tests.junit", "text", "", "where the runner writes JUnit XML"),
     ("tests.list", "text", "", "lists the tests in {files}, one per line"),
     ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
+    ("ci", "object", None, "what CI runs"),
+    ("ci.mode", "text", "full", "light: check alone, the tests in the local gate · off: no workflow · full: the tests in CI too"),
     ("gate", "object", None, "the gate"),
     ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),
     ("stack", "object", None, "the local services the tests need"),
@@ -282,6 +284,8 @@ CONFIG = [
     ("run.max_sessions", "whole", 12, "sessions one run may start"),
 ]
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
+# Keys that take one of a few words: `check` warns on any other.
+CONFIG_WORDS = {"ci.mode": ("light", "off", "full")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress"}
 
@@ -320,6 +324,9 @@ def config_problems(config, path: str = "") -> list:
         kind = CONFIG_KEYS[key][0]
         if value is not None and not any(config_kind(value, k) for k in kind.split("|")):
             out.append((key, f"`{key}` is {json.dumps(value)[:60]} — it takes {kind.replace('|', ' or ')}", "warning"))
+        elif key in CONFIG_WORDS and value not in CONFIG_WORDS[key]:
+            out.append((key, f"`{key}` is {json.dumps(value)[:60]} — it takes " + ", ".join(CONFIG_WORDS[key])
+                        + f"; read as {default(key)}", "warning"))
         elif isinstance(value, dict) and "object" in kind.split("|"):
             out += config_problems(value, key)
     return out
@@ -3770,6 +3777,13 @@ def mint_mode(project: Project) -> str:
 
 def main_branch(project: Project) -> str:
     return project.config.get("main_branch", default("main_branch"))
+
+
+def ci_mode(project: Project) -> str:
+    """`ci.mode`: `full` (the tests run in CI), `light` (CI runs `check` alone; the local gate on a PR's
+    head is the proof) or `off` (no workflow). Any other word reads as the default, and `check` warns."""
+    mode = (project.config.get("ci") or {}).get("mode") if isinstance(project.config.get("ci"), dict) else None
+    return mode if mode in CONFIG_WORDS["ci.mode"] else default("ci.mode")
 
 
 def remote_tip(project: Project, main: str) -> str | None:
@@ -10718,6 +10732,9 @@ def test_all_record(project: Project, parts: list) -> str:
 DAY = 86400
 
 
+UPKEEP_SUITE_DAYS = 7   # under ci.mode light or off, the days after which the whole suite is said to be due
+
+
 def upkeep_line(project: Project) -> str:
     """`Upkeep: …` — slices merged since the last tidy, tidy tasks open, when the whole suite last ran
     (CH-180) and its time against 30 days before, from `tidy.md`, the plan and the step log. Shown, never written into a
@@ -10731,8 +10748,10 @@ def upkeep_line(project: Project) -> str:
                   and not project.done(t) and t.state != "dropped"]
     parts.append(f"{len(open_tasks)} tidy task{'s' if len(open_tasks) != 1 else ''} open")
     rows = [r for r in pace_steps(project) if r.get("command") == "test-all" and isinstance(r.get("seconds"), (int, float))]
+    mode = ci_mode(project)
     if not rows:
-        parts.append("whole suite not timed yet — /spry:test-all")
+        parts.append("whole suite not timed yet — /spry:test-all"
+                     + (f"; CI never runs it (ci.mode {mode})" if mode != "full" else ""))
     else:
         last = rows[-1]
         now = time.time()
@@ -10749,6 +10768,8 @@ def upkeep_line(project: Project) -> str:
             if last.get("files") and before.get("files"):
                 said += f", {round(100 * (last['files'] - before['files']) / before['files']):+d}% files"
             said += f" {when}"
+        if mode != "full" and days >= UPKEEP_SUITE_DAYS:
+            said += f" — CI never runs it (ci.mode {mode}): /spry:test-all"
         parts.append(said)
     return "Upkeep: " + " · ".join(parts)
 
@@ -12201,7 +12222,8 @@ def criteria_and_code(project: Project, item: Item, base: str) -> list:
 
 def merge_message(project: Project, slice_id: str, ci_local: str | None = None) -> str:
     """Subject, blank line, body: the slice summary, then the trailers. For `gh pr merge --squash`.
-    `ci_local`: why CI never ran — the trailer says the gate stood in for it, at which commit."""
+    `ci_local`: why CI never ran — the trailer says the gate stood in for it, at which commit. Under
+    `ci.mode` light or off the gate is the proof, and the trailer says so without a reason."""
     item = project.items.get(slice_id)
     if item is None or item.type != "slice":
         raise SystemExit(f"no slice {slice_id}")
@@ -12213,9 +12235,11 @@ def merge_message(project: Project, slice_id: str, ci_local: str | None = None) 
         trailers.append(f"Parent: {item.parent.id}")
     if item.parent and item.parent.type == "story" and item.fm.get("covers"):
         trailers.append("Covers: " + ", ".join(f"{item.parent.id}/{ac}" for ac in item.fm["covers"]))
-    if ci_local:
+    mode = ci_mode(project)
+    if ci_local or mode != "full":
         head = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip() or "?"
-        trailers.append(f"CI: did not run ({' '.join(ci_local.split())}); gate green locally at {head}")
+        trailers.append(f"CI: did not run ({' '.join(ci_local.split())}); gate green locally at {head}" if ci_local
+                        else f"CI: ci.mode {mode}; gate green locally at {head}")
     steps = [f"{s['n']}. {s['title']}" for s in slice_steps(item.text) if s["n"]]
     steps = ["Steps:"] + steps if len(steps) > 1 else []
     return (f"{item.id} {item.title}{pr}\n\n" + ("\n".join(summary) + "\n\n" if summary else "") +
@@ -12328,6 +12352,21 @@ def ci_wait(project: Project, pr: str, minutes: float, say=print) -> tuple:
     return state, said
 
 
+def head_gate(project: Project, view: dict, base: str, on_branch: bool, head_here: str, why: str, say=print) -> list:
+    """[(level, text)]: `check --base`, then the gate, on the PR's head — the proof when CI runs no tests.
+    A green stamp for this exact code counts, so a gate that just passed is not run again."""
+    dirty = git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+    if not on_branch or dirty or head_here != view.get("headRefOid"):
+        return [("block", f"{why}; the gate stands in on the PR's head — check out `{view.get('headRefName')}` at "
+                          f"{str(view.get('headRefOid'))[:7]}, working tree clean, and run this again")]
+    errors = base_check_errors(project.root, base)
+    if errors:
+        return [("block", f"check --base {base}: {e}") for e in errors]
+    if gate(project, say=lambda text: say("  " + text)) != 0:
+        return [("block", f"{why}, and the gate on the PR's head is red — fix it as for red CI")]
+    return [("ok", f"{why}; gate green on the PR's head")]
+
+
 def merge_ready(project: Project, given: str | None, say=print, wait: float | None = None) -> int:
     """merging.md → Merge, steps 1–5: every check the merge needs, then the one ask and the command
     that merges. Changes nothing but a stale PR body. Exit 0 ready, 1 not. With `wait`, pending checks
@@ -12355,8 +12394,14 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
 
     # 1. checks
     state, said = ci_wait(project, pr, wait, say) if wait else ci_state(project, pr)
-    ci_local = None
-    if state == "green":
+    ci_local, mode, gated = None, ci_mode(project), False
+    if mode != "full" and state in ("green", "not-run"):
+        # CI runs no tests under light or off: the gate on the PR's head is the proof, not an exception.
+        lines.append(("ok", f"checks: {said}" if state == "green" else f"checks: none ran — {said}"))
+        gated = True
+        lines += head_gate(project, view, base, on_branch, head_here,
+                           f"the tests run in the local gate (ci.mode {mode})", say)
+    elif state == "green":
         lines.append(("ok", f"checks: {said}"))
     elif state == "pending":
         lines.append(("block", f"checks {said} — `spry.py merge-ready {pr} --wait` waits for them, in the background"))
@@ -12370,14 +12415,10 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
                                    f"check out `{view.get('headRefName')}` at {str(view.get('headRefOid'))[:7]}, "
                                    "working tree clean, and run this again"))
         else:
-            errors = base_check_errors(project.root, base)
-            if errors:
-                lines += [("block", f"check --base {base}: {e}") for e in errors]
-            elif gate(project, say=lambda text: say("  " + text)) != 0:
-                lines.append(("block", "CI did not run, and the gate on the PR's head is red — fix it as for red CI"))
-            else:
-                lines.append(("warn", f"CI did not run ({said}); gate green locally — the person accepts this, "
-                                      "and the commit says so"))
+            gated = True
+            found = head_gate(project, view, base, on_branch, head_here, f"CI did not run ({said})", say)
+            lines += [("warn", f"CI did not run ({said}); gate green locally — the person accepts this, "
+                               "and the commit says so") if level == "ok" else (level, text) for level, text in found]
 
     stop = context_stop(project, f"/spry:merge {pr}")
     if stop:
@@ -12420,7 +12461,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
         else:
             lines.append(("ok", f"base: {main} has not moved" if moved == "0"
                           else f"base: {main} gained {moved} commit{'s' if moved != '1' else ''}, none on this PR's files"))
-        if not ci_local:  # with CI not run, step 1 ran it already
+        if not gated:  # with the gate standing in, step 1 ran it already
             lines += [("block", f"check --base {base}: {e}") for e in base_check_errors(project.root, base)]
 
     mark = {"ok": "✓", "warn": "!", "block": "✗"}
@@ -12572,13 +12613,19 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
         say(f"✗ this tree is on `{current_branch(project) or 'HEAD'}` — `git checkout {branch}` and run merge-ready first")
         return 1
     state, said = ci_state(project, pr)
-    if ci_local and state != "not-run":
+    mode = ci_mode(project)
+    if mode != "full":
+        ci_local = None   # under light or off the gate is the proof; the trailer says the mode
+        if state not in ("green", "not-run"):
+            say(f"✗ checks {said} — never merge a red or pending PR; merge-ready says what to do")
+            return 1
+    elif ci_local and state != "not-run":
         say(f"✗ --ci-local, but CI {'ran: ' + said if state != 'unknown' else 'cannot be read: ' + said} — run merge-ready again")
         return 1
-    if not ci_local and state != "green":
+    elif not ci_local and state != "green":
         say(f"✗ checks {said} — never merge a red or pending PR; merge-ready says what to do")
         return 1
-    if ci_local and git(project.root, "rev-parse", "HEAD").stdout.strip() != head:
+    if (ci_local or mode != "full") and git(project.root, "rev-parse", "HEAD").stdout.strip() != head:
         say(f"✗ the gate stood in on this tree's HEAD, which is not the PR's head {head[:7]} — run merge-ready again")
         return 1
     checked = merge_check(project, item.id, f"{REMOTE}/{main}")
@@ -12618,7 +12665,7 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
             if runs:
                 break
             time.sleep(5)
-        if not runs or ci_local:
+        if not runs or ci_local or mode != "full":
             say(f"! {main} gained code the PR's checks never saw, and no CI runs on it here — "
                 "run the full suite once: /spry:test-all")
         else:

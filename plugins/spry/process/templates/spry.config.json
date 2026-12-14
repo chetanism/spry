@@ -49,6 +49,7 @@
       {"name": "integration", "run": "<command>", "stack": true}
     ]
   },
+  "ci": {"mode": "light"},
   "gate": {"keep_going": "fast"},
   "stack": {
     "running": "<command that exits 0 when the local services are up>",
