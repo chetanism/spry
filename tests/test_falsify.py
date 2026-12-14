@@ -1499,8 +1499,10 @@ class Falsify(unittest.TestCase):
         project = spry.Project(self.root)
         with unittest.mock.patch.object(spry, "machine_slots", return_value=3):
             self.assertEqual(spry.lock_config(project), {"slots": 3, "long": 15.0})
-        self.assertEqual([spry.machine_slots(c, m) for c, m in [(2, 4.0), (8, 16.0), (16, 16.0), (16, 64.0), (64, 512.0),
-                                                                 (8, None)]], [1, 2, 2, 4, 4, 2])
+        self.assertEqual([spry.machine_slots(c, m) for c, m in [(2, 4.0), (8, 16.0), (16, 16.0), (16, 64.0), (64, 512.0)]],
+                         [1, 2, 2, 4, 4])
+        with unittest.mock.patch.object(spry, "machine_memory", return_value=None):
+            self.assertEqual(spry.machine_slots(8), 2, "memory unknown: the cores alone")
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
@@ -1753,7 +1755,12 @@ class Falsify(unittest.TestCase):
         self.assertEqual(self.ran(log)[2:], ["f", "r"], "so the full gate runs, though the code is the same")
 
     def on_main(self, files, message):
-        """The main branch gains a commit on the remote, while sl-1 stays where it was."""
+        """The main branch gains a commit on the remote, while sl-1 stays where it was. The rebase spry runs
+        commits, so it gets a name, as a person's machine has (CI's has none)."""
+        for key in ("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
+            patched = unittest.mock.patch.dict(os.environ, {key: "t@t" if "EMAIL" in key else "t"})
+            patched.start()
+            self.addCleanup(patched.stop)
         self.git("checkout", "-q", "main")
         self.write(files)
         self.git("add", "--", *files)
