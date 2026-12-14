@@ -602,3 +602,9 @@ Format:
   `merge-ready` reads it: a green one on the PR's head stands for the gate, so a closer on another
   machine does not run it again. A status is a record, not a lock — anyone with write access can
   post one. `SPRY_GATE_STATUS=off` turns it off.
+- CH-186 · Light reads what the branch changed, not only where — a new dependency in a manifest a
+  stack reads (`package.json`, `pyproject.toml` or `requirements*.txt`, `go.mod`, `Cargo.toml`,
+  `Gemfile`), a dropped column (`DROP COLUMN`, `remove_column`, …), a changed contract file
+  (`.proto`, OpenAPI, GraphQL, Avro) or a public declaration removed or changed in code (TypeScript's
+  `export`, Go's capitalised names, Rust's `pub`) makes a level-0 slice not light, whatever
+  `slices.light.never` says. A body, a value or a new export does not.
