@@ -1068,6 +1068,163 @@ def loosened_warnings(project: Project, base: str):
                         "warning")
 
 
+# ---------------------------------------------------------------- the floor guard (CH-183)
+
+# A threshold's key, when a smaller number is a lower floor; a switch's key, when false is a lower one;
+# and the words a rule's severity falls to.
+FLOOR_NUMBER_KEY = re.compile(r"(?i)(?:lines|branches|functions|statements|fail_under|threshold|minimum|min_coverage|"
+                              r"\bbreak\b|coverage)")
+FLOOR_SWITCH_KEY = re.compile(r"(?i)(?:strict|noImplicit|noUnchecked|noUnused|noFallthrough|exactOptional|"
+                              r"disallow|warn_unused|check_untyped|fail_on|\bfail\b)")
+FLOOR_SETTING = re.compile(r"""^\s*["']?([\w.@/-]+)["']?\s*[:=]\s*(.*?)\s*,?\s*$""")
+FLOOR_WEAKER = {"warn", "warning", "off", "ignore", "none", "info", "hint", "allow"}
+FLOOR_ALLOW = re.compile(r"^\s*(?:[-*]\s+)?allow:\s*`?([^`\s]+)`?\s*(.*)$")
+FLOOR_PATCHES = "spry/tool/patches/"
+MIGRATION_DIRS = ("**/migrations/**", "**/migrate/**")
+
+
+def floor_value(text: str):
+    """A setting's value: a number, true or false, or a lower-case word; None when it is none of these."""
+    text = text.strip().strip("\"'").strip()
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", text):
+        return float(text)
+    low = text.lower()
+    return {"true": True, "false": False}.get(low, low if re.fullmatch(r"[a-z]+", low) else None)
+
+
+def floor_lowered(key: str, old, new) -> bool:
+    if isinstance(old, bool) or isinstance(new, bool):
+        return old is True and new is not True and bool(FLOOR_SWITCH_KEY.search(key))
+    if isinstance(old, float) and isinstance(new, float):
+        return new < old and bool(FLOOR_NUMBER_KEY.search(key))
+    if isinstance(old, float) and old == 2 and new in FLOOR_WEAKER:   # a rule at 2 (error) set to off or warn
+        return True
+    return old == "error" and (new in FLOOR_WEAKER or new in (0.0, 1.0))
+
+
+def floor_allows(item) -> list:
+    """[(path or glob, what)] from the work order's `allow: <file> <what>` lines, one under a step."""
+    if item is None:
+        return []
+    return [(m.group(1).strip("./") or m.group(1), m.group(2).strip()) for line in item.text.split("\n")
+            for m in [FLOOR_ALLOW.match(line)] if m]
+
+
+def floor_breaches(project: Project, base: str) -> tuple:
+    """([(path, line, what)], [(path, line, what, allowed by)]) — the floors the branch lowered against
+    `base`, from the diff alone: a new suppression, a test file deleted or left with no assertion, a
+    threshold lowered in a checker's config, a new or changed patch to spry's tool. A line the same
+    diff removes elsewhere only moved. Let through: what the work order names in `allow:`; migrations;
+    in a `chore(spry): update` branch, all but a patch; in a tidy or test-review task's slice, the
+    tests it deletes or empties."""
+    fork = git(project.root, "merge-base", base, "HEAD").stdout.strip()
+    if not fork:
+        return [], []
+    found = []
+    item = slice_here(project)
+    subjects = git(project.root, "log", "--format=%s", f"{fork}..HEAD").stdout.split("\n")
+    update = any(s.startswith("chore(spry): update") for s in subjects)
+    tidy = bool(item and item.parent and item.parent.type == "task"
+                and str(item.parent.fm.get("tidy", "")).strip() in TIDY_KINDS + ("test-review",))
+    migrations = [glob_regex(g) for g in MIGRATION_DIRS]
+    tests = project._test_globs()
+    status = git(project.root, "diff", "--name-status", "-M", f"{fork}..HEAD")
+    for row in status.stdout.split("\n"):
+        cells = row.split("\t")
+        if len(cells) < 2:
+            continue
+        kind, path = cells[0][:1], cells[-1]
+        if path.startswith(FLOOR_PATCHES) and path.endswith(".patch") and kind in "AMR":
+            found.append((path, 1, "a new or changed patch to spry's tool — a patch can change a check", True))
+        elif kind == "D" and any(g.match(path) for g in tests) and not path.startswith("spry/"):
+            found.append((path, 1, "test file deleted", False))
+    diff = git(project.root, "diff", "--relative", "-U0", "--no-renames", f"{fork}..HEAD", "--", ".", ":(exclude)spry")
+    removed, added, current, at = {}, [], None, 0
+    for line in diff.stdout.split("\n"):
+        if line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("@@"):
+            hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", line)
+            at = int(hunk.group(1)) if hunk else 0
+        elif current is None or line.startswith(("--- ", "diff ", "index ")):
+            continue
+        elif line.startswith("-"):
+            removed.setdefault(current, []).append(line[1:])
+        elif line.startswith("+"):
+            added.append((current, at, line[1:]))
+            at += 1
+    # a suppression the diff also removes, in any file, only moved
+    moved = collections.Counter(unspaced(hit.group(0)) for lines in removed.values() for t in lines
+                                for hit in [SUPPRESSION_LINE.search(t) if SUPPRESSION_LINE.pattern else None] if hit)
+    by_file: dict = {}
+    for path, at, text in added:
+        by_file.setdefault(path, []).append((at, text))
+        hit = SUPPRESSION_LINE.search(text) if SUPPRESSION_LINE.pattern else None
+        if hit and moved[unspaced(hit.group(0))] > 0:
+            moved[unspaced(hit.group(0))] -= 1
+        elif hit:
+            found.append((path, at, f"new suppression `{hit.group(0).strip()}`", False))
+    for path in sorted(set(by_file) | set(removed)):
+        if not FLOOR_FILE.pattern or not FLOOR_FILE.match(posixpath.basename(path)):
+            continue
+        old = {}
+        for text in removed.get(path, []):
+            setting = FLOOR_SETTING.match(text)
+            if setting and floor_value(setting.group(2)) is not None:
+                old.setdefault(setting.group(1), floor_value(setting.group(2)))
+        for at, text in by_file.get(path, []):
+            setting = FLOOR_SETTING.match(text)
+            if not setting or setting.group(1) not in old:
+                continue
+            was, now = old.pop(setting.group(1)), floor_value(setting.group(2))
+            if now is not None and floor_lowered(setting.group(1), was, now):
+                found.append((path, at, f"threshold lowered: `{setting.group(1)}` from {floor_said(was)} to {floor_said(now)}", False))
+        for key, was in old.items():   # a setting removed outright falls to the checker's default
+            if floor_lowered(key, was, False if isinstance(was, bool) else 0.0 if isinstance(was, float) else "off"):
+                found.append((path, 1, f"threshold removed: `{key}` was {floor_said(was)}", False))
+    for path in sorted(p for p in set(by_file) | set(removed) if any(g.match(p) for g in tests)):
+        if removed.get(path) and any(ASSERTION_LINE.search(t) for t in removed[path]):
+            before = git(project.root, "show", f"{fork}:{path}")
+            after = git(project.root, "show", f"HEAD:{path}")
+            if (before.returncode == 0 and after.returncode == 0 and ASSERTION_LINE.search(before.stdout)
+                    and not ASSERTION_LINE.search(after.stdout)):
+                found.append((path, 1, "test file left with no assertion", False))
+    allows, refused, allowed = floor_allows(item), [], []
+    for path, at, what, patch in found:
+        named = next((f"`allow: {p}`" for p, _w in allows if p == path or glob_regex(p).match(path)), None)
+        why = (named or ("a migration" if not patch and any(g.match(path) for g in migrations) else None)
+               or ("a `chore(spry): update` branch" if update and not patch else None)
+               or (f"a {item.parent.fm.get('tidy')} task's slice" if tidy and what.startswith("test file") else None))
+        if why:
+            allowed.append((path, at, what, why))
+        else:
+            refused.append((path, at, what))
+    return refused, allowed
+
+
+def floor_said(value) -> str:
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, float):
+        return f"{value:g}"
+    return f"`{value}`"
+
+
+def floor_guard(project: Project, base: str, log: bool = False) -> None:
+    """`check --base`: an error for each floor the branch lowered, a warning for each the work order or
+    the branch's kind lets through. Logged for `pace` when anything was found."""
+    refused, allowed = floor_breaches(project, base)
+    for path, at, what in refused:
+        project.problem(os.path.join(project.root, path), at,
+                        f"{what} since {base} — the floor guard refuses it: fix it, or name it in the work order "
+                        f"as `allow: {path} <what>` under its step")
+    for path, at, what, why in allowed:
+        project.problem(os.path.join(project.root, path), at, f"{what} since {base} — let through: {why}", "warning")
+    if log and (refused or allowed):
+        pace_log(project, "floor", 0, refused=len(refused), allowed=len(allowed),
+                 kinds=sorted({re.sub(r"[:`].*", "", w).strip() for _p, _a, w in refused}))
+
+
 # ---------------------------------------------------------------- commands
 
 def args_check(p):
@@ -1084,6 +1241,7 @@ def cmd_check(project, args) -> int:
         step_warnings(project, args.base)
         loosened_warnings(project, args.base)
         tidy_warnings(project, args.base)
+        floor_guard(project, args.base, log=True)
     problems = check(project)
     for p in problems:
         print(p)

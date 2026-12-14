@@ -208,6 +208,17 @@ def ts_retry_blocker(project, command: str, failed: list, dirs: dict, lines: lis
     return ""
 
 
+def ts_dependencies(name: str, text: str):
+    """The packages a `package.json` depends on, every kind; None for any other file."""
+    if name != "package.json":
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return set()
+    return {dep for kind in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+            for dep in (data.get(kind) or {} if isinstance(data, dict) else {})}
+
 STACK_MODULES.append(StackModule(
     "ts", "TypeScript / Node",
     words=("vitest", "jest", "mocha", "ava", "playwright", "pnpm", "npm", "npx", "yarn", "bunx", "turbo", "tsc",
@@ -241,6 +252,15 @@ STACK_MODULES.append(StackModule(
     not_run=(r"\b(?:it|test|describe|context)\.(?:skip|todo)\b", r"\bx(?:it|test|describe)\s*\("),
     # a matcher on a line of its own (`.toBe(1)` under `expect(x)`) counts too
     assertions=(r"\bexpect\s*\(", r"^\s*\.(?:not\.|resolves\.|rejects\.)*to[A-Z]\w*\s*\("),
+    # the floor guard (CH-183): a comment that switches a checker off, and the files a threshold lives in
+    suppressions=(r"@ts-(?:ignore|expect-error|nocheck)\b", r"\beslint-disable", r"\b(?:istanbul|c8|v8) ignore\b",
+                  r"\bStryker disable\b", r"\bbiome-ignore\b", r"\boxlint-disable"),
+    floor_files=(r"(?:vitest|vite|jest)\.(?:config|workspace)\.[cm]?[jt]s", r"jest\.config\.json", r"tsconfig[\w.-]*\.json",
+                 r"\.eslintrc(?:\.\w+)?", r"eslint\.config\.[cm]?[jt]s", r"stryker\.conf(?:ig)?\.\w+", r"\.(?:c8|nyc)rc(?:\.\w+)?",
+                 r"biome\.jsonc?", r"\.oxlintrc\.json"),
+    # light (CH-186): a public declaration removed or changed is a changed contract
+    public_lines=(r"^\s*export\s+(?:default\s+)?(?:declare\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+(\w+)",),
+    dependencies=lambda name, text: ts_dependencies(name, text),
     name_format=(r"%%", r"%[sdifjoOcp#]", r"\$#", r"\$\w+(?:\.\w+)*"),   # a table test's filled-in name
     share=("node_modules",),
     # A worktree borrows the main tree's installed dependencies, which pnpm 11 judges stale and tries to

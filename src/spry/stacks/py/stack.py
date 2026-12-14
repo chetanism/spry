@@ -1,5 +1,27 @@
 # ---------------------------------------------------------------- stack: Python
 
+def py_dependencies(name: str, text: str):
+    """The packages a `pyproject.toml` or a `requirements*.txt` names; None for any other file. Read
+    by pattern, as Python 3.10 has no TOML reader."""
+    lead = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)")
+    if re.fullmatch(r"requirements[\w.-]*\.txt", name):
+        return {m.group(1).lower() for line in text.split("\n") if not line.strip().startswith(("#", "-"))
+                for m in [lead.match(line)] if m}
+    if name != "pyproject.toml":
+        return None
+    out, section = set(), ""
+    for array in re.findall(r"(?m)^\s*[\w-]*dependencies\s*=\s*\[(.*?)\]", text, re.S):
+        out |= {m.group(1).lower() for q in re.findall(r"[\"']([^\"']+)[\"']", array) for m in [lead.match(q)] if m}
+    for line in text.split("\n"):
+        head = re.match(r"^\s*\[([^]]+)\]", line)
+        if head:
+            section = head.group(1)
+        elif re.match(r"tool\.poetry\.(?:[\w.-]+\.)?dependencies$", section):
+            found = re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*=", line)
+            if found and found.group(1).lower() != "python":
+                out.add(found.group(1).lower())
+    return out
+
 STACK_MODULES.append(StackModule(
     "py", "Python",
     words=("pytest", "unittest", "ruff", "mypy", "flake8", "xdist", "testmon", "venv"),
@@ -25,6 +47,11 @@ STACK_MODULES.append(StackModule(
                  r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S",
                  r"\berror:.*\[([a-z][a-z0-9-]+)\]\s*$"),
     skip_lines=(r"@pytest\.mark\.(?:skip|xfail)", r"@unittest\.skip", r"\bpytest\.skip\("),
+    suppressions=(r"#\s*noqa\b", r"#\s*type:\s*ignore\b", r"#\s*pragma:\s*no\s*cover\b", r"#\s*pylint:\s*disable\b",
+                  r"#\s*(?:mypy|pyright):\s*ignore\b"),
+    floor_files=(r"pyproject\.toml", r"setup\.cfg", r"\.coveragerc", r"mypy\.ini", r"\.?ruff\.toml", r"\.flake8",
+                 r"tox\.ini", r"pytest\.ini"),
+    dependencies=lambda name, text: py_dependencies(name, text),
     not_run=(r"@pytest\.mark\.(?:skip|xfail)\b", r"@unittest\.skip"),
     share=(".venv", "venv"),
     pace={"runners": ("pytest",), "fast_tools": ("ruff", "mypy")},

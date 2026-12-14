@@ -552,3 +552,32 @@ Format:
   is due (7 days or more) under light or off. Setup asks for the CI plan and the repository's
   visibility, and picks the mode from them.
 - **Migrate:** nothing. A project with no `ci` key reads as `full`, as today.
+
+### CH-183 · The floor guard: `check --base` refuses a floor the branch lowered, unless the work order names it
+
+- **Touches:** `tool/spry.py`, `process/slicing.md` (*Plan* step 2, `Steps`)
+- **Why:** falsify proves that a slice's tests notice its guards. It cannot see a floor lowered
+  beside them. An `@ts-ignore` or `# noqa` added to quiet a checker, a test file deleted or left with
+  no assertion, coverage lowered from 80 to 60, `strict` set to false: until now each passed without
+  a word, or as a `!` a person might skim at the merge.
+- **Adapt:** nothing in config. A step that must do one of these says so in a line under it,
+  `allow: <file> <what>` — for example `allow: src/sdk.ts @ts-ignore — the library ships no types`.
+  `check --base` then lets it through as a warning. A project with its own rule for suppressions can
+  drop it.
+- **What it refuses, from the diff alone:**
+  - a new suppression, read from each stack module: `@ts-ignore`, `eslint-disable`,
+    `istanbul ignore`, `Stryker disable`, `# noqa`, `# type: ignore`, `//nolint`, `#[allow(`,
+    `rubocop:disable`, and more. One the same diff removes elsewhere only moved;
+  - a test file deleted (a renamed one is not), or left with no assertion;
+  - a threshold lowered in a checker's own config file: a coverage number down, a strict switch
+    turned false, a rule's severity cut from `error`. The files are named by each stack;
+  - a new or changed `spry/tool/patches/` file, since a patch can change a check.
+- **Let through:**
+  - what the work order names;
+  - migrations;
+  - a `chore(spry): update` branch, except a patch;
+  - the tests a tidy or test-review task's slice deletes or empties.
+- **Where it runs:** CI's `check --base` finds the slice from the PR's branch (`GITHUB_HEAD_REF`),
+  and `merge-ready` runs it too. Each run that finds something is logged, and `pace` shows the count
+  under *Floor guard*.
+- **Migrate:** nothing.

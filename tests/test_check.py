@@ -812,5 +812,88 @@ class Markdown(unittest.TestCase):
         self.assertEqual(out, '<pre><code class="language-md">```suggestion\nfix\n```</code></pre>')
 
 
+
+class FloorGuard(Base):
+    """CH-183: `check --base` refuses, from the diff alone, a floor the branch lowered — unless the work
+    order names it in `allow: <file> <what>`."""
+
+    def setUp(self):
+        files = {**base(), "src/a.ts": "export function a(x: number) { return x }\n",
+                 "src/a.test.ts": 'test("S-1/AC-1 does the thing", () => { expect(a(1)).toBe(1) })\n',
+                 "src/b.test.ts": 'test("b", () => { expect(1).toBe(1) })\n',
+                 "vitest.config.ts": "export default {\n  coverage: {\n    lines: 80,\n  },\n}\n",
+                 "tsconfig.json": '{\n  "strict": true\n}\n',
+                 "db/migrations/0001.test.ts": 'test("m", () => { expect(1).toBe(1) })\n'}
+        self.t = self.tree_files(files)
+        self.run = git_repo(self.t.root)
+        self.run("switch", "-qc", "sl-1-a")
+
+    def change(self, files, message="change"):
+        for rel, text in files.items():
+            path = os.path.join(self.t.root, rel)
+            if text is None:
+                os.remove(path)
+                continue
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        self.run("add", "-A")
+        self.run("commit", "-qm", message)
+
+    def found(self):
+        refused, allowed = spry.floor_breaches(self.t.project(), "main")
+        return sorted((p, w) for p, _a, w in refused), sorted((p, w, why) for p, _a, w, why in allowed)
+
+    def test_a_suppression_a_deleted_or_emptied_test_and_a_lowered_threshold_are_refused(self):
+        self.change({"src/a.ts": "// @ts-ignore\nexport function a(x: number) { return x }\n",
+                     "src/b.test.ts": None,
+                     "src/a.test.ts": 'test("S-1/AC-1 does the thing", () => { a(1) })\n',
+                     "vitest.config.ts": "export default {\n  coverage: {\n    lines: 60,\n  },\n}\n",
+                     "tsconfig.json": '{\n  "strict": false\n}\n'})
+        refused, allowed = self.found()
+        self.assertEqual(refused, [("src/a.test.ts", "test file left with no assertion"),
+                                   ("src/a.ts", "new suppression `@ts-ignore`"),
+                                   ("src/b.test.ts", "test file deleted"),
+                                   ("tsconfig.json", "threshold lowered: `strict` from true to false"),
+                                   ("vitest.config.ts", "threshold lowered: `lines` from 80 to 60")])
+        self.assertEqual(allowed, [])
+        p = self.t.project()
+        spry.floor_guard(p, "main")
+        self.assertTrue(any(x.level == "error" and "the floor guard refuses it" in x.message
+                            and "`allow: src/a.ts <what>`" in x.message for x in p.problems))
+
+    def test_a_raised_threshold_a_moved_suppression_and_a_renamed_test_are_not(self):
+        self.change({"src/a.ts": "export function a(x: number) { return x } // @ts-ignore\n"}, "first")
+        self.run("switch", "-q", "main")
+        self.run("merge", "-q", "--ff-only", "sl-1-a")
+        self.run("switch", "-q", "sl-1-a")
+        self.change({"src/a.ts": "// @ts-ignore\nexport function a(x: number) { return x }\n",
+                     "vitest.config.ts": "export default {\n  coverage: {\n    lines: 90,\n  },\n}\n"})
+        self.run("mv", "src/b.test.ts", "src/c.test.ts")
+        self.run("commit", "-qm", "rename")
+        self.assertEqual(self.found(), ([], []))
+
+    def test_the_work_order_a_migration_and_an_update_branch_let_one_through(self):
+        slice_doc = os.path.join(self.t.root, S, "SL-1-a.md")
+        with open(slice_doc, encoding="utf-8") as handle:
+            text = handle.read()
+        self.change({f"{S}/SL-1-a.md": text.replace("### Plan\n", "### Plan\n\nallow: `src/a.ts` @ts-ignore — the library has no types\n"),
+                     "src/a.ts": "// @ts-ignore\nexport function a(x: number) { return x }\n",
+                     "db/migrations/0001.test.ts": None})
+        self.assertEqual(self.found(), ([], [("db/migrations/0001.test.ts", "test file deleted", "a migration"),
+                                             ("src/a.ts", "new suppression `@ts-ignore`", "`allow: src/a.ts`")]))
+        self.change({"src/b.test.ts": None}, "chore(spry): update to 0.126.0")
+        self.assertEqual(self.found()[0], [])
+
+    def test_a_new_or_changed_patch_counts_even_in_an_update_branch(self):
+        self.change({"spry/tool/patches/1-mine.patch": "--- a\n+++ b\n"}, "chore(spry): update to 0.126.0")
+        self.assertEqual(self.found()[0], [("spry/tool/patches/1-mine.patch",
+                                            "a new or changed patch to spry's tool — a patch can change a check")])
+
+    def test_ci_finds_the_slice_by_the_pr_s_branch(self):
+        self.run("checkout", "-q", "--detach")
+        with unittest.mock.patch.dict(os.environ, {"GITHUB_HEAD_REF": "sl-1-a"}):
+            self.assertEqual(spry.slice_here(self.t.project()).id, "SL-1")
+
 if __name__ == "__main__":
     unittest.main()
