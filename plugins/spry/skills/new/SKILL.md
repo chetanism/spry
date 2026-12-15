@@ -12,7 +12,8 @@ For spry's full set-up interview use `/spry:init`; for existing code, `/spry:ado
 
 - **Plugin root:** two folders above this file's folder (`…/plugins/spry`).
 - **Procedure:** `<plugin root>/process/quick.md`. Read it, and `interview.md`, `setup.md`,
-  `planning.md`, `conflicts.md`, `chat.md` and `writing.md` beside it, before the first question.
+  `planning.md`, `conflicts.md`, `reviewing.md`, `chat.md` and `writing.md` beside it, before the
+  first question.
 - **Already set up?** If `spry/README.md` exists, stop: say so, and offer `/spry:status`.
 - **Resuming:** `spry/` without `spry/README.md` is a run that stopped part-way: read what was
   written and continue from the first step with nothing written.

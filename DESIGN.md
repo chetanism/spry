@@ -138,8 +138,9 @@ spry/
   Filled by the conflict check (`Dependency`) and by `slice` (a slice that needs an earlier one).
 - A story shaped by `/spry:new` (CH-207) also carries `areas: [<page>]`, the convention pages of
   the module boundaries it is expected to touch, by file name, and `critical: [AC-n]`, the criteria
-  whose break loses data, money or access. `check` refuses an area that is no convention page while
-  the story is not done, and a critical criterion the story lacks or has struck through. Nothing else
+  whose break loses data, money or access, or breaks the core flow the idea names. `check` refuses
+  an area that is no convention page or folder while the story is not done, and a critical criterion
+  the story lacks or has struck through; a dropped story is not checked. Nothing else
   reads them yet: they are recorded so a build that runs stories side by side can schedule by area,
   and a merge can refuse a critical criterion with no test.
 - `state` for plan items: `draft` | `ready` | `dropped`. For slices: `planned` | `open` |
@@ -268,7 +269,7 @@ Tone (§7) sets the vocabulary; these set the shape, at every level.
 ## 10. Conflict check (`process/conflicts.md`)
 
 Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a document goes
-`ready` / `open`.
+`ready` / `open`, and by `new` once, over the whole spec.
 
 1. **Gather** — `spry related <file>` lists candidates: the parent, siblings, items sharing glossary
    terms, full-text hits on the draft's key phrases, the knowledge files in `always_check`, and —
@@ -1409,7 +1410,7 @@ set, its value, its default when it differs, and what it means.
 
 | Command | Does |
 |---|---|
-| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
+| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a story's `areas` and `critical` (CH-207), a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
 | `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
 | `status [--level]` | roll-up from §6 |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |

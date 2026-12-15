@@ -300,8 +300,7 @@ def check(project: Project):
     area_names = []
     for item in project.items.values():
         if "areas" in item.fm and not area_names:
-            area_names.append({os.path.splitext(os.path.basename(path))[0]
-                               for kind, path, _fm, _text in guides(project) if kind == "convention"})
+            area_names.append(convention_names(project))
         for message in shaped_keys(project, item, area_names[0] if area_names else set()):
             project.problem(item.doc, 1, message)
     for source, chain in blocked_cycles(project):
@@ -505,12 +504,22 @@ def introduced_by(item: Item) -> list:
     return [named] if isinstance(named, str) else [n for n in named if n]
 
 
+def convention_names(project: Project) -> set:
+    """What a story's `areas` may name: each convention page by its file name, and each folder under
+    the conventions, so a page split into a folder with its own INDEX.md keeps its name."""
+    names = {os.path.splitext(os.path.basename(path))[0] for kind, path, _fm, _text in guides(project) if kind == "convention"}
+    for dirpath, dirnames, _files in walk_dir(os.path.join(project.spry, "knowledge", "conventions")):
+        names.update(d for d in dirnames if not d.startswith("."))
+    return names
+
+
 def shaped_keys(project: Project, item: Item, areas: set) -> list:
     """CH-207: the two keys `/spry:new` writes on a story beside `blocked_by`. `areas` names the
     convention pages, by file name, of the module boundaries the story is expected to touch;
-    `critical` names the criteria whose break loses data, money or access. Nothing reads either yet,
-    so a wrong one is caught here, while the spec is fresh. A story already done keeps its areas
-    unchecked: its pages may since have been split or renamed."""
+    `critical` names the criteria whose break loses data, money or access, or breaks the flow the
+    idea names. Nothing reads either yet, so a wrong one is caught here, while the spec is fresh. A
+    story already done keeps its areas unchecked: its pages may since have been split or renamed. A
+    dropped story is never checked."""
     out = []
     if "areas" in item.fm and not gone(item):
         value = item.fm["areas"]
@@ -521,7 +530,7 @@ def shaped_keys(project: Project, item: Item, areas: set) -> list:
                 if str(name) not in areas:
                     out.append(f"`areas` names `{name}`, which is no convention page — name a page in "
                                f"spry/knowledge/conventions/ by its file name, without `.md`")
-    if "critical" in item.fm:
+    if "critical" in item.fm and not gone(item):
         value = item.fm["critical"]
         if item.type != "story":
             out.append(f"`critical` names a story's acceptance criteria, and {item.id} is a {item.type} — remove it")
@@ -530,7 +539,9 @@ def shaped_keys(project: Project, item: Item, areas: set) -> list:
         else:
             for ac in value:
                 found = item.acs.get(str(ac))
-                if found is None:
+                if found is None and "/" in str(ac):
+                    out.append(f"`critical` names {ac} — name the story's own criterion as `AC-n`, without the story")
+                elif found is None:
                     out.append(f"`critical` names {ac}, which {item.id} does not have")
                 elif found["dropped"]:
                     out.append(f"`critical` names {ac}, which is struck through — remove it")

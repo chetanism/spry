@@ -62,7 +62,7 @@ For each entry, read the files it touches in the plugin and in the project, and 
 ## 5. Port what was chosen
 
 - **Process files:** apply the entry's change to the project's copy; keep every local change.
-- **Tool:** `python3 <plugin>/tool/spry.py patch apply --root .` puts the new tool in place and merges
+- **Tool:** `python3 <plugin>/tool/spry.py --root . patch apply` puts the new tool in place and merges
   the project's patches (`spry/tool/patches/`) back. Show each verdict. On a conflict: redo the patch
   with the person, then `--continue`; or `--drop` it on a yes.
 - **Templates:** update the template only. Existing documents change only if the entry's `Migrate`

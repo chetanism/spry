@@ -994,5 +994,14 @@ Format:
 - **What the tool does:** `check` reads two story keys `/spry:new` writes beside `blocked_by`.
   `areas` names, by file name, the convention pages a story is expected to touch, and each must
   exist until the story is done. `critical` names the criteria whose break loses data, money or
-  access, and each must be one of the story's, not struck through.
+  access, or breaks the core flow the idea names, and each must be one of the story's, not struck
+  through.
 - **Migrate:** nothing.
+
+### CH-208 · `patch apply` as setup and update write it runs
+
+- **Touches:** `process/setup.md` (§0), `process/updating.md`
+- **Why:** both told the agent to run `spry.py patch apply --root .`, which the tool refuses:
+  `--root` goes before the command. An agent following them hit an error at set-up and at every update.
+- **Adapt:** nothing.
+- **Migrate:** in a project's own `setup.md` and `updating.md`, write `spry.py --root . patch apply`.
