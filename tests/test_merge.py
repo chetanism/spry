@@ -180,6 +180,33 @@ class MergeFlow(unittest.TestCase):
         code, out = self.run_tool("merge-ready")
         self.assertIn("✓ PR body is the slice file's", out, "the current branch's slice, with no target")
 
+    def test_the_ask_lists_the_choices_taken_alone(self):
+        """CH-189: the third decision the person owns — what the work order chose without asking — is
+        listed in the ask, one line each, wrapped lines joined; "None." lists nothing."""
+        path = os.path.join(self.root, f"{S}/SL-1-a.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("## Close summary", "### Choices taken\n\n- **A queue table**, not Redis — it\n"
+                                      "  needs no new service\n- **Soft delete** — the audit reads old rows\n\n## Close summary", 1))
+        self.git("commit", "-qam", "choices")
+        self.git("push", "-q", "origin", "sl-1-a")
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("choices taken alone (2) — list each in the ask; the person may veto any:", out)
+        self.assertIn("  - **A queue table**, not Redis — it needs no new service", out)
+        self.assertIn("and seeing the 2 choices taken alone", out)
+        self.assertLess(out.index("choices taken alone (2)"), out.index("ready — ask"))
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        start = text.index("### Choices taken")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text[:start] + "### Choices taken\n\nNone.\n\n" + text[text.index("## Close summary"):])
+        self.git("commit", "-qam", "none")
+        self.git("push", "-q", "origin", "sl-1-a")
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertNotIn("choices taken alone", out)
+
     def test_red_and_pending_checks_block(self):
         self.checks[0]["bucket"] = "fail"
         code, out = self.run_tool("merge-ready", "SL-1")

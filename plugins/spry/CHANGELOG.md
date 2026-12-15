@@ -640,3 +640,22 @@ Format:
   the base is history (Django keeps both after `makemigrations --merge`), and an applied migration
   is not renamed, so it is never refused. Both pilots built this by hand; connect can drop its
   `migrations:numbers` script.
+
+## 0.127.0 · 2026-12-15
+
+### CH-189 · `### Choices taken` in the slice template, listed in the merge ask
+
+- **Touches:** `tool/spry.py`, `process/templates/slice.md` (`### Choices taken`), `process/slicing.md`
+  (*When to stop and ask*, *Plan* step 2), `process/merging.md` (step 6)
+- **Why:** a person decides three things: the criteria, the merge, and anything hard to undo.
+  Everything else the agent decides alone, and nothing showed those choices to the person who
+  owns the merge. Both pilots added the section by hand, for catch-up mode, and wrote it in every
+  slice: 588 slices in connect (median 4 choices, up to 18) and 966 in pulse-v2 (median 2). 1,391
+  choices were taken alone, against 72 asked. `pace` already counts the section.
+- **Adapt:** the section closes the work order, after `### Conflict check`. Each choice made without
+  asking, because it is easy to undo: what was chosen, the option not taken, the line that decided
+  it, or "None.". A project that already has it keeps its own, with the plugin's guide text and
+  without "catch-up mode only".
+- **What the tool does:** `merge-ready` lists the choices before its `ready — ask` line, one a line,
+  wrapped lines joined, and the ask says it carries them. "None." lists nothing.
+- **Migrate:** nothing. A slice with no section shows no choices.

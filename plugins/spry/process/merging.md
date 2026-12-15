@@ -21,7 +21,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
   machine (up to 30 minutes; `--wait <min>`) and reports once — never `gh pr checks`, `sleep` or a
   wake-up loop, each look of which re-reads the whole session.
   **A `… this session carries` line** → stop before the ask: `[Run] /clear`, then `/spry:merge <n>`.
-- Step 6 is the agent's: the ask, with every `!` line as something the person accepts.
+- Step 6 is the agent's: the ask, with every `!` line as something the person accepts, and the choices taken alone.
 - `python3 spry/tool/spry.py merge-finish <n>` — on the yes, steps 7–8, with `--ci-local "<reason>"`
   exactly as `merge-ready` printed it. It re-checks the checks and `merge-check` first and refuses
   what `merge-ready` would. Report from its output; a `✗` line there is said at once.
@@ -63,7 +63,8 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
 6. **Ask:** one line — what merges, the trailer it carries — and each `!` item as something the person
    accepts: a survivor or skipped control with its reason, a criterion with no test, a criterion
    changed under its tests or scenarios, CI that did not run, a slice over its size cap, a test that
-   may have loosened — its lines shown, never waived by an approval. Merge only on a yes given in
+   may have loosened — its lines shown, never waived by an approval. Then the choices taken alone
+   that `merge-ready` lists, one line each, for the person to veto. Merge only on a yes given in
    this conversation, for this PR.
    - **Already answered** when the person chose *fix, then merge* in a review of this PR
    (`reviewing.md` §5a) and every `!` here was in that review's report. Anything new — a `!` the
