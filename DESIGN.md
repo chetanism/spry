@@ -802,8 +802,8 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   Plan entries use writ's exact `find` / `with` form. With no such line in the diff, up to five
   lines that compute or store something are offered for deletion instead; `merge-check` never
   requires those. A branch that adds no source line at all (tests, documents) has nothing to falsify
-  — unless it may loosen a test (§6): then `merge-check` asks for a run over what those tests
-  test. `suggest --whole` drafts every guard in the source files its changed test files
+  — unless it may loosen a test (§6): then `merge-check` asks for `tidy-merge` (§28, CH-209), or
+  a run over what those tests test. `suggest --whole` drafts every guard in the source files its changed test files
   import, by name, expecting those test files; `run --before <ref>` runs each bare survivor again in
   a worktree where the branch left `<ref>`, with the tests as they were there. Caught there →
   `survived — caught at <ref>: this branch lost the test that noticed`, which blocks; survived →
@@ -1447,7 +1447,7 @@ set, its value, its default when it differs, and what it means.
 | `proc <file> [<section>…] [--list]` | a process file's opening and only the `##` sections named, matched by their first words — what a skill reads instead of the whole file; `--list` the headings and their sizes. `proc --for <skill>` prints all a skill reads before it starts — its sections, then `chat.md`, `writing.md` and `conflicts.md` where it reads them, and *Steps* in a steps project — from one table in the tool (`PROC_FOR`: `slice-open`, `slice-plan`, `slice-build`, `slice-close`, `merge`, and a reviewer's `review-slice`, `review-plan`, `review-other`) |
 | `find <query>` | full-text search, best sections first (§11) |
 | `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
-| `tidy-signals [scope…] [--since]` · `tidy-split <slice>` | §28 |
+| `tidy-signals [scope…] [--since]` · `tidy-split <slice>` · `tidy-merge <slice> [--also …]` | §28 |
 | `tests --slowest`, `--hold` | §15; `--hold` lists the test files over `tests.file_seconds` in `spry/baseline.json` (CH-203) |
 | `install` | §3 |
 | `codeowners` | §14 |
@@ -1819,10 +1819,11 @@ person reading every line, and cheap enough to run often.
 - **Under the item whose code it changes; cross-cutting ones under the milestone in progress.**
   A task never counts toward its parent (§5), so neither holds a milestone open. Rejected: a
   standing *Upkeep* epic, which would never be done, so the milestone above it never would.
-- **Sized by what it costs to prove, not by lines.** Before a task is written, `falsify estimate`
-  (§16) gives the time its falsify run will take. A task over `tidy.falsify_cap` (default 30
-  minutes) is split — one merge group, one helper, one package — until each part fits. A part
-  that cannot fit is reported, not written: "split `routes.test.tsx` first".
+- **Sized by what it costs to prove, not by lines.** Before a `code` task is written, `falsify
+  estimate` (§16) gives the time its falsify run will take. A task over `tidy.falsify_cap` (default
+  30 minutes) is split — one helper, one package — until each part fits. A part that cannot fit is
+  reported, not written: "split `routes.test.tsx` first". A `tests` task needs no estimate since
+  CH-209: `tidy-merge` proves it in two coverage runs of the changed tests.
 - **When one file's runs are most of the cost, the file is split first**. Each control
   reruns every test file it expects, so in a big file smaller merge groups each pay the same
   reruns: pulse's T-314 was 37 groups in a 7,064-line file run in 2m12s, 42 controls and about
@@ -1847,7 +1848,7 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
 | `tidy:` | May change | Proof |
 |---|---|---|
 | `code` | source; tests only by the shapes below | the unchanged tests pass; falsify of what the diff adds (moved guards are not drafted) |
-| `tests` | tests only | `falsify suggest --whole` narrowed to the changed tests, then `run --before` (§16) |
+| `tests` | tests only | `tidy-merge`: the old tests' coverage and assertions kept by the new ones (below) |
 | `split` | tests only, every line moved | each added line is a line the diff removed, whitespace aside, or an import; with `tests.list` set, the runner lists the same tests before and after. No falsify: a split loses nothing for it to find |
 
 - **What a `code` tidy may do to a test:**
@@ -1857,10 +1858,23 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
     paired lines.
   Anything else — an assertion changed, a test added — is refused: that is a behaviour change or a
   test tidy, and goes in a slice of its own.
-- **Deleted tests are proved like a test merge.** `falsify suggest --whole`, narrowed to the
-  deleted tests, then `run --before origin/<main>`. A guard in code that still exists that only a
-  deleted test noticed reads `survived — caught at …` and blocks. Tests of code the slice
-  deleted have nothing left to notice.
+- **A test merge is proved by equivalence, not falsify** (CH-209). `tidy-merge SL-<n>` runs the
+  old changed and removed tests where the branch began, and the new changed and added ones now,
+  each by name with falsify's coverage commands. On a test-only branch the source is the same on
+  both sides, so each line, branch (lcov `BRDA`) and function (`FNDA`) has one id in both runs:
+  whatever the old ran, the new must, and each one lost blocks. Coverage with no branch records
+  says so, and lines and functions decide. Each old test's assertion lines (each stack's
+  `assertions` rows) are found word for word in one new test, in order (their longest common run),
+  or listed for a person to read as the same or stricter — as is each table test changed, whose
+  rows a nudged value hides from coverage, and each shared helper changed. It writes `### Equivalence`
+  with a fingerprint of the changed test files; `merge-check` passes it when nothing was lost,
+  every item is ticked and the fingerprint matches. Why: falsify asks whether each guard has some
+  test that notices it, not whether the new tests keep what the old ones did — and on pulse-v2's
+  SL-1312 (18 tests into 8) it drafted 436 controls and held the lock about 20 hours. Rejected: a
+  `tidy.coverage` key of its own — falsify's commands already run named tests with coverage.
+- **Deleted tests are proved like a test merge.** `tidy-merge --also <files>` runs the files
+  that test that code now on both sides; anything only a deleted test ran is lost and blocks.
+  Tests of code the slice deleted have nothing left to notice.
 - **An exception is named, not slipped in.** The work order's `### Tidy exceptions` lists each
   file and why. The reviewer checks each one against its reason. A change outside the shapes in a
   file the section does not name fails `check --base`.
