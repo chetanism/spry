@@ -1,5 +1,8 @@
 # ---------------------------------------------------------------- model
 
+# Kinds whose IDs live in file names under spry/knowledge/<folder>/, not in the plan (CH-204).
+FILED_IDS = {"decision": "decisions", "pattern": "patterns"}
+
 @dataclass
 class Problem:
     path: str
@@ -149,6 +152,7 @@ class Project:
         self.items: dict[str, Item] = {}
         self.top: list[Item] = []
         self.decisions: dict[str, str] = {}
+        self.patterns: dict[str, str] = {}   # CH-204: P-n → its file
         self._memo: dict = {}
         self.scenarios: dict = {}   # story ID → [scenario in its checks.md], for the QA page
         self.runs: dict = {}        # story ID → [check-log row]
@@ -253,7 +257,7 @@ class Project:
     def _add_folder(self, path: str, parent: Item | None, container: str | None):
         m = self.item_dir.match(os.path.basename(path))
         kind = self.type_of_prefix.get(m.group(1)) if m else None
-        if not m or kind in (None, "slice", "decision"):
+        if not m or kind in (None, "slice", *FILED_IDS):
             self.problem(path, 0, "folder name is not `<PREFIX>-<n>-<slug>` for a plan item")
             return
         readme = os.path.join(path, "README.md")
@@ -305,17 +309,22 @@ class Project:
                 found[m.group(2)] = {"dropped": bool(m.group(1)), "line": i + 1}
         return found
 
+    def filed(self, kind: str) -> dict:
+        """{ID: file} of a kind whose IDs are file names (FILED_IDS)."""
+        return self.decisions if kind == "decision" else self.patterns
+
     def _load_decisions(self):
-        folder = os.path.join(self.spry, "knowledge", "decisions")
-        if not os.path.isdir(native(folder)):
-            return
-        prefix = self.ids["decision"]
-        for name in sorted(os.listdir(native(folder)), key=natural_key):
-            m = re.match(r"^(" + re.escape(prefix) + r"-\d+)\b", name)
-            if m and name.endswith(".md"):
-                if m.group(1) in self.decisions:
-                    self.problem(os.path.join(folder, name), 1, f"{m.group(1)} is used twice")
-                self.decisions[m.group(1)] = os.path.join(folder, name)
+        for kind, sub in FILED_IDS.items():
+            folder, found = os.path.join(self.spry, "knowledge", sub), self.filed(kind)
+            if not os.path.isdir(native(folder)):
+                continue
+            prefix = self.ids[kind]
+            for name in sorted(os.listdir(native(folder)), key=natural_key):
+                m = re.match(r"^(" + re.escape(prefix) + r"-\d+)\b", name)
+                if m and name.endswith(".md"):
+                    if m.group(1) in found:
+                        self.problem(os.path.join(folder, name), 1, f"{m.group(1)} is used twice")
+                    found[m.group(1)] = os.path.join(folder, name)
 
     def _test_globs(self):
         patterns = self.config.get("tests", {}).get("match") or DEFAULT_TEST_MATCH

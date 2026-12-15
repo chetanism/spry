@@ -64,8 +64,9 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    accepts: a survivor or skipped control with its reason, a criterion with no test, a criterion
    changed under its tests or scenarios, CI that did not run, a slice over its size cap, a test that
    may have loosened — its lines shown, never waived by an approval. Then the choices taken alone
-   that `merge-ready` lists, one line each, for the person to veto. Merge only on a yes given in
-   this conversation, for this PR.
+   that `merge-ready` lists, one line each, for the person to veto. A shape the next slice in these
+   files should repeat, with this PR's code as its exemplar, is offered on its own line as a pattern
+   (`/spry:record pattern`), never written unasked. Merge only on a yes given in this conversation, for this PR.
    - **Already answered** when the person chose *fix, then merge* in a review of this PR
    (`reviewing.md` §5a) and every `!` here, and every choice taken alone, was in that review's
    report. Anything new — a `!` the report did not name, CI that did not run — is asked, as above.

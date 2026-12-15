@@ -163,7 +163,7 @@ CONFIG = [
     ("product", "text", None, "the product's name; scrub treats it as a private word"),
     ("levels", "list", ["milestone", "epic", "feature", "story"], "the planning levels, biggest first"),
     ("ids", "map", {"milestone": "M", "epic": "E", "feature": "F", "story": "S", "slice": "SL", "task": "T",
-                    "bug": "B", "decision": "D"}, "the prefix of each type's IDs"),
+                    "bug": "B", "decision": "D", "pattern": "P"}, "the prefix of each type's IDs"),
     ("team", "object", None, "who works on the project"),
     ("team.members", "list", [], "name, GitHub handle and roles of each person; empty means solo"),
     ("team.review", "map", {}, "which roles review which paths, for `codeowners`"),
@@ -1582,6 +1582,9 @@ STACK_DRIVER = next((m.files[d["file"]] for m in STACK_MODULES for d in m.driver
 # module: model.py
 # ---------------------------------------------------------------- model
 
+# Kinds whose IDs live in file names under spry/knowledge/<folder>/, not in the plan (CH-204).
+FILED_IDS = {"decision": "decisions", "pattern": "patterns"}
+
 @dataclass
 class Problem:
     path: str
@@ -1731,6 +1734,7 @@ class Project:
         self.items: dict[str, Item] = {}
         self.top: list[Item] = []
         self.decisions: dict[str, str] = {}
+        self.patterns: dict[str, str] = {}   # CH-204: P-n → its file
         self._memo: dict = {}
         self.scenarios: dict = {}   # story ID → [scenario in its checks.md], for the QA page
         self.runs: dict = {}        # story ID → [check-log row]
@@ -1835,7 +1839,7 @@ class Project:
     def _add_folder(self, path: str, parent: Item | None, container: str | None):
         m = self.item_dir.match(os.path.basename(path))
         kind = self.type_of_prefix.get(m.group(1)) if m else None
-        if not m or kind in (None, "slice", "decision"):
+        if not m or kind in (None, "slice", *FILED_IDS):
             self.problem(path, 0, "folder name is not `<PREFIX>-<n>-<slug>` for a plan item")
             return
         readme = os.path.join(path, "README.md")
@@ -1887,17 +1891,22 @@ class Project:
                 found[m.group(2)] = {"dropped": bool(m.group(1)), "line": i + 1}
         return found
 
+    def filed(self, kind: str) -> dict:
+        """{ID: file} of a kind whose IDs are file names (FILED_IDS)."""
+        return self.decisions if kind == "decision" else self.patterns
+
     def _load_decisions(self):
-        folder = os.path.join(self.spry, "knowledge", "decisions")
-        if not os.path.isdir(native(folder)):
-            return
-        prefix = self.ids["decision"]
-        for name in sorted(os.listdir(native(folder)), key=natural_key):
-            m = re.match(r"^(" + re.escape(prefix) + r"-\d+)\b", name)
-            if m and name.endswith(".md"):
-                if m.group(1) in self.decisions:
-                    self.problem(os.path.join(folder, name), 1, f"{m.group(1)} is used twice")
-                self.decisions[m.group(1)] = os.path.join(folder, name)
+        for kind, sub in FILED_IDS.items():
+            folder, found = os.path.join(self.spry, "knowledge", sub), self.filed(kind)
+            if not os.path.isdir(native(folder)):
+                continue
+            prefix = self.ids[kind]
+            for name in sorted(os.listdir(native(folder)), key=natural_key):
+                m = re.match(r"^(" + re.escape(prefix) + r"-\d+)\b", name)
+                if m and name.endswith(".md"):
+                    if m.group(1) in found:
+                        self.problem(os.path.join(folder, name), 1, f"{m.group(1)} is used twice")
+                    found[m.group(1)] = os.path.join(folder, name)
 
     def _test_globs(self):
         patterns = self.config.get("tests", {}).get("match") or DEFAULT_TEST_MATCH
@@ -2415,7 +2424,7 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.pick` is gone: `slice-open` with no ID lists the first four ready slices and recommends "
                         "none — remove the key", "warning")
-    known = set(project.items) | set(project.decisions)
+    known = set(project.items) | set(project.decisions) | set(project.patterns)
     for item in project.items.values():
         for key in ("blocked_by", "related"):
             value = item.fm.get(key, [])
@@ -2497,6 +2506,7 @@ def check(project: Project):
             project.problem(os.path.join(project.root, path), line,
                             f"{ref} is cited outside a test's name (a comment or code), which proves nothing — "
                             f"put it in the test's title string", "warning")
+    pattern_checks(project)
     return project.problems
 
 
@@ -3018,18 +3028,72 @@ def changed_blocks(project: Project, base: str):
                                     f"`spry view` shows a fresh copy")
 
 
+# ---------------------------------------------------------------- patterns (CH-204)
+
+PATTERN_LINES = 15   # a pattern past this many body lines is a convention page, not a pointer
+
+
+def pattern_checks(project: Project):
+    """Patterns that do not hold: a cited P-n that does not exist, an exemplar that is gone, a
+    pattern past PATTERN_LINES."""
+    for ident, path in sorted(project.patterns.items(), key=lambda kv: natural_key(kv[0])):
+        text = project.readable(path)
+        if text is None:
+            continue
+        fm, start, _ = parse_front_matter(text)
+        exemplar = str((fm or {}).get("exemplar") or "").strip().strip("`")
+        if not exemplar or "<" in exemplar:
+            project.problem(path, 1, "a pattern names its `exemplar`: the file that shows it best", "warning")
+        elif not os.path.exists(native(os.path.join(project.root, exemplar))):
+            project.problem(path, 1, f"`exemplar` {exemplar} does not exist — point it at the code that shows the "
+                                     f"pattern now")
+        body = [l for l in strip_comments(text.split("\n")[start:]) if l.strip() and not l.startswith("# ")]
+        if len(body) > PATTERN_LINES:
+            project.problem(path, start + 1, f"{len(body)} lines — a pattern is at most {PATTERN_LINES}: when it "
+                                             f"applies, the exemplar, the test shape, the guards; the rest is a "
+                                             f"convention's", "warning")
+    cited = re.compile(r"(?<![\w/-])" + re.escape(project.ids["pattern"]) + r"-\d+\b")
+    for item in project.items.values():
+        for n, line in enumerate(item.text.split("\n")[item.body_start:], item.body_start + 1):
+            for ident in cited.findall(line):
+                if ident not in project.patterns:
+                    project.problem(item.doc, n, f"names {ident}, which is not a pattern in "
+                                                 f"spry/knowledge/{FILED_IDS['pattern']}/")
+
+
+def strip_comments(lines: list) -> list:
+    """The lines outside `<!-- … -->` comments."""
+    out, inside = [], False
+    for line in lines:
+        text = line
+        if inside:
+            if "-->" not in text:
+                continue
+            text, inside = text.split("-->", 1)[1], False
+        while "<!--" in text:
+            head, rest = text.split("<!--", 1)
+            if "-->" in rest:
+                text = head + rest.split("-->", 1)[1]
+            else:
+                text, inside = head, True
+        out.append(text)
+    return out
+
+
 def ids_at(project: Project, ref: str) -> dict:
-    """{"T-5": "spry/plan/…/T-5-x/README.md"} — every plan item and decision as committed at `ref`."""
-    plan, decisions = project.rel(project.plan_dir), project.rel(os.path.join(project.spry, "knowledge", "decisions"))
-    done = git(project.root, "ls-tree", "-r", "--name-only", ref, "--", plan, decisions)
+    """{"T-5": "spry/plan/…/T-5-x/README.md"} — every plan item, decision and pattern as committed at `ref`."""
+    plan = project.rel(project.plan_dir)
+    filed = {kind: project.rel(os.path.join(project.spry, "knowledge", sub)) for kind, sub in FILED_IDS.items()}
+    done = git(project.root, "ls-tree", "-r", "--name-only", ref, "--", plan, *filed.values())
     out = {}
     for path in done.stdout.splitlines() if done.returncode == 0 else []:
         name, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
-        if path.startswith(decisions + "/"):
-            m = re.match(r"^(" + re.escape(project.ids["decision"]) + r"-\d+)\b.*\.md$", name)
+        kind = next((k for k, top in filed.items() if path.startswith(top + "/")), None)
+        if kind:
+            m = re.match(r"^(" + re.escape(project.ids[kind]) + r"-\d+)\b.*\.md$", name)
             ident = m.group(1) if m else None
         elif name == "README.md" and (m := project.item_dir.match(folder)) \
-                and project.type_of_prefix.get(m.group(1)) not in (None, "slice", "decision"):
+                and project.type_of_prefix.get(m.group(1)) not in (None, "slice", *FILED_IDS):
             ident = f"{m.group(1)}-{m.group(2)}"
         else:
             m = project.slice_file.match(name)
@@ -3048,7 +3112,7 @@ def id_collisions(project: Project, base: str):
     if not fork:
         return  # a shallow clone or unrelated histories: every moved item would look new
     theirs, before = ids_at(project, base), ids_at(project, fork)
-    here = {i.id: i.doc for i in project.items.values()} | dict(project.decisions)
+    here = {i.id: i.doc for i in project.items.values()} | dict(project.decisions) | dict(project.patterns)
     for ident, doc in sorted(here.items(), key=lambda kv: natural_key(kv[0])):
         there = theirs.get(ident)
         if there is None or ident in before:
@@ -4075,8 +4139,8 @@ def next_id(project: Project, kind: str) -> str:
     if kind not in project.ids:
         raise SystemExit(f"unknown type `{kind}` — one of {', '.join(project.ids)}")
     prefix = project.ids[kind]
-    if kind == "decision":
-        nums = [int(d.split("-")[1]) for d in project.decisions]
+    if kind in FILED_IDS:
+        nums = [int(d.rsplit("-", 1)[1]) for d in project.filed(kind)]
     else:
         nums = [i.num for i in project.items.values() if i.type == kind]
         # Folders and files that failed to load still hold their number.
@@ -4173,13 +4237,17 @@ def ensure_index(project: Project, folder: str, name: str):
     path = os.path.join(folder, "INDEX.md")
     if not os.path.exists(native(path)):
         template = read(os.path.join(project.spry, "process", "templates", "index.md"))
+        template = re.sub(r"(?m)^<!-- guide:.*-->\n\n?", "", template)   # finished as written: check refuses a guide
         write(path, template.replace("<folder> index", f"{name} index").replace("# <folder>", f"# {name}"))
 
 
 def new_document(project: Project, kind: str, parent_id: str | None, title: str,
                  dependency: str | None, today: str) -> str:
     """Create a knowledge or QA document — no ID of its own — from its template."""
-    template = read(os.path.join(project.spry, "process", "templates", f"{kind}.md"))
+    source = os.path.join(project.spry, "process", "templates", f"{kind}.md")
+    if not os.path.isfile(native(source)):
+        raise SystemExit(f"no template {project.rel(source)} — bring the process in with `vendor`")
+    template = read(source)
     knowledge = os.path.join(project.spry, "knowledge")
     if kind == "checks":
         story = project.items.get(parent_id or "")
@@ -4233,8 +4301,8 @@ def new_item(project: Project, kind: str, parent_id: str | None, title: str,
         parent = project.items.get(parent_id)
         if parent is None:
             raise SystemExit(f"no item {parent_id} in the plan")
-    if kind == "decision":
-        folder = os.path.join(project.spry, "knowledge", "decisions")
+    if kind in FILED_IDS:
+        folder = os.path.join(project.spry, "knowledge", FILED_IDS[kind])
         os.makedirs(native(folder), exist_ok=True)
         path = os.path.join(folder, f"{ident}-{slug}.md")
     elif kind == "slice":
@@ -4316,7 +4384,7 @@ class Names:
             self.dirs = {d for f in self.files for d in parents(f)}
         else:
             self.files, self.dirs = set(), set()
-            for top in (project.plan_dir, os.path.join(project.spry, "knowledge", "decisions")):
+            for top in (project.plan_dir, *(os.path.join(project.spry, "knowledge", s) for s in FILED_IDS.values())):
                 for dirpath, dirnames, filenames in walk_dir(top):
                     self.files |= {project.rel(os.path.join(dirpath, f)) for f in filenames}
                     self.dirs |= {project.rel(os.path.join(dirpath, d)) for d in dirnames}
@@ -4335,7 +4403,7 @@ class Names:
     def exists(self, rel: str) -> bool:
         if rel in self.files or rel in self.dirs:
             return True
-        if rel.startswith(("spry/",) if self.commit else ("spry/plan/", "spry/knowledge/decisions/")):
+        if rel.startswith(("spry/",) if self.commit else ("spry/plan/", *(f"spry/knowledge/{s}/" for s in FILED_IDS.values()))):
             return False  # listed in full above
         if self.commit:
             return git(self.top, "cat-file", "-e", f"{self.commit}:{self.prefix}{rel}").returncode == 0
@@ -4351,7 +4419,7 @@ class Names:
             if name == "README.md":
                 m = p.item_dir.match(head.rsplit("/", 1)[-1])
                 kind = p.type_of_prefix.get(m.group(1)) if m else None
-                if kind not in (None, "slice", "decision"):
+                if kind not in (None, "slice", *FILED_IDS):
                     out.setdefault(f"{m.group(1)}-{m.group(2)}", []).append((kind, rel, head))
             elif m := p.slice_file.match(name):
                 out.setdefault(f"{p.ids['slice']}-{m.group(1)}", []).append(("slice", rel, None))
@@ -4360,9 +4428,9 @@ class Names:
     def numbers(self, kind: str) -> set:
         """Every number of this type a name holds — an item that fails to load still holds its own."""
         prefix = re.escape(self.project.ids[kind])
-        if kind == "decision":
+        if kind in FILED_IDS:
             taken = re.compile(r"^" + prefix + r"-(\d+)\b.*\.md$")
-            names = [f.rsplit("/", 1)[1] for f in self.files if f.startswith("spry/knowledge/decisions/")]
+            names = [f.rsplit("/", 1)[1] for f in self.files if f.startswith(f"spry/knowledge/{FILED_IDS[kind]}/")]
         else:
             taken = re.compile(r"^" + prefix + r"-(\d+)(?:-|\.md$|$)")
             names = {n for f in self.files | self.dirs if f.startswith("spry/plan/") for n in f.split("/")[2:]}
@@ -4431,8 +4499,8 @@ def plan_new(project: Project, names: Names, entries: list, missing) -> list:
         num = max(numbers[kind], default=0) + 1
         numbers[kind].add(num)
         ident, slug = f"{project.ids[kind]}-{num}", slugify(title)
-        if kind == "decision":
-            path = f"spry/knowledge/decisions/{ident}-{slug}.md"
+        if kind in FILED_IDS:
+            path = f"spry/knowledge/{FILED_IDS[kind]}/{ident}-{slug}.md"
         elif kind == "slice":
             if parent is None or parent.type not in ("story", "task", "bug"):
                 raise SystemExit("a slice needs --parent: a story, task or bug")
@@ -5332,6 +5400,7 @@ def args_new(p):
                                                    "a parent may be the key of an earlier entry")
     p.add_argument("--owner")
     p.add_argument("--dependency", help="external: the service the behaviour belongs to")
+    # `new pattern --title …` takes the next P-n (CH-204)
 
 
 def cmd_new(project, args) -> int:
@@ -5356,6 +5425,8 @@ def cmd_new(project, args) -> int:
     else:
         paths = mint_batch(project, [{"type": args.type, "title": t, "parent": args.parent, "owner": args.owner,
                                       "key": None} for t in args.title])
+    if any(f"/knowledge/{FILED_IDS['pattern']}/" in p.replace(os.sep, "/") for p in paths):
+        ensure_index(project, os.path.join(project.spry, "knowledge", FILED_IDS["pattern"]), "Patterns")
     print("\n".join(project.rel(p) for p in paths))
     return 0
 
@@ -16649,6 +16720,8 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
                 found = read_it(falsify_text(item) if key == "returned" else item.text)
                 if found is not None:
                     s[key] = found
+            if project.patterns:   # CH-204: the patterns its work order cites
+                s["patterns"] = patterns_cited(project, item.text)
         if item is not None and item.state == "closed" and s["first"] is not None:
             try:
                 os.makedirs(native(folder), exist_ok=True)
@@ -17155,7 +17228,41 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
     out["bugs filed later"] = None if s.get("bugs") is None else len(s["bugs"])
     out.update(pace_written(s))
     out["knowledge lines read"] = s.get("knowledge")   # None in a summary from before 0.112.0
+    out["patterns cited"] = len(s["patterns"]) if "patterns" in s else None   # None before the project had any
     return out
+
+
+def patterns_cited(project: Project, text: str) -> list:
+    """The P-n IDs a work order names that are patterns of the project, in order (CH-204)."""
+    cited = re.findall(r"(?<![\w/-])(" + re.escape(project.ids["pattern"]) + r"-\d+)\b", text)
+    return sorted({p for p in cited if p in project.patterns}, key=natural_key)
+
+
+def pace_patterns(project: Project, chosen: list) -> list:
+    """How often each pattern is cited in the slices shown, and the ones never cited — each a pointer
+    nobody follows, to rewrite or remove (CH-204)."""
+    if not project.patterns:
+        return []
+    counts = {p: 0 for p in project.patterns}
+    for s in chosen:
+        for p in s.get("patterns") or []:
+            if p in counts:
+                counts[p] += 1
+    rows = ["", "## Patterns", "", f"Each pattern, by the slices shown whose work order cites it. Cited in "
+            f"{sum(1 for s in chosen if s.get('patterns'))} of {len(chosen)} slices.", "",
+            "| pattern | slices citing it |", "|---|---:|"]
+    rows += [f"| {p} {pattern_title(project, p)} | {n} |"
+             for p, n in sorted(counts.items(), key=lambda kv: (-kv[1], natural_key(kv[0])))]
+    never = [p for p, n in counts.items() if not n]
+    if never and chosen:
+        rows += ["", f"Never cited here: {', '.join(sorted(never, key=natural_key))} — rewrite each so a step can "
+                     f"follow it, or remove it."]
+    return rows
+
+
+def pattern_title(project: Project, ident: str) -> str:
+    fm, _, _ = parse_front_matter(project.readable(project.patterns[ident]) or "")
+    return str((fm or {}).get("title") or "")
 
 
 def pace_shown(key: str, value) -> str:
@@ -17480,6 +17587,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                 c = subs[kind]
                 rows.append(f"| {kind} | {c['n']} | {c['slices']} | {pace_time(c['seconds'])} | {pace_time(pace_median(c['each']))} | "
                             f"{pace_tokens(c['spend']) if c['spend'] else '–'} |")
+    rows += pace_patterns(project, chosen)
     found = [s for s, _ in flagged[:60] if s.get("design") or s.get("review") or s.get("returned") or s.get("choices") is not None
              or s.get("bugs")]
     if found:
@@ -18109,8 +18217,9 @@ def memory_items(project: Project) -> tuple:
     """({ID: state}, ID pattern) from file names, opening only the files a memory names."""
     names = Names(project)
     located = names.located()
-    for n in names.numbers("decision"):
-        located.setdefault(f"{project.ids['decision']}-{n}", []).append(("decision", None, None))
+    for kind in FILED_IDS:
+        for n in names.numbers(kind):
+            located.setdefault(f"{project.ids[kind]}-{n}", []).append((kind, None, None))
     prefixes = sorted(set(project.ids.values()), key=len, reverse=True)
     pattern = re.compile(r"(?<![\w/-])(" + "|".join(map(re.escape, prefixes)) + r")-(\d+)\b")
 

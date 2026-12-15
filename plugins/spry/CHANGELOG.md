@@ -916,3 +916,27 @@ Format:
   split under the ceiling leaves it. With no report (CI, a fresh checkout) it says it did not check.
   A `spry/baseline.json` it cannot read is never written over.
 - **Migrate:** nothing. Unset, or 0, nothing is read.
+
+## 0.131.0 · 2026-12-15
+
+### CH-204 · Patterns: a shape code of one kind repeats, with an ID and the file that shows it
+
+- **Touches:** `process/templates/pattern.md` (new), `process/templates/slice.md` (*Steps* guide),
+  `process/slicing.md` (*Plan* step 2), `process/merging.md` (step 6), `process/recording.md`,
+  `process/compacting.md` (routing table), `skills/record`, `tool/spry.py`
+- **Why:** a work order wrote out the same shape again and again — a repository with its audit row,
+  a route with its contract test — because nothing could be named and pointed at. A convention
+  holds rules; it has no exemplar, and no step can say it follows one.
+- **Adapt:** a pattern is `spry/knowledge/patterns/P-<n>-<slug>.md`, made with `spry.py new
+  pattern --title "<the pattern>"` (`/spry:record pattern`): at most 15 lines — when it applies, the
+  `exemplar` file, the test shape, the guards. A step's bullet cites the `P-n` it follows. The merge
+  ask may offer a shape the next slice should repeat as a pattern, on its own line beside the choices
+  taken; nothing is written unasked. A project with its own slice template or merge ask takes these
+  lines, or keeps its own.
+- **What the tool does:** `ids.pattern` is `P` by default; `new pattern` takes the next number, on
+  the main branch with `mint: main`, as `new decision` does. `check` refuses a plan item that cites a
+  `P-n` with no pattern, and a pattern whose `exemplar` is gone; it warns on a pattern with no
+  exemplar, and past 15 lines. `pace` counts the patterns each slice cites (*patterns cited*) and
+  lists the ones no slice shown cites, to rewrite or remove. A folder index the tool writes no longer
+  keeps its template's guide, which `check` refused.
+- **Migrate:** nothing. A project whose IDs already use `P` sets `ids.pattern` to another prefix.

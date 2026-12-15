@@ -833,6 +833,8 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
                 found = read_it(falsify_text(item) if key == "returned" else item.text)
                 if found is not None:
                     s[key] = found
+            if project.patterns:   # CH-204: the patterns its work order cites
+                s["patterns"] = patterns_cited(project, item.text)
         if item is not None and item.state == "closed" and s["first"] is not None:
             try:
                 os.makedirs(native(folder), exist_ok=True)
@@ -1339,7 +1341,41 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
     out["bugs filed later"] = None if s.get("bugs") is None else len(s["bugs"])
     out.update(pace_written(s))
     out["knowledge lines read"] = s.get("knowledge")   # None in a summary from before 0.112.0
+    out["patterns cited"] = len(s["patterns"]) if "patterns" in s else None   # None before the project had any
     return out
+
+
+def patterns_cited(project: Project, text: str) -> list:
+    """The P-n IDs a work order names that are patterns of the project, in order (CH-204)."""
+    cited = re.findall(r"(?<![\w/-])(" + re.escape(project.ids["pattern"]) + r"-\d+)\b", text)
+    return sorted({p for p in cited if p in project.patterns}, key=natural_key)
+
+
+def pace_patterns(project: Project, chosen: list) -> list:
+    """How often each pattern is cited in the slices shown, and the ones never cited — each a pointer
+    nobody follows, to rewrite or remove (CH-204)."""
+    if not project.patterns:
+        return []
+    counts = {p: 0 for p in project.patterns}
+    for s in chosen:
+        for p in s.get("patterns") or []:
+            if p in counts:
+                counts[p] += 1
+    rows = ["", "## Patterns", "", f"Each pattern, by the slices shown whose work order cites it. Cited in "
+            f"{sum(1 for s in chosen if s.get('patterns'))} of {len(chosen)} slices.", "",
+            "| pattern | slices citing it |", "|---|---:|"]
+    rows += [f"| {p} {pattern_title(project, p)} | {n} |"
+             for p, n in sorted(counts.items(), key=lambda kv: (-kv[1], natural_key(kv[0])))]
+    never = [p for p, n in counts.items() if not n]
+    if never and chosen:
+        rows += ["", f"Never cited here: {', '.join(sorted(never, key=natural_key))} — rewrite each so a step can "
+                     f"follow it, or remove it."]
+    return rows
+
+
+def pattern_title(project: Project, ident: str) -> str:
+    fm, _, _ = parse_front_matter(project.readable(project.patterns[ident]) or "")
+    return str((fm or {}).get("title") or "")
 
 
 def pace_shown(key: str, value) -> str:
@@ -1664,6 +1700,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                 c = subs[kind]
                 rows.append(f"| {kind} | {c['n']} | {c['slices']} | {pace_time(c['seconds'])} | {pace_time(pace_median(c['each']))} | "
                             f"{pace_tokens(c['spend']) if c['spend'] else '–'} |")
+    rows += pace_patterns(project, chosen)
     found = [s for s, _ in flagged[:60] if s.get("design") or s.get("review") or s.get("returned") or s.get("choices") is not None
              or s.get("bugs")]
     if found:
