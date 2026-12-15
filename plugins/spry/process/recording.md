@@ -1,6 +1,6 @@
 ---
 title: Recording knowledge
-summary: Where a decision, a convention, a pattern or an external service's behaviour goes, and how it is written so the next session finds it.
+summary: Where a decision, a convention, a pattern, a test map or an external service's behaviour goes, and how it is written so the next session finds it.
 audience: 7
 ---
 # Recording knowledge
@@ -12,6 +12,7 @@ Run by `record`. Tone: audience 7. One thing per run; ask which kind if it is no
 | decision | a choice was made between options, and someone will later ask why | `spry.py new decision --title "<the decision, as a statement>"` |
 | convention | a rule about how code is written here that the code does not make obvious | `spry.py new convention --title "<area>"`, or a new bullet in the area's existing file |
 | pattern | a shape one kind of code repeats here, shown best by one file | `spry.py new pattern --title "<the pattern>"` |
+| test map | how one package tests: each layer, what it proves, its fixture | `spry.py new test-map --title "<package folder>"` |
 | external | a fact about how a service we depend on behaves | `spry.py new external --dependency "<service>" --title "<behaviour, as a statement>"` |
 | knowledge rule | a security, performance or constraint rule | a numbered rule in `security.md` / `performance.md` / `constraints.md` |
 

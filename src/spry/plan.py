@@ -462,7 +462,7 @@ def fill_template(template: str, kind: str, ident: str, title: str, owner: str |
     return "\n".join(lines)
 
 
-DOCUMENT_KINDS = ("checks", "convention", "external", "audit")
+DOCUMENT_KINDS = ("checks", "convention", "external", "audit", "test-map")
 
 
 def ensure_index(project: Project, folder: str, name: str):
@@ -495,6 +495,14 @@ def new_document(project: Project, kind: str, parent_id: str | None, title: str,
         ensure_index(project, folder, "Conventions")
         path = os.path.join(folder, f"{slugify(title)}.md")
         text = template.replace("<area>", title)
+    elif kind == "test-map":   # CH-205: one a package, matched to its files by applies_to
+        package = title.strip().strip("/")
+        folder = os.path.join(knowledge, "conventions", "test-maps")
+        os.makedirs(native(folder), exist_ok=True)
+        ensure_index(project, os.path.join(knowledge, "conventions"), "Conventions")
+        ensure_index(project, folder, "Test maps")
+        path = os.path.join(folder, f"{slugify(package)}.md")
+        text = template.replace("<package>/**", f"{package}/**").replace("<package>", package)
     elif kind == "external":
         if not dependency:
             raise SystemExit("an external behaviour needs --dependency: the service it is about")
@@ -1633,7 +1641,7 @@ def args_new(p):
                                                    "a parent may be the key of an earlier entry")
     p.add_argument("--owner")
     p.add_argument("--dependency", help="external: the service the behaviour belongs to")
-    # `new pattern --title …` takes the next P-n (CH-204)
+    # `new pattern --title …` takes the next P-n (CH-204); `new test-map --title <package folder>` (CH-205)
 
 
 def cmd_new(project, args) -> int:
