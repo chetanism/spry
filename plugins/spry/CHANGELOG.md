@@ -674,3 +674,20 @@ Format:
   until it is removed.
 - **Migrate:** remove `design_review` from `slices` in `spry/spry.config.json`. With it off until
   now, a slice planned before the update shows a `!` at its merge, for the person to accept.
+
+### CH-191 · The close review posts Blockers and Shoulds; Nits go in one collapsed list
+
+- **Touches:** `tool/spry.py`, `process/reviewing.md` (§4, §5, §5a step 2), `process/slicing.md`
+  (*Close* step 5, the count line), `process/templates/slice.md` (`### Review`'s guide)
+- **Why:** the close review found 2,692 Nits in the two pilots' closed slices: 1,180 of connect's
+  1,965 findings and 1,512 of pulse-v2's 2,386. Each was an inline comment, a line in the report and part
+  of the ask. As a share of the findings it was the largest, and the one that changed least.
+- **Adapt:** a review's body is one line, then any Nits in one
+  `<details><summary><n> Nits</summary>` list, each with its `path:line` and fix. Inline comments are
+  for Blockers and Shoulds. The author applies a Nit when it is certain and local, or leaves it,
+  without an ask. The count line keeps the Nits apart:
+  `- <n> Blocker, <n> Should — <n> fixed · <n> Nit`, where `fixed` counts Blockers and Shoulds.
+- **What the tool does:** `review-check` refuses an inline comment that starts as a Nit (`Nit:`,
+  `**Nit**`, `[nit]`). `pace` and `merge-check` read both count lines. A Nit kept apart is never
+  counted as rejected. In the old line, `fixed` counted Nits too, and it reads as before.
+- **Migrate:** nothing. Closed slices keep their lines.

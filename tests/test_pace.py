@@ -584,7 +584,7 @@ class Pace(Base):
             handle.write("".join(json.dumps({"branch": "sl-1-a", **step}) + "\n" for step in steps))
         p = t.project()
         s = spry.pace_slices(p, spry.pace_logs(p))["SL-1"]
-        self.assertEqual(s["review"], {"reviews": 2, "blockers": 1, "shoulds": 4, "nits": 2, "fixed": 5})
+        self.assertEqual(s["review"], {"reviews": 2, "blockers": 1, "shoulds": 4, "nits": 2, "fixed": 5, "rejected": 2})
         lines = spry.pace_slice_lines(s, [], spry.pace_config(p))
         self.assertIn("- review: 1 Blocker, 4 Should, 2 Nit — 5 fixed, 2 rejected, over 2 reviews", lines)
         self.assertIn("- choices taken without asking: 2", lines)
@@ -603,6 +603,17 @@ class Pace(Base):
         for words in ("- review:", "choices taken", "red checks", "## Findings", "## Red checks", "## Subagents"):
             self.assertNotIn(words, said_of)
         self.assertFalse([said for _mark, said in spry.merge_check(p, "SL-1") if said.startswith("review:")])
+
+    def test_nits_kept_apart_are_never_counted_rejected(self):
+        """CH-191: `— <n> fixed · <n> Nit` counts the Nits apart: never asked about, so leaving one is no
+        rejection. An old line, where `fixed` counted Nits too, reads as before; both may sit in one slice."""
+        found = spry.close_review(slice_("SL-1") + "\n### Review\n\n- 1 Blocker, 3 Should — 3 fixed · 7 Nit\n")
+        self.assertEqual((found["nits"], found["fixed"], spry.review_rejected(found)), (7, 3, 1))
+        found = spry.close_review(slice_("SL-1") + "\n### Review\n\n- 0 Blocker, 2 Should, 2 Nit — 3 fixed\n"
+                                  "- 0 Blocker, 1 Should — 1 fixed · 4 Nits\n")
+        self.assertEqual((found["reviews"], found["nits"], spry.review_rejected(found)), (2, 6, 1))
+        self.assertEqual(spry.review_rejected({"blockers": 1, "shoulds": 1, "nits": 2, "fixed": 3}), 1,
+                         "a summary stored before CH-191 still reads")
 
     def test_a_change_is_judged_within_a_size(self):
         t = self.tree()

@@ -164,9 +164,8 @@ For a milestone, epic, feature, story, bug, task or `checks.md`.
   - An agent's claim is a lead, not evidence. Drop any finding you cannot point at.
   - Example: a review once reported that the browser blocks a blank email. The input had no
     `required`, so the browser did not block it. One look would have caught that.
-- **Report in `chat.md`'s shape:**
-  - one `[Found]` bullet per blocker and per `Should`;
-  - the `Nit`s as a count, not a list.
+- **Report in `chat.md`'s shape:** one `[Found]` bullet per Blocker and per Should. **Nits are
+  collapsed**: a count, and one list the author may apply or ignore without an ask (§5).
 - **Name what the merge will ask about**, from *For the reviewer*: falsify rows not `caught`, with
   their reasons, and criteria QA checks by hand. One answer can then cover them. Reviewed at close,
   there are no falsify rows yet: say the merge will ask about any that are not `caught`.
@@ -194,8 +193,9 @@ For a milestone, epic, feature, story, bug, task or `checks.md`.
   - **On your own PR, only `COMMENT`.** It is your own when
     `gh pr view <n> --json author -q .author.login` equals `gh api user -q .login`. GitHub refuses
     the other events there, and solo, every PR is your own.
-- **Body:** one line.
-- **Comments:** one inline comment per finding.
+- **Body:** one line; then any Nits in one `<details><summary><n> Nits</summary>` list, each its
+  `path:line` and fix.
+- **Comments:** one inline comment per Blocker and Should; `review-check` refuses an inline Nit.
 - **Build it, check it, post it:**
 
   ```bash
@@ -251,9 +251,9 @@ The session that ran the review does this, not the reviewing agent.
 
 1. **Get onto the branch.** Already on it → go on. Otherwise `git switch <branch>`, only with a clean
    working tree; uncommitted work here → stop and ask.
-2. **Fix exactly what was accepted:** each Blocker and Should, as its finding and suggestion say. A
-   fix that turns out to need more than the finding said — another file, a design choice — is not
-   made: stop and ask about that one.
+2. **Fix exactly what was accepted:** each Blocker and Should, as its finding and suggestion say;
+   a Nit only when certain and local. A fix that turns out to need more than the finding said —
+   another file, a design choice — is not made: stop and ask about that one.
 3. **Re-run only what the fixes could change.**
    - Reviewed at close: `spry.py gate --fast`, and the slice's *What changed* when the diff moved
      from the plan. Falsify and the gate come next in the close, once, on the fixed code.

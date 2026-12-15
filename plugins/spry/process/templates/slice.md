@@ -58,7 +58,7 @@ related: []
 
 ### Review
 
-<!-- guide: written at close, once the review's findings are verified: `- <n> Blocker, <n> Should, <n> Nit — <n> fixed`. One line per review, all its reviewers counted together. `spry pace` reads it. Delete if the slice was not reviewed at close. -->
+<!-- guide: written at close, once the review's findings are verified: `- <n> Blocker, <n> Should — <n> fixed · <n> Nit` (the Blockers and Shoulds fixed; Nits apart, never asked about). One line per review, all its reviewers counted together. `spry pace` reads it. Delete if the slice was not reviewed at close. -->
 
 ### Falsify
 
