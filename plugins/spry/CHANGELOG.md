@@ -722,3 +722,10 @@ Format:
   or bug at once, not more tests in this slice. The re-review writes its own count line under
   `### Review`.
 - **Migrate:** nothing.
+
+### Taken with the tool
+
+- CH-194 · The `pace` skill is 60 lines, from 95 — *Flags, counted* says what each flag reads as: a
+  `note` on one slice, a `finding` on several, and **finding: not being read** on more than a third,
+  so the skill no longer explains it. Every judgment the skill made, it still makes, more tersely,
+  and it names `slices.steps.one_reviewer` among the ways to narrow a review that returns little.

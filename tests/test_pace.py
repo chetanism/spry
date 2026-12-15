@@ -805,11 +805,11 @@ class Pace(Base):
                     "gates": [], **more}
         slices = {s["id"]: s for s in [one(1, suite=2, compactions=1), one(2, suite=1), one(3, suite=1)] + [one(n) for n in (4, 5, 6)]}
         page = spry.pace_page(t.project(), slices)
-        self.assertIn("| **the agent ran the whole suite** | 3 | 50% |", page)
-        self.assertIn("| compactions | 1 | 17% |", page)
+        self.assertIn("| **the agent ran the whole suite** | 3 | 50% | **finding: not being read** |", page)
+        self.assertIn("| compactions | 1 | 17% | note |", page, "CH-194: on one slice, a note")
         self.assertIn("not fixed by wording it again", page)
         few = spry.pace_page(t.project(), {k: slices[k] for k in ("SL-1", "SL-2")})
-        self.assertIn("| the agent ran the whole suite | 2 | 100% |", few, "two slices are too few to mark")
+        self.assertIn("| the agent ran the whole suite | 2 | 100% | finding |", few, "two slices are too few to mark")
         self.assertEqual([kind for kind, _ in spry.pace_flag_pairs(t.project(), slices["SL-1"])],
                          ["compactions", "the agent ran the whole suite"])
 
