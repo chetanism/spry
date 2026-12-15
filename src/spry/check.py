@@ -71,7 +71,8 @@ def check_text(project: Project, path: str, text: str, fm: dict, banned_res: lis
     lines = text.split("\n")
 
     # a slice's Falsify table and every generated block are written by the tool: no prose to move out of them
-    record = falsify_record_lines(text) if project.slice_file.match(os.path.basename(path)) else 0
+    name = os.path.basename(path)
+    record = falsify_record_lines(text) if project.slice_file.match(name) or project.sidecar_file.match(name) else 0
     generated = generated_block_lines(text)
     counted = len(lines) - record - generated
     left_out = ([f"{record} of the Falsify table"] if record else []) + ([f"{generated} of generated blocks"] if generated else [])
@@ -135,7 +136,7 @@ def check(project: Project):
         item = by_doc.get(path)
         fm = item.fm if item else None
         start = item.body_start if item else 0
-        if item is None and rel != "AGENTS.md":
+        if item is None and rel != "AGENTS.md" and not project.sidecar_file.match(os.path.basename(path)):
             fm, start, errors = parse_front_matter(text)
             for line, message in errors:
                 project.problem(path, line, message)

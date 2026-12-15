@@ -675,7 +675,18 @@ class Falsify(unittest.TestCase):
         with open(self.slice_doc, encoding="utf-8") as handle:
             self.assertEqual(handle.read().count("the table: [SL-1.falsify.md]"), 1, "the count line is rewritten, not added")
         p = spry.Project(self.root)
-        self.assertEqual([x.message for x in p.problems if "falsify.md" in x.path], [])
+        spry.check(p)
+        self.assertEqual([x.message for x in p.problems if "falsify.md" in x.path], [], "no front-matter asked of it")
+        config_path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(config_path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        with open(config_path, "w", encoding="utf-8") as handle:
+            json.dump({**config, "budgets": {"spry/plan/**/SL-*.md": 50}}, handle)
+        with open(self.sidecar, "a", encoding="utf-8") as handle:
+            handle.write("".join(f"| r{n} | — | S-1/AC-1 | caught |\n" for n in range(300)))
+        p = spry.Project(self.root)
+        spry.check(p)
+        self.assertEqual([x.message for x in p.problems if "falsify.md" in x.path], [], "its rows count against no budget")
         self.assertIn("### Falsify\n\n| Control |", spry.pr_body(p, "SL-1", "main"), "the PR shows the table itself")
         os.rename(self.sidecar, os.path.join(self.root, "spry", "plan", "SL-1.falsify.md"))
         self.assertTrue(any("no SL-1 beside it" in x.message for x in spry.Project(self.root).problems))
@@ -837,8 +848,8 @@ class Falsify(unittest.TestCase):
         self.merge_lines("\n".join(rows) + "\n")
         lines = spry.merge_check(spry.Project(self.root), "SL-1", "sl-1")
         self.assertTrue(any(s == "block" and "`if count >= 3:` survived — caught at sl-1" in x for s, x in lines), lines)
-        self.assertTrue(any(s == "ok" and "`if overdue:` — survived at sl-1 too: a gap older than this slice" in x
-                            for s, x in lines), lines)
+        self.assertTrue(any(s == "warn" and "`if overdue:` survived, because \"survived at sl-1 too\"" in x
+                            for s, x in lines), lines)   # not listed in spry/baseline.json: a person accepts it
 
     COVER_RUNNER = (
         "import os, re, runpy, sys\n"
@@ -1400,6 +1411,8 @@ class Falsify(unittest.TestCase):
                                                           "survived at main too")]), 1)
         self.assertEqual([v["line"] for v in spry.survivors_on_main(p).values()], ["if count >= 3:"],
                          "a listed guard whose line is gone is dropped")
+        self.assertEqual(spry.keep_survivors(p, "SL-3", [({"file": "src/loans.py", "find": "    if count >= 3:"}, "caught", "")]), 0)
+        self.assertEqual(spry.survivors_on_main(p), {}, "a listed guard a test now catches leaves the list")
 
     def test_a_stopped_run_records_the_controls_that_finished(self):
         """CH-145: Ctrl-C or SIGTERM mid-run records what finished, serial or in worktrees; a survivor

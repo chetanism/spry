@@ -2260,7 +2260,8 @@ def check_text(project: Project, path: str, text: str, fm: dict, banned_res: lis
     lines = text.split("\n")
 
     # a slice's Falsify table and every generated block are written by the tool: no prose to move out of them
-    record = falsify_record_lines(text) if project.slice_file.match(os.path.basename(path)) else 0
+    name = os.path.basename(path)
+    record = falsify_record_lines(text) if project.slice_file.match(name) or project.sidecar_file.match(name) else 0
     generated = generated_block_lines(text)
     counted = len(lines) - record - generated
     left_out = ([f"{record} of the Falsify table"] if record else []) + ([f"{generated} of generated blocks"] if generated else [])
@@ -2324,7 +2325,7 @@ def check(project: Project):
         item = by_doc.get(path)
         fm = item.fm if item else None
         start = item.body_start if item else 0
-        if item is None and rel != "AGENTS.md":
+        if item is None and rel != "AGENTS.md" and not project.sidecar_file.match(os.path.basename(path)):
             fm, start, errors = parse_front_matter(text)
             for line, message in errors:
                 project.problem(path, line, message)
@@ -4832,8 +4833,9 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
     if falsify_text(item) is not item.text:   # CH-198: the table from its sidecar, where the slice holds a count
         table = "\n".join(l for _i, l in section_lines(falsify_text(item), "Falsify") if l.startswith("|"))
-        body = re.sub(r"^### Falsify[ \t]*\n.*?(?=^#{2,3} |\Z)", lambda _m: f"### Falsify\n\n{table}\n\n", body,
-                      flags=re.S | re.M).strip()
+        body = re.sub(r"^(### Falsify[ \t]*\n.*?)(?=^#{2,3} |\Z)",
+                      lambda m: re.sub(r"^- .*\]\(" + re.escape(os.path.basename(falsify_sidecar(item))) + r"\)[ \t]*$\n?", "",
+                                       m.group(1), flags=re.M).rstrip() + f"\n\n{table}\n\n", body, flags=re.S | re.M).strip()
     parent = f" · {item.parent.label}" if item.parent else ""
     head = f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n"
     whole = f"{head}{reviewer_page(project, item, base)}{body}\n"
@@ -5663,7 +5665,7 @@ def folded_falsify(rows: list) -> list:
         out.append(f"  - {len(results) - len(judge)} survived on the base branch too: this branch lost nothing there")
     out += [f"  - `{control}` — {result}" for control, result in judge[:FOLDED_ROWS_MAX]]
     if len(judge) > FOLDED_ROWS_MAX:
-        out.append(f"  - and {len(judge) - FOLDED_ROWS_MAX} more not caught, in the slice file")
+        out.append(f"  - and {len(judge) - FOLDED_ROWS_MAX} more not caught, in the slice's Falsify table")
     return out
 
 
@@ -7439,9 +7441,12 @@ def falsify_summary_into(text: str, side: str, rows: list) -> str:
     tally = collections.Counter(r[-1].strip().split(" ")[0].strip("—-:;,").lower() or "?" for r in rows if len(r) >= 4)
     said = ", ".join(f"{n} {word}" for word, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])))
     line = f"- {len(rows)} control{'s' if len(rows) != 1 else ''}" + (f": {said}" if said else "") + f" — the table: [{side}]({side})"
-    keep = [l for l in lines[at + 1:end] if l.strip().startswith("<!--") or (l.strip() and not l.startswith("|")
-                                                                               and f"]({side})" not in l)]
-    lines[at + 1:end] = [""] + [l for l in keep if l.strip()] + ([""] if keep else []) + [line, ""]
+    keep = [l for l in lines[at + 1:end] if not l.startswith("|") and f"]({side})" not in l]
+    while keep and not keep[0].strip():
+        keep.pop(0)
+    while keep and not keep[-1].strip():
+        keep.pop()
+    lines[at + 1:end] = [""] + keep + ([""] if keep else []) + [line, ""]
     return "\n".join(lines)
 
 
@@ -8524,21 +8529,21 @@ def survivors_on_main(project: Project) -> dict:
 
 def keep_survivors(project: Project, slice_id: str, results: list) -> int:
     """List in `spry/baseline.json` each control `results` found surviving where the branch began too
-    (`survived at <ref> too`), and drop entries whose line is gone from its file. One entry a line, sorted by key,
-    so two slices that each add one rarely touch the same lines. Returns how many it added."""
+    (`survived at <ref> too`); drop a listed one this run caught — a test now notices it — and one whose
+    line is gone from its file. One entry a line, sorted by key, so two slices that each add one rarely
+    touch the same lines. Returns how many it added."""
     new = {control_key(e["file"], e["find"]): {"file": e["file"], "line": " ".join(e["find"].split()), "slice": slice_id}
            for e, r, n in results
            if r == "survived" and e.get("file") and e.get("find") and SURVIVED_THERE_TOO.fullmatch((n or "").strip())}
+    caught = {control_key(e["file"], e["find"]) for e, r, _n in results if r == "caught" and e.get("file") and e.get("find")}
     path = os.path.join(project.spry, "baseline.json")
     try:
         data = json.loads(read(path))
         data = data if isinstance(data, dict) else {}
     except (OSError, ValueError, UnicodeDecodeError):
         data = {}
-    known = survivors_on_main(project)
-    added = len(set(new) - set(known))
-    if not added:
-        return 0
+    before = survivors_on_main(project)
+    known = {k: v for k, v in before.items() if k not in caught}
     lines_of: dict = {}
     for key, entry in list(known.items()):
         source = entry.get("file") if isinstance(entry, dict) else None
@@ -8549,10 +8554,13 @@ def keep_survivors(project: Project, slice_id: str, results: list) -> int:
                 lines_of[source] = set()
         if unspaced(entry.get("line", "") if isinstance(entry, dict) else "") not in lines_of[source]:
             del known[key]   # its line is gone: nothing left to test
+    added = len(set(new) - set(known))
     known.update(new)
+    if known == before:
+        return 0
     rest = [f" {json.dumps(k)}: {json.dumps(v, sort_keys=True)}" for k, v in data.items() if k != "survivors"]
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(known[k], sort_keys=True)}" for k in sorted(known))
-    write(path, "{\n" + "".join(r + ",\n" for r in rest) + ' "survivors": {\n' + body + "\n }\n}\n")
+    write(path, "{\n" + "".join(r + ",\n" for r in rest) + ' "survivors": {' + (f"\n{body}\n " if body else "") + "}\n}\n")
     return added
 
 
@@ -8695,7 +8703,7 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
             notes.append(f"{unnamed} control{'s' if unnamed != 1 else ''} with `files: []`: no test citing `expect` names the "
                          "source file, so the run reports `survived` without running — write a test that does, or remove "
                          "`files` to run them all")
-    known = survivors_on_main(project)
+    known = {} if whole else survivors_on_main(project)   # test-review's --whole proves the tests it adds for them
     on_main = [e for e in plan if known and e.get("file") and e.get("find") and control_key(e["file"], e["find"]) in known]
     if on_main:
         plan = [e for e in plan if e not in on_main]
@@ -12705,6 +12713,16 @@ def falsify_text(item: Item) -> str:
     return item.text
 
 
+def falsify_listed(project: Project, item: Item) -> set:
+    """CH-199: the controls of a slice's Falsify rows whose key `spry/baseline.json` lists as surviving on main."""
+    known = survivors_on_main(project)
+    if not known:
+        return set()
+    lines = section_lines(falsify_text(item), "Falsify") or []
+    return {ROW_KEY.sub("", cells[0]).replace("\\|", "|") for _i, cells in table_rows(lines)
+            if cells and ROW_KEY.search(cells[0]) and ROW_KEY.search(cells[0]).group(1) in known}
+
+
 def falsify_table(item: Item) -> list:
     """Cells of each result row in the slice's Falsify table, row keys left out."""
     return falsify_table_of(falsify_text(item))
@@ -12777,6 +12795,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)
+    listed = falsify_listed(project, item)
     if not rows and base and not added_or_none(project, base) and loosened_tests(project, base):
         out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove they notice what "
                              f"they did: `falsify suggest {item.id} --whole`, then `falsify run … --before {base} "
@@ -12800,7 +12819,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("block", f"falsify: `{control}` is not finished — {reason}"))
         elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):
             out.append(("ok", f"falsify: `{control}` — {reason}"))
-        elif re.fullmatch(r"survived\s*—\s*survived at \S+ too", result.strip()):
+        elif re.fullmatch(r"survived\s*—\s*survived at \S+ too", result.strip()) and control in listed:
             # CH-199: no test noticed it before this branch either — not this slice's to prove; listed for a test later
             out.append(("ok", f"falsify: `{control}` — {reason}: a gap older than this slice, listed in spry/baseline.json"))
         elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):

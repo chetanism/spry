@@ -134,7 +134,8 @@ a new test or a reason you accept at the merge.</p>
 control after thirty minutes, records what ran and lets go of the lock; the same command again picks
 up where it stopped.</p>
 
-<p>The run restores every file, even on Ctrl-C, and writes the results into the slice. SL-1 from the
+<p>The run restores every file, even on Ctrl-C, and writes the results into <code>SL-1.falsify.md</code>
+beside the slice, which keeps one line counting them (a slice recorded before 0.129.0 keeps its table). SL-1 from the
 worked example — its third control first survived; a test was added and falsify run again, which
 replaced that row with <em>caught</em>. <em>What changed</em> in the close summary keeps the story:</p>
 

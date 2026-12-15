@@ -165,8 +165,8 @@ For a milestone, epic, feature, story, bug, task or `checks.md`.
     `required`, so the browser did not block it. One look would have caught that.
 - **Report in `chat.md`'s shape:** one `[Found]` bullet per Blocker and per Should. **Nits are
   collapsed**: a count, and one list the author may apply or ignore without an ask (§5).
-- **Name what the merge will ask about**, from *For the reviewer*: falsify rows not `caught`, with
-  their reasons, criteria QA checks by hand, and `### Choices taken`. One answer can then cover them. Reviewed at close,
+- **Name what the merge will ask about**, from *For the reviewer*: falsify rows not `caught` but
+  those `spry/baseline.json` lists, with their reasons, criteria QA checks by hand, and `### Choices taken`. One answer can then cover them. Reviewed at close,
   there are no falsify rows yet: say the merge will ask about any that are not `caught`.
 - **Ask 1** is what happens next — one choice, so one answer carries the review through:
   - a. Post, fix every Blocker and Should as found, then merge (§5a) — reviewed at close, the close

@@ -17,6 +17,16 @@ def falsify_text(item: Item) -> str:
     return item.text
 
 
+def falsify_listed(project: Project, item: Item) -> set:
+    """CH-199: the controls of a slice's Falsify rows whose key `spry/baseline.json` lists as surviving on main."""
+    known = survivors_on_main(project)
+    if not known:
+        return set()
+    lines = section_lines(falsify_text(item), "Falsify") or []
+    return {ROW_KEY.sub("", cells[0]).replace("\\|", "|") for _i, cells in table_rows(lines)
+            if cells and ROW_KEY.search(cells[0]) and ROW_KEY.search(cells[0]).group(1) in known}
+
+
 def falsify_table(item: Item) -> list:
     """Cells of each result row in the slice's Falsify table, row keys left out."""
     return falsify_table_of(falsify_text(item))
@@ -89,6 +99,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)
+    listed = falsify_listed(project, item)
     if not rows and base and not added_or_none(project, base) and loosened_tests(project, base):
         out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove they notice what "
                              f"they did: `falsify suggest {item.id} --whole`, then `falsify run … --before {base} "
@@ -112,7 +123,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("block", f"falsify: `{control}` is not finished — {reason}"))
         elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):
             out.append(("ok", f"falsify: `{control}` — {reason}"))
-        elif re.fullmatch(r"survived\s*—\s*survived at \S+ too", result.strip()):
+        elif re.fullmatch(r"survived\s*—\s*survived at \S+ too", result.strip()) and control in listed:
             # CH-199: no test noticed it before this branch either — not this slice's to prove; listed for a test later
             out.append(("ok", f"falsify: `{control}` — {reason}: a gap older than this slice, listed in spry/baseline.json"))
         elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):
