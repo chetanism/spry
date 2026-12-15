@@ -279,10 +279,10 @@ that merges.
 6. **Falsify** — prove the tests notice each safeguard the slice added. The tool says what each
    other case needs as it meets it — a control to write by hand, one no test names, a wide one,
    `survived`, `unreliable`, a slot left out, a row kept from an earlier run: do what it prints.
-   - `python3 spry/tool/spry.py falsify suggest SL-<n>` drafts `.spry/falsify/SL-<n>.json`: one
-     control per source line the branch added that refuses, stops or decides, each with the
-     mutation that removes it and `expect` from `covers` (a bug's or a task's slice: its ID).
-     No source line added → it says so, and there is nothing to falsify.
+   - `python3 spry/tool/spry.py falsify suggest SL-<n>` drafts `.spry/falsify/SL-<n>.json`: a control
+     a guard the branch added, its mutation and `expect` (`covers`; a bug's or task's slice: its ID).
+     With `falsify.coverage`, a guard no test reaches is `unreached`: recorded unrun as `survived —
+     no test reaches it`, a gap for a test or a reason.
    - **Keep every control the draft lists** (it leaves out `falsify.exclude` and lines marked
      `// invariant`, which no test can reach). Narrow each `expect` to the criteria that control
      serves, and add any the draft missed (same `find` / `with` form). A guard covered by a test

@@ -1202,6 +1202,25 @@ class Falsify(unittest.TestCase):
         self.assertEqual(ran[:3], ["tests/test_lend.py", "tests/test_lend.py -k test_ok", "tests/test_lend.py"],
                          "baseline, by name, then the whole file")
 
+    def test_a_guard_no_test_reaches_is_recorded_without_a_run(self):
+        """CH-197: with falsify.coverage, an ordinary draft runs the tests that could notice once, with
+        coverage; a guard none of them ran is `unreached`, recorded `survived — no test reaches it`, unrun."""
+        p = self.covered_repo()
+        self.git("checkout", "-q", "-b", "guards")
+        self.write({"src/loans.py": LOANS_AFTER.replace("def lend(count, overdue):\n",
+                                                        "def lend(count, overdue):\n    if count < 0:\n        return 'bad'\n")
+                    + '\n\ndef renew(days):\n    if days > 30:\n        raise ValueError("too long")\n    return days\n'
+                    + '\n\ndef extend(days):\n    if days > 60:\n        raise ValueError("long")\n    return days\n'})
+        self.commit("two guards")
+        notes = []
+        plan = spry.falsify_suggest(spry.Project(self.root), "SL-1", "merge-tests", notes=notes)
+        self.assertEqual([(e["find"].strip(), bool(e.get("unreached"))) for e in plan],
+                         [("if count < 0:", False), ("if days > 60:", True), ('raise ValueError("long")', True)])
+        self.assertTrue(any("2 of 3 guards no test reached are marked `unreached`" in n for n in notes), notes)
+        self.assertEqual(self.git("worktree", "list").count("\n"), 1, "the coverage tree is gone")
+        results = self.run_plan(plan)
+        self.assertEqual([(r, n) for _, r, n in results][1], ("survived", "no test reaches it"))
+
     def test_coverage_runs_in_each_runners_folder_with_its_own_command(self):
         """CH-113: a monorepo runs each package's tests from that package, with its own config: the
         coverage run does the same, once per runner and folder, and reads that folder's lcov. A changed
