@@ -53,14 +53,8 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
 
 1. **Scope:** a package, folder, feature or file — `$ARGUMENTS`, else ask, offering the slowest
    (`spry.py tests --slowest` when `tests.junit` is set). Never the whole repository in one run.
-2. **Read** the scope's test files and the code they import. A candidate group is:
-   - **subsumed** — a test whose setup and assertions another one already has;
-   - **one table** — tests whose bodies differ only in values: one parametrized test, each case
-     keeping its criterion ID in its id;
-   - **one start** — tests in a file that each start the app, a database or a server where one
-     `beforeAll` or fixture would do, and none reads what another wrote;
-   - **one test, several criteria** — the same setup and action, citing different criteria;
-   - **proved below** — retests a criterion a lower layer proves, asserting nothing of its own layer.
+2. **Read** the scope's test files and the code they import. A candidate group is one of the
+   *Test kinds* in `slicing.md` (`spry.py proc slicing "Test kinds"`), which a plan is shaped against.
    Not a candidate: tests citing one criterion that check different behaviour — coverage; say how many.
 3. **What a merge keeps:** every criterion ID, in the name; every assertion, or one equal or
    stronger; the same files — within one, or into one that already exists, so the code before can

@@ -20,7 +20,3 @@ related: []
 
 - `GET /members/me/loans` returns the signed-in member's open loans: title, lent on, due on.
 - Another member's loans are never returned.
-
-### Covers
-
-- [T-2](README.md) — "Done when"

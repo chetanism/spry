@@ -20,10 +20,6 @@ related: [SL-1]
 - The desk refuses a loan when the member already has 3 books, or has an overdue one.
 - The refusal shows on the desk as soon as the library card is scanned, before any book.
 
-### Covers
-
-- [S-2](README.md) AC-1, AC-2
-
 ### Steps
 
 #### Step 1 · Refuse a loan over the limit
@@ -31,20 +27,16 @@ related: [SL-1]
 Covers: AC-1, AC-2
 
 - `src/loans/eligibility.ts` — `canBorrow(memberId, today): Result<void, AtLimit | Overdue>`; reads `loans.due_on` (D-1)
-- `src/loans/lend.ts` — call `canBorrow` before inserting; same errors
-- `src/desk/LendPanel.tsx` — show the refusal after the card scan; disable **Lend**
-- `src/loans/eligibility.test.ts` — unit tests below
+- `src/loans/lend.ts` — calls `canBorrow` before inserting; built on SL-1's `LendError` union
+- `src/desk/LendPanel.tsx` — shows the refusal after the card scan; **Lend** disabled
+- `src/loans/eligibility.test.ts` — "S-2/AC-1 refuses a member with 3 books on loan" and "S-2/AC-2
+  refuses a member with an overdue book"; domain, beside the existing `canBorrow` cases
 - `db/seed.ts` — members `1003` (3 loans) and `1004` (one overdue)
 
 ### Must not
 
 - [D-1](../../../../../knowledge/decisions/D-1-store-the-due-date.md) — overdue means `due_on < today`, from the stored date.
 - [PERF-1](../../../../../knowledge/performance.md) — card scan to screen under 1 s: one query for both checks.
-
-### Tests
-
-- "S-2/AC-1 refuses a member with 3 books on loan"
-- "S-2/AC-2 refuses a member with an overdue book"
 
 ### Demo
 

@@ -22,21 +22,13 @@ related: []
 
 <!-- guide: 2–4 bullets, written at open. What will be done and what a person will be able to see afterwards. Readable by anyone on the team. -->
 
-### Covers
-
-<!-- guide: the parent's acceptance criteria this slice proves, as links — never restate their text. For a task or bug, its "Done when" lines. -->
-
 ### Steps
 
-<!-- guide: one `#### Step <k> · <title>` per visible change, in build order; a slice of one change has one. Under each: `Covers: AC-1` (the slice's criteria it covers, `—` for a step that only prepares), then one bullet per file: `path` — what changes. A code snippet only where the shape is not obvious (a signature, a query, a rule). The tool commits each step: `spry.py step SL-<n> --commit`. -->
+<!-- guide: one `#### Step <k> · <title>` per visible change, in build order; a slice of one change has one. Under each: `Covers: AC-1` (the slice's criteria it covers, `—` for a step that only prepares), then one bullet per file: `path` — its contract (the signature, type or invariant it adds) and the existing code it builds on, never the implementation in English. A test file is a file of its step: `path` — the criterion its test names (`S-<n>/AC-<n>`), its layer, and the test, table or fixture it joins; a new test file or a new start (app, database, server) says why. A rule only this file could break goes here. The tool commits each step: `spry.py step SL-<n> --commit`. -->
 
 ### Must not
 
-<!-- guide: decisions, conventions, security or performance rules this change could break — as links, each with one line on how. Delete if none. -->
-
-### Tests
-
-<!-- guide: one bullet per test to add: test name (containing S-<n>/AC-<n>) — what it proves. -->
+<!-- guide: decisions, conventions, security or performance rules the whole slice could break — as links, each with one line on how. Delete if none. -->
 
 ### Demo
 
@@ -54,7 +46,7 @@ related: []
 
 ### What changed
 
-<!-- guide: written at close, from the diff. Only where it differs from the plan, and why. Delete if it matches the plan. -->
+<!-- guide: written at close, from the diff. Only where it differs from the plan, and why; then `- Follow-ups: <IDs>` for the bugs, tasks and decisions created while doing this. Delete if it matches the plan and nothing followed. -->
 
 ### Review
 
@@ -63,7 +55,3 @@ related: []
 ### Falsify
 
 <!-- guide: filled from `spry.py falsify run --record`: the table goes to `SL-<n>.falsify.md` beside this file, and a line here counts its rows. Every control the draft lists keeps a row. A `survived` row needs a new test or a reason, written in that file; a control that cannot run is `skipped — <reason>`. A person accepts each reason at the merge. -->
-
-### Follow-ups
-
-<!-- guide: tasks, bugs or decisions created while doing this, with IDs. Delete if none. -->

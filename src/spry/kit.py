@@ -46,9 +46,9 @@ def proc(project: Project, name: str, sections: list, listing: bool = False) -> 
 # What each skill reads before it starts — `proc --for <skill>` prints it in one call, and
 # `brief <slice> --as <skill>` ends with it.
 PROC_FOR = {
-    "slice-open": [("slicing", ["When to stop", "What a slice", "Open", "Plan", "Build", "While building"]),
+    "slice-open": [("slicing", ["When to stop", "What a slice", "Open", "Plan", "Test kinds", "Build", "While building"]),
                    ("conflicts", []), ("writing", []), ("chat", [])],
-    "slice-plan": [("slicing", ["When to stop", "What a slice", "Plan"]), ("conflicts", []), ("writing", []), ("chat", [])],
+    "slice-plan": [("slicing", ["When to stop", "What a slice", "Plan", "Test kinds"]), ("conflicts", []), ("writing", []), ("chat", [])],
     "slice-build": [("slicing", ["When to stop", "Build", "While building"]), ("chat", [])],
     "slice-close": [("slicing", ["Close", "When to stop", "While building"]), ("writing", []), ("chat", [])],
     "merge": [("merging", ["Merge"]), ("chat", [])],

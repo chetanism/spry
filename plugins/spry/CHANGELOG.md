@@ -836,3 +836,25 @@ Format:
   asking a person to accept it. A listed guard a later run catches leaves the list. *Test review*
   offers a test for each listed guard in its scope, and its `--whole` draft keeps them, to prove it.
 - **Migrate:** nothing. Rows already accepted stay as they are.
+
+## 0.130.0 · 2026-12-15
+
+### CH-200 · The lean work order: steps hold contracts and their tests; `### Covers`, `### Tests` and `### Follow-ups` go
+
+- **Touches:** `process/templates/slice.md`, `process/slicing.md` (*What a slice is*, *Plan* steps 2
+  and 4, *Test kinds*, *Build* steps 3–5, *Close* steps 2 and 4), `process/testing.md` (*Test review*
+  step 2), `skills/test-review`, `tool/spry.py`
+- **Why:** `### Steps` and `### Tests` together were 43 lines of a 179-line slice in connect and 28
+  of 124 in pulse-v2, much of it the implementation in English, which the diff shows again. `###
+  Covers` restated the front-matter, and the test kinds `test-review` merges after the fact were
+  never asked about while the plan was still cheap to change.
+- **Adapt:** new slices use the template's sections: each step's bullet is a file's contract (the
+  names and shapes it adds, the code it builds on), and a test file is a file of its step, with its
+  criterion, layer and what it joins. A rule only one file could break goes in its step; one the
+  whole slice could, in `Must not`. The five test kinds move from `testing.md` into slicing.md's
+  *Test kinds*; the design review refuses them, and its sixth check searches the code for each name
+  the plan would define. Follow-ups are named under `What changed`. A project with its own slice
+  template or *Plan* wording takes these sections, or keeps its own: the tool reads both.
+- **What the tool does:** `brief --as slice-plan` and `--as slice-open` include *Test kinds*.
+- **Migrate:** nothing. Closed slices keep their sections; a slice already planned keeps its shape
+  until it is opened, and is written in the new one from there.

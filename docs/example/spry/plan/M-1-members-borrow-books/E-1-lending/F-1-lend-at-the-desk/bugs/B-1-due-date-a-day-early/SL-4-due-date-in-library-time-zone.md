@@ -20,7 +20,3 @@ related: [SL-1]
 
 - The due date is counted from the loan's day in the library's time zone, not the server's.
 - A receipt printed in the evening shows 14 days from today, like one printed in the morning.
-
-### Covers
-
-- [B-1](README.md) — "What should happen"
