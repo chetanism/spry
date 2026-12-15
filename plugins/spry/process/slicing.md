@@ -269,7 +269,8 @@ that merges.
    *c* or *d* it goes on to *Falsify* with nothing fixed.
    - **Record it** under `### Review` in the close summary: `- <n> Blocker, <n> Should — <n> fixed ·
      <n> Nit` — the findings that stood once verified, every reviewer counted together, how many
-     Blockers and Shoulds were fixed, and the Nits apart. The one re-review adds its own line.
+     Blockers and Shoulds were fixed, and the Nits apart. The re-review's own line counts only what
+     the fixes broke; a finding it says still stands comes off the first line's `fixed`.
      `spry pace` reads the counts; `merge-check` shows them.
 6. **Falsify** — prove the tests notice each safeguard the slice added. The tool says what each
    other case needs as it meets it — a control to write by hand, one no test names, a wide one,

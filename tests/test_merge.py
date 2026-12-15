@@ -205,6 +205,8 @@ class MergeFlow(unittest.TestCase):
         self.git("push", "-q", "origin", "sl-1-a")
         code, out = self.run_tool("merge-ready", "1")
         self.assertNotIn("choices taken alone", out)
+        self.assertEqual(spry.choices_listed("### Choices taken\n\n- None.\n"), [], "a bulleted None lists nothing")
+        self.assertEqual(spry.choices_taken("### Choices taken\n\n- none\n"), 0)
 
     def test_red_and_pending_checks_block(self):
         self.checks[0]["bucket"] = "fail"

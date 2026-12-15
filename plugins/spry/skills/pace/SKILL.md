@@ -25,7 +25,8 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
    - **limits loosened:** a finding only when the numbers beside the limit are worse than the
      default's (more bugs filed later, peaks above `slices.fresh_context`); the proposal is the value;
    - **categories:** a share high across the slices, or one that moved after a dated change;
-   - **subagents:** one kind holding most of their time or spend with nothing to show in *Findings*;
+   - **subagents:** one kind holding most of their time or spend with nothing to show in *Findings*
+     — reviews that find nothing, fixes longer than the build;
    - **tokens:** spend per 100 lines well above its *By size* row in several slices; a context
      entering close that is most of the peak; subagents holding most of the spend with no fall in
      the main session's. Spend is input-token equivalents: compare slices, never quote a price;
@@ -37,11 +38,13 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
      along its imports, a `/spry:task`; one import side or rarely picked → none;
    - **what each step returned:** over 20 slices or more, a step costing much and returning little
      (reviews with no Blocker, survivors all accepted) → narrow it (`rigor: 0`, a `falsify.exclude`,
-     `slices.steps.one_reviewer`) or `/spry:contribute`. Survivors count as caught only from 0.110.0;
+     `slices.steps.one_reviewer`) or `/spry:contribute`. Survivors count as caught only from 0.110.0:
+     before it, say the column is new, not that falsify returned nothing;
    - **findings:** design-review Blockers that keep coming, a close review still finding Blockers
      after one, findings not fixed. No `### Review` line in most slices → the counts are missing;
    - **bugs filed later** (`introduced_by`): several against one size, or against slices whose
-     reviews found nothing. Recent slices have had less time for bugs; `–` means the field is unused;
+     reviews found nothing. Recent slices have had less time for bugs, so a lower count after a
+     change is not yet an improvement; `–` means the field is unused;
    - **size and before/after:** judge within one row of *Slices of one size*, never all-slice
      medians. Under 10 slices a side is a reading, not a difference: name how many are still needed.
 4. **One proposal per finding**, one of: a **process change** (`/spry:process-change`); a **config
@@ -54,7 +57,8 @@ and writes nothing but what `spry pace` keeps under `.spry/`.
    - `[Found]` one bullet per finding: evidence, then the proposal and the skill that carries it out;
    - `FYI` — what had too few slices to tell, and the flags that are notes;
    - `ASK` 1 — which proposals to start: a. all the process and config changes · b. only those you
-     name · c. none — recommending by how well each one's evidence stands.
+     name · c. none — recommend *a* when every proposal's evidence stands, *b* naming the ones that
+     do when some are thin, *c* when none does; the line says which evidence.
    Nothing starts before the answer; then each proposal starts the skill it names.
 6. **Later:** once a process change lands, run this again — *Before and after each change* says
    whether it helped.

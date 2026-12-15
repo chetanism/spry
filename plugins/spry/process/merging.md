@@ -67,8 +67,8 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    that `merge-ready` lists, one line each, for the person to veto. Merge only on a yes given in
    this conversation, for this PR.
    - **Already answered** when the person chose *fix, then merge* in a review of this PR
-   (`reviewing.md` §5a) and every `!` here was in that review's report. Anything new — a `!` the
-   report did not name, CI that did not run — is asked, as above.
+   (`reviewing.md` §5a) and every `!` here, and every choice taken alone, was in that review's
+   report. Anything new — a `!` the report did not name, CI that did not run — is asked, as above.
 7. **Merge** (`merge-finish`): first note the PR's head, `head=$(gh pr view <n> --json headRefOid -q .headRefOid)`,
    for step 8. Squash, with the commit from `spry.py merge-message SL-<n>` — its subject as
    `--subject`, the rest as `--body`; the `Slice:` trailer lives in the commit, because a squash

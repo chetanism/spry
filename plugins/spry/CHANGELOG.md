@@ -646,18 +646,21 @@ Format:
 ### CH-189 · `### Choices taken` in the slice template, listed in the merge ask
 
 - **Touches:** `tool/spry.py`, `process/templates/slice.md` (`### Choices taken`), `process/slicing.md`
-  (*When to stop and ask*, *Plan* step 2), `process/merging.md` (step 6)
+  (*When to stop and ask*, *Plan* step 2), `process/merging.md` (step 6), `process/reviewing.md` (§4,
+  what the merge will ask about)
 - **Why:** a person decides three things: the criteria, the merge, and anything hard to undo.
   Everything else the agent decides alone, and nothing showed those choices to the person who
   owns the merge. Both pilots added the section by hand, for catch-up mode, and wrote it in every
   slice: 588 slices in connect (median 4 choices, up to 18) and 966 in pulse-v2 (median 2). 1,391
   choices were taken alone, against 72 asked. `pace` already counts the section.
-- **Adapt:** the section closes the work order, after `### Conflict check`. Each choice made without
+- **Adapt:** the section follows `### Conflict check`; the design review, added at open, still comes
+  after it. Each choice made without
   asking, because it is easy to undo: what was chosen, the option not taken, the line that decided
   it, or "None.". A project that already has it keeps its own, with the plugin's guide text and
   without "catch-up mode only".
 - **What the tool does:** `merge-ready` lists the choices before its `ready — ask` line, one a line,
-  wrapped lines joined, and the ask says it carries them. "None." lists nothing.
+  wrapped lines joined, and the ask says it carries them. "None." lists nothing, bulleted or not. A
+  review's *fix, then merge* answer covers the choices only when its report named them.
 - **Migrate:** nothing. A slice with no section shows no choices.
 
 ### CH-190 · The design review always runs; `slices.design_review` is gone
@@ -688,7 +691,7 @@ Format:
   without an ask. The count line keeps the Nits apart:
   `- <n> Blocker, <n> Should — <n> fixed · <n> Nit`, where `fixed` counts Blockers and Shoulds.
 - **What the tool does:** `review-check` refuses an inline comment that starts as a Nit (`Nit:`,
-  `**Nit**`, `[nit]`). `pace` and `merge-check` read both count lines. A Nit kept apart is never
+  `**Nit**`, `[nit]`, `Nits:`, `Nitpick:`). `merge-check` and `pace` print the counts in the new shape. `pace` and `merge-check` read both count lines. A Nit kept apart is never
   counted as rejected. In the old line, `fixed` counted Nits too, and it reads as before.
 - **Migrate:** nothing. Closed slices keep their lines.
 
@@ -707,11 +710,14 @@ Format:
   when the slice has that many steps or fewer. The line gives the whole diff's command, then each
   step's commit for a fix's `--fixup`. Above the number it prints a range a step and the seams, as
   before. A slice that outgrew light tells its one reviewer to run the design review's checks too.
+  A step not committed yet is named. `pace`'s review-agent flag allows one agent a step only above
+  the number.
 - **Migrate:** nothing.
 
 ### CH-193 · One fix wave after the close review
 
-- **Touches:** `process/reviewing.md` (§2, §5a step 4), `process/slicing.md` (*Close* step 5)
+- **Touches:** `process/reviewing.md` (§2, §5a step 4), `process/slicing.md` (*Close* step 5),
+  `agents/reviewer.md` (the re-review)
 - **Why:** a review after fixes read the whole slice again. What it found started another round, with
   no rule for when to stop. A finding outside the slice's criteria grew the slice: one of
   Superpowers' tasks went from 25 tests to 62 that way (#2112).
@@ -719,13 +725,14 @@ Format:
   findings and the fixes' diff (`git diff <the head reviewed> HEAD`). It says which findings still
   stand and what the fixes broke. What stands after it goes in the merge ask or becomes a follow-up
   item, and there is no second round. A finding outside the criteria the slice covers becomes a task
-  or bug at once, not more tests in this slice. The re-review writes its own count line under
-  `### Review`.
+  or bug at once, not more tests in this slice. The re-review's own count line under `### Review`
+  counts only what the fixes broke. A finding it says still stands comes off the first line's
+  `fixed`, so no finding is counted twice. The `spry:reviewer` agent knows the re-review as a kind of its own.
 - **Migrate:** nothing.
 
 ### Taken with the tool
 
-- CH-194 · The `pace` skill is 60 lines, from 95 — *Flags, counted* says what each flag reads as: a
+- CH-194 · The `pace` skill is 64 lines, from 95 — *Flags, counted* says what each flag reads as: a
   `note` on one slice, a `finding` on several, and **finding: not being read** on more than a third,
   so the skill no longer explains it. Every judgment the skill made, it still makes, more tersely,
   and it names `slices.steps.one_reviewer` among the ways to narrow a review that returns little.
