@@ -1090,8 +1090,12 @@ def falsify_estimate(project: Project, plan: list) -> str:
     """What a plan will cost, said before the heavy lock is taken: its controls, the test-file runs
     they ask for, and — from the median seconds a control took over the last five recorded runs —
     about how long. A plan of days is stopped before it holds every other session's `gate`."""
+    gaps = [e for e in plan if e.get("unreached")]   # recorded with nothing run (CH-197)
+    plan = [e for e in plan if not e.get("unreached")]
     runs = sum(len(e["_tests"] if "_tests" in e else e.get("files") or []) for e in plan)
     out = f"{len(plan)} control{'s' if len(plan) != 1 else ''} · {runs} test-file run{'s' if runs != 1 else ''}"
+    if gaps:
+        out += f" · {len(gaps)} unreached, recorded unrun"
     each = falsify_per_control(project, plan_whole(plan), plan_warm(project, plan))
     if each is not None and plan:
         out += f" · about {duration(each * len(plan))} at {duration(each)} a control, as the last runs took"
@@ -1130,7 +1134,8 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
     for entry, _result, note in unnamed.values():
         if entry.get("unreached"):
             say(f"not run: `{entry['control']}` — {note}: no test that could notice it ran the line; write one that "
-                "does, or accept the gap at the merge")
+                "does, commit it, and delete `\"unreached\": true` from the control (or run suggest again) — or "
+                "write the reason after the row's note, for a person to accept at the merge")
             continue
         say(f"not run: `{entry['control']}` — {note} among those citing {', '.join(entry['expect'])}; "
             "write one that does, or remove `files` from the control to run them all")
@@ -2511,8 +2516,9 @@ def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
                     break
         elif line.startswith("DA:") and current is not None:
             parts = line[3:].split(",")
-            if len(parts) >= 2 and parts[0].isdigit() and parts[1].strip().lstrip("-").isdigit() and int(parts[1]) > 0:
-                current.add(int(parts[0]))
+            if len(parts) >= 2 and parts[0].isdigit() and parts[1].strip().lstrip("-").isdigit():
+                # a line run, by its number; one lcov saw and never ran, by its number negated (CH-197)
+                current.add(int(parts[0]) if int(parts[1]) > 0 else -int(parts[0]))
         elif line.startswith("end_of_record"):
             current = None
     return out
@@ -2524,7 +2530,7 @@ def named_coverage(runner: dict, cover: dict):
     return runner.get("coverage_named") or (cover.get("named") if not runner.get("coverage") else None)
 
 
-def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None) -> tuple:
+def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None, zero: dict | None = None) -> tuple:
     """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
     None for the whole file}) reached, run with coverage in `tree`: once for each runner and folder
     the falsify runners put them in, in that folder — the named tests by the named command, the rest
@@ -2561,6 +2567,8 @@ def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = N
             if code != 0:
                 notes.append(f"the coverage run in {where} exited {code}" + (f" ({last})" if last else "")
                              + " — its lcov is used as written")
+                if zero is not None:
+                    zero[None] = True   # a run that failed proves no line unreached
             for path in found:
                 for source, numbers in read_lcov(tree, path, here).items():
                     reached.setdefault(source, set()).update(numbers)
@@ -2571,6 +2579,8 @@ def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = N
         except (OSError, UnicodeDecodeError):
             continue
         out[source] = {unspaced(lines[n - 1]) for n in numbers if 0 < n <= len(lines)}
+        if zero is not None:   # lines lcov records with no hit: the only ones a run proves no test reached
+            zero[source] = {unspaced(lines[-n - 1]) for n in numbers if 0 < -n <= len(lines)} - out[source]
     return out, notes
 
 
@@ -2753,16 +2763,22 @@ def mark_unreached(project: Project, plan: list, notes: list | None = None) -> N
     try:
         with heavy_lock(project, "falsify coverage", print):
             with scratch_tree(project, head, say) as (tree, env):
-                reached, said = covered_lines(project, tree, {f: None for f in tests}, env)
+                zero: dict = {}
+                reached, said = covered_lines(project, tree, {f: None for f in tests}, env, zero)
     except PlanError as e:
         say(f"coverage: not used — {e}; every guard is drafted to run")
         return
-    if not reached:
-        say("coverage: the run reported no line reached — every guard is drafted to run")
+    if not reached or zero.get(None):
+        say("coverage: " + ("a coverage run failed" if zero.get(None) else "the run reported no line reached")
+            + " — every guard is drafted to run")
+        for line in said:
+            say(line)
         return
     gaps = 0
     for entry in plan:
-        if entry.get("files") and unspaced(entry["find"]) not in reached.get(entry["file"], ()):
+        # Unreached only on a line lcov records with no hit: lcov names only the line a statement starts
+        # on, so a wrapped condition's second line, or a clause in a query string, is never named at all.
+        if entry.get("files") and unspaced(entry["find"]) in zero.get(entry["file"], ()):
             entry["unreached"] = True
             gaps += 1
     say(f"coverage: {len(tests)} test file{'s' if len(tests) != 1 else ''} run once at {head[:9]}; {gaps} of {len(plan)} "

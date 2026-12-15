@@ -134,8 +134,8 @@ exception to `chat.md`'s single `(recommended)`.
      2. what the plan assumes that no story, feature or decision says;
      3. for each such choice, an option harder to build and better for the product;
      4. what each step needs from an earlier one, and whether the plan names it;
-     5. where each new guard lives, and which test reaches it — pure code a unit test reaches is
-        what a falsify control costs least.
+     5. where each new guard lives, and which test reaches it — a guard in pure code, reached by a
+        unit test, is where a falsify control costs least.
    - It reports **Blocker** (hard to undo, and not asked), **Should** or **Nit**, each with the
      line of the work order it rests on.
    - **Verify each finding** against the plan and the code; drop what does not hold. A Blocker that
@@ -279,8 +279,8 @@ that merges.
 6. **Falsify** — prove the tests notice each safeguard the slice added. The tool says what each
    other case needs as it meets it — a control to write by hand, one no test names, a wide one,
    `survived`, `unreliable`, a slot left out, a row kept from an earlier run: do what it prints.
-   - `python3 spry/tool/spry.py falsify suggest SL-<n>` drafts `.spry/falsify/SL-<n>.json`: a control
-     a guard the branch added, its mutation and `expect` (`covers`; a bug's or task's slice: its ID).
+   - `python3 spry/tool/spry.py falsify suggest SL-<n>` drafts `.spry/falsify/SL-<n>.json`: one control
+     per guard the branch added, its mutation and `expect` (`covers`; a bug's or task's slice: its ID).
      With `falsify.coverage`, a guard no test reaches is `unreached`: recorded unrun as `survived —
      no test reaches it`, a gap for a test or a reason.
    - **Keep every control the draft lists** (it leaves out `falsify.exclude` and lines marked

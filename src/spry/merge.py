@@ -87,6 +87,10 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         if result.lower().startswith("survived — no test names"):
             out.append(("block", f"falsify: `{control}` was not run — {reason}: write a test that does and re-run, "
                                  "or remove `files` from the control to run every test citing its `expect`"))
+        elif re.fullmatch(r"survived\s*—\s*no test reaches it\.?", result.strip(), re.I):
+            # CH-197: the tool wrote the note, not a person — a gap stays a block until a test or a reason
+            out.append(("block", f"falsify: `{control}` — no test reaches it: write one that does and run it again, or "
+                                 "write the reason after the note (`survived — no test reaches it; <why>`)"))
         elif PENDING_ROW.match(result):
             out.append(("block", f"falsify: `{control}` is not finished — {reason}"))
         elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):

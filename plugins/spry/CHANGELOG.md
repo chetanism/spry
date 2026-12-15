@@ -775,7 +775,8 @@ Format:
   moved returns under a new key; the count, not the keys, is what may not rise. Counting new keys
   would have refused 32 of connect's 37 changes to its clone baseline, most of them slices that
   removed clones. A baseline the branch creates is being set up, and passes, as does a
-  `chore(spry): update` branch.
+  `chore(spry): update` branch. A number counts only in an object whose values are all numbers, so a
+  date or a line number beside other fields is not a count.
 - **Migrate:** nothing. With no `checks.baselines`, nothing is read.
 
 ### CH-197 · Falsify by coverage: a guard no test reaches is recorded, never run
@@ -790,7 +791,10 @@ Format:
   already. A project without it drafts as before.
 - **What the tool does:** `falsify suggest` runs the test files that could notice the drafted guards
   once, with coverage, in a scratch tree at HEAD. It marks each guard none of them ran
-  `"unreached": true`. `falsify run` records those rows `survived — no test reaches it` without
-  running anything; the rest run as before. A coverage run that fails, or reports no line reached,
-  marks nothing.
+  `"unreached": true` — only a line lcov records with no hit, since lcov names only the line a
+  statement starts on, and a wrapped condition's second line is never named. `falsify run` records
+  those rows `survived — no test reaches it` without running anything; the rest run as before. A
+  coverage run that exits non-zero, writes no lcov or reports no line reached marks nothing.
+  `merge-check` blocks the row until a test reaches the guard (delete `"unreached": true` and run
+  again) or a person writes the reason after the note: `survived — no test reaches it; <why>`.
 - **Migrate:** nothing.

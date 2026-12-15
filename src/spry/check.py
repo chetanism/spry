@@ -1255,10 +1255,12 @@ def floor_breaches(project: Project, base: str, head: str = "HEAD", item="here")
     ratchets = [glob_regex(g) for g in (project.config.get("checks") or {}).get("baselines") or []]
     # It is the count that may not rise: a clone tool keys its entries by a hash of the code, so a clone
     # that only moved comes back under a new key. A baseline the branch creates is being set up.
+    renamed = {cells[-1]: cells[1] for cells in (row.split("\t") for row in status.stdout.split("\n"))
+               if len(cells) == 3 and cells[0][:1] == "R"}
     for kind, path in rows if ratchets else []:
         if kind not in "MR" or not any(g.match(path) for g in ratchets):
             continue
-        before = git(project.root, "show", f"{fork}:./{path}")
+        before = git(project.root, "show", f"{fork}:./{renamed.get(path, path)}")
         after = git(project.root, "show", f"{head}:./{path}")
         if before.returncode != 0 or after.returncode != 0:
             continue
@@ -1282,7 +1284,7 @@ def floor_breaches(project: Project, base: str, head: str = "HEAD", item="here")
 
 def ratchet_entries(text: str) -> collections.Counter:
     """What a baseline file holds, as countable entries: a JSON number counts as that many of its key,
-    an array's each element and an object's each key one entry under its path; a file that is not JSON,
+    an array's each element (a record whole) and an object's each key one entry under its path; a file that is not JSON,
     one entry a non-empty line. Grown is what the newer file has more of."""
     out: collections.Counter = collections.Counter()
     try:
@@ -1297,12 +1299,18 @@ def ratchet_entries(text: str) -> collections.Counter:
         elif isinstance(value, (int, float)):
             out[at.rstrip("/")] += max(0, int(value))
         elif isinstance(value, dict):
+            counts = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value.values())
             for key, inner in value.items():
+                if isinstance(inner, (int, float)) and not isinstance(inner, bool) and not counts:
+                    continue   # a number beside other kinds — a date, a line — is a field, not a count
                 if not (at == "" and key in ("version", "$schema")):   # the file's format, not an entry
                     walk(inner, f"{at}{key}/")
         else:
-            for inner in value:
-                walk(inner, at)
+            for inner in value:   # a record in a list — a clone with its lines — is one entry, its fields not counts
+                if isinstance(inner, dict):
+                    out[at + json.dumps(inner, sort_keys=True)] += 1
+                else:
+                    walk(inner, at)
     walk(data, "")
     return out
 

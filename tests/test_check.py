@@ -917,6 +917,22 @@ class FloorGuard(Base):
                       "`fingerprints/", refused[0][1])
         self.assertIn('`"exports c.ts z"`', refused[1][1])
         self.assertEqual(spry.ratchet_entries("a\n\nb\na\n"), spry.collections.Counter({"a": 2, "b": 1}), "a text file, by line")
+        self.assertEqual(sum(spry.ratchet_entries(json.dumps({"clones": [{"at": 1700000000, "lines": 40}]})).values()), 1,
+                         "numbers beside other fields are fields, not counts")
+
+    def test_a_baseline_created_or_renamed_is_read_as_its_count(self):
+        """CH-196: a baseline the branch creates is being set up and passes; a renamed one is read at its old path."""
+        self.run("switch", "-q", "main")
+        config = {**CONFIG, "checks": {"baselines": ["*.baseline.json"]}}
+        self.change({"spry/spry.config.json": json.dumps(config), "old.baseline.json": json.dumps(["a", "b", "c", "d"], indent=1)}, "one")
+        self.run("switch", "-qC", "sl-1-a")
+        self.change({"new.baseline.json": json.dumps(["x", "y"])}, "a new baseline")
+        self.assertEqual(self.found(), ([], []), "a baseline the branch creates is being set up")
+        self.run("mv", "old.baseline.json", "kept.baseline.json")
+        self.change({"kept.baseline.json": json.dumps(["a", "b", "c", "d", "e"], indent=1)}, "renamed, and one more")
+        refused, _allowed = self.found()
+        self.assertEqual([p for p, _w in refused], ["kept.baseline.json"])
+        self.assertIn("4 → 5 entries", refused[0][1])
 
     def test_a_raised_threshold_a_moved_suppression_and_a_renamed_test_are_not(self):
         self.change({"src/a.ts": "export function a(x: number) { return x } // @ts-ignore\n"}, "first")
