@@ -1,7 +1,7 @@
 ---
 title: Domain code conventions
 summary: results instead of exceptions, `today` passed in
-applies_to: [src/loans/**, src/members/**]
+applies_to: [src/loans/**]
 audience: 8
 ---
 # Domain code conventions

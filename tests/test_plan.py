@@ -895,7 +895,7 @@ class Stage(unittest.TestCase):
 
 
 class Patterns(Base):
-    """CH-204 patterns with IDs, CH-205 test maps."""
+    """CH-204 patterns with IDs, CH-205 test maps, CH-206 conventions and patterns found by the files."""
     PAT = "spry/knowledge/patterns/P-1-result.md"
 
     def pattern(self, ident="P-1", applies="[src/loans/**]", exemplar="src/loans/lend.ts", body=None):
@@ -966,6 +966,45 @@ class Patterns(Base):
         t = self.tree(**{self.PAT: self.pattern(body="<!-- guide: a\nb -->\n" + "".join(f"- {n}\n" for n in range(15))),
                          "src/loans/lend.ts": "x\n"})
         self.assertFalse(any("a pattern is at most" in p for p in self.all_problems(t)), "a comment is not a line")
+
+    def test_a_page_that_names_no_files_or_files_that_are_gone_is_warned(self):
+        t = self.tree(**{"spry/knowledge/conventions/domain.md": self.convention(applies=None),
+                         "spry/knowledge/conventions/api/web.md": self.convention(applies="[src/web/**, src/a.test.ts]"),
+                         "spry/knowledge/conventions/INDEX.md": "---\ntitle: Conventions\naudience: 6\n---\n# C\n"})
+        git_repo(t.root)
+        found = self.all_problems(t)
+        self.assertProblem(found, "domain.md:1: warning: no `applies_to`")
+        self.assertProblem(found, "glob `src/web/**` matches no file")
+        self.assertFalse(any("src/a.test.ts` matches" in p for p in found), "a glob naming a tracked file holds")
+        self.assertFalse(any("INDEX.md" in p and "applies_to" in p for p in found), "an index is a map, not a page")
+
+    def test_brief_lists_the_pages_for_the_slices_files(self):
+        planned = slice_("SL-1", state="open", plan="#### Step 1 · x\n\n- `src/loans/lend.ts` — `lend()`\n")
+        t = self.tree(**{f"{S}/SL-1-a.md": planned, "src/loans/lend.ts": "x\n", self.PAT: self.pattern(),
+                         "spry/knowledge/conventions/domain.md": self.convention(),
+                         "spry/knowledge/conventions/web.md": self.convention(applies="[src/web/**]").replace("Domain", "Web"),
+                         "spry/knowledge/conventions/code.md": self.convention(applies=None).replace("Domain", "Code")})
+        out = spry.brief_guides(t.project(), t.project().items["SL-1"])
+        self.assertIn("files its steps name: `src/loans/lend.ts`", out)
+        self.assertIn("- P-1 Result instead of throw — `spry/knowledge/patterns/P-1-result.md` · `src/loans/**` · "
+                      "exemplar `src/loans/lend.ts`", out)
+        self.assertIn("Domain conventions — `spry/knowledge/conventions/domain.md`", out)
+        self.assertIn("Code conventions — `spry/knowledge/conventions/code.md` · no `applies_to` — read for every change", out)
+        self.assertNotIn("Web conventions", out, "a page for other files is left out")
+        self.assertIn("## Conventions and patterns for these files", spry.brief(t.project(), "SL-1", skill="slice-build"))
+        self.assertNotIn("## Conventions and patterns", spry.brief(t.project(), "SL-1", skill="slice-close"))
+
+    def test_before_its_steps_a_slice_is_matched_by_its_siblings_files(self):
+        sibling = slice_("SL-1", plan="#### Step 1 · x\n\n- `src/loans/lend.ts` — `lend()`\n")
+        t = self.tree(**{f"{S}/SL-1-a.md": sibling, f"{S}/SL-2-b.md": slice_("SL-2", state="planned"),
+                         "spry/knowledge/conventions/domain.md": self.convention()})
+        out = spry.brief_guides(t.project(), t.project().items["SL-2"])
+        self.assertIn("its parent's slices and `related` name: `src/loans/lend.ts`", out)
+        self.assertIn("Domain conventions", out)
+        t = self.tree(**{f"{S}/SL-1-a.md": slice_("SL-1"), "spry/knowledge/conventions/domain.md": self.convention()})
+        out = spry.brief_guides(t.project(), t.project().items["SL-1"])
+        self.assertIn("No files named yet", out)
+        self.assertNotIn("Domain conventions", out)
 
     def test_pace_counts_the_slices_citing_each_pattern(self):
         t = self.tree(**{self.PAT: self.pattern(), "spry/knowledge/patterns/P-2-x.md": self.pattern("P-2"),

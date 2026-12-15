@@ -2506,7 +2506,7 @@ def check(project: Project):
             project.problem(os.path.join(project.root, path), line,
                             f"{ref} is cited outside a test's name (a comment or code), which proves nothing — "
                             f"put it in the test's title string", "warning")
-    pattern_checks(project)
+    guide_checks(project)
     return project.problems
 
 
@@ -3028,25 +3028,78 @@ def changed_blocks(project: Project, base: str):
                                     f"`spry view` shows a fresh copy")
 
 
-# ---------------------------------------------------------------- patterns (CH-204)
+# ---------------------------------------------------------------- conventions and patterns by file (CH-206)
 
-PATTERN_LINES = 15   # a pattern past this many body lines is a convention page, not a pointer
+PATTERN_LINES = 15   # CH-204: a pattern past this many body lines is a convention page, not a pointer
 
 
-def pattern_checks(project: Project):
-    """Patterns that do not hold: a cited P-n that does not exist, an exemplar that is gone, a
-    pattern past PATTERN_LINES."""
-    for ident, path in sorted(project.patterns.items(), key=lambda kv: natural_key(kv[0])):
+def guides(project: Project) -> list:
+    """[(kind, path, front matter, text)] of every convention page and pattern — what `brief` matches
+    against a slice's files. A convention folder's INDEX.md is a map, not a page."""
+    out = []
+    for dirpath, dirnames, filenames in walk_dir(os.path.join(project.spry, "knowledge", "conventions")):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        for name in sorted(filenames):
+            if name.endswith(".md") and name != "INDEX.md":
+                out.append(("convention", os.path.join(dirpath, name)))
+    out += [("pattern", path) for _, path in sorted(project.patterns.items(), key=lambda kv: natural_key(kv[0]))]
+    found = []
+    for kind, path in out:
         text = project.readable(path)
-        if text is None:
+        if text is not None:
+            fm, _, _ = parse_front_matter(text)
+            found.append((kind, path, fm or {}, text))
+    return found
+
+
+def applies_to(fm: dict):
+    """The globs a page names in `applies_to`, or None when it names none — the template's `<glob>`
+    is none."""
+    value = fm.get("applies_to")
+    globs = [g.strip() for g in (value if isinstance(value, list) else [value] if isinstance(value, str) else [])]
+    globs = [g for g in globs if g and "<" not in g]
+    return globs or None
+
+
+def guides_for(project: Project, paths) -> list:
+    """[(kind, path, fm, globs or None)] of the pages whose `applies_to` matches one of `paths`, and
+    every page that names no `applies_to`: those are read for every change."""
+    out = []
+    for kind, path, fm, _ in guides(project):
+        globs = applies_to(fm)
+        if globs is None or any(glob_regex(g).match(p) for g in globs for p in paths):
+            out.append((kind, path, fm, globs))
+    return out
+
+
+def guide_checks(project: Project):
+    """Warnings on convention pages and patterns `brief` cannot place, and on patterns that do not
+    hold: a cited P-n that does not exist, an exemplar that is gone, a pattern past PATTERN_LINES."""
+    pages = guides(project)
+    done = git(project.root, "ls-files")
+    tracked = [p for p in done.stdout.split("\n") if p] if done.returncode == 0 else None
+    seen: dict = {}
+    for kind, path, fm, text in pages:
+        globs = applies_to(fm)
+        if globs is None:
+            project.problem(path, 1, f"no `applies_to`: `brief` lists this {kind} for every change — name the files "
+                                     f"it governs, as globs", "warning")
+        elif tracked is not None:
+            for g in globs:
+                if g not in seen:
+                    rx = glob_regex(g)
+                    seen[g] = any(rx.match(p) for p in tracked)
+                if not seen[g]:
+                    project.problem(path, 1, f"`applies_to` glob `{g}` matches no file in the repository", "warning")
+        if kind != "pattern":
             continue
-        fm, start, _ = parse_front_matter(text)
-        exemplar = str((fm or {}).get("exemplar") or "").strip().strip("`")
+        exemplar = str(fm.get("exemplar") or "").strip().strip("`")
         if not exemplar or "<" in exemplar:
             project.problem(path, 1, "a pattern names its `exemplar`: the file that shows it best", "warning")
         elif not os.path.exists(native(os.path.join(project.root, exemplar))):
             project.problem(path, 1, f"`exemplar` {exemplar} does not exist — point it at the code that shows the "
                                      f"pattern now")
+        _, start, _ = parse_front_matter(text)
         body = [l for l in strip_comments(text.split("\n")[start:]) if l.strip() and not l.startswith("# ")]
         if len(body) > PATTERN_LINES:
             project.problem(path, start + 1, f"{len(body)} lines — a pattern is at most {PATTERN_LINES}: when it "
@@ -5141,6 +5194,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
             out.append(rigor)
         if named in ("slice-plan", "slice-open"):
             out.append(brief_plan(project, item))
+        if named in ("slice-plan", "slice-open", "slice-build"):
+            out.append(brief_guides(project, item))
         if named == "slice-close" and known:
             out.append(brief_close(project, base))
         if named in ("slice-build", "slice-open"):
@@ -5165,6 +5220,36 @@ def brief_plan(project: Project, item: Item) -> str:
     found = related(project, item.doc)
     out.append("## Related — the conflict check starts here\n\n" + re.sub(r"^## ", "### ", found, flags=re.M))
     return "\n".join(out)
+
+
+def slice_files(project: Project, item: Item) -> tuple:
+    """(paths, where from) the files a slice will touch: its steps' once written; before that, the
+    files its parent's other slices and the items in its `related` name."""
+    mine = plan_paths(item.text)
+    if mine:
+        return sorted(mine), "its steps"
+    others = [s for s in (item.parent.children if item.parent else []) if s is not item and s.type == "slice"]
+    named = item.fm.get("related") if isinstance(item.fm.get("related"), list) else []
+    others += [project.items[r] for r in named if r in project.items]
+    return sorted({p for s in others for p in plan_paths(s.text)}), "its parent's slices and `related`"
+
+
+def brief_guides(project: Project, item: Item) -> str:
+    """CH-206: the convention pages and patterns whose `applies_to` matches the slice's files, and
+    those that name none — read before the step that touches those files, and no others."""
+    paths, source = slice_files(project, item)
+    rows = []
+    for kind, path, fm, globs in guides_for(project, paths):
+        title = str(fm.get("title") or os.path.basename(path)[:-3])
+        ident = next((i for i, p in project.patterns.items() if p == path), None) if kind == "pattern" else None
+        where = ", ".join(f"`{g}`" for g in globs) if globs else "no `applies_to` — read for every change"
+        extra = f" · exemplar `{str(fm.get('exemplar')).strip('`')}`" if ident and fm.get("exemplar") and "<" not in str(fm.get("exemplar")) else ""
+        rows.append(f"- {ident + ' ' if ident else ''}{title} — `{project.rel(path)}` · {where}{extra}")
+    shown = ", ".join(f"`{p}`" for p in paths[:6]) + (f" and {len(paths) - 6} more" if len(paths) > 6 else "")
+    head = (f"Matched against the files {source} name: {shown}." if paths else
+            "No files named yet, so only the pages with no `applies_to`.")
+    return ("## Conventions and patterns for these files\n\n" + head + " Read each before the step that touches "
+            "its files; cite a pattern a step follows by its ID.\n\n" + ("\n".join(rows) or "- none") + "\n")
 
 
 RED_RULE_GATES, RED_RULE_RUNS, RED_RULE_ROWS = 400, 3, 6

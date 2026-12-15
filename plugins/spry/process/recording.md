@@ -25,6 +25,8 @@ branch and merges them into this one (`slicing.md` → *IDs and claims*). The re
 - **Decision:** the options not taken and why. Superseding one → a new decision; the old one's
   `state` becomes `superseded by D-<n>`.
 - **Convention:** one rule per bullet, each with its why after a dash. Over the budget → split the area.
+- **Convention, pattern, test map:** `applies_to` names the files it governs, as globs — `brief` lists
+  it for a slice that touches them, and for every slice when it names none.
 - **Pattern:** at most 15 lines — when, the `exemplar` file, the test shape, the guards; point, never copy.
 - **External:** `source` is `observed` or `documented`; observed wins when they disagree — say so.
   Link the evidence.

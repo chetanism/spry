@@ -953,3 +953,21 @@ Format:
 - **What the tool does:** `new test-map` makes the page, and the conventions and test-maps indexes
   when they are missing. A step names its test file's layer from it.
 - **Migrate:** nothing.
+
+### CH-206 · Conventions and patterns found by the files a slice touches
+
+- **Touches:** `process/slicing.md` (*Plan* step 1, *Build* step 2), `process/recording.md`, `tool/spry.py`
+- **Why:** a session read the conventions index and guessed which pages applied; connect has 144
+  convention pages and pulse-v2 43. Every page already names the files it governs, or should:
+  `applies_to` was in the template, and nothing read it.
+- **Adapt:** *Plan* step 1 reads the pages the brief lists, and *Build* step 2 the same, in place
+  of "every knowledge file the change could touch". A project with its own slicing.md takes these
+  lines, or keeps its own.
+- **What the tool does:** `brief --as slice-plan`, `slice-open` and `slice-build` add *Conventions
+  and patterns for these files*: each convention page and pattern whose `applies_to` matches a file
+  the slice's steps name — before the steps exist, the files its parent's other slices and its
+  `related` items name — and every page that names no `applies_to`. `check` warns on a convention
+  page or pattern with no `applies_to`, and on a glob that matches no tracked file.
+- **Migrate:** give each convention page `applies_to`, as globs of the files it governs: pulse-v2
+  has it on 9 of its 43 pages; until then the other 34 are listed for every slice. connect has it on
+  all 144.

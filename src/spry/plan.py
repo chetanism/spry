@@ -1374,6 +1374,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
             out.append(rigor)
         if named in ("slice-plan", "slice-open"):
             out.append(brief_plan(project, item))
+        if named in ("slice-plan", "slice-open", "slice-build"):
+            out.append(brief_guides(project, item))
         if named == "slice-close" and known:
             out.append(brief_close(project, base))
         if named in ("slice-build", "slice-open"):
@@ -1398,6 +1400,36 @@ def brief_plan(project: Project, item: Item) -> str:
     found = related(project, item.doc)
     out.append("## Related — the conflict check starts here\n\n" + re.sub(r"^## ", "### ", found, flags=re.M))
     return "\n".join(out)
+
+
+def slice_files(project: Project, item: Item) -> tuple:
+    """(paths, where from) the files a slice will touch: its steps' once written; before that, the
+    files its parent's other slices and the items in its `related` name."""
+    mine = plan_paths(item.text)
+    if mine:
+        return sorted(mine), "its steps"
+    others = [s for s in (item.parent.children if item.parent else []) if s is not item and s.type == "slice"]
+    named = item.fm.get("related") if isinstance(item.fm.get("related"), list) else []
+    others += [project.items[r] for r in named if r in project.items]
+    return sorted({p for s in others for p in plan_paths(s.text)}), "its parent's slices and `related`"
+
+
+def brief_guides(project: Project, item: Item) -> str:
+    """CH-206: the convention pages and patterns whose `applies_to` matches the slice's files, and
+    those that name none — read before the step that touches those files, and no others."""
+    paths, source = slice_files(project, item)
+    rows = []
+    for kind, path, fm, globs in guides_for(project, paths):
+        title = str(fm.get("title") or os.path.basename(path)[:-3])
+        ident = next((i for i, p in project.patterns.items() if p == path), None) if kind == "pattern" else None
+        where = ", ".join(f"`{g}`" for g in globs) if globs else "no `applies_to` — read for every change"
+        extra = f" · exemplar `{str(fm.get('exemplar')).strip('`')}`" if ident and fm.get("exemplar") and "<" not in str(fm.get("exemplar")) else ""
+        rows.append(f"- {ident + ' ' if ident else ''}{title} — `{project.rel(path)}` · {where}{extra}")
+    shown = ", ".join(f"`{p}`" for p in paths[:6]) + (f" and {len(paths) - 6} more" if len(paths) > 6 else "")
+    head = (f"Matched against the files {source} name: {shown}." if paths else
+            "No files named yet, so only the pages with no `applies_to`.")
+    return ("## Conventions and patterns for these files\n\n" + head + " Read each before the step that touches "
+            "its files; cite a pattern a step follows by its ID.\n\n" + ("\n".join(rows) or "- none") + "\n")
 
 
 RED_RULE_GATES, RED_RULE_RUNS, RED_RULE_ROWS = 400, 3, 6
