@@ -610,7 +610,7 @@ class Steps(Base):
         self.write("src/lend.ts", "a\nb\nc\n")
         self.say(True, False, False)
         lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
-        self.assertTrue(any(s == "warn" and "3 lines of code changed, over" in x for s, x in lines), lines)
+        self.assertTrue(any(s == "warn" and "3 lines of code changed (tests not counted), over" in x for s, x in lines), lines)
 
     def test_a_step_over_its_own_cap_is_named_at_its_commit_and_at_the_merge(self):
         self.on_branch()
@@ -620,7 +620,7 @@ class Steps(Base):
         code, out = self.say(True, False, False)
         self.assertEqual(code, 0, out)
         self.assertIn("committed step 1 of 2", out)
-        self.assertIn("! step 1: 3 lines of code changed, over `slices.steps.step_lines` (2)", out)
+        self.assertIn("! step 1: 3 lines of code changed (tests not counted), over `slices.steps.step_lines` (2)", out)
         self.write("src/due.ts", "d\n")
         code, out = self.say(True, False, False)
         self.assertEqual(code, 0, out)
@@ -642,6 +642,33 @@ class Steps(Base):
         self.assertFalse([x for s, x in lines if s == "warn" and "step_lines" in x], lines)
         self.assertTrue([x for s, x in lines if s == "warn" and "max_lines" in x], "the slice cap still holds")
 
+    def test_test_files_are_left_out_of_the_size_caps(self):
+        """CH-202: a cap on every line halves the code a slice may hold and pushes against tests."""
+        self.on_branch()
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"steps": {"max_lines": 2}}}))
+        self.run_git("commit", "-qam", "docs: cap")
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 lends", () => {})\n' * 40)
+        self.write("src/lend.ts", "a\n")
+        self.say(True, False, False)
+        project = self.t.project()
+        self.assertEqual(spry.code_lines(project, "main"), (1, 0), "40 test lines are not code")
+        lines = spry.step_merge_lines(project, project.items["SL-1"], "main")
+        self.assertFalse([x for s, x in lines if s == "warn" and "max_lines" in x], lines)
+        self.write("src/due.ts", "b\nc\n")
+        self.say(True, False, False)
+        lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
+        self.assertTrue(any(s == "warn" and "3 lines of code changed (tests not counted), over" in x for s, x in lines), lines)
+
+    def test_a_light_slice_s_tests_do_not_count_against_its_limit(self):
+        self.on_branch()
+        self.set_rigor(0, max_lines=2)
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 lends", () => {})\n' * 30)
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.say(True, False, False)
+        project = self.t.project()
+        self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
+                         (True, "1 lines of code changed, `slices.light.max_lines` is 2"))
+
     def test_generated_files_are_counted_beside_the_size_not_in_it(self):
         self.on_branch()
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"generated": ["src/client/**"]},
@@ -652,12 +679,12 @@ class Steps(Base):
         project = self.t.project()
         self.assertEqual(spry.code_lines(project, "main"), (0, 50), "a slice that only regenerates a client")
         lines = spry.step_merge_lines(project, project.items["SL-1"], "main")
-        self.assertIn(("ok", "steps: 0 lines of code changed (50 generated, not counted)"), lines)
+        self.assertIn(("ok", "steps: 0 lines of code changed (tests and 50 generated lines not counted)"), lines)
         self.assertFalse([x for s, x in lines if s == "warn"], lines)
         self.write("src/lend.ts", "a\nb\nc\n")
         self.say(True, False, False)
         lines = spry.step_merge_lines(self.t.project(), self.t.project().items["SL-1"], "main")
-        self.assertTrue(any(s == "warn" and "3 lines of code changed (50 generated, not counted), over" in x
+        self.assertTrue(any(s == "warn" and "3 lines of code changed (tests and 50 generated lines not counted), over" in x
                             for s, x in lines), lines)
 
     def test_pace_counts_generated_lines_apart(self):

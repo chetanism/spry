@@ -49,7 +49,7 @@ missing. So open, build, test and close run as one piece of work.
 3. Propose the **steps** in one reply — a title, the criteria each covers, one line on the visible
    change, in build order; `—` for a step that only prepares. Then the slices that hold them:
    consecutive steps packed into the **fewest slices** within `slices.steps.max` (5 steps) and, by
-   your estimate, `slices.steps.max_lines` (800 changed lines; documents and `checks.generated`
+   your estimate, `slices.steps.max_lines` (800 lines of code; tests, documents and `checks.generated`
    files not counted; `0` is no cap). With `slices.steps.step_lines` set, split a step you expect
    to be over it. Steps two people could build at the same time go into different slices; say
    which slices **need** an earlier one — its code, its data, its screen. A story that fits is one
@@ -333,7 +333,7 @@ stop and ask*, the criteria and their tests, falsify, the gate, the person's mer
   and everything under it (the nearest value wins, so `rigor: 1` on a risky story keeps it out);
   `"rigor": 0` in the config covers the project.
 - **The tool decides whether a slice fits:** at most `slices.light.max_lines` lines of code
-  changed (300), and no file — named in its plan or changed on its branch — under
+  changed (300, tests not counted), and no file — named in its plan or changed on its branch — under
   `slices.light.never` (migrations, SQL). The brief's *Rigor* section and `merge-check` say which.
 - **A slice that outgrows it** is reviewed in full at close, and `merge-check` warns that nobody
   read its design before the code.

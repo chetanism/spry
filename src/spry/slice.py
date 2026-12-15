@@ -684,15 +684,22 @@ def numstat_lines(text: str, generated: list, skip=None) -> tuple:
 
 def code_lines(project: Project, base: str) -> tuple:
     """(lines, generated lines) added and removed since the branch left `base`: `lines` outside
-    `checks.docs` and `checks.generated`, `generated` in the files `checks.generated` names."""
+    `tests.match`, `checks.docs` and `checks.generated`, `generated` in the files `checks.generated`
+    names. Tests are not code here: a cap on them would push against writing them."""
     return span_lines(project, f"{fork_point(project, base)}..HEAD")
 
 
 def span_lines(project: Project, span: str) -> tuple:
     """`code_lines` for any diff span: a branch, or one step's commit (`<sha>^..<sha>`)."""
     done = git(project.root, "diff", "--numstat", "--no-renames", "--relative", span)
+    tests = project._test_globs()
     return numstat_lines(done.stdout if done.returncode == 0 else "", generated_globs(project),
-                         lambda path: documents_only(project, [path]))
+                         lambda path: any(g.match(path) for g in tests) or documents_only(project, [path]))
+
+
+def uncounted(made: int) -> str:
+    """What a size leaves out, said beside it: tests always, and the generated lines when there are any."""
+    return f" (tests and {made} generated lines not counted)" if made else " (tests not counted)"
 
 
 def step_size_line(project: Project, k: int, sha: str) -> str | None:
@@ -703,8 +710,7 @@ def step_size_line(project: Project, k: int, sha: str) -> str | None:
     lines, made = span_lines(project, f"{sha}^..{sha}")
     if lines <= limit:
         return None
-    aside = f" ({made} generated, not counted)" if made else ""
-    return f"step {k}: {lines} lines of code changed{aside}, over `slices.steps.step_lines` ({limit})"
+    return f"step {k}: {lines} lines of code changed{uncounted(made)}, over `slices.steps.step_lines` ({limit})"
 
 
 def step_merge_lines(project: Project, item: Item, base: str) -> list:
@@ -729,7 +735,7 @@ def step_merge_lines(project: Project, item: Item, base: str) -> list:
         if over:
             out.append(("warn", f"steps: {over} — a person accepts the size at the merge, or the step is split"))
     (lines, made), limit = code_lines(project, base), steps_config(project)["max_lines"]
-    aside = f" ({made} generated, not counted)" if made else ""
+    aside = uncounted(made)
     if limit and lines > limit:
         out.append(("warn", f"steps: {lines} lines of code changed{aside}, over `slices.steps.max_lines` ({limit}) — a "
                             f"person accepts the size at the merge, or it is split"))

@@ -796,6 +796,44 @@ class Pace(Base):
             s["rigor"] = 1
         self.assertNotIn("## By level", spry.pace_page(t.project(), slices), "absent until a slice is light")
 
+    def test_the_light_split_is_dated_at_the_release_that_counts_code_without_tests(self):
+        """CH-202: before the project took 0.130.0 the light limit counted every line; since, code without tests.
+        The same limit let different slices through, so the two sides are never one table."""
+        t = self.tree()
+        subprocess.run(["git", "init", "-q", t.root], check=True)
+        config = os.path.join(t.root, "spry", "spry.config.json")
+        for n, (version, when) in enumerate([("0.129.0", "2026-09-02T12:00:00"), ("0.130.0", "2026-09-05T12:00:00"),
+                                             ("0.131.0", "2026-09-08T12:00:00")]):
+            with open(config, encoding="utf-8") as handle:
+                data = json.load(handle)
+            with open(config, "w", encoding="utf-8") as handle:
+                json.dump({**data, "spry": version}, handle, indent=2)
+            env = {**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+            subprocess.run(["git", "-C", t.root, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", t.root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm",
+                            f"chore(spry): update {n}"], check=True, env=env)
+        since = spry.pace_code_only_since(t.project())
+        self.assertEqual(since, datetime.datetime(2026, 9, 5, 12).timestamp(), "the first update to 0.130.0 or later")
+        before, after = {"last": since - 1, "lines": 400, "split": {"source": 100, "test": 300}}, \
+            {"last": since + 1, "lines": 400, "split": {"source": 100, "test": 300}}
+        self.assertEqual(spry.pace_light_size(before, since), 400, "counted as the tool counted it then")
+        self.assertEqual(spry.pace_light_size(after, since), 100)
+        self.assertEqual(spry.pace_light_size(after, None), 400, "a project still before the release")
+
+        def one(n, last, rigor):
+            return {"id": f"SL-{n}", "kinds": {"agent": 600}, "phases": {}, "first": last - 100, "last": last, "sessions": 1,
+                    "prompts": 1, "questions": 0, "compactions": 0, "reviews": [1], "limit": 0, "slowest": [], "suite": 0,
+                    "gates": [], "lines": 100, "tokens": {"input": 500_000}, "requests": 9, "peak": 100_000, "bugs": [],
+                    "rigor": rigor, "review": {"blockers": 0, "shoulds": 0, "nits": 0, "fixed": 0}}
+        chosen = [one(1, since - 50, 0), one(2, since - 40, 1), one(3, since + 50, 0), one(4, since + 60, 1)]
+        rows = "\n".join(spry.pace_by_level(chosen, {}, since))
+        self.assertIn("The light limit counted every line before 2026-09-05 and code without tests since", rows)
+        self.assertIn("### Before 2026-09-05", rows)
+        self.assertIn("### Since 2026-09-05", rows)
+        self.assertEqual(rows.count("| 0 · light | 1 |"), 2, rows)
+        rows = "\n".join(spry.pace_by_level(chosen[2:], {}, since))
+        self.assertNotIn("###", rows, "all on one side: one table")
+
     def test_flags_are_counted_and_one_on_a_third_of_the_slices_is_marked(self):
         t = self.tree()
 

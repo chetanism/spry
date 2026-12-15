@@ -818,14 +818,16 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             if slice_id in lines:
                 stored["lines"], stored["generated"], stored["split"] = lines[slice_id]
             slices[slice_id] = stored
-    bugs = pace_bugs(project)
+    bugs, code_only = pace_bugs(project), pace_code_only_since(project)
     for slice_id, s in slices.items():
         item = project.items.get(slice_id)
         if item is not None:   # what the plan records: read on every run, so a kept summary follows the files
             s["bugs"] = None if bugs is None else bugs.get(slice_id, [])
-            # light as planned and as built: level 0, and no more code than the light limit
+            # light as planned and as built: level 0, and no more code than the light limit, counted as
+            # the tool counted it then — every line before the project took CODE_ONLY, code without tests since
+            size = pace_light_size(s, code_only)
             s["rigor"] = 0 if (item.type == "slice" and rigor_of(project, item) == 0
-                               and (s.get("lines") or 0) <= light_config(project)["max_lines"]) else 1
+                               and (size or 0) <= light_config(project)["max_lines"]) else 1
             for key, read_it in (("design", design_review), ("review", close_review), ("choices", choices_taken),
                                  ("returned", falsify_outcomes)):
                 found = read_it(falsify_text(item) if key == "returned" else item.text)
@@ -1081,13 +1083,56 @@ def pace_flags(project: Project, s: dict) -> list:
     return [line for _kind, line in pace_flag_pairs(project, s)]
 
 
-def pace_by_level(chosen: list, numbers: dict) -> list:
+CODE_ONLY = (0, 130, 0)   # from this release the size caps leave tests out (CH-202)
+
+
+def pace_code_only_since(project: Project) -> float | None:
+    """When this project took the release whose size caps count code without tests: the time of the
+    first commit to its config with `spry` at `CODE_ONLY` or later. None before it took that release."""
+    config = os.path.relpath(os.path.join(project.spry, "spry.config.json"), project.root)
+    done = git(project.root, "log", "--reverse", "--format=%H %ct", "-G", '"spry"[[:space:]]*:', "--", config)
+    for line in done.stdout.split("\n") if done.returncode == 0 else []:
+        if " " not in line:
+            continue
+        sha, stamp = line.split(" ", 1)
+        shown = git(project.root, "show", f"{sha}:{config.replace(os.sep, '/')}")
+        m = re.search(r'"spry"\s*:\s*"([^"]+)"', shown.stdout) if shown.returncode == 0 else None
+        if m and version_tuple(m.group(1)) >= CODE_ONLY:
+            return float(stamp)
+    return None
+
+
+def pace_light_size(s: dict, code_only: float | None) -> int | None:
+    """A slice's size as the light limit counted it when it was built: every line it changed before
+    the project took `CODE_ONLY`, its source lines without tests since."""
+    if code_only is not None and (s.get("last") or 0) >= code_only:
+        return (s.get("split") or {}).get("source", s.get("lines"))
+    return s.get("lines")
+
+
+def pace_by_level(chosen: list, numbers: dict, code_only: float | None = None) -> list:
     """Light slices against the rest of their size (§25): what skipping the design review and reading
-    the diff once saved, and what it let through. Absent until a slice is light."""
+    the diff once saved, and what it let through. Absent until a slice is light. Once the project took
+    the release whose light limit counts code without tests, slices before and after it are two
+    tables, never one: the same limit let different slices through."""
     if not any(s.get("rigor") == 0 for s in chosen):
         return []
+    if code_only is None or all((s.get("last") or 0) >= code_only for s in chosen):
+        return ["", "## By level", ""] + pace_level_table(chosen, numbers)
+    from datetime import datetime
+    day = datetime.fromtimestamp(code_only).strftime("%Y-%m-%d")
+    rows = ["", "## By level", "", f"The light limit counted every line before {day} and code without tests "
+            "since, so each side has its own table."]
+    for title, group in ((f"Before {day}", [s for s in chosen if (s.get("last") or 0) < code_only]),
+                         (f"Since {day}", [s for s in chosen if (s.get("last") or 0) >= code_only])):
+        if any(s.get("rigor") == 0 for s in group):
+            rows += ["", f"### {title}", ""] + pace_level_table(group, numbers)
+    return rows
+
+
+def pace_level_table(chosen: list, numbers: dict) -> list:
     cap = max((s.get("lines") or 0) for s in chosen if s.get("rigor") == 0)
-    rows = ["", "## By level", "", f"Light slices (level 0) against the level 1 slices no bigger than the largest of them "
+    rows = [f"Light slices (level 0) against the level 1 slices no bigger than the largest of them "
             f"({cap} lines). Fewer than 10 on a side is a reading, not a difference.", "",
             "| level | slices | spend | spend per 100 lines | review agents | review at close: Blocker | Should | bugs filed later |",
             "|---|---:|---:|---:|---:|---:|---:|---:|"]
@@ -1581,7 +1626,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                             f"{spread('spend per 100 lines', [t.get('per100') for t in tokens])} | "
                             f"{pace_tokens(pace_median([t.get('peak') for t in tokens]))} | "
                             + (f"{sum(later)} ({sum(later) / len(later):.2f} a slice)" if later else "–") + " |")
-    rows += pace_by_level(chosen, numbers)
+    rows += pace_by_level(chosen, numbers, pace_code_only_since(project))
     if counted or any(s.get("falsify") or pace_reruns(s)["retries"] for s in chosen):
         rows += ["", "## Tokens, falsify and reruns, newest first", "",
                  "Spend is in input-token equivalents (`pace.token_weights`). *Same code*: full gates that ran tests "
