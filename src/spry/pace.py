@@ -1063,8 +1063,9 @@ def pace_flag_pairs(project: Project, s: dict) -> list:
         add("the merge waited on you", f"the merge waited on you for {pace_share(merge_you, merge_all)} of its {pace_time(merge_all)}")
     item = getattr(project, "items", {}).get(s.get("id"))
     steps = len(slice_steps(item.text)) if item is not None and item.type == "slice" else 0
-    # A slice built in steps has one review agent per step and one for the seams between them.
-    if len(s.get("reviews", [])) > conf["review_agents"] + (steps if steps > 1 else 0):
+    # Above `slices.steps.one_reviewer` steps, a slice has one review agent per step and one for the seams
+    # between them; up to it, one reviewer reads the whole diff (CH-192).
+    if len(s.get("reviews", [])) > conf["review_agents"] + (steps if steps > one_reviewer_steps(project) else 0):
         add("more review agents than expected", f"{len(s['reviews'])} review agents — the slice may be too big, or its work order unclear")
     if s.get("compactions"):
         add("compactions", f"{s['compactions']} compaction{'s' if s['compactions'] != 1 else ''} — the slice outgrew one context")

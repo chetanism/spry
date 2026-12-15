@@ -42,7 +42,7 @@ class ReviewCheck(unittest.TestCase):
 
     def test_a_nit_is_never_posted_inline(self):
         """CH-191: Nits go in the body's one collapsed list; an inline comment that is one is refused."""
-        for body in ("Nit: a trailing space.", "**Nit** — trailing space", "[nit] spacing"):
+        for body in ("Nit: a trailing space.", "**Nit** — trailing space", "[nit] spacing", "Nits: two spaces", "Nitpick: spacing"):
             found = spry.review_check(self.payload({"path": "story.md", "line": 21, "body": body}), self.DIFF)
             self.assertEqual(len(found), 1, body)
             self.assertIn("a Nit is not posted inline", found[0])

@@ -915,7 +915,7 @@ def diff_lines(diff: str) -> dict:
     return files
 
 
-NIT_COMMENT = re.compile(r"^\W*nit\b", re.I)  # `Nit:`, `**Nit**`, `[Nit]` — CH-191
+NIT_COMMENT = re.compile(r"^\W*nit(?:s|pick)?\b", re.I)  # `Nit:`, `**Nit**`, `[Nit]`, `Nits:`, `Nitpick:` — CH-191
 
 
 def review_check(payload, diff: str, own: bool = False) -> list:

@@ -14,6 +14,8 @@ one target and its kind. You report findings; you change nothing.
      with the range you were given;
    - a plan item or a plan PR: `python3 spry/tool/spry.py proc --for review-plan`, with the item;
    - any other PR: `python3 spry/tool/spry.py proc --for review-other; gh pr diff <n>`;
+   - a re-review of fixes: the findings you were given and `git diff <a> HEAD` alone — for each
+     finding, *fixed* or *stands*, then what the fixes broke. No other check: there is no second round.
    - a work order before any code (a design review): the slice file, its parent and feature, and
      the checks in your prompt. There is no diff.
 2. **Run every check the procedure lists for your kind**, and only those. Open a file only for

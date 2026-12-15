@@ -672,8 +672,8 @@ it grows with the guards a diff adds, not with the number of slices.
   bisect never stops on a commit that only passed `gate --fast`. `merge-message` adds the step
   titles to the body.
 - **Pace** (§17) reads a slice of many steps like any other. The config commit that turns the mode on is a
-  dated change, so the page compares slices before and after it. The review-agent flag counts
-  agents per step.
+  dated change, so the page compares slices before and after it. The review-agent flag allows
+  one agent a step only above `slices.steps.one_reviewer` steps.
 - **What it costs, and when not to use it:**
   - A larger PR for a person to read. The cap and the step commits limit this.
   - A branch that lives longer, with more rebases. Use the mode for stories whose files no open
@@ -1372,10 +1372,10 @@ set, its value, its default when it differs, and what it means.
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
 | `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in the slice file (CH-170) |
-| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; with `slices.design_review`, a warning when the work order has no design review or a Blocker went unasked A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). |
+| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
 | `run <slice> [--answer] [--dry-run]` | a slice across fresh sessions (§26): plan, build and close, each a headless session of its own, the next chosen from the slice file and its commits; stops when a session asks, is refused a call or changes nothing; never merges |
-| `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25). |
+| `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25), and one *one reviewer reads the whole diff* line, then each step's commit, for a slice of up to `slices.steps.one_reviewer` steps. |
 | `changed --base <ref>` | for CI: `code=true` when anything outside `checks.docs` changed |
 | `review-check <payload> --diff [--own]` | would GitHub take this review? every anchor on lines the diff shows, suggestions closed, not overlapping and not a no-op, and only `COMMENT` on your own PR |
 | `merge-message <slice>` | the squash commit: subject, summary, `Slice:` / `Parent:` / `Covers:` trailers |
@@ -1553,8 +1553,8 @@ small slices the design review left 0.05 Blockers a slice, and the review at clo
   none otherwise, so a project that never asks pays nothing; `step SL-n --ranges` prints one
   `light` line in place of the steps and the seams; `merge-check` says `design review: not asked
   — light`.
-- **Outgrown:** past either limit the close reviews in full, the seams reviewer also runs the
-  design checks, and `merge-check` warns that nobody read the design before the code. The
+- **Outgrown:** past either limit the close reviews in full, the reviewer of the whole diff (the
+  seams reviewer above `slices.steps.one_reviewer` steps) also runs the design checks, and `merge-check` warns that nobody read the design before the code. The
   reading that was skipped cannot be had back, which is why the limit is small.
 - **Not written into the slice.** Level 0 is recomputed from the limits, and `pace` reads a slice
   as light when it is at level 0 and within `max_lines`.

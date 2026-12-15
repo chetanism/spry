@@ -52,8 +52,8 @@ before a teammate does.</p>
   <li><strong>It reads and comments.</strong> It never checks a branch out, edits, pushes, approves (unless
   told to) or merges. The one exception: on a solo plan item with no PR, it applies the fixes you accept. It reads files straight from the remote branch, so a session mid-slice is left
   untouched.</li>
-  <li><strong>A second review after fixes</strong> gets another new agent, which writes its own findings
-  before reading the earlier ones, then says which still stand.</li>
+  <li><strong>One re-review after the fixes:</strong> a new agent, given the findings and the fixes' diff
+  alone, says which still stand and what the fixes broke. There is no second round.</li>
   <li><strong>An agent that can't start sub-agents</strong> asks you to run <code>/spry:review</code> in a new session.</li>
 </ul>
 

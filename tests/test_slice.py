@@ -118,6 +118,16 @@ class Steps(Base):
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
 
+    def test_one_reviewer_names_the_steps_not_committed_yet(self):
+        self.on_branch()
+        code, out = self.say(False, True, False)
+        self.assertIn("2 steps · one reviewer reads the whole diff", out, "no seams line before any step is committed")
+        self.assertIn("not committed yet on HEAD: step 1, 2 — review once every step is", out)
+        self.assertNotIn("seams", out)
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.say(True, False, False)
+        self.assertIn("not committed yet on HEAD: step 2", self.say(False, True, False)[1])
+
     def test_a_slice_of_few_steps_has_one_reviewer(self):
         """CH-192: up to `slices.steps.one_reviewer` steps (3), one reviewer reads the whole diff; each step's
         commit is still named, for a fix's `--fixup`. Above it, one a step and one for the seams."""
@@ -131,6 +141,7 @@ class Steps(Base):
         self.assertRegex(out, r"^2 steps · one reviewer reads the whole diff \(up to 3: `slices.steps.one_reviewer`\) · git diff \w+ \w+")
         self.assertRegex(out, r"  step 1 is \w{12} · Refuse a fifth book — a fix to it is `git commit --fixup=\w{12}`")
         self.assertNotIn("seams", out)
+        self.assertNotIn("not committed yet", out)
         self.one_reviewer(1)
         code, out = self.say(False, True, False)
         self.assertRegex(out, r"step 1 · git diff \w+\^ \w+ · Refuse a fifth book · AC-1")
@@ -853,9 +864,17 @@ print(json.dumps({"result": reply, "session_id": f"sess-{len(seen) + 1}", "num_t
     def test_related_reads_the_steps_plan(self):
         self.assertEqual(spry.plan_paths(self.text), {"src/lend.ts", "src/page.ts"})
 
-    def test_pace_allows_a_reviewer_per_step(self):
+    def test_pace_allows_a_reviewer_per_step_only_above_one_reviewer(self):
+        """CH-192: up to `slices.steps.one_reviewer` steps one reviewer reads the slice, so its steps add no
+        allowance to the review-agent flag; above it, each step's reviewer is expected."""
         project = self.t.project()
-        s = {"id": "SL-1", "kinds": {}, "phases": {}, "gates": [], "reviews": [{}] * 5}
+        s = {"id": "SL-1", "kinds": {}, "phases": {}, "gates": [], "reviews": [{}] * 3}
+        self.assertFalse(any("review agents" in f for f in spry.pace_flags(project, s)))
+        s["reviews"] = [{}] * 4
+        self.assertTrue(any("4 review agents" in f for f in spry.pace_flags(project, s)), "2 steps, one reviewer: 3 allowed")
+        self.one_reviewer(1)
+        project = self.t.project()
+        s["reviews"] = [{}] * 5
         self.assertFalse(any("review agents" in f for f in spry.pace_flags(project, s)), "3 + 2 steps")
         s["reviews"] = [{}] * 6
         self.assertTrue(any("6 review agents" in f for f in spry.pace_flags(project, s)))

@@ -190,8 +190,9 @@ def review_rejected(found: dict) -> int:
 
 
 def close_review_said(found: dict) -> str:
-    return (f"{found['blockers']} Blocker, {found['shoulds']} Should, {found['nits']} Nit — {found['fixed']} fixed, "
-            f"{review_rejected(found)} rejected"
+    """The counts in the CH-191 shape, the Nits apart, so `fixed` never reads as covering them."""
+    return (f"{found['blockers']} Blocker, {found['shoulds']} Should — {found['fixed']} fixed, "
+            f"{review_rejected(found)} rejected · {found['nits']} Nit"
             + (f", over {found['reviews']} reviews" if found["reviews"] > 1 else ""))
 
 
@@ -207,7 +208,7 @@ def choices_listed(text: str) -> list | None:
             out.append(line[2:].strip())
         elif out and line.startswith((" ", "\t")) and line.strip():
             out[-1] += " " + line.strip()
-    return out
+    return [] if len(out) == 1 and re.fullmatch(r"(?i)none\.?", out[0]) else out
 
 
 def choices_taken(text: str) -> int | None:

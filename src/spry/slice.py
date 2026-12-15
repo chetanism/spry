@@ -839,9 +839,12 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 say(left)
             return 0
         up_to = one_reviewer_steps(project)
-        if state["done"] and total <= up_to:  # CH-192: steps this few, one reader sees each seam with both sides
+        if total <= up_to:  # CH-192: steps this few, one reader sees each seam with both sides
             say(f"{total} steps · one reviewer reads the whole diff (up to {up_to}: `slices.steps.one_reviewer`) · "
                 f"git diff {fork[:12]} {tip}{spec}")
+            missing = [str(s["n"]) for s in state["steps"] if s["n"] not in {c["step"] for c in state["done"]}]
+            if missing:
+                say(f"not committed yet on {head}: step {', '.join(missing)} — review once every step is")
             if lit is not None:
                 say(f"not light: {lit[1]} — no design review was done, so the reviewer also runs the checks of "
                     "slicing.md *Plan* step 4")
