@@ -78,11 +78,13 @@ replay the branch's commits on top of the latest main branch.
     <em>a</em> post its comments, fix every blocker and should, then merge; <em>b</em> post and fix, but stop
     before the merge; <em>c</em> post only; <em>d</em> neither. Accepted fixes are applied before falsify; on
     <em>c</em> or <em>d</em> the close goes on to falsify with nothing fixed. A slice
-    <a href="slicing.html#built-in-steps">of several steps</a> gets one reviewer per step and one for the seams — a slice of one step, one reviewer —
-    and each fix is a fixup of its step.</p>
+    <a href="slicing.html#built-in-steps">of up to three steps</a> has one reviewer; a slice of more gets one per
+    step and one for the seams. Each fix is a fixup of its step. The fixes are made once, then one new
+    agent re-reads only the fixes, and that is the last round: anything it still finds goes to the
+    merge or becomes a task or bug of its own.</p>
     <p>What the review found is written into the slice, under <em>Review</em>: one line,
-    <code>2 Blocker, 5 Should, 3 Nit — 7 fixed</code> — the findings that held up when checked, and how many
-    were fixed. <a href="maintaining.html#see-where-the-time-goes-spry-pace"><code>spry pace</code></a> reads it.</p></li>
+    <code>2 Blocker, 5 Should — 7 fixed · 3 Nit</code> — the findings that held up when checked, how many
+    Blockers and Shoulds were fixed, and the Nits, which are never asked about. <a href="maintaining.html#see-where-the-time-goes-spry-pace"><code>spry pace</code></a> reads it.</p></li>
   <li><strong>Falsify.</strong>
     <p>Each safeguard the slice added is broken on purpose, one at a time, and the tests citing its
     criteria are run. They should fail. Details below.</p></li>
