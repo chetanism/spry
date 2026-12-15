@@ -24,7 +24,7 @@ related: []
 
 ### Steps
 
-<!-- guide: one `#### Step <k> · <title>` per visible change, in build order; a slice of one change has one. Under each: `Covers: AC-1` (the slice's criteria it covers, `—` for a step that only prepares), then one bullet per file: `path` — its contract (the signature, type or invariant it adds) and the existing code it builds on, never the implementation in English. A test file is a file of its step: `path` — the criterion its test names (`S-<n>/AC-<n>`), its layer, and the test, table or fixture it joins; a new test file or a new start (app, database, server) says why. A rule only this file could break goes here. The tool commits each step: `spry.py step SL-<n> --commit`. -->
+<!-- guide: one `#### Step <k> · <title>` per visible change, in build order; a slice of one change has one. Under each: `Covers: AC-1` (the slice's criteria it covers, `—` for a step that only prepares), then one bullet per file: `path` — its contract (the signature, type or invariant it adds) and the existing code it builds on — with the `P-<n>` of a pattern it follows — never the implementation in English. A test file is a file of its step: `path` — the criterion its test names (`S-<n>/AC-<n>`), its layer, and the test, table or fixture it joins; a new test file or a new start (app, database, server) says why. A rule only this file could break goes here. The tool commits each step: `spry.py step SL-<n> --commit`. -->
 
 ### Must not
 

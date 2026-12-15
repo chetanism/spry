@@ -41,7 +41,7 @@ a slice holding a design. Move the detail to where it belongs, or split the item
 | What it is | Goes to |
 |---|---|
 | Why one option was chosen | a decision (`/spry:record`), and the line points at its `D-n` |
-| How code is written here — a pattern, its example, its exception | `knowledge/conventions/<area>.md`; one line stays if agents break it by default |
+| How code is written here — a rule, its example, its exception; a shape one kind of code repeats | `knowledge/conventions/<area>.md`; the shape, with the file that shows it, `knowledge/patterns/P-<n>-<slug>.md`; one line stays if agents break it by default |
 | How a service really behaves | `knowledge/external/<service>/` |
 | A security or performance rule | `knowledge/security.md` · `performance.md` |
 | A procedure with steps | the process file or skill that runs it (`/spry:process-change`) |

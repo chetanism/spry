@@ -894,5 +894,81 @@ class Stage(unittest.TestCase):
             self.assertEqual(spry.slice_stage(fm, text), want, fm)
 
 
+class Patterns(Base):
+    """CH-204: patterns, with IDs."""
+    PAT = "spry/knowledge/patterns/P-1-result.md"
+
+    def pattern(self, ident="P-1", applies="[src/loans/**]", exemplar="src/loans/lend.ts", body=None):
+        body = body if body is not None else "- **When:** a rule a member can break\n- **Exemplar:** `src/loans/lend.ts`\n"
+        return (f"---\nid: {ident}\ntitle: Result instead of throw\nsummary: s\napplies_to: {applies}\n"
+                f"exemplar: {exemplar}\nstate: accepted\naudience: 8\n---\n# {ident} · Result instead of throw\n\n{body}")
+
+    def convention(self, applies="[src/loans/**]"):
+        line = f"applies_to: {applies}\n" if applies else ""
+        return f"---\ntitle: Domain conventions\nsummary: s\n{line}audience: 8\n---\n# Domain\n\n- a rule — why\n"
+
+    def all_problems(self, t):
+        return [str(p) for p in spry.check(t.project())]
+
+    def test_new_pattern_takes_the_next_p_id_in_its_folder(self):
+        t = New.tree_with_process(self)
+        first = spry.new_item(t.project(), "pattern", None, "Result instead of throw", today="2026-12-15")
+        second = spry.new_item(t.project(), "pattern", None, "Lend table", today="2026-12-15")
+        rel = lambda p: os.path.relpath(p, t.root).replace(os.sep, "/")
+        self.assertEqual(rel(first), "spry/knowledge/patterns/P-1-result-instead-of.md")
+        self.assertEqual(rel(second), "spry/knowledge/patterns/P-2-lend-table.md")
+        with open(first, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("id: P-1\ntitle: Result instead of throw", text)
+        self.assertIn("state: draft", text)
+        self.assertEqual(sorted(t.project().patterns), ["P-1", "P-2"])
+        self.assertEqual(spry.next_id(t.project(), "pattern"), "P-3")
+        self.assertEqual(t.problems(), [], "a fresh draft passes check")
+        names = spry.Names(t.project())
+        self.assertEqual(names.numbers("pattern"), {1, 2}, "minting on the main branch counts them too")
+
+    def test_new_pattern_on_the_command_line_writes_its_index_without_a_guide(self):
+        t = New.tree_with_process(self)
+        done = subprocess.run([sys.executable, os.path.join(REPO, "plugins", "spry", "tool", "spry.py"), "--root", t.root, "new", "pattern", "--title", "Result"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with open(os.path.join(t.root, "spry/knowledge/patterns/INDEX.md"), encoding="utf-8") as handle:
+            index = handle.read()
+        self.assertIn("# Patterns", index)
+        self.assertNotIn("guide:", index, "a tool-written index is finished: check refuses a guide left in it")
+
+    def test_a_cited_pattern_must_exist(self):
+        cited = slice_("SL-1", plan="- `src/loans/lend.ts` — `lend()`; built on `openLoans`, P-1\n")
+        t = self.tree(**{f"{S}/SL-1-a.md": cited, "src/loans/lend.ts": "x\n"})
+        self.assertProblem(t.problems(), "names P-1, which is not a pattern")
+        t = self.tree(**{f"{S}/SL-1-a.md": cited, "src/loans/lend.ts": "x\n", self.PAT: self.pattern()})
+        self.assertEqual(t.problems(), [])
+        self.assertEqual(spry.patterns_cited(t.project(), cited), ["P-1"])
+
+    def test_a_pattern_needs_its_exemplar_and_stays_short(self):
+        t = self.tree(**{self.PAT: self.pattern(exemplar="src/gone.ts")})
+        self.assertProblem(t.problems(), "`exemplar` src/gone.ts does not exist")
+        long = "".join(f"- line {n}\n" for n in range(16))
+        t = self.tree(**{self.PAT: self.pattern(body=long), "src/loans/lend.ts": "x\n"})
+        self.assertEqual(t.problems(), [])
+        self.assertProblem(self.all_problems(t), "16 lines — a pattern is at most 15")
+        t = self.tree(**{self.PAT: self.pattern(body="<!-- guide: a\nb -->\n" + "".join(f"- {n}\n" for n in range(15))),
+                         "src/loans/lend.ts": "x\n"})
+        self.assertFalse(any("a pattern is at most" in p for p in self.all_problems(t)), "a comment is not a line")
+
+    def test_pace_counts_the_slices_citing_each_pattern(self):
+        t = self.tree(**{self.PAT: self.pattern(), "spry/knowledge/patterns/P-2-x.md": self.pattern("P-2"),
+                         "src/loans/lend.ts": "x\n"})
+        p = t.project()
+        rows = "\n".join(spry.pace_patterns(p, [{"patterns": ["P-1"]}, {"patterns": []}, {}]))
+        self.assertIn("Cited in 1 of 3 slices", rows)
+        self.assertIn("| P-1 Result instead of throw | 1 |", rows)
+        self.assertIn("Never cited here: P-2", rows)
+        self.assertEqual(spry.pace_patterns(self.tree().project(), [{}]), [], "no patterns, no section")
+        s = {"id": "SL-1", "kinds": {"agent": 100}, "phases": {}, "gates": []}
+        self.assertIsNone(spry.pace_measures(s)["patterns cited"], "a project with no patterns has no reading")
+        self.assertEqual(spry.pace_measures({**s, "patterns": ["P-1"]})["patterns cited"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

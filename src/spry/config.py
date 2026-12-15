@@ -14,7 +14,7 @@ CONFIG = [
     ("product", "text", None, "the product's name; scrub treats it as a private word"),
     ("levels", "list", ["milestone", "epic", "feature", "story"], "the planning levels, biggest first"),
     ("ids", "map", {"milestone": "M", "epic": "E", "feature": "F", "story": "S", "slice": "SL", "task": "T",
-                    "bug": "B", "decision": "D"}, "the prefix of each type's IDs"),
+                    "bug": "B", "decision": "D", "pattern": "P"}, "the prefix of each type's IDs"),
     ("team", "object", None, "who works on the project"),
     ("team.members", "list", [], "name, GitHub handle and roles of each person; empty means solo"),
     ("team.review", "map", {}, "which roles review which paths, for `codeowners`"),

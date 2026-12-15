@@ -372,8 +372,8 @@ def next_id(project: Project, kind: str) -> str:
     if kind not in project.ids:
         raise SystemExit(f"unknown type `{kind}` — one of {', '.join(project.ids)}")
     prefix = project.ids[kind]
-    if kind == "decision":
-        nums = [int(d.split("-")[1]) for d in project.decisions]
+    if kind in FILED_IDS:
+        nums = [int(d.rsplit("-", 1)[1]) for d in project.filed(kind)]
     else:
         nums = [i.num for i in project.items.values() if i.type == kind]
         # Folders and files that failed to load still hold their number.
@@ -470,13 +470,17 @@ def ensure_index(project: Project, folder: str, name: str):
     path = os.path.join(folder, "INDEX.md")
     if not os.path.exists(native(path)):
         template = read(os.path.join(project.spry, "process", "templates", "index.md"))
+        template = re.sub(r"(?m)^<!-- guide:.*-->\n\n?", "", template)   # finished as written: check refuses a guide
         write(path, template.replace("<folder> index", f"{name} index").replace("# <folder>", f"# {name}"))
 
 
 def new_document(project: Project, kind: str, parent_id: str | None, title: str,
                  dependency: str | None, today: str) -> str:
     """Create a knowledge or QA document — no ID of its own — from its template."""
-    template = read(os.path.join(project.spry, "process", "templates", f"{kind}.md"))
+    source = os.path.join(project.spry, "process", "templates", f"{kind}.md")
+    if not os.path.isfile(native(source)):
+        raise SystemExit(f"no template {project.rel(source)} — bring the process in with `vendor`")
+    template = read(source)
     knowledge = os.path.join(project.spry, "knowledge")
     if kind == "checks":
         story = project.items.get(parent_id or "")
@@ -530,8 +534,8 @@ def new_item(project: Project, kind: str, parent_id: str | None, title: str,
         parent = project.items.get(parent_id)
         if parent is None:
             raise SystemExit(f"no item {parent_id} in the plan")
-    if kind == "decision":
-        folder = os.path.join(project.spry, "knowledge", "decisions")
+    if kind in FILED_IDS:
+        folder = os.path.join(project.spry, "knowledge", FILED_IDS[kind])
         os.makedirs(native(folder), exist_ok=True)
         path = os.path.join(folder, f"{ident}-{slug}.md")
     elif kind == "slice":
@@ -613,7 +617,7 @@ class Names:
             self.dirs = {d for f in self.files for d in parents(f)}
         else:
             self.files, self.dirs = set(), set()
-            for top in (project.plan_dir, os.path.join(project.spry, "knowledge", "decisions")):
+            for top in (project.plan_dir, *(os.path.join(project.spry, "knowledge", s) for s in FILED_IDS.values())):
                 for dirpath, dirnames, filenames in walk_dir(top):
                     self.files |= {project.rel(os.path.join(dirpath, f)) for f in filenames}
                     self.dirs |= {project.rel(os.path.join(dirpath, d)) for d in dirnames}
@@ -632,7 +636,7 @@ class Names:
     def exists(self, rel: str) -> bool:
         if rel in self.files or rel in self.dirs:
             return True
-        if rel.startswith(("spry/",) if self.commit else ("spry/plan/", "spry/knowledge/decisions/")):
+        if rel.startswith(("spry/",) if self.commit else ("spry/plan/", *(f"spry/knowledge/{s}/" for s in FILED_IDS.values()))):
             return False  # listed in full above
         if self.commit:
             return git(self.top, "cat-file", "-e", f"{self.commit}:{self.prefix}{rel}").returncode == 0
@@ -648,7 +652,7 @@ class Names:
             if name == "README.md":
                 m = p.item_dir.match(head.rsplit("/", 1)[-1])
                 kind = p.type_of_prefix.get(m.group(1)) if m else None
-                if kind not in (None, "slice", "decision"):
+                if kind not in (None, "slice", *FILED_IDS):
                     out.setdefault(f"{m.group(1)}-{m.group(2)}", []).append((kind, rel, head))
             elif m := p.slice_file.match(name):
                 out.setdefault(f"{p.ids['slice']}-{m.group(1)}", []).append(("slice", rel, None))
@@ -657,9 +661,9 @@ class Names:
     def numbers(self, kind: str) -> set:
         """Every number of this type a name holds — an item that fails to load still holds its own."""
         prefix = re.escape(self.project.ids[kind])
-        if kind == "decision":
+        if kind in FILED_IDS:
             taken = re.compile(r"^" + prefix + r"-(\d+)\b.*\.md$")
-            names = [f.rsplit("/", 1)[1] for f in self.files if f.startswith("spry/knowledge/decisions/")]
+            names = [f.rsplit("/", 1)[1] for f in self.files if f.startswith(f"spry/knowledge/{FILED_IDS[kind]}/")]
         else:
             taken = re.compile(r"^" + prefix + r"-(\d+)(?:-|\.md$|$)")
             names = {n for f in self.files | self.dirs if f.startswith("spry/plan/") for n in f.split("/")[2:]}
@@ -728,8 +732,8 @@ def plan_new(project: Project, names: Names, entries: list, missing) -> list:
         num = max(numbers[kind], default=0) + 1
         numbers[kind].add(num)
         ident, slug = f"{project.ids[kind]}-{num}", slugify(title)
-        if kind == "decision":
-            path = f"spry/knowledge/decisions/{ident}-{slug}.md"
+        if kind in FILED_IDS:
+            path = f"spry/knowledge/{FILED_IDS[kind]}/{ident}-{slug}.md"
         elif kind == "slice":
             if parent is None or parent.type not in ("story", "task", "bug"):
                 raise SystemExit("a slice needs --parent: a story, task or bug")
@@ -1629,6 +1633,7 @@ def args_new(p):
                                                    "a parent may be the key of an earlier entry")
     p.add_argument("--owner")
     p.add_argument("--dependency", help="external: the service the behaviour belongs to")
+    # `new pattern --title …` takes the next P-n (CH-204)
 
 
 def cmd_new(project, args) -> int:
@@ -1653,6 +1658,8 @@ def cmd_new(project, args) -> int:
     else:
         paths = mint_batch(project, [{"type": args.type, "title": t, "parent": args.parent, "owner": args.owner,
                                       "key": None} for t in args.title])
+    if any(f"/knowledge/{FILED_IDS['pattern']}/" in p.replace(os.sep, "/") for p in paths):
+        ensure_index(project, os.path.join(project.spry, "knowledge", FILED_IDS["pattern"]), "Patterns")
     print("\n".join(project.rel(p) for p in paths))
     return 0
 

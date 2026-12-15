@@ -173,8 +173,9 @@ def memory_items(project: Project) -> tuple:
     """({ID: state}, ID pattern) from file names, opening only the files a memory names."""
     names = Names(project)
     located = names.located()
-    for n in names.numbers("decision"):
-        located.setdefault(f"{project.ids['decision']}-{n}", []).append(("decision", None, None))
+    for kind in FILED_IDS:
+        for n in names.numbers(kind):
+            located.setdefault(f"{project.ids[kind]}-{n}", []).append((kind, None, None))
     prefixes = sorted(set(project.ids.values()), key=len, reverse=True)
     pattern = re.compile(r"(?<![\w/-])(" + "|".join(map(re.escape, prefixes)) + r")-(\d+)\b")
 

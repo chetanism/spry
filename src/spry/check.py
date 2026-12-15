@@ -225,7 +225,7 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.pick` is gone: `slice-open` with no ID lists the first four ready slices and recommends "
                         "none — remove the key", "warning")
-    known = set(project.items) | set(project.decisions)
+    known = set(project.items) | set(project.decisions) | set(project.patterns)
     for item in project.items.values():
         for key in ("blocked_by", "related"):
             value = item.fm.get(key, [])
@@ -307,6 +307,7 @@ def check(project: Project):
             project.problem(os.path.join(project.root, path), line,
                             f"{ref} is cited outside a test's name (a comment or code), which proves nothing — "
                             f"put it in the test's title string", "warning")
+    pattern_checks(project)
     return project.problems
 
 
@@ -828,18 +829,72 @@ def changed_blocks(project: Project, base: str):
                                     f"`spry view` shows a fresh copy")
 
 
+# ---------------------------------------------------------------- patterns (CH-204)
+
+PATTERN_LINES = 15   # a pattern past this many body lines is a convention page, not a pointer
+
+
+def pattern_checks(project: Project):
+    """Patterns that do not hold: a cited P-n that does not exist, an exemplar that is gone, a
+    pattern past PATTERN_LINES."""
+    for ident, path in sorted(project.patterns.items(), key=lambda kv: natural_key(kv[0])):
+        text = project.readable(path)
+        if text is None:
+            continue
+        fm, start, _ = parse_front_matter(text)
+        exemplar = str((fm or {}).get("exemplar") or "").strip().strip("`")
+        if not exemplar or "<" in exemplar:
+            project.problem(path, 1, "a pattern names its `exemplar`: the file that shows it best", "warning")
+        elif not os.path.exists(native(os.path.join(project.root, exemplar))):
+            project.problem(path, 1, f"`exemplar` {exemplar} does not exist — point it at the code that shows the "
+                                     f"pattern now")
+        body = [l for l in strip_comments(text.split("\n")[start:]) if l.strip() and not l.startswith("# ")]
+        if len(body) > PATTERN_LINES:
+            project.problem(path, start + 1, f"{len(body)} lines — a pattern is at most {PATTERN_LINES}: when it "
+                                             f"applies, the exemplar, the test shape, the guards; the rest is a "
+                                             f"convention's", "warning")
+    cited = re.compile(r"(?<![\w/-])" + re.escape(project.ids["pattern"]) + r"-\d+\b")
+    for item in project.items.values():
+        for n, line in enumerate(item.text.split("\n")[item.body_start:], item.body_start + 1):
+            for ident in cited.findall(line):
+                if ident not in project.patterns:
+                    project.problem(item.doc, n, f"names {ident}, which is not a pattern in "
+                                                 f"spry/knowledge/{FILED_IDS['pattern']}/")
+
+
+def strip_comments(lines: list) -> list:
+    """The lines outside `<!-- … -->` comments."""
+    out, inside = [], False
+    for line in lines:
+        text = line
+        if inside:
+            if "-->" not in text:
+                continue
+            text, inside = text.split("-->", 1)[1], False
+        while "<!--" in text:
+            head, rest = text.split("<!--", 1)
+            if "-->" in rest:
+                text = head + rest.split("-->", 1)[1]
+            else:
+                text, inside = head, True
+        out.append(text)
+    return out
+
+
 def ids_at(project: Project, ref: str) -> dict:
-    """{"T-5": "spry/plan/…/T-5-x/README.md"} — every plan item and decision as committed at `ref`."""
-    plan, decisions = project.rel(project.plan_dir), project.rel(os.path.join(project.spry, "knowledge", "decisions"))
-    done = git(project.root, "ls-tree", "-r", "--name-only", ref, "--", plan, decisions)
+    """{"T-5": "spry/plan/…/T-5-x/README.md"} — every plan item, decision and pattern as committed at `ref`."""
+    plan = project.rel(project.plan_dir)
+    filed = {kind: project.rel(os.path.join(project.spry, "knowledge", sub)) for kind, sub in FILED_IDS.items()}
+    done = git(project.root, "ls-tree", "-r", "--name-only", ref, "--", plan, *filed.values())
     out = {}
     for path in done.stdout.splitlines() if done.returncode == 0 else []:
         name, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
-        if path.startswith(decisions + "/"):
-            m = re.match(r"^(" + re.escape(project.ids["decision"]) + r"-\d+)\b.*\.md$", name)
+        kind = next((k for k, top in filed.items() if path.startswith(top + "/")), None)
+        if kind:
+            m = re.match(r"^(" + re.escape(project.ids[kind]) + r"-\d+)\b.*\.md$", name)
             ident = m.group(1) if m else None
         elif name == "README.md" and (m := project.item_dir.match(folder)) \
-                and project.type_of_prefix.get(m.group(1)) not in (None, "slice", "decision"):
+                and project.type_of_prefix.get(m.group(1)) not in (None, "slice", *FILED_IDS):
             ident = f"{m.group(1)}-{m.group(2)}"
         else:
             m = project.slice_file.match(name)
@@ -858,7 +913,7 @@ def id_collisions(project: Project, base: str):
     if not fork:
         return  # a shallow clone or unrelated histories: every moved item would look new
     theirs, before = ids_at(project, base), ids_at(project, fork)
-    here = {i.id: i.doc for i in project.items.values()} | dict(project.decisions)
+    here = {i.id: i.doc for i in project.items.values()} | dict(project.decisions) | dict(project.patterns)
     for ident, doc in sorted(here.items(), key=lambda kv: natural_key(kv[0])):
         there = theirs.get(ident)
         if there is None or ident in before:

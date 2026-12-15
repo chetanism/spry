@@ -95,9 +95,9 @@ exception to `chat.md`'s single `(recommended)`.
    - `Summary` first: 2–4 bullets, readable by anyone — what will be done and what a person will see.
    - `Steps`: under each `#### Step <k> · <title>`, its `Covers:` line and one bullet per file — its
      contract, never the code in English: the names and shapes it adds (a signature, a type, an
-     invariant of that file) and the existing code it builds on, enough for another session on a
-     smaller model. A test file is a file of its step: the criterion, its layer, and the test, table
-     or fixture it joins; a new test file or a new start (app, database, server) says why:
+     invariant of that file) and the existing code it builds on — a pattern it follows by its `P-n` —
+     enough for another session on a smaller model. A test file is a file of its step: the criterion,
+     its layer, and the test, table or fixture it joins; a new test file or a new start (app, database, server) says why:
 
      ```markdown
      #### Step 1 · Refuse a fifth book
@@ -183,8 +183,8 @@ Run on whichever model the person chose; the work order holds what this session 
    (`/spry:worktree`); never a new branch. Then `spry.py take SL-<n>`: the build is yours, pushed.
    Refused, someone else builds it → stop and ask to take it over; `take --force` only on a yes.
    Refused, git names no member → ask who, then `take --owner <name>`.
-2. **Read** what the work order names: the files in the steps still to build, the rules linked
-   under `Must not`, the `### Design review` answers — in one call. The brief's *Rules that failed
+2. **Read** what the work order names — the files in the steps still to build, the patterns they cite,
+   the rules linked under `Must not`, the `### Design review` answers — in one call. The brief's *Rules that failed
    the checks most* are the lint and type rules this project's code keeps breaking: write to them. Not the planning again: the parent, the
    feature and the knowledge indexes were read when the plan was written.
 3. **Build one step at a time.** `spry.py step SL-<n>` names the next step and its plan, from the
