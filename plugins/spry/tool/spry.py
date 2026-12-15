@@ -181,6 +181,7 @@ CONFIG = [
     ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
     ("checks.docs", "list", ["spry/**", "**/*.md"], "globs of files whose change never needs a test run"),
     ("checks.generated", "list", [], "globs of files a command writes"),
+    ("checks.baselines", "list", [], "a tool's own ratchet files (a clone or unused baseline): the floor guard refuses a branch that adds to one"),
     ("checks.lock", "bool|object", {"slots": "auto", "long": 15},
      "heavy runs queue for a slot across the clone's worktrees; false is off, true one slot"),
     ("checks.lock.slots", "whole|text", "auto", "how many run at once; auto: one per 4 cores and 8 GiB, 1 to 4"),
@@ -3430,6 +3431,23 @@ def floor_breaches(project: Project, base: str, head: str = "HEAD", item="here")
             if (before.returncode == 0 and after.returncode == 0 and ASSERTION_LINE.search(before.stdout)
                     and not ASSERTION_LINE.search(after.stdout)):
                 found.append((path, 1, "test file left with no assertion", False))
+    # CH-196: a tool's own ratchet (`checks.baselines`) may not take a new entry — regenerating a clone
+    # baseline lets every new clone through, and the tool that reads it never says so.
+    ratchets = [glob_regex(g) for g in (project.config.get("checks") or {}).get("baselines") or []]
+    # It is the count that may not rise: a clone tool keys its entries by a hash of the code, so a clone
+    # that only moved comes back under a new key. A baseline the branch creates is being set up.
+    for kind, path in rows if ratchets else []:
+        if kind not in "MR" or not any(g.match(path) for g in ratchets):
+            continue
+        before = git(project.root, "show", f"{fork}:./{path}")
+        after = git(project.root, "show", f"{head}:./{path}")
+        if before.returncode != 0 or after.returncode != 0:
+            continue
+        was, now = ratchet_entries(before.stdout), ratchet_entries(after.stdout)
+        if sum(now.values()) > sum(was.values()):
+            new = next(iter(now - was), "")
+            found.append((path, 1, f"ratchet raised: {sum(was.values())} → {sum(now.values())} entries in a baseline the "
+                                   f"checks read (`checks.baselines`)" + (f" — e.g. `{new[:60]}`" if new else ""), False))
     allows, refused, allowed = floor_allows(item), [], []
     for path, at, what, patch in found:
         named = next((f"`allow: {p}`" for p, _w in allows if p == path or glob_regex(p).match(path)), None)
@@ -3441,6 +3459,33 @@ def floor_breaches(project: Project, base: str, head: str = "HEAD", item="here")
         else:
             refused.append((path, at, what))
     return refused, allowed
+
+
+def ratchet_entries(text: str) -> collections.Counter:
+    """What a baseline file holds, as countable entries: a JSON number counts as that many of its key,
+    an array's each element and an object's each key one entry under its path; a file that is not JSON,
+    one entry a non-empty line. Grown is what the newer file has more of."""
+    out: collections.Counter = collections.Counter()
+    try:
+        data = json.loads(text)
+    except ValueError:
+        out.update(line.strip() for line in text.split("\n") if line.strip())
+        return out
+
+    def walk(value, at):
+        if isinstance(value, bool) or value is None or isinstance(value, str):
+            out[at + json.dumps(value)] += 1
+        elif isinstance(value, (int, float)):
+            out[at.rstrip("/")] += max(0, int(value))
+        elif isinstance(value, dict):
+            for key, inner in value.items():
+                if not (at == "" and key in ("version", "$schema")):   # the file's format, not an entry
+                    walk(inner, f"{at}{key}/")
+        else:
+            for inner in value:
+                walk(inner, at)
+    walk(data, "")
+    return out
 
 
 def floor_subject(path: str) -> str:

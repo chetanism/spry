@@ -754,3 +754,26 @@ Format:
 - **What the tool does:** `merge-check` says `B-<n>/K-<k> pinned` for each line a test names, and
   warns on one no test names, for QA to check by hand.
 - **Migrate:** nothing. A bug without the section is read as before.
+
+### CH-196 · `checks.baselines`: the floor guard refuses a tool's ratchet that rose
+
+- **Touches:** `tool/spry.py`, `process/templates/spry.config.json` (`checks.baselines`),
+  `process/slicing.md` (*Plan* step 2, the `allow:` rule)
+- **Why:** both pilots hold their upkeep tools to today's counts through the tools' own baseline
+  files: `.jscpd-baseline.json` in both (`--fail-on-new-clones`), and pulse-v2's
+  `scripts/unused-baseline.json`. A branch that regenerates one lets every new clone through, and
+  the tool that reads it never says so. Since 2026-11-15 that happened in three merged slices:
+  connect's SL-797 and SL-802 each added a clone, and pulse-v2's SL-1160 added a clone and six
+  unused exports.
+- **Adapt:** list each tool's ratchet file in `checks.baselines`, for example
+  `[".jscpd-baseline.json", "scripts/unused-baseline.json"]`. The files keep their format, and the
+  tools keep reading them; nothing moves. A step that must raise one names it in
+  `allow: <file> <what>`.
+- **What the tool does:** `check --base` and `merge-ready` compare the file's entry count at the
+  fork and at the head, and refuse a rise. The count covers JSON keys, array elements and numbers,
+  or lines in a text file. A clone tool keys its entries by a hash of the code, so a clone that only
+  moved returns under a new key; the count, not the keys, is what may not rise. Counting new keys
+  would have refused 32 of connect's 37 changes to its clone baseline, most of them slices that
+  removed clones. A baseline the branch creates is being set up, and passes, as does a
+  `chore(spry): update` branch.
+- **Migrate:** nothing. With no `checks.baselines`, nothing is read.
