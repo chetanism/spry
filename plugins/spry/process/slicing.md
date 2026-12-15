@@ -89,8 +89,8 @@ exception to `chat.md`'s single `(recommended)`.
    or `slice-open`) — one call for the slice, the criteria it covers, its parent and feature, what
    the conflict check starts from, and this procedure. Do not open those again. When it says the
    session's context is past `slices.fresh_context`, stop: `[Run] /clear`, then that skill again.
-   Then every knowledge file the change could touch (conventions, decisions, external behaviour,
-   security, performance) and the code — the files you already know you need in one call.
+   Then the pages its *Conventions and patterns* lists, the other knowledge the change could touch
+   (decisions, external behaviour, security, performance) and the code — known files in one call.
 2. **Write the work order** — every `###` under `## Work order`:
    - `Summary` first: 2–4 bullets, readable by anyone — what will be done and what a person will see.
    - `Steps`: under each `#### Step <k> · <title>`, its `Covers:` line and one bullet per file — its
@@ -184,9 +184,9 @@ Run on whichever model the person chose; the work order holds what this session 
    Refused, someone else builds it → stop and ask to take it over; `take --force` only on a yes.
    Refused, git names no member → ask who, then `take --owner <name>`.
 2. **Read** what the work order names — the files in the steps still to build, the patterns they cite,
-   the rules linked under `Must not`, the `### Design review` answers — in one call. The brief's *Rules that failed
-   the checks most* are the lint and type rules this project's code keeps breaking: write to them. Not the planning again: the parent, the
-   feature and the knowledge indexes were read when the plan was written.
+   the rules linked under `Must not`, the `### Design review` answers — and the pages the brief's
+   *Conventions and patterns* lists, in one call. Its *Rules that failed the checks most* are the lint and type rules this
+   project's code keeps breaking: write to them. Not the planning again: the parent and feature were read for the plan.
 3. **Build one step at a time.** `spry.py step SL-<n>` names the next step and its plan, from the
    commits already made — so a new session, or one after a compaction, starts there. Build that
    step only, as *While building* says, then `spry.py step SL-<n> --commit`:
