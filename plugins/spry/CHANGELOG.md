@@ -976,3 +976,23 @@ Format:
 - **Migrate:** give each convention page `applies_to`, as globs of the files it governs: pulse-v2
   has it on 9 of its 43 pages; until then the other 34 are listed for every slice. connect has it on
   all 144.
+
+## 0.132.0 · 2026-12-15
+
+### CH-207 · `/spry:new`: a new app shaped from an idea in one interview
+
+- **Touches:** `skills/new` (new), `process/quick.md` (new), `process/interview.md`, `process/conflicts.md`, `tool/spry.py`
+- **Why:** a small new app went through `init`, then `milestone`, `feature` and `story` one at a
+  time, each with its own conflict check and review, before a line of it could be built. Nothing
+  took a person from an idea to a spec that builds, the gap Spec Kit, Kiro and BMAD fill.
+- **Adapt:** nothing in a project already set up: `/spry:new` is for a new one. `/spry:new "<idea>"`
+  sets spry up as `init` does, asking only for the stack, then one interview writes the idea, one
+  milestone `v1`, its features, their stories and a convention page for each module boundary. The
+  whole spec gets one conflict check, one review by one agent and one approval, which takes every
+  story `ready`. What `init` would have asked is listed after, with its defaults. From there the
+  project is a full spry project, built with the slice skills.
+- **What the tool does:** `check` reads two story keys `/spry:new` writes beside `blocked_by`.
+  `areas` names, by file name, the convention pages a story is expected to touch, and each must
+  exist until the story is done. `critical` names the criteria whose break loses data, money or
+  access, and each must be one of the story's, not struck through.
+- **Migrate:** nothing.

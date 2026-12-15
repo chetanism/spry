@@ -297,6 +297,13 @@ def check(project: Project):
             for ref in item.fm.get("blocked_by") if isinstance(item.fm.get("blocked_by"), list) else []:
                 if ref in project.items and gone(project.items[ref]):
                     project.problem(item.doc, 1, f"`blocked_by` names {ref}, which is dropped — it never finishes; remove it")
+    area_names = []
+    for item in project.items.values():
+        if "areas" in item.fm and not area_names:
+            area_names.append({os.path.splitext(os.path.basename(path))[0]
+                               for kind, path, _fm, _text in guides(project) if kind == "convention"})
+        for message in shaped_keys(project, item, area_names[0] if area_names else set()):
+            project.problem(item.doc, 1, message)
     for source, chain in blocked_cycles(project):
         project.problem(source.doc, 1, f"`blocked_by` goes in a circle, so none of it can start: {chain}")
 
@@ -496,6 +503,38 @@ def introduced_by(item: Item) -> list:
     """The slices a bug says brought it in (`introduced_by: SL-n`, or a list); empty when it does not say."""
     named = item.fm.get("introduced_by") or []
     return [named] if isinstance(named, str) else [n for n in named if n]
+
+
+def shaped_keys(project: Project, item: Item, areas: set) -> list:
+    """CH-207: the two keys `/spry:new` writes on a story beside `blocked_by`. `areas` names the
+    convention pages, by file name, of the module boundaries the story is expected to touch;
+    `critical` names the criteria whose break loses data, money or access. Nothing reads either yet,
+    so a wrong one is caught here, while the spec is fresh. A story already done keeps its areas
+    unchecked: its pages may since have been split or renamed."""
+    out = []
+    if "areas" in item.fm and not gone(item):
+        value = item.fm["areas"]
+        if not isinstance(value, list):
+            out.append("`areas` must be a list")
+        elif not project.done(item):
+            for name in value:
+                if str(name) not in areas:
+                    out.append(f"`areas` names `{name}`, which is no convention page — name a page in "
+                               f"spry/knowledge/conventions/ by its file name, without `.md`")
+    if "critical" in item.fm:
+        value = item.fm["critical"]
+        if item.type != "story":
+            out.append(f"`critical` names a story's acceptance criteria, and {item.id} is a {item.type} — remove it")
+        elif not isinstance(value, list):
+            out.append("`critical` must be a list")
+        else:
+            for ac in value:
+                found = item.acs.get(str(ac))
+                if found is None:
+                    out.append(f"`critical` names {ac}, which {item.id} does not have")
+                elif found["dropped"]:
+                    out.append(f"`critical` names {ac}, which is struck through — remove it")
+    return out
 
 
 def gone(item: Item) -> bool:

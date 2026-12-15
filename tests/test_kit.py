@@ -245,7 +245,7 @@ class Kit(unittest.TestCase):
     PROCESS_BUDGETS = {"slicing.md": 400, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
                        "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 186, "qa.md": 70,
                        "setup.md": 115, "updating.md": 80, "compacting.md": 75, "audits.md": 60, "contributing.md": 55,
-                       "recording.md": 45, "changing.md": 25, "tidying.md": 75}
+                       "recording.md": 45, "changing.md": 25, "tidying.md": 75, "quick.md": 57}
 
     def test_every_process_file_keeps_to_its_line_budget(self):
         folder = os.path.join(REPO, "plugins", "spry", "process")

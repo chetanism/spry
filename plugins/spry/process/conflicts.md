@@ -6,7 +6,8 @@ audience: 7
 # Conflict check
 
 Run by `milestone`, `epic`, `feature`, `story`, `task`, `bug`, `slice-plan` and `slice-open`, on the
-draft, before it goes `ready` (plan items) or `open` (slices). Re-run after any change to the draft's scope.
+draft, before it goes `ready` (plan items) or `open` (slices), and by `new` once, over the whole spec.
+Re-run after any change to the draft's scope.
 
 ## 1. Gather
 
