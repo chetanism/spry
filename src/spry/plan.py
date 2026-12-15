@@ -496,12 +496,12 @@ def new_document(project: Project, kind: str, parent_id: str | None, title: str,
         path = os.path.join(folder, f"{slugify(title)}.md")
         text = template.replace("<area>", title)
     elif kind == "test-map":   # CH-205: one a package, matched to its files by applies_to
-        package = title.strip().strip("/")
+        package = title.strip().replace("\\", "/").strip("/")
         folder = os.path.join(knowledge, "conventions", "test-maps")
         os.makedirs(native(folder), exist_ok=True)
         ensure_index(project, os.path.join(knowledge, "conventions"), "Conventions")
         ensure_index(project, folder, "Test maps")
-        path = os.path.join(folder, f"{slugify(package)}.md")
+        path = os.path.join(folder, re.sub(r"[^a-z0-9]+", "-", package.lower()).strip("-") + ".md")   # whole: two packages never share a map
         text = template.replace("<package>/**", f"{package}/**").replace("<package>", package)
     elif kind == "external":
         if not dependency:
@@ -1713,9 +1713,17 @@ def args_brief(p):
     p.add_argument("--diff", action="store_true", help="for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)")
     p.add_argument("--as", dest="skill", choices=BRIEF_SKILLS, help="the skill this session runs: the context check names it, and the brief ends with what it reads "
                    "before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure")
+    p.add_argument("--guides", action="store_true", help="only the convention pages and patterns for the slice's files — "
+                   "again once its steps name them")
 
 
 def cmd_brief(project, args) -> int:
+    if args.guides:
+        item = project.items.get(args.slice)
+        if item is None or item.type != "slice":
+            raise SystemExit(f"no slice {args.slice}")
+        print(brief_guides(project, item), end="")
+        return 0
     print(brief(project, args.slice, args.diff, args.skill), end="")
     return 0
 

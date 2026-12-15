@@ -225,6 +225,14 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.pick` is gone: `slice-open` with no ID lists the first four ready slices and recommends "
                         "none — remove the key", "warning")
+    shared = {}
+    for kind, prefix in project.ids.items():
+        shared.setdefault(prefix, []).append(kind)
+    for prefix, kinds in sorted(shared.items()):
+        if len(kinds) > 1:
+            project.problem(os.path.join(project.spry, "spry.config.json"), 1,
+                            f"`ids`: {' and '.join(kinds)} share the prefix `{prefix}`, so one type's folders read as "
+                            f"the other's — give `ids.{kinds[-1]}` a prefix of its own")
     known = set(project.items) | set(project.decisions) | set(project.patterns)
     for item in project.items.values():
         for key in ("blocked_by", "related"):
@@ -857,7 +865,12 @@ def applies_to(fm: dict):
     """The globs a page names in `applies_to`, or None when it names none — the template's `<glob>`
     is none."""
     value = fm.get("applies_to")
-    globs = [g.strip().strip("\"'") for g in (value if isinstance(value, list) else [value] if isinstance(value, str) else [])]
+    pieces, globs = [g.strip().strip("\"'") for g in (value if isinstance(value, list) else [value] if isinstance(value, str) else [])], []
+    for piece in pieces:   # the front matter splits `src/*.{ts,tsx}` at its comma: join it again
+        if globs and globs[-1].count("{") > globs[-1].count("}"):
+            globs[-1] += "," + piece
+        else:
+            globs.append(piece)
     globs = [g for g in globs if g and "<" not in g]
     return globs or None
 
@@ -877,8 +890,8 @@ def guide_checks(project: Project):
     """Warnings on convention pages and patterns `brief` cannot place, and on patterns that do not
     hold: a cited P-n that does not exist, an exemplar that is gone, a pattern past PATTERN_LINES."""
     pages = guides(project)
-    done = git(project.root, "ls-files")
-    tracked = [p for p in done.stdout.split("\n") if p] if done.returncode == 0 else None
+    done = git(project.root, "ls-files", "-z")
+    tracked = sorted(p for p in done.stdout.split("\0") if p) if done.returncode == 0 else None
     seen: dict = {}
     for kind, path, fm, text in pages:
         globs = applies_to(fm)
@@ -888,8 +901,7 @@ def guide_checks(project: Project):
         elif tracked is not None:
             for g in globs:
                 if g not in seen:
-                    rx = glob_regex(g)
-                    seen[g] = any(rx.match(p) for p in tracked)
+                    seen[g] = glob_matches_any(g, tracked)
                 if not seen[g]:
                     project.problem(path, 1, f"`applies_to` glob `{g}` matches no file in the repository", "warning")
         if kind != "pattern":
@@ -907,6 +919,8 @@ def guide_checks(project: Project):
                                              f"applies, the exemplar, the test shape, the guards; the rest is a "
                                              f"convention's", "warning")
     for item in project.items.values():
+        if gone(item) or (item.type == "slice" and item.state == "closed"):
+            continue   # history: a pattern removed later does not reopen what cited it
         for n, line in enumerate(item.text.split("\n")[item.body_start:], item.body_start + 1):
             for ident in pattern_refs(project, line):
                 if ident not in project.patterns:
@@ -915,12 +929,27 @@ def guide_checks(project: Project):
 
 
 def pattern_refs(project: Project, line: str) -> list:
-    """The P-n a line cites: outside code spans, and no higher than the newest pattern's number — so
-    `ECDSA P-256` is a curve, not a pattern, and a project with no patterns cites none."""
-    top = max((int(p.rsplit("-", 1)[1]) for p in project.patterns), default=0)
-    text = re.sub(r"`[^`]*`", "", line)
-    found = re.findall(r"(?<![\w/-])" + re.escape(project.ids["pattern"]) + r"-(\d+)\b", text)
-    return [f"{project.ids['pattern']}-{m}" for m in found if int(m) <= top]
+    """The P-n a line cites — in a code span only when the span is the ID alone — no higher than the
+    newest pattern's number: `ECDSA P-256` is a curve, and a project with no patterns cites none."""
+    prefix = project.ids["pattern"]
+    top = project._memo.get("pattern_top")
+    if top is None:
+        top = project._memo["pattern_top"] = max((int(p.rsplit("-", 1)[1]) for p in project.patterns), default=0)
+    text = re.sub(r"`([^`]*)`", lambda m: m.group(1) if re.fullmatch(re.escape(prefix) + r"-\d+", m.group(1)) else "", line)
+    found = re.findall(r"(?<![\w/-])" + re.escape(prefix) + r"-(\d+)\b", text)
+    return [f"{prefix}-{m}" for m in found if int(m) <= top]
+
+
+def glob_matches_any(glob: str, tracked: list) -> bool:
+    """Whether a glob matches a path of the sorted list — only the paths under its literal prefix are
+    tried, so 400 globs over 50,000 files stay well under a second."""
+    rx, head = glob_regex(glob), re.split(r"[*?{\[]", glob, maxsplit=1)[0]
+    at = bisect.bisect_left(tracked, head)
+    while at < len(tracked) and tracked[at].startswith(head):
+        if rx.match(tracked[at]):
+            return True
+        at += 1
+    return False
 
 
 def strip_comments(lines: list) -> list:

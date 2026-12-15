@@ -582,6 +582,15 @@ class Shared(unittest.TestCase):
             call()
         return str(caught.exception.code)
 
+    def test_a_pattern_is_minted_on_the_main_branch_like_a_decision(self):
+        first = spry.mint(spry.Project(self.a), "pattern", None, "Result instead of throw")
+        second = spry.mint(spry.Project(self.b), "pattern", None, "Lend table")
+        self.assertTrue(first.endswith("P-1-result-instead-of.md"), first)
+        self.assertTrue(second.endswith("P-2-lend-table.md"), second)
+        tree = self.git(self.remote, "ls-tree", "-r", "--name-only", "main", "spry/knowledge/patterns")
+        self.assertEqual(tree.split("\n"), ["spry/knowledge/patterns/P-1-result-instead-of.md",
+                                             "spry/knowledge/patterns/P-2-lend-table.md"])
+
     def test_two_sessions_at_once_get_different_numbers_with_one_retry(self):
         self.git(self.a, "switch", "-qc", "sl-7-a")
         self.git(self.b, "switch", "-qc", "sl-8-b")
@@ -958,7 +967,7 @@ class Patterns(Base):
         curve = slice_("SL-1", plan="- ECDSA P-256 with SHA-256, keys as `P-384`; built on P-1\n")
         t = self.tree(**{f"{S}/SL-1-a.md": curve, "src/loans/lend.ts": "x\n", self.PAT: self.pattern()})
         self.assertEqual(t.problems(), [], "a number past the newest pattern, or in a code span, is not a citation")
-        gone = slice_("SL-1", plan="- built on P-1\n")
+        gone = slice_("SL-1", state="open", plan="- built on P-1\n")
         t = self.tree(**{f"{S}/SL-1-a.md": gone, "src/loans/lend.ts": "x\n",
                          "spry/knowledge/patterns/P-2-x.md": self.pattern("P-2")})
         self.assertProblem(t.problems(), "names P-1, which is not a pattern")
@@ -1025,6 +1034,61 @@ class Patterns(Base):
         s = {"id": "SL-1", "kinds": {"agent": 100}, "phases": {}, "gates": []}
         self.assertIsNone(spry.pace_measures(s)["patterns cited"], "a project with no patterns has no reading")
         self.assertEqual(spry.pace_measures({**s, "patterns": ["P-1"]})["patterns cited"], 1)
+
+
+    def test_a_project_already_on_p_keeps_it_and_patterns_step_aside(self):
+        t = self.tree(**{"spry/spry.config.json": json.dumps({**CONFIG, "ids": {"milestone": "P"}}),
+                         "spry/plan/P-1-m/README.md": item("P-1")})
+        p = t.project()
+        self.assertEqual((p.ids["milestone"], p.ids["pattern"]), ("P", "PAT"))
+        self.assertIn("P-1", p.items, "its folders still load")
+        t = self.tree(**{"spry/spry.config.json": json.dumps({**CONFIG, "ids": {"task": "P", "pattern": "P"}})})
+        self.assertProblem(t.problems(), "task and pattern share the prefix `P`")
+
+    def test_two_packages_never_share_a_test_map(self):
+        t = New.tree_with_process(self)
+        first = spry.new_item(t.project(), "test-map", None, "packages/shared-utils")
+        second = spry.new_item(t.project(), "test-map", None, "packages\\shared-types")
+        self.assertEqual([os.path.basename(first), os.path.basename(second)], ["packages-shared-utils.md", "packages-shared-types.md"])
+        with open(second, encoding="utf-8") as handle:
+            self.assertIn("applies_to: [packages/shared-types/**]", handle.read())
+
+    def test_a_closed_slice_keeps_a_pattern_removed_later_and_a_bare_id_span_is_a_citation(self):
+        files = {"src/loans/lend.ts": "x\n", "spry/knowledge/patterns/P-2-x.md": self.pattern("P-2")}
+        t = self.tree(**{f"{S}/SL-1-a.md": slice_("SL-1", plan="- built on P-1\n"), **files})
+        self.assertEqual(t.problems(), [], "history is not reopened")
+        t = self.tree(**{f"{S}/SL-1-a.md": slice_("SL-1", state="open", plan="- follows `P-1`; key `P-1 x`\n"), **files})
+        self.assertProblem(t.problems(), "names P-1, which is not a pattern")
+        self.assertEqual(spry.pattern_refs(t.project(), "follows `P-2`, `P-2 x` and P-2"), ["P-2", "P-2"])
+
+    def test_globs_may_hold_braces_and_are_found_under_their_prefix(self):
+        self.assertEqual(spry.applies_to({"applies_to": ["src/**/*.{ts", "tsx}", "docs/**"]}), ["src/**/*.{ts,tsx}", "docs/**"])
+        rx = spry.glob_regex("src/**/*.{ts,tsx}")
+        self.assertTrue(rx.match("src/a/b.tsx") and rx.match("src/b.ts"))
+        self.assertFalse(rx.match("src/b.js"))
+        tracked = sorted(["apps/api/a.ts", "packages/db/x.sql", "src/loans/lend.ts"])
+        self.assertTrue(spry.glob_matches_any("src/**/*.{ts,tsx}", tracked))
+        self.assertTrue(spry.glob_matches_any("**/*.sql", tracked))
+        self.assertFalse(spry.glob_matches_any("src/web/**", tracked))
+
+    def test_brief_guides_prints_the_list_alone(self):
+        planned = slice_("SL-1", state="open", plan="#### Step 1 · x\n\n- `src/loans/lend.ts` — `lend()`\n")
+        t = self.tree(**{f"{S}/SL-1-a.md": planned, "spry/knowledge/conventions/domain.md": self.convention()})
+        done = subprocess.run([sys.executable, os.path.join(REPO, "plugins", "spry", "tool", "spry.py"), "--root", t.root,
+                               "brief", "SL-1", "--guides"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(done.stdout.startswith("## Conventions and patterns for these files"))
+        self.assertIn("Domain conventions", done.stdout)
+        self.assertNotIn("## Work order", done.stdout)
+
+    def test_patterns_count_as_ids_at_a_commit_and_in_memory(self):
+        t = self.tree(**{self.PAT: self.pattern(), "src/loans/lend.ts": "x\n"})
+        git_repo(t.root)
+        p = t.project()
+        self.assertEqual(spry.ids_at(p, "HEAD").get("P-1"), self.PAT)
+        state, pattern = spry.memory_items(p)
+        self.assertEqual(state("P-1"), "recorded", "as a decision's: memory knows it exists")
+        self.assertTrue(pattern.search("see P-1 for the shape"))
 
 
 if __name__ == "__main__":

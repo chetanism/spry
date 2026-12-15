@@ -150,6 +150,20 @@
        "metavar": null,
        "nargs": null,
        "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "guides",
+       "flags": [
+        "--guides"
+       ],
+       "help": "only the convention pages and patterns for the slice's files — again once its steps name them",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
       }
      ],
      "help": "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer"

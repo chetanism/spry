@@ -69,6 +69,7 @@ counted child is.
 from __future__ import annotations
 
 import argparse
+import bisect
 import collections
 import contextlib
 import copy

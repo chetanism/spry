@@ -301,6 +301,7 @@ search is <code>find</code>; the <a href="#pace">pace</a> page is at <code>/-/pa
   <li>tokens per slice: the spend in input-token equivalents, the subagents' share, the spend by phase (subagents in the phase they started in), the share of requests that called one tool, the largest context, and the context when the close started</li>
   <li>subagents, by what each was started for (build, design review, review, fix, tests, other): how many, their own working time and their spend</li>
   <li>findings per slice, from the slice file: the design review's Blockers, Shoulds and asks; the close review's Blockers, Shoulds, Nits and fixes (<em>Review</em>); the questions the agent asked; the bullets under <em>Choices taken</em>; and the bugs filed later against the slice — each bug whose <code>introduced_by</code> names it</li>
+  <li>patterns, once the project has one: how many of the slices shown cite each pattern in their work order, and the ones none cites — to rewrite or remove</li>
   <li>red checks: how often each fast check failed a gate, and the rules its output named — an oxlint or eslint rule, a <code>TS</code> number, a ruff, flake8 or mypy code, a biome rule. Rules are recorded from 0.50.0 on</li>
   <li>falsify per slice: runs, controls, how many were caught, survived and unreliable, and the seconds a control took</li>
   <li>reruns per slice: full gates that ran tests, how many ran on code already tested, how many came after a rebase onto the main branch, and the time quiet retries lost</li>
@@ -461,7 +462,7 @@ The brief then ends with everything that skill reads before it starts, so the se
 it in calls of its own: the procedure (<code>proc --for</code>, below); for a plan, the slice's parent
 and its feature and the output of <code>related</code>; for a plan, an open or a build, the convention
 pages, patterns and test maps whose <code>applies_to</code> matches the files the slice touches, and those
-that name none; for a close, whether the working tree is
+that name none (<code>--guides</code> prints that list alone, for when the steps have named their files); for a close, whether the working tree is
 committed and how far the main branch has moved since the branch left it (it fetches first); for a build,
 the rules that failed this project's checks most often — up to six that turned a check red in three or
 more of the last 400 gates — so the code is written to them.</p>
