@@ -1,7 +1,7 @@
 ---
 name: record
-description: Record a decision, a coding convention, a pattern or how an external service behaves, in the right knowledge file.
-argument-hint: "[decision | convention | pattern | external] [what]"
+description: Record a decision, a coding convention, a pattern, a test map or how an external service behaves, in the right knowledge file.
+argument-hint: "[decision | convention | pattern | test map | external] [what]"
 ---
 
 # spry — record

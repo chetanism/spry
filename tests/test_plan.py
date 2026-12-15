@@ -895,7 +895,7 @@ class Stage(unittest.TestCase):
 
 
 class Patterns(Base):
-    """CH-204: patterns, with IDs."""
+    """CH-204 patterns with IDs, CH-205 test maps."""
     PAT = "spry/knowledge/patterns/P-1-result.md"
 
     def pattern(self, ident="P-1", applies="[src/loans/**]", exemplar="src/loans/lend.ts", body=None):
@@ -936,6 +936,17 @@ class Patterns(Base):
             index = handle.read()
         self.assertIn("# Patterns", index)
         self.assertNotIn("guide:", index, "a tool-written index is finished: check refuses a guide left in it")
+
+    def test_new_test_map_sits_in_the_conventions_and_applies_to_its_package(self):
+        t = New.tree_with_process(self)
+        path = spry.new_item(t.project(), "test-map", None, "apps/api/")
+        self.assertEqual(os.path.relpath(path, t.root).replace(os.sep, "/"), "spry/knowledge/conventions/test-maps/apps-api.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("applies_to: [apps/api/**]", text)
+        self.assertIn("# apps/api test map", text)
+        for index in ("conventions/INDEX.md", "conventions/test-maps/INDEX.md"):
+            self.assertTrue(os.path.isfile(os.path.join(t.root, "spry/knowledge", index)), index)
 
     def test_a_cited_pattern_must_exist(self):
         cited = slice_("SL-1", plan="- `src/loans/lend.ts` — `lend()`; built on `openLoans`, P-1\n")

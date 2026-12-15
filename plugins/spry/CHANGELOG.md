@@ -940,3 +940,16 @@ Format:
   lists the ones no slice shown cites, to rewrite or remove. A folder index the tool writes no longer
   keeps its template's guide, which `check` refused.
 - **Migrate:** nothing. A project whose IDs already use `P` sets `ids.pattern` to another prefix.
+
+### CH-205 · A test map for each package
+
+- **Touches:** `process/templates/test-map.md` (new), `process/recording.md`, `skills/record`, `tool/spry.py`
+- **Why:** where a package tests what — which layer, on which fixture — was learned again by each
+  session from the test files, and a step named a layer the package does not test at.
+- **Adapt:** `spry.py new test-map --title "<package folder>"` writes
+  `spry/knowledge/conventions/test-maps/<package>.md`: one row a layer — what it proves, its
+  fixture, an example file — with `applies_to` set to the package's folder. Write one for each
+  package with tests, from the tests it has.
+- **What the tool does:** `new test-map` makes the page, and the conventions and test-maps indexes
+  when they are missing. A step names its test file's layer from it.
+- **Migrate:** nothing.
