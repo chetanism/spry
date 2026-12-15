@@ -75,10 +75,13 @@ before a teammate does.</p>
   <li><strong>Demo:</strong> run if it can run locally — and if not, it says it didn't.</li>
 </ol>
 
-<p>A slice of <a href="slicing.html#built-in-steps">several steps</a> gets one fresh reviewer per step, each
+<p>A slice of up to three <a href="slicing.html#built-in-steps">steps</a> has one reviewer for the whole diff:
+with so few, one reader sees each seam from both sides (<code>slices.steps.one_reviewer</code> sets the
+number). A slice of more gets one fresh reviewer per step, each
 given only that step's diff, its plan and its criteria — so each reviewer's scope stays as small as a
 one-step slice's. One more reviewer reads the whole diff, but only for the seams: what one step relies on from
-another. They all run at once, and their findings come back as one report.</p>
+another. They all run at once, and their findings come back as one report.
+<code>spry.py step SL-n --ranges</code> says which it is.</p>
 
 <h3>A plan item</h3>
 <p>The rule everything serves: <strong>the parent is elaborated, never extended.</strong> It reads the item,
@@ -121,14 +124,20 @@ by your session — never by the reviewing agent, except on a solo plan item wit
 accepted. A fix that turns out to need
 more (another file, a design choice) is not made; you're asked about it.</p>
 
+<p><strong>Nits are never asked about.</strong> They come as a count, and one list the author may apply or
+ignore. <strong>There is one round of fixes:</strong> the accepted findings are fixed once, then one new agent
+reads only the fixes' diff and says which findings still stand and what the fixes broke. Nothing comes
+after it. What still stands goes to the merge, or becomes a task or bug of its own. A finding outside what
+the slice's criteria cover becomes one at once, rather than more tests in this slice.</p>
+
 <h2>How comments are posted</h2>
 
 <ul>
-  <li><strong>One review, one inline comment per finding,</strong> anchored on exactly the lines its
-  suggestion replaces.</li>
+  <li><strong>One review, one inline comment per Blocker or Should,</strong> anchored on exactly the lines its
+  suggestion replaces. The Nits go in one collapsed list in the review's body.</li>
   <li><strong>Wording fixes carry a GitHub suggestion</strong>, so the author applies them in one click.</li>
   <li><code>spry.py review-check</code> checks the review before it's posted: every anchor on a line the diff
-  shows, suggestions closed, none overlapping, none a no-op.</li>
+  shows, suggestions closed, none overlapping, none a no-op, and no Nit posted inline.</li>
   <li><strong>On your own PR, only <code>COMMENT</code>.</strong> GitHub refuses approve or request-changes
   there — and solo, every PR is your own.</li>
   <li><strong>With no PR</strong> (a solo plan item committed straight to the main branch), the findings are

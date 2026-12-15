@@ -577,7 +577,8 @@ it grows with the guards a diff adds, not with the number of slices.
   the same time by different people go into different slices, so the slices can run side by side.
   - **`slices.steps.max: 1` is what `split` was:** every change its own slice and pull request.
     It is a size, not a second procedure — the step is still committed by the tool after its
-    checks, and read by one reviewer (`step --ranges` prints one line for a slice of one step).
+    checks, and read by one reviewer (`step --ranges` prints one line for a slice of one step, and a
+    *one reviewer* line for one of up to `slices.steps.one_reviewer` steps).
   - **Why the mode went.** Two procedures cost a dozen asides in `slicing.md` (*a steps slice
     instead…*) and a *Steps* section that restated *Close* "with three differences"; an agent in
     either mode read both. The rules that held only in steps mode — the tool commits, the
@@ -645,13 +646,22 @@ it grows with the guards a diff adds, not with the number of slices.
   run once, at close, on the whole slice. Pushes happen only at close — for the review, and at its
   end with `--force-with-lease` after the fixups are folded in — so CI runs twice per slice rather
   than twice per step.
-- **Review, step by step.** At close, `/spry:review` on a slice of more than one step starts one fresh agent per
+- **Review, step by step — above three steps.** A slice of up to `slices.steps.one_reviewer` steps
+  (3) has one reviewer for the whole diff: with that few, one reader sees each seam from both sides,
+  and a two-step slice cost three agents for it (CH-192). `step --ranges` then prints one
+  *one reviewer* line and each step's commit, for a fix's `--fixup`. Above the number, `/spry:review` starts one fresh agent per
   step, all in parallel. Each agent gets only its step's diff (its step's own commit), the step's plan, its criteria and the slice's `Must not`. One
   more agent reads the whole diff for the **seams** only: what one step relies on from another
   (an interface, the shape of data, ordering, shared state), which no single step's review can
   see. `spry.py step SL-<n> --ranges` gives each agent its diff, from `origin/<branch>` when the
   branch is not checked out, since a reviewer never switches branch. Findings are verified and merged
-  into the usual single ask (`reviewing.md`). Accepted fixes are `git commit --fixup=<step commit>`.
+  into the usual single ask (`reviewing.md`). Nits are not posted inline: one collapsed list in the
+  review's body, applied or left by the author without an ask, and kept apart in the count line —
+  `<n> Blocker, <n> Should — <n> fixed · <n> Nit` — so a Nit left is never a rejection (CH-191;
+  `review-check` refuses an inline one). There is one fix wave: the accepted findings fixed once,
+  then one re-review of the fixes' diff alone; what still stands goes to the merge ask or a
+  follow-up item, and a finding outside the slice's criteria is a follow-up at once (CH-193).
+  Accepted fixes are `git commit --fixup=<step commit>`.
   So are tests added for falsify survivors. Never `--squash`: its message lands after the step's and
   buries the `Step:` trailer. `spry.py step SL-<n> --squash` folds the fixups in (an autosquash
   rebase, undone if it stops) before the gate, so every step is still one clean commit when a
@@ -675,14 +685,15 @@ it grows with the guards a diff adds, not with the number of slices.
 
 ### Design review — the work order read before any code
 
-> Behind `slices.design_review`, off by default. From issue #18.
+> Always on since 0.127.0 (CH-190); until then behind `slices.design_review`, off by default. From
+> issue #18. Both pilots had turned it on, and every answered Blocker in connect changed the plan.
 
 Purpose: find a wrong shape while changing it costs a line of the work order. The review at close
 asks "is this what the work order said", so a wrong data model or API shape is found after the
 code exists, or not at all. And the agent decides alone what counts as hard to undo (§22, the
 three decisions): nothing checked that a choice it took without asking really was easy to undo.
 
-- **Where:** `slice-plan` always, and `slice-open` with the switch on, after the work order and the
+- **Where:** `slice-plan` and `slice-open`, never for a light slice, after the work order and the
   conflict check, before the summary is shown and before any code (`slicing.md` *Plan* step 4).
 - **Who:** one new agent, as in every review (`reviewing.md` §2): never the session that wrote the
   work order, and told nothing of why it reads as it does. It gets the slice file, its parent and
@@ -696,9 +707,12 @@ three decisions): nothing checked that a choice it took without asking really wa
 - **The record:** the work order's last section, `### Design review`, with one count line —
   `<n> Blocker, <n> Should — <n> asked` — and a line per Blocker, `- Blocker: <it> → <what the plan
   does now>`, or `→ unchanged: <why>`; `pace` counts the first kind as Blockers that changed the plan. The section is
-  added at open, like `### Steps`; the slice template does not carry it, so a project with the
-  switch off sees no change.
-- **The tool only reads the line.** With the switch on, `merge-check` warns when there is none
+  added at open, like `### Steps`; the slice template does not carry it.
+- **Choices taken, shown at the merge.** The work order closes with `### Choices taken`: each choice
+  made without asking because it is easy to undo — what, the option not taken, why. `merge-ready`
+  lists them before its ask, one a line, so the person who owns the merge can veto any (CH-189).
+  Both pilots wrote it by hand in every slice: 1,391 choices taken alone against 72 asked.
+- **The tool only reads the line.** `merge-check` warns, for a slice that is not light, when there is none
   and when fewer were asked than there were Blockers. It never blocks: the review is a reading,
   and its proof is the answers in the slice. `pace <slice>` prints the counts.
 - **Cost:** one agent and about five minutes a slice. On three slices of one project it found 11
@@ -1075,9 +1089,10 @@ it never changes anything.
   rule. A formatter names files, not rules, and counts as the check alone. A few rules explain
   most red gates, and each is a convention to teach or a rule to fix automatically.
 - **Findings**, from the slice file and never from a log: the design review's count line (§15),
-  the close review's — `### Review`, `<n> Blocker, <n> Should, <n> Nit — <n> fixed`, a line per
-  review, written at `slice-close` step 5, the findings not fixed counted as rejected — and the bullets under `### Choices taken` where a
-  project's own process keeps that section; spry's does not ask for it. Questions put to the
+  the close review's — `### Review`, `<n> Blocker, <n> Should — <n> fixed · <n> Nit`, a line per
+  review, written at `slice-close` step 5, the Blockers and Shoulds not fixed counted as rejected (an
+  older line, `<n> Blocker, <n> Should, <n> Nit — <n> fixed`, counted Nits too, and still reads) —
+  and the bullets under `### Choices taken` (CH-189). Questions put to the
   person come from the session log. `merge-check` shows the review line and never asks for it.
   Falsify's own return comes from its table: `record` marks a row that a later run caught
   where an earlier one said `survived` — `caught — once survived; a test now notices it`, the key
@@ -1180,9 +1195,10 @@ it never changes anything.
   | falsify above a share of the slice | `falsify.parallel` or `falsify.setup` |
   | the agent ran the whole suite | breaks §15 |
 
-  **Counted**: *Flags, counted* gives each kind of flag the slices it is on. With six
-  slices or more, one on more than a third of them is in bold — a rule broken that often is not
-  being read, and the fix is in the tool or the config, not in its wording.
+  **Counted**: *Flags, counted* gives each kind of flag the slices it is on, and what it reads as:
+  a `note` on one slice, a `finding` on several (CH-194). With six slices or more, one on more than
+  a third of them is in bold, *finding: not being read* — a rule broken that often is not being
+  read, and the fix is in the tool or the config, not in its wording. The skill judges from there.
   - **Limits loosened or off**: each config value that turns one of spry's limits off or
     sets it looser than spry ships it — `slices.fresh_context`, `slices.steps.max_lines`,
     `slices.steps.max`, a hook set `false` — beside what the slices in range did: how many peaked
@@ -1392,12 +1408,12 @@ set, its value, its default when it differs, and what it means.
 | `feature` | 3 | Interview → feature spec (not its stories); conflict check |
 | `story` | 3 | Interview → stories with acceptance criteria; conflict check |
 | `slice` | 8 | Split a ready story / task / bug into `planned` slices: one slice is reviewable in one sitting and demos one visible change |
-| `slice-open` | 8 | `slice-plan` then `slice-build` in one session — the design review only with `slices.design_review` — then stops for a fresh `slice-close` |
+| `slice-open` | 8 | `slice-plan` then `slice-build` in one session — the design review included — then stops for a fresh `slice-close` |
 | `slice-plan` | 8 | Work order (opening with a brief summary of what will be done), conflict check, a review of the work order by a new agent and its accepted fixes, branch, draft PR with the work order as its body; then stops before any code — asking first only for something hard to undo |
 | `slice-build` | 8 | Builds a published work order on its branch, on whichever model the person chose; stops to ask when the plan is wrong or short; commits, nothing pushed, then stops for a fresh `slice-close` |
 | `slice-close` | 8 | Rebase, then the close summary from the diff, AC proof, done list; review and its fixes on the draft PR; then falsify and the gate, once; PR body refreshed with both parts |
-| `review` | 8 | Fresh eyes — a new agent, never the author's session — on a slice PR (against its work order), a plan PR or item (against its parent, the code and the glossary), or any other PR; verified findings as blocker / should / nit, posted only on a yes as one inline comment per line with a suggested change for wording; `COMMENT` only on your own PR; on your own PR one answer can be *post, fix, then merge*, done by this session, never the reviewing agent (`process/reviewing.md`) |
-| `merge` | 8 | `merge-ready`, the ask, then `merge-finish` — checks green and, under `ci.mode` light or off, the gate on the PR's head — or, when CI never started, the gate on the PR's head, accepted at the ask and named in a `CI:` trailer —, `merge-check`, PR body current, approval, base not moved → squash with trailers → waits for CI on main if main moved under the PR → progress tables written when CI left them stale → what is unblocked |
+| `review` | 8 | Fresh eyes — a new agent, never the author's session — on a slice PR (against its work order), a plan PR or item (against its parent, the code and the glossary), or any other PR; verified findings as blocker / should / nit, posted only on a yes as one inline comment per Blocker or Should with a suggested change for wording, the Nits in one collapsed list in the body; one reviewer for a slice of up to three steps; one fix wave, then one re-review of the fixes; `COMMENT` only on your own PR; on your own PR one answer can be *post, fix, then merge*, done by this session, never the reviewing agent (`process/reviewing.md`) |
+| `merge` | 8 | `merge-ready`, the ask — its `!` lines and the choices the work order took alone — then `merge-finish` — checks green and, under `ci.mode` light or off, the gate on the PR's head — or, when CI never started, the gate on the PR's head, accepted at the ask and named in a `CI:` trailer —, `merge-check`, PR body current, approval, base not moved → squash with trailers → waits for CI on main if main moved under the PR → progress tables written when CI left them stale → what is unblocked |
 | `bug` / `task` | 4 / 7 | Record one, attached to its parent |
 | `status` | reader's | Roll-up explained at the asker's tone |
 | `work-report` | reader's | What one person built between two dates: each story, task and bug with 2–3 lines on their part, written from the close summaries, and its slices by ID and title; what they are building now. Report only |

@@ -96,8 +96,8 @@ session, on the model you pick with <code>/model</code>:</p>
   <li><strong><code>/spry:slice-plan</code></strong> does steps 1–7 above and stops before any code. It
     records you as <code>planned_by</code> and sets no builder, so the backlog shows the slice as <em>needs a
     builder</em> for anyone to pick up (see <a href="team.html#hand-over">Work as a team</a>). The
-    design review always runs here, whatever the config says, because whoever builds the plan will not
-    know why it says what it does. Each file's plan is written concretely enough for a smaller model
+    design review runs here as in <code>/spry:slice-open</code>, and matters most here: whoever builds the
+    plan will not know why it says what it does. Each file's plan is written concretely enough for a smaller model
     to follow.</li>
   <li><strong><code>/spry:slice-build</code></strong> switches to the slice's branch and takes it: you become
     its <code>owner</code>, pushed (<code>spry.py take</code>). If someone else is already building it, it asks
@@ -156,7 +156,8 @@ answer it: spry.py run SL-2 --answer "&lt;your answer&gt;"</code></pre>
     <tr><td><strong>Tests</strong></td><td>At least one per criterion, each name containing the criterion, like <code>S-2/AC-1</code></td></tr>
     <tr><td><strong>Demo</strong></td><td>Steps anyone can copy and paste to see it working — no values to fill in by hand</td></tr>
     <tr><td><strong>Conflict check</strong></td><td>What it was checked against, each finding, and its resolution</td></tr>
-    <tr><td><strong>Design review</strong></td><td>Only with <code>slices.design_review</code> on: how many Blockers and Shoulds a fresh reader found, how many were asked, and each Blocker's answer</td></tr>
+    <tr><td><strong>Choices taken</strong></td><td>Each choice made without asking, because it is easy to undo: what was chosen, the option not taken, and why. The merge lists them so you can veto any</td></tr>
+    <tr><td><strong>Design review</strong></td><td>How many Blockers and Shoulds a fresh reader found, how many were asked, and each Blocker's answer. A light slice has none</td></tr>
   </tbody>
 </table></div>
 
@@ -238,7 +239,7 @@ one of 1,300–2,500 — and on those small slices the design review and the rev
 Blocker once in twenty.</p>
 
 <p>You can mark work as <strong>light</strong>. A light slice has no design review, and one reviewer reads
-its whole diff at close, not one for each step and one for the seams. Nothing else changes: the agent
+its whole diff at close, however many steps it has. Nothing else changes: the agent
 still stops to ask before anything hard to undo, every criterion still needs its test, falsify and the
 gate still run, and you still merge.</p>
 
@@ -261,10 +262,10 @@ gate still run, and you still merge.</p>
 
 <p>The agent itself judges whether a choice is hard to undo, and nobody checks that judgement. The
 review at close comes too late for it: by then the code exists, and that review asks whether the code matches the
-work order, not whether the work order was right. A project can set
-<code>slices.design_review</code> to <code>true</code> in its <a href="../reference/config.html">config</a>
-to have the work order read before anything is built. It is off by default for
-<code>/spry:slice-open</code>; <code>/spry:slice-plan</code> always runs it.</p>
+work order, not whether the work order was right. So every work order is read before anything is
+built, under <code>/spry:slice-open</code> and <code>/spry:slice-plan</code> alike; only a
+<a href="#light-slices">light</a> slice skips it. Until 0.127.0 it was a switch,
+<code>slices.design_review</code>, off by default.</p>
 
 <ul>
   <li><strong>Who reads it.</strong> One new agent, which did not write the work order and is not told the

@@ -172,7 +172,7 @@ commits already on the branch, and the commit that finishes it.</p>
   Before the checks it runs every <code>fix</code> in <code>checks.fast</code> — the formatter's write mode — on
   the step's files and names the files it changed, so formatting never turns a check red and the checks
   run once. A lint or type failure still refuses the commit; the files are already formatted.</li>
-  <li><code>--ranges</code> — each step's <code>git diff</code>, and the whole branch's, for the reviewers. For a <a href="../guides/building.html#light-slices">light</a> slice it prints one line — the whole diff, for one reviewer.
+  <li><code>--ranges</code> — each step's <code>git diff</code>, and the whole branch's, for the reviewers. For a <a href="../guides/building.html#light-slices">light</a> slice it prints one line — the whole diff, for one reviewer — and for a slice of up to <code>slices.steps.one_reviewer</code> steps (3) a <em>one reviewer reads the whole diff</em> line, then each step's commit, for a fix's <code>--fixup</code>.
   Off the slice's branch it reads <code>origin/&lt;branch&gt;</code>, so nothing is checked out;
   <code>--head REF</code> names another place.</li>
   <li><code>--squash</code> — folds <code>fixup!</code> commits (review fixes, falsify's new tests) into
@@ -196,7 +196,7 @@ when a slice built in steps has a step with no commit, one made twice or out of 
 without a <code>Step:</code> trailer, or a fixup not folded in, or when <code>check</code> is not clean. It warns (<code>!</code>) about things a person must accept
 at the merge — a survivor or skipped control with a reason, a covered criterion no test cites (QA
 checks it by hand after the merge), one whose latest manual check failed, a slice over
-<code>slices.steps.max_lines</code> or a step over <code>slices.steps.step_lines</code>, or, with <code>slices.design_review</code> on, a work order with no
+<code>slices.steps.max_lines</code> or a step over <code>slices.steps.step_lines</code>, or a work order that is not light with no
 <em>Design review</em> or with a Blocker that was not asked. Lines in <code>checks.generated</code> files are not part of that size;
 they are printed beside it.</p>
 
@@ -209,7 +209,7 @@ they are printed beside it.</p>
   <li><code>--own</code> — the reviewer wrote the PR, so only <code>COMMENT</code> is allowed.</li>
 </ul>
 <p>It checks every comment is anchored on lines the diff shows, every suggestion is closed, none
-overlap, none is a no-op.</p>
+overlap, none is a no-op, and none is a Nit: Nits go in the body's one collapsed list.</p>
 
 <h2>Progress</h2>
 
@@ -291,7 +291,7 @@ search is <code>find</code>; the <a href="#pace">pace</a> page is at <code>/-/pa
   <li>limits loosened or off: each config value that turns one of spry's limits off or sets it looser than spry ships it — <code>slices.fresh_context</code>, <code>slices.steps.max_lines</code>, <code>slices.steps.max</code>, a hook set <code>false</code> — beside what the slices did. Absent when every limit is as shipped</li>
   <li>each category's share of the time</li>
   <li>before and after each dated change — the five newest, and every spry update however old — and, under it, the slices of each size by themselves: p25 / median / p75 of the 20 before and of those after (a size needs 10 before), then the bugs filed later against them, per slice</li>
-  <li>flags, counted by kind — one on more than a third of the slices is in bold — and then listed by slice</li>
+  <li>flags, counted by kind, each read as a note (one slice) or a finding (several) — one on more than a third of the slices is in bold, <em>finding: not being read</em> — and then listed by slice</li>
   <li>a row per slice, with its lines changed — and, apart from them, the lines in <code>checks.generated</code> files — and what it wrote: document lines per 100 lines of code, and test lines per source line, each file read as generated, test (<code>tests.match</code>), document (<code>checks.docs</code>) or source — and the lines of <code>spry/knowledge/</code> its sessions read</li>
   <li>by size: the medians of active time and spend for slices of each size, each per 100 changed lines as p25 / median / p75, and the bugs filed later</li>
   <li>by level, once a slice is <a href="../guides/building.html#light-slices">light</a>: the light slices against the level 1 slices of the same size — spend, review agents, the close review's Blockers and Shoulds, bugs filed later</li>
@@ -508,7 +508,8 @@ It commits only files under <code>spry/</code>, and refuses while code is uncomm
 status on it counts; under full, a run that started no step never ran, and then the gate stands in for CI),
 <code>merge-check</code>, the PR body (refreshed when it differs from the slice file), approval when
 there is a team, and whether the main branch moved under the PR's files. Exits 1 if anything blocks
-the merge. It ends with the ask and the exact <code>merge-finish</code> command to run on a yes.</p>
+the merge. It lists the choices the work order took without asking (its <em>Choices taken</em>), for
+the person to veto, and ends with the ask and the exact <code>merge-finish</code> command to run on a yes.</p>
 <pre><code>spry merge-ready [--wait [MINUTES]] [pr | slice]</code></pre>
 <p>With no target, the current branch's slice. Run it on the PR's branch, in the background: when CI runs no tests or did not run, it runs the gate.</p>
 <p><code>--wait</code> — when checks are still pending, wait for them on this machine (up to 30 minutes,
