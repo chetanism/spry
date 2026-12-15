@@ -67,6 +67,7 @@ class Steps(Base):
         self.assertEqual(self.say(True, False, False)[0], 0)
         code, out = self.say(False, False, False)
         self.assertIn("all 2 steps committed", out)
+        self.one_reviewer(1)
         code, out = self.say(False, True, False)
         self.assertRegex(out, r"step 1 · git diff \w+\^ \w+ · Refuse a fifth book · AC-1")
         self.assertIn("seams · git diff", out)
@@ -90,6 +91,7 @@ class Steps(Base):
         self.assertIn("+export const limit = 4", diff)
         self.assertNotIn("export const made", diff)
         self.assertIn("left out of the diff: 1 file, 2 lines", diff)
+        self.one_reviewer(1)
         code, out = self.say(False, True, False)
         self.assertIn("step 1 · git diff", out)
         self.assertIn(" -- :/ ':(exclude,glob)gen/**' · Refuse a fifth book", out)
@@ -107,6 +109,32 @@ class Steps(Base):
         config.setdefault("slices", {})["light"] = light
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
+
+    def one_reviewer(self, up_to):
+        path = os.path.join(self.t.root, "spry/spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config.setdefault("slices", {}).setdefault("steps", {})["one_reviewer"] = up_to
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+
+    def test_a_slice_of_few_steps_has_one_reviewer(self):
+        """CH-192: up to `slices.steps.one_reviewer` steps (3), one reviewer reads the whole diff; each step's
+        commit is still named, for a fix's `--fixup`. Above it, one a step and one for the seams."""
+        self.on_branch()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.say(True, False, False)
+        self.write("src/page.ts", "export const shown = true\n")
+        self.say(True, False, False)
+        code, out = self.say(False, True, False)
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"^2 steps · one reviewer reads the whole diff \(up to 3: `slices.steps.one_reviewer`\) · git diff \w+ \w+")
+        self.assertRegex(out, r"  step 1 is \w{12} · Refuse a fifth book — a fix to it is `git commit --fixup=\w{12}`")
+        self.assertNotIn("seams", out)
+        self.one_reviewer(1)
+        code, out = self.say(False, True, False)
+        self.assertRegex(out, r"step 1 · git diff \w+\^ \w+ · Refuse a fifth book · AC-1")
+        self.assertIn("seams · git diff", out)
 
     def test_a_light_slice_skips_the_design_review_and_is_read_once(self):
         self.on_branch()
@@ -142,6 +170,11 @@ class Steps(Base):
         project = self.t.project()
         self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
                          (False, "2 lines of code changed, over `slices.light.max_lines` (1)"))
+        code, out = self.say(False, True, False)
+        self.assertIn("one reviewer reads the whole diff", out)
+        self.assertIn("not light: 2 lines of code changed, over `slices.light.max_lines` (1) — no design review was done, "
+                      "so the reviewer also runs", out)
+        self.one_reviewer(1)
         code, out = self.say(False, True, False)
         self.assertIn("not light: 2 lines of code changed", out)
         self.assertIn("step 1 · git diff", out)
@@ -811,6 +844,7 @@ print(json.dumps({"result": reply, "session_id": f"sess-{len(seen) + 1}", "num_t
         self.write("src/lend.ts", "a\n")
         self.say(True, False, False)
         self.run_git("checkout", "-q", "main")
+        self.one_reviewer(1)
         code, out = self.say(False, True, False, head="sl-1-a")
         self.assertEqual(code, 0, out)
         self.assertIn("· Refuse a fifth book · AC-1", out)

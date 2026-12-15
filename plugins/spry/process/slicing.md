@@ -260,9 +260,9 @@ that merges.
    (`--force-with-lease`, so step 1's rebase goes up), and replaces the PR body with `pr-body --base
    origin/<main>`; the PR stays a draft. Code is committed first, as it was built. `/spry:review
    SL-<n>`, and the fixes accepted applied (`reviewing.md` §5a) — before falsify and the gate, so a
-   fix costs neither a second time. It starts one reviewer per step and one for the seams
-   (`reviewing.md` §3a; `spry.py step SL-<n> --ranges` gives each its diff, from any branch) — a
-   single reviewer for a slice of one step, or a light one (the brief's *Rigor*). **Each fix, and
+   fix costs neither a second time. One reviewer reads a slice of up to `slices.steps.one_reviewer`
+   steps, or a light one; above that, one a step and one for the seams (`reviewing.md` §3a) —
+   `spry.py step SL-<n> --ranges` says which and gives each its diff, from any branch. **Each fix, and
    each test falsify adds, is `git commit --fixup=<its step's commit>`** — the step the code belongs
    to; never `--squash`, whose message would bury the step's trailer. The review reads no Falsify
    rows yet; `merge-check` and the merge's ask cover them. The close waits for the review's Ask 1; on
