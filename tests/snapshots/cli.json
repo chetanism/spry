@@ -2183,6 +2183,65 @@
      ],
      "help": "test-suite reports"
     },
+    "tidy-merge": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "slice",
+       "flags": [],
+       "help": null,
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "base",
+       "flags": [
+        "--base"
+       ],
+       "help": "branch to diff against (default: main_branch in config)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "[]",
+       "dest": "also",
+       "flags": [
+        "--also"
+       ],
+       "help": "test files the branch left alone to run on both sides too: where the removed tests' code is tested now",
+       "kind": "_StoreAction",
+       "metavar": "TEST_FILE",
+       "nargs": "*",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "dry_run",
+       "flags": [
+        "--dry-run"
+       ],
+       "help": "print the record; write nothing",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "a test-only merge's proof: the old tests' coverage and assertions, kept by the new ones (CH-209)"
+    },
     "tidy-signals": {
      "args": [
       {

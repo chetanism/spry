@@ -100,10 +100,16 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)
     listed = falsify_listed(project, item)
+    proved = equivalence_state(project, item, base) if not rows and base else None
     if not rows and base and not added_or_none(project, base) and loosened_tests(project, base):
-        out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove they notice what "
-                             f"they did: `falsify suggest {item.id} --whole`, then `falsify run … --before {base} "
-                             f"--record {item.id}`"))
+        if proved and proved[0]:
+            out.append(("ok", f"tidy-merge: the new tests run what the old ones ran, every item read (### Equivalence)"))
+        elif proved:
+            out.append(("block", f"tidy-merge: ### Equivalence does not hold yet — {proved[1]}"))
+        else:
+            out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove the new tests "
+                                 f"keep what the old ones ran and checked: `tidy-merge {item.id}` (or falsify: "
+                                 f"`falsify suggest {item.id} --whole`, then `falsify run … --before {base} --record {item.id}`)"))
     elif not rows and base and not added_or_none(project, base):
         out.append(("ok", "falsify: the branch adds no source lines — nothing to falsify"))
     elif not rows:

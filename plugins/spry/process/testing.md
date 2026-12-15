@@ -60,18 +60,17 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
    stronger; the same files — within one, or into one that already exists, so the code before can
    be compared. A merge that needs a weaker assertion is not offered.
 4. **Report** (chat rules): per group — the file, tests → 1, its kind, lines saved, seconds saved
-   when JUnit says, and its proof's cost (`spry.py falsify estimate --tests <file>::<test>…`). Over
-   `tidy.falsify_cap`, as the estimate says: a `tidy: split` of the file first, the merges waiting on
-   it — never an approval to go over — or smaller groups. Then totals, and the scope's guards
-   `spry/baseline.json` lists (no test noticed them on main): a test each. `ASK` all · named · none.
+   when JUnit says. Then totals, and the scope's guards `spry/baseline.json` lists (no test
+   noticed them on main): a test each. `ASK` all · named · none.
 5. **On a yes:** `/spry:task` with the groups as its steps, `tidy: tests`, built as any slice. At
-   close, `falsify suggest <SL> --whole` — the guards the changed tests reached (`falsify.coverage`),
-   else all in the code they import — then `falsify run <plan> --before origin/<main> --record <SL>`:
-   each survivor again on the code and tests before the branch. `survived — caught at …`: a merge
-   lost what noticed it; `merge-check` blocks. `survived at … too`: listed in `spry/baseline.json`.
+   close, `spry.py tidy-merge <SL>` (falsify's coverage commands): the old tests run where the
+   branch began, the new ones now; every line, branch and function the old ran, the new must. Each
+   old assertion is found word for word or listed to read, as is each table test changed. It writes
+   `### Equivalence`; the reviewer ticks each item read as the same or stricter. Anything lost or
+   unticked, `merge-check` blocks. No falsify.
 
 Never: edit a test here; offer a merge that drops an ID or an assertion; call lines saved coverage
-kept — only falsify says that.
+kept — only `tidy-merge` says that.
 
 ## Explore
 

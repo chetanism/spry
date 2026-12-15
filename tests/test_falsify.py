@@ -1336,12 +1336,12 @@ class Falsify(unittest.TestCase):
             json.dump(config, handle)
         said = spry.falsify_estimate_tests(spry.Project(self.root), ["tests/test_lend.py::test_ok"], say=lambda *_: None)
         self.assertEqual(said[1], "over tidy.falsify_cap (5m00s): 100% of it is tests/test_lend.py's runs, 2m12s each, "
-                                  "once per control — smaller groups rerun it whole just the same. Split tests/test_lend.py "
-                                  "first (`tidy: split`, its own task; the merges wait on it), then estimate the merges "
-                                  "again in the file each lands in")
+                                  "once per control — smaller pieces rerun it whole just the same. Split tests/test_lend.py "
+                                  "first (`tidy: split`, its own task; the change waits on it), then estimate the change "
+                                  "again")
         self.assertEqual(spry.over_cap(400, 5, [["a.test.ts"], ["b.test.ts"]], {"a.test.ts": 100, "b.test.ts": 100}),
-                         "over tidy.falsify_cap (5m00s): smaller — one merge group, one helper, one package — until each "
-                         "part fits", "no one file is most of it")
+                         "over tidy.falsify_cap (5m00s): smaller — one helper, one package — until each part fits",
+                         "no one file is most of it")
 
     def test_a_run_in_pieces_stops_starting_controls_and_the_next_skips_those_with_rows(self):
         """CH-107: `run --for` starts no control once the time is up and records what ran; the next
