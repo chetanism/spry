@@ -4932,8 +4932,8 @@ def light(project: Project, item: Item, base: str | None = None, head: str | Non
         if found:
             return False, found + " — never light, whatever the paths"
     if lines is not None and lines > conf["max_lines"]:
-        return False, f"{lines} lines of code changed, over `slices.light.max_lines` ({conf['max_lines']})"
-    return True, (f"{lines} lines of code changed, " if lines is not None else "") + f"`slices.light.max_lines` is {conf['max_lines']}"
+        return False, f"{lines} lines of code changed (tests not counted), over `slices.light.max_lines` ({conf['max_lines']})"
+    return True, (f"{lines} lines of code changed (tests not counted), " if lines is not None else "") + f"`slices.light.max_lines` is {conf['max_lines']}"
 
 
 # What no path glob can see, so light never takes it whatever `slices.light.never` says (CH-186): a column
@@ -8398,10 +8398,20 @@ def usual_file_seconds(project: Project) -> dict:
 
 def file_seconds(usual: dict, rel: str):
     """A test file's usual seconds from `usual_file_seconds`, matched by its path's end: a runner in a
-    package prints the path from there."""
+    package prints the path from there. A report that names a case by its dotted class (pytest's
+    `tests.test_lend.TestLend`, with no `file`) matches the file that module is."""
     if rel in usual:
         return usual[rel]
-    hits = [k for k in usual if rel.endswith("/" + k.lstrip("./")) or k.replace("\\", "/").endswith("/" + rel)]
+    hits = [k for k in usual if (lambda k2: k2 == rel or rel.endswith("/" + k2.lstrip("./")) or k2.endswith("/" + rel))(k.replace("\\", "/"))]
+    if not hits and rel.endswith(".py"):
+        dotted = rel[:-3].replace("/", ".")
+        def module_of(k: str) -> bool:   # some leading part of the dotted name is this file's module
+            parts = k.split(".")
+            return any(dotted == m or dotted.endswith("." + m) for m in (".".join(parts[:i]) for i in range(1, len(parts) + 1))
+                       if "." in m or m == dotted)
+        found = [k for k in usual if "/" not in k and "." in k and module_of(k)]
+        if found:
+            return sum(usual[k] for k in found)
     return usual[max(hits, key=len)] if hits else None
 
 
@@ -8568,8 +8578,15 @@ def keep_survivors(project: Project, slice_id: str, results: list) -> int:
 
 
 def write_baseline(project: Project, data: dict) -> None:
-    """Write `spry/baseline.json`: each list in it one entry a line, sorted by key, so two slices that
-    each change one entry rarely touch the same lines."""
+    """Write `spry/baseline.json`: each object in it one entry a line, sorted by key, so two slices that
+    each change one entry rarely touch the same lines. Refuses over a file it cannot read — one left
+    with conflict markers — rather than write it again without what it held."""
+    path = os.path.join(project.spry, "baseline.json")
+    if os.path.exists(native(path)):
+        try:
+            json.loads(read(path))
+        except (OSError, ValueError, UnicodeDecodeError) as e:
+            raise PlanError(f"spry/baseline.json cannot be read ({e}) — mend it first; nothing was written")
     parts = []
     for key in sorted(data):
         value = data[key]
@@ -9904,13 +9921,18 @@ PROC_FOR = {
 def proc_for(project: Project, skill: str, item: Item | None = None) -> str:
     """Everything `skill` reads before it starts, in one call: the sections of its process file, then
     the files it reads beside it, whole. A project whose `slicing.md` is from before CH-88 still has
-    a *Steps* section apart: it is added, as it was."""
+    a *Steps* section apart: it is added, as it was. One from before CH-200 has no *Test kinds*: it is
+    left out, never asked for."""
     if skill not in PROC_FOR:
         raise SystemExit(f"no skill `{skill}` — proc --for takes: " + ", ".join(PROC_FOR))
-    steps = any(line.startswith("Steps · ") for line in proc(project, "slicing", [], listing=True).split("\n"))
+    listed = proc(project, "slicing", [], listing=True).split("\n")
+    steps = any(line.startswith("Steps · ") for line in listed)
+    kinds = any(line.startswith("Test kinds · ") for line in listed)
     out = []
     for name, wanted in PROC_FOR[skill]:
         wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
+        if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
+            wanted = [w for w in wanted if w != "Test kinds"]
         out.append(proc(project, name, wanted).rstrip("\n"))
     return "\n\n".join(out) + "\n"
 
@@ -10375,9 +10397,11 @@ SLOW_GROWTH = 1.2   # a held test file warns again once it runs this much longer
 
 
 def report_file_seconds(project: Project) -> dict:
-    """{test file, as the JUnit report names it: seconds} — the sum of its cases in the last report."""
+    """{test file, as the JUnit report names it: seconds} — the sum of its cases in the last report,
+    a Windows path's `\\` read as `/`."""
     out: dict = {}
     for seconds, where, _name in junit_cases(project):
+        where = where.replace("\\", "/")
         out[where] = out.get(where, 0) + seconds
     return out
 
@@ -10388,7 +10412,7 @@ def file_ceiling(project: Project) -> float:
 
 
 def slow_tests_held(project: Project) -> dict:
-    """`spry/baseline.json`'s `slow_tests` — {test file: seconds}: the files already over
+    """`spry/baseline.json`'s `slow_tests` — {test file, as the report names it: seconds}: the files already over
     `tests.file_seconds` when it was set, each held at its time then."""
     found = read_baseline(project).get("slow_tests")
     return {k: v for k, v in found.items() if isinstance(v, (int, float))} if isinstance(found, dict) else {}
@@ -10422,8 +10446,8 @@ def slow_test_lines(project: Project, base: str) -> list:
         return []
     try:
         seconds_of = report_file_seconds(project)
-    except SystemExit as e:
-        return [("warn", f"tests.file_seconds: {e}")]
+    except SystemExit as e:   # CI and a fresh checkout have no report: said, never a warning on every merge
+        return [("ok", f"tests.file_seconds: not checked — {e}")]
     fork = fork_point(project, base)
     done = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..HEAD")
     tests = project._test_globs()
@@ -16880,9 +16904,13 @@ CODE_ONLY = (0, 130, 0)   # from this release the size caps leave tests out (CH-
 
 def pace_code_only_since(project: Project) -> float | None:
     """When this project took the release whose size caps count code without tests: the time of the
-    first commit to its config with `spry` at `CODE_ONLY` or later. None before it took that release."""
+    first commit to its config with `spry` at `CODE_ONLY` or later, on the main branch, whatever branch
+    pace runs on. None before it took that release. Read once a run."""
+    if hasattr(project, "_code_only_since"):
+        return project._code_only_since
+    project._code_only_since = None
     config = os.path.relpath(os.path.join(project.spry, "spry.config.json"), project.root)
-    done = git(project.root, "log", "--reverse", "--format=%H %ct", "-G", '"spry"[[:space:]]*:', "--", config)
+    done = git(project.root, "log", "--reverse", "--format=%H %ct", "-G", '"spry"[[:space:]]*:', main_branch(project), "--", config)
     for line in done.stdout.split("\n") if done.returncode == 0 else []:
         if " " not in line:
             continue
@@ -16890,15 +16918,17 @@ def pace_code_only_since(project: Project) -> float | None:
         shown = git(project.root, "show", f"{sha}:{config.replace(os.sep, '/')}")
         m = re.search(r'"spry"\s*:\s*"([^"]+)"', shown.stdout) if shown.returncode == 0 else None
         if m and version_tuple(m.group(1)) >= CODE_ONLY:
-            return float(stamp)
-    return None
+            project._code_only_since = float(stamp)
+            break
+    return project._code_only_since
 
 
 def pace_cap_size(s: dict, code_only: float | None) -> int | None:
     """A slice's size as the size caps counted it when it was built: every line it changed before
     the project took `CODE_ONLY`, its source lines without tests since."""
     if code_only is not None and (s.get("last") or 0) >= code_only:
-        return (s.get("split") or {}).get("source", s.get("lines"))
+        split = s.get("split")   # only the kinds present are written: a slice of tests alone has no `source`
+        return split.get("source", 0) if split else s.get("lines")
     return s.get("lines")
 
 

@@ -1229,8 +1229,8 @@ def light(project: Project, item: Item, base: str | None = None, head: str | Non
         if found:
             return False, found + " — never light, whatever the paths"
     if lines is not None and lines > conf["max_lines"]:
-        return False, f"{lines} lines of code changed, over `slices.light.max_lines` ({conf['max_lines']})"
-    return True, (f"{lines} lines of code changed, " if lines is not None else "") + f"`slices.light.max_lines` is {conf['max_lines']}"
+        return False, f"{lines} lines of code changed (tests not counted), over `slices.light.max_lines` ({conf['max_lines']})"
+    return True, (f"{lines} lines of code changed (tests not counted), " if lines is not None else "") + f"`slices.light.max_lines` is {conf['max_lines']}"
 
 
 # What no path glob can see, so light never takes it whatever `slices.light.never` says (CH-186): a column

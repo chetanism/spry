@@ -716,7 +716,10 @@ three decisions): nothing checked that a choice it took without asking really wa
   the parent's feature, `AGENTS.md`, and the decisions and conventions indexes. It edits nothing.
 - **What it checks:** each choice the plan takes without asking, against *When to stop and ask*;
   what the plan assumes that no story, feature or decision says; for each choice, an option harder
-  to build and better for the product; what each step needs from an earlier one.
+  to build and better for the product; what each step needs from an earlier one; where each new
+  guard lives and which test reaches it (CH-195); and, since 0.130.0 (CH-200), each name the plan
+  would define, searched for in the code, and each step's tests against slicing.md's *Test kinds* —
+  a re-implemented helper or a test of one of those kinds is a Should. It is given *Test kinds*.
 - **What comes of it:** Blocker / Should / Nit, each resting on a line. The opening agent verifies
   each. A Blocker that stands is an ask before any code — the third decision, found by a second
   reader. An accepted Should changes the work order then.
@@ -1395,7 +1398,7 @@ set, its value, its default when it differs, and what it means.
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
 | `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file (CH-170) |
-| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). |
+| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). A touched test file over `tests.file_seconds` in the last JUnit report is a warning (CH-203). |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
 | `run <slice> [--answer] [--dry-run]` | a slice across fresh sessions (§26): plan, build and close, each a headless session of its own, the next chosen from the slice file and its commits; stops when a session asks, is refused a call or changes nothing; never merges |
 | `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25), and one *one reviewer reads the whole diff* line, then each step's commit, for a slice of up to `slices.steps.one_reviewer` steps. |
@@ -1412,7 +1415,7 @@ set, its value, its default when it differs, and what it means.
 | `find <query>` | full-text search, best sections first (§11) |
 | `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
 | `tidy-signals [scope…] [--since]` · `tidy-split <slice>` | §28 |
-| `tests --slowest` | §15 |
+| `tests --slowest`, `--hold` | §15; `--hold` lists the test files over `tests.file_seconds` in `spry/baseline.json` (CH-203) |
 | `install` | §3 |
 | `codeowners` | §14 |
 | `draw` | seeded, replayable choices for `/spry:explore` |

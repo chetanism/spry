@@ -165,12 +165,12 @@ class Steps(Base):
         self.say(True, False, False)
         project = self.t.project()
         self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
-                         (True, "2 lines of code changed, `slices.light.max_lines` is 3"))
+                         (True, "2 lines of code changed (tests not counted), `slices.light.max_lines` is 3"))
         code, out = self.say(False, True, False)
         self.assertRegex(out, r"^light · one reviewer reads the whole diff · git diff \w+ \w+ · 2 lines")
         self.assertNotIn("step 1 ·", out)
         self.assertIn("One reviewer reads the whole diff at step 5", spry.brief(project, "SL-1", skill="slice-close"))
-        self.assertIn(("ok", "design review: not asked — light (level 0): 2 lines of code changed, `slices.light.max_lines` is 3"),
+        self.assertIn(("ok", "design review: not asked — light (level 0): 2 lines of code changed (tests not counted), `slices.light.max_lines` is 3"),
                       spry.design_review_lines(project, project.items["SL-1"], "main"))
 
     def test_a_slice_that_outgrows_light_is_reviewed_in_full(self):
@@ -180,10 +180,10 @@ class Steps(Base):
         self.say(True, False, False)
         project = self.t.project()
         self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
-                         (False, "2 lines of code changed, over `slices.light.max_lines` (1)"))
+                         (False, "2 lines of code changed (tests not counted), over `slices.light.max_lines` (1)"))
         code, out = self.say(False, True, False)
         self.assertIn("one reviewer reads the whole diff", out)
-        self.assertIn("not light: 2 lines of code changed, over `slices.light.max_lines` (1) — no design review was done, "
+        self.assertIn("not light: 2 lines of code changed (tests not counted), over `slices.light.max_lines` (1) — no design review was done, "
                       "so the reviewer also runs", out)
         self.one_reviewer(1)
         code, out = self.say(False, True, False)
@@ -667,7 +667,7 @@ class Steps(Base):
         self.say(True, False, False)
         project = self.t.project()
         self.assertEqual(spry.light(project, project.items["SL-1"], "main", "HEAD"),
-                         (True, "1 lines of code changed, `slices.light.max_lines` is 2"))
+                         (True, "1 lines of code changed (tests not counted), `slices.light.max_lines` is 2"))
 
     def test_generated_files_are_counted_beside_the_size_not_in_it(self):
         self.on_branch()

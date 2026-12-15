@@ -62,13 +62,18 @@ PROC_FOR = {
 def proc_for(project: Project, skill: str, item: Item | None = None) -> str:
     """Everything `skill` reads before it starts, in one call: the sections of its process file, then
     the files it reads beside it, whole. A project whose `slicing.md` is from before CH-88 still has
-    a *Steps* section apart: it is added, as it was."""
+    a *Steps* section apart: it is added, as it was. One from before CH-200 has no *Test kinds*: it is
+    left out, never asked for."""
     if skill not in PROC_FOR:
         raise SystemExit(f"no skill `{skill}` — proc --for takes: " + ", ".join(PROC_FOR))
-    steps = any(line.startswith("Steps · ") for line in proc(project, "slicing", [], listing=True).split("\n"))
+    listed = proc(project, "slicing", [], listing=True).split("\n")
+    steps = any(line.startswith("Steps · ") for line in listed)
+    kinds = any(line.startswith("Test kinds · ") for line in listed)
     out = []
     for name, wanted in PROC_FOR[skill]:
         wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
+        if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
+            wanted = [w for w in wanted if w != "Test kinds"]
         out.append(proc(project, name, wanted).rstrip("\n"))
     return "\n\n".join(out) + "\n"
 
@@ -533,9 +538,11 @@ SLOW_GROWTH = 1.2   # a held test file warns again once it runs this much longer
 
 
 def report_file_seconds(project: Project) -> dict:
-    """{test file, as the JUnit report names it: seconds} — the sum of its cases in the last report."""
+    """{test file, as the JUnit report names it: seconds} — the sum of its cases in the last report,
+    a Windows path's `\\` read as `/`."""
     out: dict = {}
     for seconds, where, _name in junit_cases(project):
+        where = where.replace("\\", "/")
         out[where] = out.get(where, 0) + seconds
     return out
 
@@ -546,7 +553,7 @@ def file_ceiling(project: Project) -> float:
 
 
 def slow_tests_held(project: Project) -> dict:
-    """`spry/baseline.json`'s `slow_tests` — {test file: seconds}: the files already over
+    """`spry/baseline.json`'s `slow_tests` — {test file, as the report names it: seconds}: the files already over
     `tests.file_seconds` when it was set, each held at its time then."""
     found = read_baseline(project).get("slow_tests")
     return {k: v for k, v in found.items() if isinstance(v, (int, float))} if isinstance(found, dict) else {}
@@ -580,8 +587,8 @@ def slow_test_lines(project: Project, base: str) -> list:
         return []
     try:
         seconds_of = report_file_seconds(project)
-    except SystemExit as e:
-        return [("warn", f"tests.file_seconds: {e}")]
+    except SystemExit as e:   # CI and a fresh checkout have no report: said, never a warning on every merge
+        return [("ok", f"tests.file_seconds: not checked — {e}")]
     fork = fork_point(project, base)
     done = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..HEAD")
     tests = project._test_globs()

@@ -97,7 +97,7 @@ Run §0, then the survey below, then §1–§4 with the changes listed here.
 1. **Survey before asking.** Read and record in `spry/knowledge/codebase.md`
    (`templates/knowledge-topic.md`; index → item when over budget):
    - stack, package manager, test runner, the commands that run tests, and how long a full run takes;
-   - the main areas of the code, one line each — what exists, by area;
+   - the main areas of the code, one line each — what exists, by area, and where its shared code lives;
    - existing documents (README, `docs/`, decision records, `CLAUDE.md` / `AGENTS.md`);
    - external services, from the dependency manifests and configuration;
    - domain words that recur in type and table names — glossary candidates.

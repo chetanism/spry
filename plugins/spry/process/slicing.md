@@ -36,7 +36,7 @@ missing. So open, build, test and close run as one piece of work.
   order, falsify, the full gate, CI and the merge are paid once. The tool, not this file, keeps
   the agent to one step at a time (DESIGN.md §15).
 - A work order from before steps (`### Plan`, no `### Steps`) is one step, committed by hand, read
-  by one reviewer; an older one may have `### Covers`, `### Tests` and `### Follow-ups`. Both hold.
+  by one reviewer; one may have `### Covers`, `### Tests`, `### Follow-ups`. Each reads as written.
 - Lives as `SL-<n>-<slug>.md` in its parent's folder. States: `planned` → `open` → `closed`
   (or `dropped`). `closed` is set in the pull request's last commit, so on the main branch it
   means merged.
@@ -111,12 +111,12 @@ exception to `chat.md`'s single `(recommended)`.
      `check` refuses steps not numbered from 1, more than `slices.steps.max`, a step without `Covers:`,
      or a criterion one names that `covers` does not, or `covers` has that none does. A step that must add
      a suppression, delete or empty a test, lower a threshold or grow a baseline says so: `allow: <file> <what>`.
-   - **Tests are shaped here.** A test's name — title, docstring or parametrize id, never a comment —
-     holds `<story>/AC-<n>`. An existing test is extended before a new one; a test gains, never loses.
-     **Pin before change:** behaviour the slice changes that no test covers gets a test of what the
-     code does today, first; a bug's `K-<k>` lines are pinned so, named `B-<n>/K-<k>`. A criterion is
-     proved once, at the lowest layer that can fail for it; a higher layer adds one wiring test a
-     seam. Share setup, never assertions. None of the *Test kinds* below.
+   - **Tests are shaped here** (names: *While building*). An existing test is extended before a new
+     one; a test gains, never loses. **Pin before change:** behaviour the slice changes that no test
+     covers gets a test of what the code does today, first; a bug's `K-<k>` lines are pinned so, named
+     `B-<n>/K-<k>`. A criterion is proved once, at the lowest layer that can fail for it; a higher
+     layer tests its own job once a seam (mapping, wiring, rendering), not each rule again. Share
+     setup, never assertions: a test says what it checks without another file. None of *Test kinds*.
    - `Must not`: a rule the whole slice could break, linked; one only a file could break is in its step.
    - `Choices taken`: each choice made without asking — chosen, not taken, why. The merge ask lists them.
    - `Demo`: copy-pasteable; no value to fill in by hand.
@@ -126,8 +126,8 @@ exception to `chat.md`'s single `(recommended)`.
    (its brief's *Rigor* section says so, *Light* below). The review at close asks whether the code is
    what the work order said; this one asks whether the work order is right, while that costs nothing.
    - **One new agent** — the `spry:reviewer` agent in Claude Code — never a fork of this session, given only: the slice file, its parent and
-     the parent's feature, `AGENTS.md`, the decisions and conventions indexes, and the six checks
-     below. It may read the code; it edits nothing. Leave out why the plan is as it is.
+     the parent's feature, `AGENTS.md`, the decisions and conventions indexes, the six checks
+     below and *Test kinds*. It may read the code; it edits nothing. Leave out why the plan is as it is.
    - It checks:
      1. each choice the plan makes without asking — is it truly easy to undo (*When to stop and
         ask*)? A data model, an API or event shape, a module boundary, who owns a record, what
@@ -137,8 +137,8 @@ exception to `chat.md`'s single `(recommended)`.
      4. what each step needs from an earlier one, and whether the plan names it;
      5. where each new guard lives, and which test reaches it — a guard in pure code, reached by a
         unit test, is where a falsify control costs least;
-     6. each name the plan would define, searched for in the code — one that re-implements a helper
-        is a Should — and each step's tests against the *Test kinds* below.
+     6. each name the plan would define, searched for in the code, and each step's tests against
+        *Test kinds* — a re-implemented helper, or a test of one of those kinds, is a Should.
    - It reports **Blocker** (hard to undo, and not asked), **Should** or **Nit**, each with the
      line of the work order it rests on.
    - **Verify each finding** against the plan and the code; drop what does not hold. A Blocker that
@@ -155,8 +155,8 @@ exception to `chat.md`'s single `(recommended)`.
    <name>` when the builder is known; neither → the backlog shows it *needs a builder*. It sets
    `state: open`, `branch:`, `planned_by:`; refuses, changing nothing, when `check` does; commits
    `docs(slice): SL-<n> work order` before any code; pushes; opens a **draft** pull request `SL-<n>
-   <title>` with the body from `pr-body`, and links its number. It commits only files under `spry/`,
-   and refuses while code is uncommitted.
+   <title>` with the body from `pr-body`; links, commits and pushes its number. It commits only files
+   under `spry/`, and refuses while code is uncommitted.
 7. **Stop.** Under `slice-plan`: `[Run] /clear`, then `/spry:slice-build SL-<n>` — anyone's, on any
    model; the work order is the hand-off. Under `slice-open`: *Build* from its step 2, in this session.
 
@@ -165,7 +165,8 @@ exception to `chat.md`'s single `(recommended)`.
 Planned as none of these; the design review refuses them, and *Test review* (`testing.md`) merges them:
 - **subsumed** — another test already has its setup and its assertions;
 - **one table** — bodies that differ only in values: one parametrized test, each case keeping its ID;
-- **one start** — each starts an app, a database or a server where one fixture would do, unread by others;
+- **one start** — tests in one file that each start an app, a database or a server where one
+  fixture would do, and none reads what another wrote;
 - **several criteria** — the same setup and action, citing different criteria: one test;
 - **proved below** — retests what a lower layer proves, asserting nothing of its own layer.
 
@@ -203,7 +204,7 @@ Run on whichever model the person chose; the work order holds what this session 
 4. **The work order turns out wrong or short** — a file it names does not fit, a test cannot be
    written as planned, the change needs a shape or a file the plan does not name → stop and ask,
    with what the plan says and what the code needs: the session that wrote it is gone, so never
-   guess. A detail no reviewer would weigh — a helper, a local name — is noted for `What changed`.
+   guess. A detail no reviewer would weigh — a local name — is noted for `What changed` and built.
 5. **Stop** when `spry.py step SL-<n>` says every step is committed — not pushed. Then `[Run]
    /clear`, then `/spry:slice-close SL-<n>` (`/model` first to close on a larger one): a close that
    carried the build would read it again on every request.
@@ -223,8 +224,7 @@ Run on whichever model the person chose; the work order holds what this session 
   (`checks.fast`: format, lint, types — cheapest first), no tests. `spry.py gate` adds the affected
   tests — run it when a test's answer is what you need, not on every change: it costs minutes on a
   big project, and it runs once more at close, after the review, on the code that merges. Run the
-  full gate in the background and tell the person how long it usually takes: it prints that first,
-  then each step as it starts (`→ affected tests · usually 3m20s`) and ends.
+  full gate in the background and tell the person how long it usually takes; it prints that first.
 - **The tool is the proof**, not the test commands by hand. The fast checks all run and the tests
   wait for them; a failing test step stops the gate. A full pass is stamped against the code; while
   only documents change it runs `check` alone. So fix lint before tests run, and write documents
@@ -240,10 +240,11 @@ Run on whichever model the person chose; the work order holds what this session 
   `/spry:test-all` runs it when a person asks.
 - **Push only at close:** once for the review, once when it ends. Each push runs CI again.
 - **Never run `spry.py index` on a branch.** Generated blocks are written only on the main branch —
-  by CI, or by `/spry:merge` when CI left them stale (`merging.md` step 8); `check --base` refuses a
-  branch that changed one, and `index --restore origin/<main>` puts them back. For fresh pages,
-  `spry.py backlog` or `spry.py coverage`. `view` and `serve` are for people: their backlog carries
-  a time range, a hint for picking work up that never steers a slice.
+  by CI, or by `/spry:merge` when CI left them stale; `check --base` refuses a branch that changed one,
+  and `index --restore origin/<main>` puts them back. Fresh pages: `spry.py backlog`, `coverage`.
+  `view` and `serve` are for people: their backlog's time range never steers a slice.
+- A test's name — title, docstring or parametrize id — holds `<story>/AC-<n>`; a citation in a
+  comment or in code proves nothing.
 - A departure from the plan → note it for `What changed`; a new rule learned → `/spry:record` later.
 - Never edit the work order to match the code after the fact; the close summary says what differed.
 
@@ -260,12 +261,12 @@ that merges.
    committed; when the brief says `origin/<main>` has moved, rebase onto it. The full gate and
    `falsify run` pull it in too when it changed the slice's files. `spry.py gate --fast` passes.
 2. **What changed:** compare the diff (`git diff <main>...HEAD`) with each step's plan under `###
-   Steps`; write only the differences and why. Delete the section if none, and no follow-ups.
+   Steps`; write only the differences and why. Delete the section if none and step 4 finds none.
 3. **Proof:** every criterion in `covers`, and a bug's each `What must keep working` line
    (`B-<n>/K-<k>`), has a citing test, or tell QA which need a manual check (`[Test]` under `NEXT`).
 4. **Follow-ups:** bugs, tasks, decisions found — create them (`spry.py new …`, `/spry:record`) and
-   list their IDs under `What changed`: `- Follow-ups: T-12, B-4`. With `mint: main` each number is taken on the main branch and the main branch is
-   merged into this one, so the ID is final at once: cite it anywhere.
+   list their IDs under `What changed`: `- Follow-ups: T-12, B-4`. With `mint: main` each number is
+   taken on the main branch and merged into this one, so the ID is final at once: cite it anywhere.
 5. **Review:** `spry.py publish SL-<n> review` — commits the close notes under `spry/`, pushes
    (`--force-with-lease`, so step 1's rebase goes up), and replaces the PR body with `pr-body --base
    origin/<main>`; the PR stays a draft. Code is committed first, as it was built. `/spry:review
@@ -300,7 +301,8 @@ that merges.
      slice (one recorded in the slice keeps it there). Commit first. An estimate past 30 minutes runs
      in pieces: `--for 30m`, again until no control is left.
    - `survived` → a new test, then run again until `caught`. Only when no test should catch it, write
-     the reason in that row (`survived — logged only`). A bare `survived` blocks the merge.
+     the reason in that row (`survived — logged only; no rule depends on it`). A bare `survived`
+     blocks the merge.
    - Falsify comes after the review and before the gate, and needs no gate first: it runs its own
      baseline. A `tidy:` task's slice proves as `tidying.md` §6 says.
 7. **Gate:** commit the Falsify table, then `spry.py step SL-<n> --squash` folds the fixups into
@@ -340,14 +342,12 @@ stop and ask*, the criteria and their tests, falsify, the gate, the person's mer
 
 ## Slices side by side
 
-Slices of stories that touch different files can be built at the same time, each in its own git
-worktree and agent session:
+Slices that touch different files can be built at once, each in its own worktree and session:
 
 - `spry.py related` on each work order, and the conflict check, show no shared file.
 - With a `worktrees` block, `/spry:worktree` gives the session one (*Worktrees*, below); without,
   `spry.py claim SL-<n> --no-switch`, then `git worktree add ../<repo>-sl-<n> sl-<n>-<slug>`, and
   start a session there.
-- Each worktree has its own `.spry/green`, so one gate never vouches for the other.
 - Gates and falsify runs queue for the lock (`checks.lock`, on by default): a run that waits prints
   its place in line and who holds it, then goes on. Do not stop or retry it.
 - They merge one at a time; the second rebases if the first touched anything it touches
@@ -355,8 +355,7 @@ worktree and agent session:
 
 ## Worktrees
 
-With a `worktrees` block in the config, spry makes the worktrees and hands them out
-(`/spry:worktree`, `spry.py worktree`):
+With a `worktrees` block in the config, spry makes worktrees and hands them out (`spry.py worktree`):
 
 ```json
 "worktrees": {"dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 4,
@@ -376,7 +375,8 @@ With a `worktrees` block in the config, spry makes the worktrees and hands them 
 - The main checkout is never claimed: plan-only sessions share it.
 - **`spry.py worktree list`** shows each worktree's claim, the step its slice is at, and what its
   session is doing. `step --commit`, `gate`, `falsify run` and the PR commands renew the claim.
-- `worktree prune` removes scratch trees an interrupted falsify left, and worktrees deleted by hand.
+- `worktree prune` removes scratch trees an interrupted falsify left, and the records of worktrees
+  deleted by hand.
 
 ## IDs and claims
 

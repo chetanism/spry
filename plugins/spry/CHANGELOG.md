@@ -841,9 +841,11 @@ Format:
 
 ### CH-200 · The lean work order: steps hold contracts and their tests; `### Covers`, `### Tests` and `### Follow-ups` go
 
-- **Touches:** `process/templates/slice.md`, `process/slicing.md` (*What a slice is*, *Plan* steps 2
-  and 4, *Test kinds*, *Build* steps 3–5, *Close* steps 2 and 4), `process/testing.md` (*Test review*
-  step 2), `skills/test-review`, `tool/spry.py`
+- **Touches:** `process/templates/slice.md`, `process/slicing.md` (*What a slice is*, *Plan* steps 2,
+  4 and 6, *Test kinds*, *Build* steps 3–5, *While building*, *Close* steps 2, 4, 6 and 8, *Slices side
+  by side*, *Worktrees*, *IDs and claims* — the last ones only reworded, to keep the file in its
+  budget), `process/testing.md` (*Test review* step 2), `process/setup.md` (*Adopt* survey),
+  `skills/test-review`, `tool/spry.py`
 - **Why:** `### Steps` and `### Tests` together were 43 lines of a 179-line slice in connect and 28
   of 124 in pulse-v2, much of it the implementation in English, which the diff shows again. `###
   Covers` restated the front-matter, and the test kinds `test-review` merges after the fact were
@@ -853,15 +855,18 @@ Format:
   criterion, layer and what it joins. A rule only one file could break goes in its step; one the
   whole slice could, in `Must not`. The five test kinds move from `testing.md` into slicing.md's
   *Test kinds*; the design review refuses them, and its sixth check searches the code for each name
-  the plan would define. Follow-ups are named under `What changed`. A project with its own slice
-  template or *Plan* wording takes these sections, or keeps its own: the tool reads both.
-- **What the tool does:** `brief --as slice-plan` and `--as slice-open` include *Test kinds*.
+  the plan would define; a re-implemented helper or a test of one of those kinds is a Should. The
+  reviewer is given *Test kinds*. Follow-ups are named under `What changed`. A project with its own
+  slice template or *Plan* wording takes these sections, or keeps its own: the tool reads both, and
+  `brief` leaves *Test kinds* out of a slicing.md that has none.
+- **What the tool does:** `brief --as slice-plan` and `--as slice-open` include *Test kinds* when
+  the project's slicing.md has it.
 - **Migrate:** nothing. Closed slices keep their sections; a slice already planned keeps its shape
   until it is opened, and is written in the new one from there.
 
 ### CH-201 · `init` and `adopt` ask where shared code lives
 
-- **Touches:** `process/setup.md` (§2 topic i), `process/tidying.md` (§5)
+- **Touches:** `process/setup.md` (§2 topic i, *Adopt* survey), `process/tidying.md` (§5)
 - **Why:** where a package keeps the code its parts share was recorded only at the first tidy, after
   the copies it would have stopped were written; copy #2 is cheaper to stop than copy #53 to merge.
   Neither pilot has the line: connect's repository layout names one shared package, pulse-v2 none.
@@ -886,7 +891,8 @@ Format:
   131, and 283 of pulse-v2's 398 rather than 214. Lower it if that is too many.
 - **What the tool does:** `slices.steps.max_lines`, `slices.steps.step_lines` and
   `slices.light.max_lines` leave out the files `tests.match` names, as they left out documents and
-  generated files; each size says so: `3 lines of code changed (tests not counted)`. `pace` dates
+  generated files; each size says so: `3 lines of code changed (tests not counted)`. `pace`'s light
+  count reads a slice of tests alone as no code. `pace` dates
   its light-against-full comparison at the commit that took this release: slices before it were
   light by every line, slices after by code alone, and each side gets its own table.
 - **Migrate:** nothing.
@@ -899,11 +905,14 @@ Format:
   run in its area pays for. A file is cheap to split while it is small; nothing said when one
   crossed the line, so each slice added a little more.
 - **Adapt:** set `tests.file_seconds` to the time a test file should stay under, for example 60;
-  it needs `tests.junit`. Then run `spry.py tests --hold` once, after a full run, and commit
-  `spry/baseline.json`: the files already over it are held at today's time.
+  it needs `tests.junit`, and a report that names each case's file — a `file` attribute (jest-junit:
+  `addFileAttribute`), a path in `classname`, or pytest's dotted module. Then run `spry.py tests
+  --hold` once, after a full run, and commit `spry/baseline.json`: the files already over it are held
+  at today's time.
 - **What the tool does:** `merge-check` reads the last JUnit report and warns on each test file the
   branch touched that took longer than the ceiling — a warning, never red, since run time moves with
   machine load. A file `tests --hold` listed warns only once it runs a fifth longer than its held
   time; a new file meets the ceiling itself. `tests --hold` writes the list again whole, so a file
-  split under the ceiling leaves it.
+  split under the ceiling leaves it. With no report (CI, a fresh checkout) it says it did not check.
+  A `spry/baseline.json` it cannot read is never written over.
 - **Migrate:** nothing. Unset, or 0, nothing is read.

@@ -29,8 +29,8 @@ Covers: AC-1, AC-2
 - `src/loans/eligibility.ts` — `canBorrow(memberId, today): Result<void, AtLimit | Overdue>`; reads `loans.due_on` (D-1)
 - `src/loans/lend.ts` — calls `canBorrow` before inserting; built on SL-1's `LendError` union
 - `src/desk/LendPanel.tsx` — shows the refusal after the card scan; **Lend** disabled
-- `src/loans/eligibility.test.ts` — "S-2/AC-1 refuses a member with 3 books on loan" and "S-2/AC-2
-  refuses a member with an overdue book"; domain, beside the existing `canBorrow` cases
+- `src/loans/eligibility.test.ts` — new, beside the new `eligibility.ts`: "S-2/AC-1 refuses a member
+  with 3 books on loan" and "S-2/AC-2 refuses a member with an overdue book"; domain
 - `db/seed.ts` — members `1003` (3 loans) and `1004` (one overdue)
 
 ### Must not

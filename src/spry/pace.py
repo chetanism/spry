@@ -1088,9 +1088,13 @@ CODE_ONLY = (0, 130, 0)   # from this release the size caps leave tests out (CH-
 
 def pace_code_only_since(project: Project) -> float | None:
     """When this project took the release whose size caps count code without tests: the time of the
-    first commit to its config with `spry` at `CODE_ONLY` or later. None before it took that release."""
+    first commit to its config with `spry` at `CODE_ONLY` or later, on the main branch, whatever branch
+    pace runs on. None before it took that release. Read once a run."""
+    if hasattr(project, "_code_only_since"):
+        return project._code_only_since
+    project._code_only_since = None
     config = os.path.relpath(os.path.join(project.spry, "spry.config.json"), project.root)
-    done = git(project.root, "log", "--reverse", "--format=%H %ct", "-G", '"spry"[[:space:]]*:', "--", config)
+    done = git(project.root, "log", "--reverse", "--format=%H %ct", "-G", '"spry"[[:space:]]*:', main_branch(project), "--", config)
     for line in done.stdout.split("\n") if done.returncode == 0 else []:
         if " " not in line:
             continue
@@ -1098,15 +1102,17 @@ def pace_code_only_since(project: Project) -> float | None:
         shown = git(project.root, "show", f"{sha}:{config.replace(os.sep, '/')}")
         m = re.search(r'"spry"\s*:\s*"([^"]+)"', shown.stdout) if shown.returncode == 0 else None
         if m and version_tuple(m.group(1)) >= CODE_ONLY:
-            return float(stamp)
-    return None
+            project._code_only_since = float(stamp)
+            break
+    return project._code_only_since
 
 
 def pace_cap_size(s: dict, code_only: float | None) -> int | None:
     """A slice's size as the size caps counted it when it was built: every line it changed before
     the project took `CODE_ONLY`, its source lines without tests since."""
     if code_only is not None and (s.get("last") or 0) >= code_only:
-        return (s.get("split") or {}).get("source", s.get("lines"))
+        split = s.get("split")   # only the kinds present are written: a slice of tests alone has no `source`
+        return split.get("source", 0) if split else s.get("lines")
     return s.get("lines")
 
 

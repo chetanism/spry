@@ -2669,10 +2669,20 @@ def usual_file_seconds(project: Project) -> dict:
 
 def file_seconds(usual: dict, rel: str):
     """A test file's usual seconds from `usual_file_seconds`, matched by its path's end: a runner in a
-    package prints the path from there."""
+    package prints the path from there. A report that names a case by its dotted class (pytest's
+    `tests.test_lend.TestLend`, with no `file`) matches the file that module is."""
     if rel in usual:
         return usual[rel]
-    hits = [k for k in usual if rel.endswith("/" + k.lstrip("./")) or k.replace("\\", "/").endswith("/" + rel)]
+    hits = [k for k in usual if (lambda k2: k2 == rel or rel.endswith("/" + k2.lstrip("./")) or k2.endswith("/" + rel))(k.replace("\\", "/"))]
+    if not hits and rel.endswith(".py"):
+        dotted = rel[:-3].replace("/", ".")
+        def module_of(k: str) -> bool:   # some leading part of the dotted name is this file's module
+            parts = k.split(".")
+            return any(dotted == m or dotted.endswith("." + m) for m in (".".join(parts[:i]) for i in range(1, len(parts) + 1))
+                       if "." in m or m == dotted)
+        found = [k for k in usual if "/" not in k and "." in k and module_of(k)]
+        if found:
+            return sum(usual[k] for k in found)
     return usual[max(hits, key=len)] if hits else None
 
 
@@ -2839,8 +2849,15 @@ def keep_survivors(project: Project, slice_id: str, results: list) -> int:
 
 
 def write_baseline(project: Project, data: dict) -> None:
-    """Write `spry/baseline.json`: each list in it one entry a line, sorted by key, so two slices that
-    each change one entry rarely touch the same lines."""
+    """Write `spry/baseline.json`: each object in it one entry a line, sorted by key, so two slices that
+    each change one entry rarely touch the same lines. Refuses over a file it cannot read — one left
+    with conflict markers — rather than write it again without what it held."""
+    path = os.path.join(project.spry, "baseline.json")
+    if os.path.exists(native(path)):
+        try:
+            json.loads(read(path))
+        except (OSError, ValueError, UnicodeDecodeError) as e:
+            raise PlanError(f"spry/baseline.json cannot be read ({e}) — mend it first; nothing was written")
     parts = []
     for key in sorted(data):
         value = data[key]
