@@ -2572,12 +2572,13 @@ def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
 
 def read_lcov_detail(tree: str, path: str, cwd: str | None = None) -> dict:
     """{file relative to `tree`: {"lines": {numbers run}, "branches": {(line, block, branch) taken},
-    "functions": {names run}, "branched": whether the file records branches at all}} from one lcov file:
+    "functions": {names run}, "branched" and "named": whether it records branches and functions at all}}
+    from one lcov file (`FNDA`, or lcov 2's `FNA`):
     what `tidy-merge` compares (CH-209). On the same source, the same coverage command gives each line,
     branch and function the same id on both sides."""
     out: dict = {}
     for source, body in lcov_records(tree, path, cwd):
-        got = out.setdefault(source, {"lines": set(), "branches": set(), "functions": set(), "branched": False})
+        got = out.setdefault(source, {"lines": set(), "branches": set(), "functions": set(), "branched": False, "named": False})
         for line in body:
             kind, _, rest = line.partition(":")
             parts = [x.strip() for x in rest.split(",")]
@@ -2589,8 +2590,15 @@ def read_lcov_detail(tree: str, path: str, cwd: str | None = None) -> dict:
                 if parts[3].isdigit() and int(parts[3]) > 0:
                     got["branches"].add(tuple(parts[:3]))
             elif kind == "FNDA" and len(parts) >= 2 and parts[0].isdigit():
+                got["named"] = True
                 if int(parts[0]) > 0:
                     got["functions"].add(",".join(parts[1:]))
+            elif kind == "FNA" and len(parts) >= 3 and parts[1].isdigit():   # lcov 2: index, hits, name
+                got["named"] = True
+                if int(parts[1]) > 0:
+                    got["functions"].add(",".join(parts[2:]))
+            elif kind in ("FN", "FNF") and parts and parts[0].isdigit():
+                got["named"] = True
             elif kind in ("BRF", "BRH") and parts and parts[0].isdigit() and int(parts[0]) > 0:
                 got["branched"] = True
     return out

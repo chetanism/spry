@@ -63,11 +63,11 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
    when JUnit says. Then totals, and the scope's guards `spry/baseline.json` lists (no test
    noticed them on main): a test each. `ASK` all · named · none.
 5. **On a yes:** `/spry:task` with the groups as its steps, `tidy: tests`, built as any slice. At
-   close, `spry.py tidy-merge <SL>` (falsify's coverage commands): the old tests run where the
-   branch began, the new ones now; every line, branch and function the old ran, the new must. Each
-   old assertion is found word for word or listed to read, as is each table test changed. It writes
-   `### Equivalence`; the reviewer ticks each item read as the same or stricter. Anything lost or
-   unticked, `merge-check` blocks. No falsify.
+   close, `spry.py tidy-merge <SL>` (falsify's coverage commands; `--also <files>` for tests whose
+   code others now test): the old tests run where the branch began, the new ones now; every line,
+   branch and function the old ran, the new must. Each old assertion is found word for word or
+   listed to read, as is each table test changed. It writes `### Equivalence`; the reviewer ticks
+   each item read as the same or stricter. Anything lost or unticked, `merge-check` blocks.
 
 Never: edit a test here; offer a merge that drops an ID or an assertion; call lines saved coverage
 kept — only `tidy-merge` says that.

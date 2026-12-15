@@ -855,7 +855,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
 - **`falsify estimate` before the work exists** (§28): `--tests <file>[::<name>]…`
   prints `estimate · <controls> · <test-file runs> · about <time>` for a change to those tests,
   from the guards they reach (with `falsify.coverage`) or the code they import, and each file's
-  usual seconds (the step log, §17, else JUnit). `test-review` and `tidy` size their tasks by it.
+  usual seconds (the step log, §17, else JUnit). `tidy` sizes its code tasks by it.
 - **The time a control takes is kept per mode** (CH-146). A `--whole` run logs `whole: true`, and a
   run in which a runner ran warm logs its `mode` (CH-165); the estimate before the lock, the lock's
   long-run slot and the status line's time left take the median of the last five runs of the same
@@ -1483,7 +1483,7 @@ set, its value, its default when it differs, and what it means.
 | `security-audit`, `prelaunch` | 8 | Standalone reviews |
 | `pace` | 7 | Where slices' time went (§17): a fresh agent reads the page and proposes a process change, config change, bug or nothing per finding, each with its evidence. Report only |
 | `test-all` | 8 | The whole suite on purpose, the local services managed; failures, slow and flaky tests named. Report only |
-| `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria, proved below (§28) — per package or feature; the chosen groups become a task whose close proves it with `falsify suggest --whole` and `run --before` (§16). Tasks sized by `falsify estimate` under `tidy.falsify_cap`, a split of a big file first (§28). Report only |
+| `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria, proved below (§28) — per package or feature; the chosen groups become a task whose close proves it with `tidy-merge` (§28, CH-209). Report only |
 | `tidy` | 8 | Code and tests that can be cleaner with no behaviour changed, since the last run or in one area: signals from the tool, judged by the agent, ranked by payoff; the chosen ones become `tidy:` tasks, each provable in one session, one side moving at a time (§28). Report only |
 | `explore` | 8 | Seeded, replayable exploratory walk over an isolated instance; oracles are the area's ACs. Report only |
 | `compact` | 7 | A file back under budget, or under `budget_warn` before a slice needs the room (§11), by moving sections to their owners; a pointer left, no fact lost |
@@ -1825,11 +1825,12 @@ person reading every line, and cheap enough to run often.
   reported, not written: "split `routes.test.tsx` first". A `tests` task needs no estimate since
   CH-209: `tidy-merge` proves it in two coverage runs of the changed tests.
 - **When one file's runs are most of the cost, the file is split first**. Each control
-  reruns every test file it expects, so in a big file smaller merge groups each pay the same
-  reruns: pulse's T-314 was 37 groups in a 7,064-line file run in 2m12s, 42 controls and about
-  1h28m, and one group alone was 33 minutes. `falsify estimate` says so when it is over the cap —
-  how much of the time is that file's runs, and "split it first". The split is its own `tidy:
-  split` task; the merges wait on it and are estimated again in the file each lands in. Over the
+  reruns every test file it expects, so in a big file smaller pieces each pay the same reruns:
+  pulse's T-314 was 37 merge groups in a 7,064-line file run in 2m12s, 42 controls and about
+  1h28m, and one group alone was 33 minutes (merges have needed no falsify since CH-209).
+  `falsify estimate` says so when it is over the cap — how much of the time is that file's runs,
+  and "split it first". The split is its own `tidy: split` task; the change waits on it and is
+  estimated again. Over the
   cap is never written on a person's approval: the agent that wrote T-314 read "smaller groups,
   or a split" as two equal choices, ruled out the groups, and asked to go over instead.
 - **A mechanical change can be wide:** merging 53 copies of `isRecord` into one is one task done
@@ -1867,13 +1868,17 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
   `assertions` rows) are found word for word in one new test, in order (their longest common run),
   or listed for a person to read as the same or stricter — as is each table test changed, whose
   rows a nudged value hides from coverage, and each shared helper changed. It writes `### Equivalence`
-  with a fingerprint of the changed test files; `merge-check` passes it when nothing was lost,
-  every item is ticked and the fingerprint matches. Why: falsify asks whether each guard has some
+  with fingerprints of the changed test files and of its own lines, ticks aside; `merge-check`
+  (against `origin/<main>`, as `tidy-merge` reads by default) passes it when nothing was lost, every
+  item is ticked and both match. One new assertion stands for one old one, and an assertion is its
+  whole statement, to its closing bracket. Why: falsify asks whether each guard has some
   test that notices it, not whether the new tests keep what the old ones did — and on pulse-v2's
   SL-1312 (18 tests into 8) it drafted 436 controls and held the lock about 20 hours. Rejected: a
   `tidy.coverage` key of its own — falsify's commands already run named tests with coverage.
-- **Deleted tests are proved like a test merge.** `tidy-merge --also <files>` runs the files
-  that test that code now on both sides; anything only a deleted test ran is lost and blocks.
+- **Deleted tests are proved like a test merge.** A file whose tests were only deleted runs whole
+  on the new side: its other tests must run what the deleted ones ran. `tidy-merge SL-<n> --also
+  <files>` adds files that test that code now, run on both sides; anything only a deleted test ran
+  is lost and blocks.
   Tests of code the slice deleted have nothing left to notice.
 - **An exception is named, not slipped in.** The work order's `### Tidy exceptions` lists each
   file and why. The reviewer checks each one against its reason. A change outside the shapes in a
