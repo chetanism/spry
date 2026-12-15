@@ -32,9 +32,9 @@ are the measure of behaviour, so a code tidy keeps them still and a test tidy ke
 
 - `spry.py falsify estimate --tests <file>[::<test>]…` — for the tests of the code a finding
   changes. Over `tidy.falsify_cap` (default 30 minutes), do as the estimate says.
-  One file's runs most of it → a `tidy: split` of that file first, its own task, the merges
-  waiting on it: smaller groups would rerun it whole just the same. Else smaller — one merge group,
-  one helper, one package. Never written over the cap on an approval.
+  One file's runs most of it → a `tidy: split` of that file first, its own task, the change
+  waiting on it: smaller pieces would rerun it whole just the same. Else smaller — one helper, one
+  package. Never written over the cap on an approval. A test merge needs no estimate.
 - A mechanical change can be wide: 53 copies of a helper merged into one by a script is one task,
   cheap to review; its guards only move, so falsify drafts none.
 - A task the agent cannot finish in one session is too big: the longer a cleanup branch lives, the
@@ -68,7 +68,7 @@ on purpose → a *Settled* row with their reason, its name in backticks, never o
 - `check --base` refuses anything else. A change the cleanup needs that it would refuse goes under
   `### Tidy exceptions` in the work order, `` - `file` — why ``; the reviewer checks each.
 - Deleting the tests of deleted code is a deletion. Deleting tests of code that stays is proved
-  like a merge, with `--also` naming the files that test that code now: anything lost blocks.
+  like a merge — the file runs whole now, `--also` adds files that test that code: anything lost blocks.
 - Shared test helpers outside `tests.match` count as tests when listed in `tidy.tests`.
 
 Never: touch a file a slice in progress holds; take documents (`/spry:compact` has them); set a

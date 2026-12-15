@@ -308,14 +308,115 @@ class TidyMerge(unittest.TestCase):
         self.write({"src/loans.py": self.LOANS + "\nLIMIT = 3\n"})
         with self.assertRaises(spry.PlanError) as e:
             self.prove(self.MERGED)
-        self.assertIn("changes tests only; this one changes src/loans.py — prove it with falsify", str(e.exception))
+        self.assertIn("changes tests only; this one changes src/loans.py against main — prove it with falsify", str(e.exception))
 
     def test_lcov_branches_and_functions_are_read(self):
         path = os.path.join(self.root, "lcov.info")
         self.write({"lcov.info": "SF:src/loans.py\nFN:1,lend\nFNDA:2,lend\nFNDA:0,renew\nDA:2,1\nDA:3,0\n"
                                  "BRDA:2,0,0,1\nBRDA:2,0,1,-\nBRF:2\nBRH:1\nend_of_record\n"})
         got = spry.read_lcov_detail(self.root, path)["src/loans.py"]
-        self.assertEqual(got, {"lines": {2}, "branches": {("2", "0", "0")}, "functions": {"lend"}, "branched": True})
+        self.assertEqual(got, {"lines": {2}, "branches": {("2", "0", "0")}, "functions": {"lend"}, "branched": True, "named": True})
+        self.write({"lcov.info": "SF:src/loans.py\nFNL:0,1,3\nFNA:0,4,lend\nFNA:1,0,renew\nDA:2,1\nend_of_record\n"})
+        self.assertEqual(spry.read_lcov_detail(self.root, path)["src/loans.py"]["functions"], {"lend"}, "lcov 2's FNA")
+        self.write({"lcov.info": "SF:src/loans.py\nDA:2,1\nend_of_record\n"})
+        self.assertFalse(spry.read_lcov_detail(self.root, path)["src/loans.py"]["named"], "no function records: none counted")
+
+    def test_a_value_on_an_assertions_later_line_is_compared(self):
+        """Review: the lines after an assertion's first, until its brackets close, are part of it."""
+        wrapped = self.TESTS.replace('assert lend(3, False) == "limit"', 'assert lend(3, False) == (\n        "limit"\n    )')
+        self.write({"tests/test_lend.py": wrapped})
+        self.commit("the limit's assertion wrapped")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "sl-1-merge")
+        self.git("checkout", "-q", "sl-1-merge")
+        merged = self.MERGED.replace('assert lend(3, False) == "limit"', 'assert lend(3, False) == (\n        "limit" or True\n    )')
+        lines, held = self.prove(merged)
+        self.assertTrue(held)
+        self.assertIn("- assertions: 2 of 3 word for word, 1 to read", lines)
+        self.assertIn("- [ ] `tests/test_lend.py` › 'test_limit': `assert lend(3, False) == ( … (3 lines)` — nearest: 'test_lend'", lines)
+
+    def test_one_kept_assertion_stands_for_one_old_one(self):
+        """Review: two old tests asserting the same line need two copies of it in the new tests."""
+        twice = self.TESTS.replace("def test_ok():\n    assert lend(2, False) == \"ok\"",
+                                   "def test_ok():\n    assert lend(3, False) == \"limit\"")
+        self.write({"tests/test_lend.py": twice})
+        self.commit("two tests assert the same line")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "sl-1-merge")
+        self.git("checkout", "-q", "sl-1-merge")
+        lines, _ = self.prove(self.MERGED.replace('    assert lend(2, False) == "ok"\n', ""))
+        self.assertIn("- assertions: 2 of 3 word for word, 1 to read", lines)
+        self.assertIn("- [ ] `tests/test_lend.py` › 'test_ok': `assert lend(3, False) == \"limit\"` — nearest: 'test_lend'", lines)
+
+    def test_a_test_that_asserts_through_a_helper_is_read(self):
+        helper = self.TESTS.replace("def test_renew():", "def limited(n):\n    assert lend(n, False) == \"limit\"\n\n\n"
+                                                         "def test_limit_again():\n    limited(4)\n\n\ndef test_renew():")
+        self.write({"tests/test_lend.py": helper})
+        self.commit("a test that asserts through a helper")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "sl-1-merge")
+        self.git("checkout", "-q", "sl-1-merge")
+        lines, _ = self.prove(helper.replace("def test_limit_again():\n    limited(4)\n\n\n", ""))
+        self.assertIn("- [ ] `tests/test_lend.py` › 'test_limit_again': asserts nothing of its own — read what it "
+                      "checked through a helper", lines)
+
+    def test_a_test_deleted_from_a_file_is_proved_by_the_files_other_tests(self):
+        """Only deletions in a file: it runs whole now, so its other tests must still run what the deleted ran."""
+        extra = self.TESTS + '\n\ndef test_limit_four():\n    assert lend(4, False) == "limit"\n'
+        self.write({"tests/test_lend.py": extra})
+        self.commit("a test the limit test covers")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "sl-1-merge")
+        self.git("checkout", "-q", "sl-1-merge")
+        lines, held = self.prove(self.TESTS)
+        self.assertTrue(held, lines)
+        self.assertIn("- [ ] `tests/test_lend.py` › 'test_limit_four': `assert lend(4, False) == \"limit\"` — no new test", lines)
+
+    def test_an_also_file_is_named_in_the_record_and_one_that_is_nowhere_refused(self):
+        self.write({"tests/test_more.py": self.HEAD + 'def test_overdue_again():\n    assert lend(0, True) == "overdue"\n'})
+        self.commit("another file")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "sl-1-merge")
+        self.git("checkout", "-q", "sl-1-merge")
+        lines, _ = self.prove(self.MERGED, also=["tests\\test_more.py"])
+        self.assertIn("- also run on both sides: `tests/test_more.py`", lines)
+        with self.assertRaises(spry.PlanError) as e:
+            spry.equivalence_check(spry.Project(self.root), "SL-1", also=["tests/test_gone.py"], say=lambda *_: None)
+        self.assertIn("--also tests/test_gone.py: no such test file", str(e.exception))
+
+    def test_a_record_edited_by_hand_does_not_hold(self):
+        lines, _ = self.prove(self.MERGED.replace('    assert lend(0, True) == "overdue"\n', ""))
+        self.record(lines)
+        with open(self.doc, encoding="utf-8") as handle:
+            text = handle.read()
+        self.write({os.path.relpath(self.doc, self.root): "\n".join(l for l in text.split("\n")
+                                                                    if not l.startswith(("- lost:", "- a lost line", "- [ ]")))})
+        self.commit("the losses deleted by hand")
+        self.assertEqual(self.merge_line(), ("block", "tidy-merge: ### Equivalence does not hold yet — its lines were "
+                                                      "changed by hand — run `spry.py tidy-merge SL-1` again"))
+
+    def test_the_base_is_origins_main_when_the_clone_has_it(self):
+        """Review: merge-check reads the record against origin/<main>, so tidy-merge writes it against that."""
+        remote = tempfile.mkdtemp()
+        self.addCleanup(rmtree, remote)
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", remote], check=True)
+        self.git("remote", "add", "origin", remote)
+        self.git("push", "-q", "origin", "main")
+        self.git("checkout", "-q", "main")
+        self.write({"src/other.py": "X = 1\n"})
+        self.commit("main moves on")
+        self.git("push", "-q", "origin", "main")
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.git("checkout", "-q", "sl-1-merge")
+        self.git("fetch", "-q", "origin")
+        self.git("rebase", "-q", "origin/main")
+        lines, held = self.prove(self.MERGED)
+        self.assertTrue(held)
+        self.assertIn("against origin/main at", lines[1])
+        self.record(lines)
+        self.assertEqual(spry.merge_check(spry.Project(self.root), "SL-1", "origin/main") and
+                         spry.equivalence_state(spry.Project(self.root), spry.Project(self.root).items["SL-1"], "origin/main"),
+                         (True, "nothing lost, every item read"))
 
     def test_a_table_test_lists_its_rows_and_its_tests_are_found_by_name(self):
         lines = ("import { lend } from './lend'\n\nit.each([\n  [3, 'limit'],\n  [2, 'ok'],\n])('lends %s', (n, want) => {\n"

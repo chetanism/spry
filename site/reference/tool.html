@@ -594,8 +594,8 @@ and functions decide. Each old test's assertions are looked for word for word in
 the rest are listed for a person to read as the same or stricter, with each table test changed. It writes
 <code>### Equivalence</code> into the slice, and the reviewer ticks each item once read.
 <a href="#merge-check"><code>merge-check</code></a> passes the slice when nothing was lost, every item is
-ticked and the tests are as they were when it ran. Exits 1 when something was lost. It refuses a branch
-that changes source.</p>
+ticked and the tests are as they were when it ran. Exits 1 when something was lost. It reads against
+<code>origin/&lt;main&gt;</code> by default, as <code>merge-check</code> does, and refuses a branch that changes source.</p>
 <pre><code>spry tidy-merge [--base BASE] [--also [TEST_FILE ...]] [--dry-run] slice</code></pre>
 <ul>
   <li><code>--also</code> — test files the branch left alone, run on both sides: where tests were deleted
@@ -605,11 +605,13 @@ that changes source.</p>
 <pre data-label="18 tests merged into 8"><code><span class="p">$ </span>python3 spry/tool/spry.py tidy-merge SL-12
 ### Equivalence
 
+&lt;!-- equivalence: 3f1c9a0b2d4e.8e21b07c5a19 --&gt; written by `spry.py tidy-merge SL-12`; tick each item once read as the same or stricter
 - tests 18 → 8, in 6 → 6 test files, against main at 1d8a515
 - coverage: lines 1937 → 1937 · branches 832 → 832 · functions 439 → 439 — nothing lost
 - assertions: 34 of 43 word for word, 9 to read
 - [ ] `src/notices.test.ts` › 'sends one reminder': `expect(sent).toMatchObject({ to })` — nearest: 'reminders'
-…</code></pre>
+…
+wrote spry/plan/M-1-lending/tasks/T-4-merge-notices/SL-12-merge-notices.md</code></pre>
 
 <h3 id="falsify-estimate">falsify estimate</h3>
 <p>What proving a change to some tests would cost, before the change is made — what

@@ -2205,7 +2205,7 @@
        "flags": [
         "--base"
        ],
-       "help": "branch to diff against (default: main_branch in config)",
+       "help": "branch to diff against (default: origin/<main_branch>, else main_branch)",
        "kind": "_StoreAction",
        "metavar": null,
        "nargs": null,
@@ -2219,7 +2219,7 @@
        "flags": [
         "--also"
        ],
-       "help": "test files the branch left alone to run on both sides too: where the removed tests' code is tested now",
+       "help": "more test files to run whole on both sides: where the code removed tests ran is tested now",
        "kind": "_StoreAction",
        "metavar": "TEST_FILE",
        "nargs": "*",

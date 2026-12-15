@@ -1022,12 +1022,13 @@ Format:
   the branch began and the new changed and added ones now, each by name with coverage. It compares
   every source file's lines, branches and functions: whatever the old tests ran, the new ones must,
   and each one lost is listed. Where the coverage records no branches, it says so and lines and
-  functions decide. Each old test's assertions are found word for word in the new tests, in order,
-  or listed for a person to read, as is each table test changed and each shared test helper. It
-  writes `### Equivalence` into the slice; the reviewer ticks each item read as the same or
-  stricter. `--also <test files>` runs unchanged files on both sides, for tests deleted because
-  others now test their code. It refuses a branch that changes source. `merge-check` accepts a
-  test-only slice whose `### Equivalence` lost nothing, has every item ticked and matches the tests
-  as they are; its hint names `tidy-merge`. Falsify stays accepted. The section's lines count
-  against no line budget.
+  functions decide. Each old assertion, its whole statement, is matched to one new one word for
+  word, in order, or listed for a person to read, as is each table test changed, each shared test
+  helper and each old test that asserts only through a helper. A file whose tests were only deleted
+  runs whole now; `--also <test files>` runs more files on both sides, for code others now test. It
+  reads against `origin/<main>` by default, as `merge-check` does, and refuses a branch that changes
+  source. It writes `### Equivalence` into the slice, fingerprinting the tests and its own lines; the
+  reviewer ticks each item read as the same or stricter. `merge-check` accepts a test-only slice whose
+  `### Equivalence` lost nothing, has every item ticked and matches both; its hint names
+  `tidy-merge`. Falsify stays accepted. The section's lines count against no line budget.
 - **Migrate:** nothing: a closed slice keeps its own proof.
