@@ -935,7 +935,8 @@ Format:
   lines, or keeps its own.
 - **What the tool does:** `ids.pattern` is `P` by default; `new pattern` takes the next number, on
   the main branch with `mint: main`, as `new decision` does. `check` refuses a plan item that cites a
-  `P-n` with no pattern, and a pattern whose `exemplar` is gone; it warns on a pattern with no
+  `P-n` with no pattern — a number past the newest pattern's, or one in a code span, is not read as a
+  citation, so `ECDSA P-256` stays a curve — and a pattern whose `exemplar` is gone; it warns on a pattern with no
   exemplar, and past 15 lines. `pace` counts the patterns each slice cites (*patterns cited*) and
   lists the ones no slice shown cites, to rewrite or remove. A folder index the tool writes no longer
   keeps its template's guide, which `check` refused.
@@ -967,7 +968,7 @@ Format:
   and patterns for these files*: each convention page and pattern whose `applies_to` matches a file
   the slice's steps name — before the steps exist, the files its parent's other slices and its
   `related` items name — and every page that names no `applies_to`. `check` warns on a convention
-  page or pattern with no `applies_to`, and on a glob that matches no tracked file.
+  page or pattern with no `applies_to`, and on a glob that matches no tracked file. A glob may be quoted.
 - **Migrate:** give each convention page `applies_to`, as globs of the files it governs: pulse-v2
   has it on 9 of its 43 pages; until then the other 34 are listed for every slice. connect has it on
   all 144.
