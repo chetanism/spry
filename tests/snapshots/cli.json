@@ -2126,6 +2126,20 @@
       },
       {
        "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "hold",
+       "flags": [
+        "--hold"
+       ],
+       "help": "list the test files over tests.file_seconds in spry/baseline.json at today's time, so merge-check warns only when one grows",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
        "const": "None",
        "default": "None",
        "dest": "junit",

@@ -340,6 +340,57 @@ class Slowest(Base):
         self.assertLess(out.index("slow"), out.index("fast"))
 
 
+class FileCeiling(Base):
+    """CH-203: `tests.file_seconds` — merge-check warns on a touched test file over it; `tests --hold` lists
+    the files already over, which warn only once they grow."""
+
+    def report(self, t, **seconds):
+        cases = "".join(f'<testcase file="{f}" name="x" time="{s}"/>' for f, s in seconds.items())
+        with open(os.path.join(t.root, "reports", "junit.xml"), "w", encoding="utf-8") as handle:
+            handle.write(f"<testsuite>{cases}</testsuite>")
+
+    def test_a_touched_test_file_over_the_ceiling_warns_and_a_held_one_only_when_it_grows(self):
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 60}}
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "src__a.test.ts": "a\n", "src__b.test.ts": "b\n",
+                         "src__c.test.ts": "c\n", "src__d.ts": "d\n", "reports__junit.xml": "<testsuite/>", ".gitignore": "reports/\n"})
+        run = git_repo(t.root)
+        self.report(t, **{"src/a.test.ts": 90, "src/b.test.ts": 70, "src/c.test.ts": 10})
+        self.assertEqual(spry.slow_test_lines(t.project(), "main"), [], "nothing touched")
+        self.assertIn("held 2 test files over 60s", spry.hold_slow_tests(t.project()))
+        self.assertEqual(spry.slow_tests_held(t.project()), {"src/a.test.ts": 90, "src/b.test.ts": 70})
+        run("checkout", "-qb", "sl-1")
+        for rel in ("src/a.test.ts", "src/b.test.ts", "src/c.test.ts", "src/d.ts"):
+            with open(os.path.join(t.root, rel), "a", encoding="utf-8") as handle:
+                handle.write("more\n")
+        run("commit", "-qam", "touch")
+        self.report(t, **{"src/a.test.ts": 100, "src/b.test.ts": 95, "src/c.test.ts": 61})
+        lines = spry.slow_test_lines(t.project(), "main")
+        self.assertEqual([s for s, _x in lines], ["ok", "warn", "warn"], lines)
+        self.assertIn("`src/a.test.ts` took 100s, over `tests.file_seconds` (60s) — held at 90s", lines[0][1])
+        self.assertIn("`src/b.test.ts` grew from 70s to 95s", lines[1][1])
+        self.assertIn("`src/c.test.ts` took 61s in the last report, over `tests.file_seconds` (60s) — split it", lines[2][1])
+        config["tests"]["file_seconds"] = 0
+        with open(os.path.join(t.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        self.assertEqual(spry.slow_test_lines(t.project(), "main"), [], "off by default")
+
+    def test_the_held_list_sits_beside_the_survivors(self):
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 5}}
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "reports__junit.xml": "<testsuite/>",
+                         "spry__baseline.json": json.dumps({"survivors": {"k": {"file": "a.ts", "line": "x", "slice": "SL-1"}}})})
+        self.report(t, **{"a.test.ts": 9})
+        spry.hold_slow_tests(t.project())
+        with open(os.path.join(t.root, "spry", "baseline.json"), encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertEqual(json.loads(text), {"slow_tests": {"a.test.ts": 9.0},
+                                            "survivors": {"k": {"file": "a.ts", "line": "x", "slice": "SL-1"}}})
+        self.assertIn('\n  "a.test.ts": 9.0\n', text, "one entry a line")
+        self.report(t, **{"a.test.ts": 1})
+        self.assertIn("nothing held", spry.hold_slow_tests(t.project()))
+        with open(os.path.join(t.root, "spry", "baseline.json"), encoding="utf-8") as handle:
+            self.assertNotIn("slow_tests", json.load(handle))
+
+
 class Proc(Base):
     """`proc` (CH-72): only the sections of a process file a skill needs."""
 

@@ -2788,6 +2788,15 @@ UNREACHED = "no test reaches it"
 SURVIVED_THERE_TOO = re.compile(r"survived at \S+ too")
 
 
+def read_baseline(project: Project) -> dict:
+    """`spry/baseline.json` as a dict; empty when it is missing or unreadable."""
+    try:
+        data = json.loads(read(os.path.join(project.spry, "baseline.json")))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def survivors_on_main(project: Project) -> dict:
     """CH-199: `spry/baseline.json`'s `survivors` — {control key: {file, line, slice}}: guards that survived on
     the main branch too, so no test noticed them before any slice. They are not drafted again."""
@@ -2808,12 +2817,7 @@ def keep_survivors(project: Project, slice_id: str, results: list) -> int:
            for e, r, n in results
            if r == "survived" and e.get("file") and e.get("find") and SURVIVED_THERE_TOO.fullmatch((n or "").strip())}
     caught = {control_key(e["file"], e["find"]) for e, r, _n in results if r == "caught" and e.get("file") and e.get("find")}
-    path = os.path.join(project.spry, "baseline.json")
-    try:
-        data = json.loads(read(path))
-        data = data if isinstance(data, dict) else {}
-    except (OSError, ValueError, UnicodeDecodeError):
-        data = {}
+    data = read_baseline(project)
     before = survivors_on_main(project)
     known = {k: v for k, v in before.items() if k not in caught}
     lines_of: dict = {}
@@ -2830,10 +2834,22 @@ def keep_survivors(project: Project, slice_id: str, results: list) -> int:
     known.update(new)
     if known == before:
         return 0
-    rest = [f" {json.dumps(k)}: {json.dumps(v, sort_keys=True)}" for k, v in data.items() if k != "survivors"]
-    body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(known[k], sort_keys=True)}" for k in sorted(known))
-    write(path, "{\n" + "".join(r + ",\n" for r in rest) + ' "survivors": {' + (f"\n{body}\n " if body else "") + "}\n}\n")
+    write_baseline(project, {**data, "survivors": known})
     return added
+
+
+def write_baseline(project: Project, data: dict) -> None:
+    """Write `spry/baseline.json`: each list in it one entry a line, sorted by key, so two slices that
+    each change one entry rarely touch the same lines."""
+    parts = []
+    for key in sorted(data):
+        value = data[key]
+        if isinstance(value, dict):
+            body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(value[k], sort_keys=True)}" for k in sorted(value))
+            parts.append(f" {json.dumps(key)}: {{" + (f"\n{body}\n " if body else "") + "}")
+        else:
+            parts.append(f" {json.dumps(key)}: {json.dumps(value, sort_keys=True)}")
+    write(os.path.join(project.spry, "baseline.json"), "{\n" + ",\n".join(parts) + "\n}\n")
 
 
 def mark_unreached(project: Project, plan: list, notes: list | None = None) -> None:

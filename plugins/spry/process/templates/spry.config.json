@@ -44,6 +44,7 @@
     "always": [],
     "all": "<command that runs every test, in parallel>",
     "junit": "<path the runner writes JUnit XML to>",
+    "file_seconds": 0,
     "list": "",
     "parts": [
       {"name": "unit", "run": "<command>", "stack": false},

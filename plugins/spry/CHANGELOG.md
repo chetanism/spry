@@ -890,3 +890,20 @@ Format:
   its light-against-full comparison at the commit that took this release: slices before it were
   light by every line, slices after by code alone, and each side gets its own table.
 - **Migrate:** nothing.
+
+### CH-203 · A run-time ceiling a test file: `tests.file_seconds`
+
+- **Touches:** `tool/spry.py`, `process/templates/spry.config.json` (`tests.file_seconds`),
+  `spry/baseline.json` (`slow_tests`, written by the tool)
+- **Why:** connect's slowest integration test file is 6,025 lines, and it is the file every falsify
+  run in its area pays for. A file is cheap to split while it is small; nothing said when one
+  crossed the line, so each slice added a little more.
+- **Adapt:** set `tests.file_seconds` to the time a test file should stay under, for example 60;
+  it needs `tests.junit`. Then run `spry.py tests --hold` once, after a full run, and commit
+  `spry/baseline.json`: the files already over it are held at today's time.
+- **What the tool does:** `merge-check` reads the last JUnit report and warns on each test file the
+  branch touched that took longer than the ceiling — a warning, never red, since run time moves with
+  machine load. A file `tests --hold` listed warns only once it runs a fifth longer than its held
+  time; a new file meets the ceiling itself. `tests --hold` writes the list again whole, so a file
+  split under the ceiling leaves it.
+- **Migrate:** nothing. Unset, or 0, nothing is read.
