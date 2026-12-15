@@ -65,9 +65,8 @@ missing. So open, build, test and close run as one piece of work.
 
 ## Open — `/spry:slice-open [SL-n]`
 
-*Plan*, then *Build*, in one session — for a person who builds with the model they plan with. The
-design review runs only with `slices.design_review` on. Then stop, as *Build* ends: the close
-starts in a fresh session. The person asked to open only → stop where *Plan* does.
+*Plan*, then *Build*, in one session — for a person who builds with the model they plan with,
+design review included. Then stop, as *Build* ends: the close starts in a fresh session. The person asked to open only → stop where *Plan* does.
 
 ## Plan — `/spry:slice-plan [SL-n]`
 
@@ -119,9 +118,8 @@ exception to `chat.md`'s single `(recommended)`.
    - `Demo`: copy-pasteable; no value to fill in by hand.
 3. **Conflict check** — `conflicts.md`, from the brief's *Related*; once the steps name their
    files, `spry.py related <slice file>` again for open slices on the same ones.
-4. **Design review** — always under `slice-plan`; under `slice-open` only with
-   `slices.design_review` on; **never for a light slice** — one whose brief has a *Rigor* section
-   saying so (*Light* below). A plan another session builds from gets its second reading here or
+4. **Design review** — always, under `slice-open` as under `slice-plan`; **never for a light
+   slice** — one whose brief has a *Rigor* section saying so (*Light* below). A plan another session builds from gets its second reading here or
    nowhere. The review at close asks whether the code is what the work order said; this one asks
    whether the work order is right, while changing it costs nothing.
    - **One new agent** — the `spry:reviewer` agent in Claude Code — never a fork of this session, given only: the slice file, its parent and

@@ -251,7 +251,6 @@ CONFIG = [
     ("memory.line_chars", "whole", 200, "characters in one index line"),
     ("memory.stale_days", "whole", 30, "days after which a project memory is noted"),
     ("slices", "object", None, "how slices are built"),
-    ("slices.design_review", "bool", False, "a new agent reads each work order before the build"),
     ("slices.fresh_context", "whole", 150_000, "tokens of context above which a skill starts fresh; 0 is off"),
     ("slices.light", "object", None, "slices at rigor 0"),
     ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change"),
@@ -278,7 +277,7 @@ CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
-CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress"}
+CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
 AGENT_HOOK_MEANS = {
     "session": "where things stand, at session start",
@@ -2388,10 +2387,10 @@ def check(project: Project):
         level = str(item.fm.get("rigor", "")).strip()
         if level and level not in {str(n) for n in RIGOR_LEVELS}:
             project.problem(item.doc, 1, f"`rigor: {level}` — 0 (light where a slice fits `slices.light`) or 1; levels 2–5 are not built (§25)")
-    review = (project.config.get("slices") or {}).get("design_review")
-    if review not in (None, True, False):
+    if "design_review" in (project.config.get("slices") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
-                        f"`slices.design_review` is `{review}` — `true` or `false`")
+                        "`slices.design_review` is gone: every work order but a light slice's is read by a new agent "
+                        "before the build (CH-190) — remove the key", "warning")
     if "review" in (project.config.get("planning") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`planning.review` is gone: every new plan item is reviewed before it goes `ready` — remove the key",
@@ -12679,8 +12678,8 @@ def design_review_said(found: dict) -> str:
 
 
 def design_review_lines(project: Project, item: Item, base: str | None = None) -> list:
-    """With `slices.design_review` on, a work order nobody read before the code is a warning, and so is
-    a Blocker that was not asked. Never a block: the review is a reading, and the merge is the person's.
+    """A work order nobody read before the code is a warning (CH-190: the design review always runs),
+    and so is a Blocker that was not asked. Never a block: the review is a reading, and the merge is the person's.
     A light slice (level 0) is not read before the code; one that outgrew light with no design review
     is a warning whatever the config says."""
     found = design_review(item.text)
@@ -12690,10 +12689,8 @@ def design_review_lines(project: Project, item: Item, base: str | None = None) -
         return [("ok", f"design review: not asked — light (level 0): {why}") if fits else
                 ("warn", f"design review: none — planned light (level 0), and it is not: {why}. Nobody read its "
                          "design before the code; the review at close is in full and reads the design too")]
-    if not (project.config.get("slices") or {}).get("design_review"):
-        return []
     if found is None:
-        return [("warn", "design review: none recorded — `slices.design_review` is on and the work order has no "
+        return [("warn", "design review: none recorded — the work order has no "
                          "`### Design review` with `<n> Blocker, <n> Should — <n> asked` (slicing.md *Open* step 4); "
                          "the plan was built unread")]
     if found["asked"] < found["blockers"]:

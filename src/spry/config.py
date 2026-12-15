@@ -102,7 +102,6 @@ CONFIG = [
     ("memory.line_chars", "whole", 200, "characters in one index line"),
     ("memory.stale_days", "whole", 30, "days after which a project memory is noted"),
     ("slices", "object", None, "how slices are built"),
-    ("slices.design_review", "bool", False, "a new agent reads each work order before the build"),
     ("slices.fresh_context", "whole", 150_000, "tokens of context above which a skill starts fresh; 0 is off"),
     ("slices.light", "object", None, "slices at rigor 0"),
     ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change"),
@@ -129,7 +128,7 @@ CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
-CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress"}
+CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
 AGENT_HOOK_MEANS = {
     "session": "where things stand, at session start",
