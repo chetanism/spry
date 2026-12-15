@@ -1725,6 +1725,8 @@ class Project:
         self.type_of_prefix = {v: k for k, v in self.ids.items()}
         self.item_dir = re.compile(r"^([A-Z]+)-(\d+)(?:-[a-z0-9][a-z0-9-]*)?$")
         self.slice_file = re.compile(r"^" + re.escape(self.ids["slice"]) + r"-(\d+)(?:-[a-z0-9][a-z0-9-]*)?\.md$")
+        self.sidecar_file = re.compile(r"^(" + re.escape(self.ids["slice"]) + r"-\d+)\.falsify\.md$")
+        self.sidecars: list = []   # CH-198: (path, slice ID) of each `SL-<n>.falsify.md`
         self.items: dict[str, Item] = {}
         self.top: list[Item] = []
         self.decisions: dict[str, str] = {}
@@ -1735,6 +1737,10 @@ class Project:
             self.tests, self.manual = {}, {}
             return
         self._load_plan()
+        for path, ident in self.sidecars:
+            owner = self.items.get(ident)
+            if owner is None or os.path.dirname(owner.doc) != os.path.dirname(path):
+                self.problem(path, 0, f"a Falsify table with no {ident} beside it — move it to its slice's folder")
         self._load_decisions()
         self.tests = self._scan_tests()
         self.manual = self._load_checks()
@@ -1792,6 +1798,8 @@ class Project:
                 continue
             elif self.slice_file.match(name):
                 self._add_slice(path, parent)
+            elif self.sidecar_file.match(name):
+                self.sidecars.append((path, self.sidecar_file.match(name).group(1)))
             else:
                 self.problem(path, 0, "not part of the plan — expected an item folder, a slice, README.md or checks.md")
 
@@ -4822,6 +4830,10 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
         raise SystemExit(f"{project.rel(item.doc)} has no `## Work order` section")
     body = re.sub(r"<!-- guide:.*?-->\n?", "", "\n".join(lines[start:]), flags=re.S)
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    if falsify_text(item) is not item.text:   # CH-198: the table from its sidecar, where the slice holds a count
+        table = "\n".join(l for _i, l in section_lines(falsify_text(item), "Falsify") if l.startswith("|"))
+        body = re.sub(r"^### Falsify[ \t]*\n.*?(?=^#{2,3} |\Z)", lambda _m: f"### Falsify\n\n{table}\n\n", body,
+                      flags=re.S | re.M).strip()
     parent = f" · {item.parent.label}" if item.parent else ""
     head = f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n"
     whole = f"{head}{reviewer_page(project, item, base)}{body}\n"
@@ -4829,7 +4841,7 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     if len(whole.encode("utf-8")) <= PR_BODY_MAX or not rows:
         return whole
     note = (f"### Falsify\n\n- {len(rows)} rows, left out of a body too long to hold them: the counts are under "
-            f"*For the reviewer*, the table in `{project.rel(item.doc)}`\n\n")
+            f"*For the reviewer*, the table in `{project.rel(falsify_sidecar(item) if falsify_text(item) is not item.text else item.doc)}`\n\n")
     body = re.sub(r"^### Falsify[ \t]*\n.*?(?=^#{2,3} |\Z)", lambda _m: note, body, flags=re.S | re.M).strip()
     return f"{head}{reviewer_page(project, item, base, fold=True)}{body}\n"
 
@@ -7397,17 +7409,50 @@ def record_falsify(project: Project, slice_id: str, rows: list, replace: bool = 
     """Write rows into the slice's Falsify table: a row for a control already there replaces it in place —
     matched by its `<!-- f:… -->` key, or by its control cell when the old row has none (written by hand) —
     and a new control is added at the end. Rows this run did not touch stay, so a run of only the survivors
-    keeps the rest; `replace` drops them. A survivor now caught says so (`TURNED`). Returns (the slice's
-    file, how many rows were kept untouched)."""
+    keeps the rest; `replace` drops them. A survivor now caught says so (`TURNED`).
+    CH-198: a slice with no rows in its own table records into `SL-<n>.falsify.md` beside it, and its
+    `### Falsify` keeps one line that counts them. Returns (the file written, how many rows were kept untouched)."""
     item = project.items.get(slice_id)
     if item is None or item.type != "slice":
         raise PlanError(f"no slice {slice_id}")
-    lines = item.text.split("\n")
+    side = falsify_sidecar(item)
+    if not os.path.isfile(native(side)) and falsify_table_of(item.text):   # recorded in the slice before: stays there
+        text, kept = table_into(item.text, rows, replace, project.rel(item.doc))
+        write(item.doc, text)
+        return item.doc, kept
+    if not any(l.strip() == "### Falsify" for l in item.text.split("\n")):
+        raise PlanError(f"{project.rel(item.doc)} has no `### Falsify` section")
+    start = read(side) if os.path.isfile(native(side)) else (
+        f"# {item.id} · Falsify\n\n<!-- The Falsify table of [{item.id}]({os.path.basename(item.doc)}), written by "
+        f"`spry.py falsify run --record {item.id}`. A reason after `survived` is written here. -->\n\n### Falsify\n")
+    text, kept = table_into(start, rows, replace, project.rel(side))
+    write(side, text.rstrip("\n") + "\n")
+    write(item.doc, falsify_summary_into(item.text, os.path.basename(side), falsify_table_of(text)))
+    return side, kept
+
+
+def falsify_summary_into(text: str, side: str, rows: list) -> str:
+    """The slice's `### Falsify` section as one line counting the sidecar's rows, its guide comment kept."""
+    lines = text.split("\n")
+    at = next(i for i, l in enumerate(lines) if l.strip() == "### Falsify")
+    end = next((i for i in range(at + 1, len(lines)) if re.match(r"^#{1,3} ", lines[i])), len(lines))
+    tally = collections.Counter(r[-1].strip().split(" ")[0].strip("—-:;,").lower() or "?" for r in rows if len(r) >= 4)
+    said = ", ".join(f"{n} {word}" for word, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])))
+    line = f"- {len(rows)} control{'s' if len(rows) != 1 else ''}" + (f": {said}" if said else "") + f" — the table: [{side}]({side})"
+    keep = [l for l in lines[at + 1:end] if l.strip().startswith("<!--") or (l.strip() and not l.startswith("|")
+                                                                               and f"]({side})" not in l)]
+    lines[at + 1:end] = [""] + [l for l in keep if l.strip()] + ([""] if keep else []) + [line, ""]
+    return "\n".join(lines)
+
+
+def table_into(text: str, rows: list, replace: bool, where: str) -> tuple:
+    """`text` with `rows` merged into its Falsify table (see `record_falsify`): (the new text, rows kept untouched)."""
+    lines = text.split("\n")
     head = next((i for i, l in enumerate(lines) if re.match(r"^\|\s*Control\s*\|", l)), None)
     if head is None:
         at = next((i for i, l in enumerate(lines) if l.strip() == "### Falsify"), None)
         if at is None:
-            raise PlanError(f"{project.rel(item.doc)} has no `### Falsify` section")
+            raise PlanError(f"{where} has no `### Falsify` section")
         lines[at + 1:at + 1] = ["", "| Control | Mutation | Expect | Result |", "|---|---|---|---|"]
         head = at + 2
     end = head + 2
@@ -7439,8 +7484,7 @@ def record_falsify(project: Project, slice_id: str, rows: list, replace: bool = 
         if found:
             by_key.setdefault(found.group(1), at)
     lines[head + 2:end] = kept
-    write(item.doc, "\n".join(lines))
-    return item.doc, len(kept) - len(touched)
+    return "\n".join(lines), len(kept) - len(touched)
 
 
 # A control is a line that refuses, stops or decides. An operator in an expression that only builds
@@ -12585,9 +12629,26 @@ command("hooks", "git hooks that refresh .spry/view/ after a checkout or a pull"
 # module: merge.py
 # ---------------------------------------------------------------- merge-check / merge-message
 
+def falsify_sidecar(item: Item) -> str:
+    """CH-198: where a slice's Falsify table lives once it has left the slice — `SL-<n>.falsify.md` beside it."""
+    return os.path.join(os.path.dirname(item.doc), f"{item.id}.falsify.md")
+
+
+def falsify_text(item: Item) -> str:
+    """The text holding a slice's Falsify table: its sidecar when there is one, else the slice (closed
+    slices, and those recorded before 0.129.0, keep theirs)."""
+    side = falsify_sidecar(item)
+    if os.path.isfile(native(side)):
+        try:
+            return read(side)
+        except (OSError, UnicodeDecodeError):
+            pass
+    return item.text
+
+
 def falsify_table(item: Item) -> list:
     """Cells of each result row in the slice's Falsify table, row keys left out."""
-    return falsify_table_of(item.text)
+    return falsify_table_of(falsify_text(item))
 
 
 def falsify_table_of(text: str) -> list:
@@ -12626,13 +12687,13 @@ def falsify_outcomes_said(f: dict) -> str:
 
 
 def falsify_keys(item: Item) -> set:
-    return {m.group(1) for _i, line in section_lines(item.text, "Falsify") or [] for m in ROW_KEY.finditer(line)}
+    return {m.group(1) for _i, line in section_lines(falsify_text(item), "Falsify") or [] for m in ROW_KEY.finditer(line)}
 
 
 def falsify_pending_keys(item: Item) -> set:
     """The keys of rows a cut run left pending: the next piece runs them again."""
     out = set()
-    for _i, line in section_lines(item.text, "Falsify") or []:
+    for _i, line in section_lines(falsify_text(item), "Falsify") or []:
         cells = re.split(r"(?<!\\)\|", line.strip().strip("|"))
         if len(cells) >= 4 and PENDING_ROW.match(cells[-1].strip()):
             out |= {m.group(1) for m in ROW_KEY.finditer(line)}
@@ -16373,7 +16434,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
                                and (s.get("lines") or 0) <= light_config(project)["max_lines"]) else 1
             for key, read_it in (("design", design_review), ("review", close_review), ("choices", choices_taken),
                                  ("returned", falsify_outcomes)):
-                found = read_it(item.text)
+                found = read_it(falsify_text(item) if key == "returned" else item.text)
                 if found is not None:
                     s[key] = found
         if item is not None and item.state == "closed" and s["first"] is not None:

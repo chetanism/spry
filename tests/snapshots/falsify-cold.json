@@ -373,7 +373,7 @@
    "|---|---|---|---|",
    "| if count >= 3: <!-- f:b83992cf --> | `if count >= 3:` \u2192 `if False and (count >= 3):` | S-1/AC-1, S-1/AC-2 | caught |",
    "| if overdue: <!-- f:14bd78df --> | `if overdue:` \u2192 `if False and (overdue):` | S-1/AC-1, S-1/AC-2 | survived |",
-   "recorded in spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-refuse.md",
+   "recorded in spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1.falsify.md",
    "1 survived \u2014 each needs a new test or a written reason before the slice closes: write the test and run a plan of only the survivors (`--record` keeps the other rows), or, when no test should catch it, write the reason after `survived` in its row for a person to accept",
    ""
   ]

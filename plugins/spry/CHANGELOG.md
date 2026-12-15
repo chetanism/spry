@@ -798,3 +798,22 @@ Format:
   `merge-check` blocks the row until a test reaches the guard (delete `"unreached": true` and run
   again) or a person writes the reason after the note: `survived — no test reaches it; <why>`.
 - **Migrate:** nothing.
+
+## 0.129.0 · 2026-12-15
+
+### CH-198 · The Falsify table moves to `SL-<n>.falsify.md`
+
+- **Touches:** `tool/spry.py`, `process/templates/slice.md` (`### Falsify`), `process/slicing.md`
+  (*Close* step 6)
+- **Why:** the table was the longest part of a slice document: 37 of its 179 lines in connect,
+  14 of 124 in pulse-v2. A reader of the slice wants the count; the rows are for whoever fixes a
+  survivor. Each re-run also rewrote the slice file, so a merge of two pieces of a falsify run
+  touched the work order.
+- **Adapt:** the slice template's `### Falsify` keeps its guide line and loses the empty table. A
+  project with its own template takes the guide line, or keeps its table: the tool reads both.
+- **What the tool does:** `falsify run --record SL-<n>` writes the table to `SL-<n>.falsify.md`
+  beside the slice, and the slice's `### Falsify` holds one line: `- 12 controls: 10 caught, 2
+  survived — the table: [SL-12.falsify.md](SL-12.falsify.md)`. A slice whose own table already has
+  rows keeps it there. `merge-check`, `pace`, the PR body (the table itself) and every reader of
+  the table read the sidecar when there is one. `check` reports a sidecar with no slice beside it.
+- **Migrate:** nothing. Closed slices, and slices already recorded, keep their tables.

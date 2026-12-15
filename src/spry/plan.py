@@ -1129,6 +1129,10 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
         raise SystemExit(f"{project.rel(item.doc)} has no `## Work order` section")
     body = re.sub(r"<!-- guide:.*?-->\n?", "", "\n".join(lines[start:]), flags=re.S)
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    if falsify_text(item) is not item.text:   # CH-198: the table from its sidecar, where the slice holds a count
+        table = "\n".join(l for _i, l in section_lines(falsify_text(item), "Falsify") if l.startswith("|"))
+        body = re.sub(r"^### Falsify[ \t]*\n.*?(?=^#{2,3} |\Z)", lambda _m: f"### Falsify\n\n{table}\n\n", body,
+                      flags=re.S | re.M).strip()
     parent = f" · {item.parent.label}" if item.parent else ""
     head = f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n"
     whole = f"{head}{reviewer_page(project, item, base)}{body}\n"
@@ -1136,7 +1140,7 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     if len(whole.encode("utf-8")) <= PR_BODY_MAX or not rows:
         return whole
     note = (f"### Falsify\n\n- {len(rows)} rows, left out of a body too long to hold them: the counts are under "
-            f"*For the reviewer*, the table in `{project.rel(item.doc)}`\n\n")
+            f"*For the reviewer*, the table in `{project.rel(falsify_sidecar(item) if falsify_text(item) is not item.text else item.doc)}`\n\n")
     body = re.sub(r"^### Falsify[ \t]*\n.*?(?=^#{2,3} |\Z)", lambda _m: note, body, flags=re.S | re.M).strip()
     return f"{head}{reviewer_page(project, item, base, fold=True)}{body}\n"
 
