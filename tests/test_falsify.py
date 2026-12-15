@@ -1383,6 +1383,23 @@ class Falsify(unittest.TestCase):
             text = handle.read()
         self.assertNotIn("pending", text)
         self.assertIn("| survived — survived at sl-1 too |", text)
+        # CH-199: a guard no test noticed before the branch either is listed once, and never drafted again
+        self.assertIn("listed 1 guard that survived on the main branch too in spry/baseline.json", out.getvalue())
+        p = spry.Project(self.root)
+        self.assertEqual([(v["file"], v["line"], v["slice"]) for v in spry.survivors_on_main(p).values()],
+                         [("src/loans.py", "if overdue:", "SL-1")])
+        lines = spry.merge_check(p, "SL-1", "sl-1")
+        self.assertTrue(any(s == "ok" and "a gap older than this slice" in x for s, x in lines), lines)
+        notes = []
+        plan = spry.falsify_suggest(p, "SL-1", "main", notes=notes)
+        self.assertNotIn("    if overdue:", [e["find"] for e in plan])
+        self.assertIn("    if count >= 3:", [e["find"] for e in plan])
+        self.assertTrue(any("1 guard already survives on the main branch" in n for n in notes), notes)
+        self.write({"src/loans.py": LOANS_AFTER.replace("    if overdue:\n        return \"overdue\"\n", "")})
+        self.assertEqual(spry.keep_survivors(p, "SL-2", [({"file": "src/loans.py", "find": "    if count >= 3:"}, "survived",
+                                                          "survived at main too")]), 1)
+        self.assertEqual([v["line"] for v in spry.survivors_on_main(p).values()], ["if count >= 3:"],
+                         "a listed guard whose line is gone is dropped")
 
     def test_a_stopped_run_records_the_controls_that_finished(self):
         """CH-145: Ctrl-C or SIGTERM mid-run records what finished, serial or in worktrees; a survivor

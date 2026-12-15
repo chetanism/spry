@@ -112,6 +112,9 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("block", f"falsify: `{control}` is not finished — {reason}"))
         elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):
             out.append(("ok", f"falsify: `{control}` — {reason}"))
+        elif re.fullmatch(r"survived\s*—\s*survived at \S+ too", result.strip()):
+            # CH-199: no test noticed it before this branch either — not this slice's to prove; listed for a test later
+            out.append(("ok", f"falsify: `{control}` — {reason}: a gap older than this slice, listed in spry/baseline.json"))
         elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):
             out.append(("block", f"falsify: `{control}` survived — {reason}; put back what noticed it"))
         elif result.lower() == "survived":

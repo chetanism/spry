@@ -61,20 +61,20 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
      `beforeAll` or fixture would do, and none reads what another wrote;
    - **one test, several criteria** — the same setup and action, citing different criteria;
    - **proved below** — retests a criterion a lower layer proves, asserting nothing of its own layer.
-   Not a candidate: many tests citing one criterion but checking different behaviour — that is
-   coverage. Say how many such were seen.
+   Not a candidate: tests citing one criterion that check different behaviour — coverage; say how many.
 3. **What a merge keeps:** every criterion ID, in the name; every assertion, or one equal or
    stronger; the same files — within one, or into one that already exists, so the code before can
    be compared. A merge that needs a weaker assertion is not offered.
 4. **Report** (chat rules): per group — the file, tests → 1, its kind, lines saved, seconds saved
    when JUnit says, and its proof's cost (`spry.py falsify estimate --tests <file>::<test>…`). Over
    `tidy.falsify_cap`, as the estimate says: a `tidy: split` of the file first, the merges waiting on
-   it — never an approval to go over — or smaller groups. Then totals. `ASK` all · named · none.
+   it — never an approval to go over — or smaller groups. Then totals, and the scope's guards
+   `spry/baseline.json` lists (no test noticed them on main): a test each. `ASK` all · named · none.
 5. **On a yes:** `/spry:task` with the groups as its steps, `tidy: tests`, built as any slice. At
    close, `falsify suggest <SL> --whole` — the guards the changed tests reached (`falsify.coverage`),
    else all in the code they import — then `falsify run <plan> --before origin/<main> --record <SL>`:
    each survivor again on the code and tests before the branch. `survived — caught at …`: a merge
-   lost what noticed it; `merge-check` blocks. `survived at … too`: a follow-up test's.
+   lost what noticed it; `merge-check` blocks. `survived at … too`: listed in `spry/baseline.json`.
 
 Never: edit a test here; offer a merge that drops an ID or an assertion; call lines saved coverage
 kept — only falsify says that.

@@ -8508,6 +8508,54 @@ def whole_reached(project: Project, fork: str, touched: dict, notes: list | None
 UNREACHED = "no test reaches it"
 
 
+SURVIVED_THERE_TOO = re.compile(r"survived at \S+ too")
+
+
+def survivors_on_main(project: Project) -> dict:
+    """CH-199: `spry/baseline.json`'s `survivors` — {control key: {file, line, slice}}: guards that survived on
+    the main branch too, so no test noticed them before any slice. They are not drafted again."""
+    try:
+        data = json.loads(read(os.path.join(project.spry, "baseline.json")))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return {}
+    found = data.get("survivors") if isinstance(data, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
+def keep_survivors(project: Project, slice_id: str, results: list) -> int:
+    """List in `spry/baseline.json` each control `results` found surviving where the branch began too
+    (`survived at <ref> too`), and drop entries whose line is gone from its file. One entry a line, sorted by key,
+    so two slices that each add one rarely touch the same lines. Returns how many it added."""
+    new = {control_key(e["file"], e["find"]): {"file": e["file"], "line": " ".join(e["find"].split()), "slice": slice_id}
+           for e, r, n in results
+           if r == "survived" and e.get("file") and e.get("find") and SURVIVED_THERE_TOO.fullmatch((n or "").strip())}
+    path = os.path.join(project.spry, "baseline.json")
+    try:
+        data = json.loads(read(path))
+        data = data if isinstance(data, dict) else {}
+    except (OSError, ValueError, UnicodeDecodeError):
+        data = {}
+    known = survivors_on_main(project)
+    added = len(set(new) - set(known))
+    if not added:
+        return 0
+    lines_of: dict = {}
+    for key, entry in list(known.items()):
+        source = entry.get("file") if isinstance(entry, dict) else None
+        if source not in lines_of:
+            try:
+                lines_of[source] = {unspaced(l) for l in read(os.path.join(project.root, source)).split("\n")} if source else set()
+            except (OSError, UnicodeDecodeError):
+                lines_of[source] = set()
+        if unspaced(entry.get("line", "") if isinstance(entry, dict) else "") not in lines_of[source]:
+            del known[key]   # its line is gone: nothing left to test
+    known.update(new)
+    rest = [f" {json.dumps(k)}: {json.dumps(v, sort_keys=True)}" for k, v in data.items() if k != "survivors"]
+    body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(known[k], sort_keys=True)}" for k in sorted(known))
+    write(path, "{\n" + "".join(r + ",\n" for r in rest) + ' "survivors": {\n' + body + "\n }\n}\n")
+    return added
+
+
 def mark_unreached(project: Project, plan: list, notes: list | None = None) -> None:
     """CH-197: with `falsify.coverage` set, the tests that could notice the drafted guards run once, with
     coverage, at HEAD; a guard none of them ran is marked `unreached`, and `run` records it `survived — no
@@ -8647,9 +8695,16 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
             notes.append(f"{unnamed} control{'s' if unnamed != 1 else ''} with `files: []`: no test citing `expect` names the "
                          "source file, so the run reports `survived` without running — write a test that does, or remove "
                          "`files` to run them all")
+    known = survivors_on_main(project)
+    on_main = [e for e in plan if known and e.get("file") and e.get("find") and control_key(e["file"], e["find"]) in known]
+    if on_main:
+        plan = [e for e in plan if e not in on_main]
+        if notes is not None:
+            notes.append(f"{len(on_main)} guard{'s' if len(on_main) != 1 else ''} already survive{'s' if len(on_main) == 1 else ''} "
+                         f"on the main branch, listed in spry/baseline.json — not drafted; test-review offers each a test")
     if plan and not whole and coverage_config(project) is not None:
         mark_unreached(project, plan, notes)
-    if plan or not fallback:
+    if plan or not fallback or on_main:
         return plan
     for path, source in added:
         if len(plan) == FALLBACK_CONTROLS:
@@ -8812,6 +8867,10 @@ def cmd_falsify(project, args) -> int:
             try:
                 doc, kept = record_falsify(Project(project.root), args.record, rows, replace=args.replace)
                 print("recorded in " + project.rel(doc))
+                listed = keep_survivors(Project(project.root), args.record, results)
+                if listed:
+                    print(f"listed {listed} guard{'s' if listed != 1 else ''} that survived on the main branch too in "
+                          "spry/baseline.json — not drafted again; test-review offers each a test")
                 if kept:
                     print(f"kept {kept} row{'s' if kept != 1 else ''} this run did not touch — "
                           "a control whose line has changed since keeps its old row: `--replace` with the whole plan drops it")
@@ -12741,6 +12800,9 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("block", f"falsify: `{control}` is not finished — {reason}"))
         elif result.startswith("survived") and NOTHING_LOST_ROW.search(result):
             out.append(("ok", f"falsify: `{control}` — {reason}"))
+        elif re.fullmatch(r"survived\s*—\s*survived at \S+ too", result.strip()):
+            # CH-199: no test noticed it before this branch either — not this slice's to prove; listed for a test later
+            out.append(("ok", f"falsify: `{control}` — {reason}: a gap older than this slice, listed in spry/baseline.json"))
         elif re.match(r"survived\s*(—|--|-|:)\s*caught at\b", result.lower()):
             out.append(("block", f"falsify: `{control}` survived — {reason}; put back what noticed it"))
         elif result.lower() == "survived":

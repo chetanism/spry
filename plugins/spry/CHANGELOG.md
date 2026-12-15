@@ -817,3 +817,21 @@ Format:
   rows keeps it there. `merge-check`, `pace`, the PR body (the table itself) and every reader of
   the table read the sidecar when there is one. `check` reports a sidecar with no slice beside it.
 - **Migrate:** nothing. Closed slices, and slices already recorded, keep their tables.
+
+### CH-199 · Guards that survive on the main branch are listed once and not drafted again
+
+- **Touches:** `tool/spry.py`, `process/testing.md` (*Test review* steps 2, 4 and 5), `spry/baseline.json`
+  (new, written by the tool)
+- **Why:** a survivor that also survives where the branch began (`survived at origin/dev too`) is a
+  gap older than the slice: no test noticed it before either. The pilots had 275 such rows in
+  connect, each accepted by hand at a merge, and the same guards were drafted and run again whenever
+  a later slice touched their lines. 746 rows in connect and 1,017 in pulse-v2 name untested
+  guards, and pulse-v2 treats each as a follow-up test's.
+- **Adapt:** nothing. The file is written by `falsify run --record`, and committed with the slice.
+- **What the tool does:** `falsify run --record SL-<n>` lists each `survived at <ref> too` control in
+  `spry/baseline.json` under `survivors`, keyed by file and line, with the slice that found it. It
+  drops entries whose line has left its file. One entry a line, sorted by key, so two slices rarely
+  touch the same lines. `falsify suggest` leaves listed guards out of the draft and says how many.
+  `merge-check` passes the row as a gap older than the slice, instead of asking a person to accept
+  it. *Test review* offers a test for each listed guard in its scope.
+- **Migrate:** nothing. Rows already accepted stay as they are.
