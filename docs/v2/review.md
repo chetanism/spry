@@ -1985,6 +1985,41 @@ project. What the pilots set when they take it:
     connect).
 - **Next:** 5q, the quick shape (proposals/quick-start.md); affected tests' C after its re-measure.
 
+### Release 5q (0.132.0), quick: shape, as built
+
+One release on 2026-12-15, #144. No slice wait, and nothing for the pilots to set: `/spry:new` is
+for a new project. Its measures (time from idea to an approved spec, asks in the interview, findings
+in the one spec review) are in each shaped project's spec commit, as the trailer `Shaped: <minutes>
+min, <asks> asks, <findings> review findings, <applied> applied`; stories reshaped when sliced are
+read later from the story files' history. Judge it on the first apps shaped with it.
+
+| Entry | What |
+|---|---|
+| CH-207 | offered: `/spry:new "<idea>"`, the skill `new` and `process/quick.md` (61 lines) — set up as `init` §0 does, asking only for the stack (`ci.mode: off`, `mint: local`, no epics); one interview: the idea, one milestone `v1`, features with rules, a convention page a module boundary, stories with `blocked_by`, `areas` and `critical`, out of scope; one conflict check, one review by one agent and one approval over the whole spec, which takes every item `ready`; `spry/README.md` written last, before the commit, so a stopped run resumes; then a GitHub remote offered and what `init` would have asked listed with its defaults. `check` refuses an `areas` name that is no convention page or folder while the story is not done, and a `critical` criterion the story lacks or has struck through; a dropped story is not checked |
+| CH-208 | offered: `setup.md` and `updating.md` write `spry.py --root . patch apply`; they wrote `patch apply --root .`, which the tool refuses |
+
+- **Changed from the plan:**
+  - **No `needs:` key.** A story's dependencies are its `blocked_by`, which already means "needs
+    another item first", is checked for circles and dropped targets, and is read by slicing, merge
+    and serve. 8q's build order and the parallel stage read `blocked_by`.
+  - **`areas` names convention pages by file name** (or a convention folder, once a page is split),
+    so convention pages take no new key. The template was already one page an area.
+  - **Conventions come before stories** in the interview: a story's `areas` names pages that must
+    exist, and the stop hook runs `check` at the end of every turn.
+  - **Security and performance are written as "none yet"** and the glossary from its template, since
+    `always_check` and the project README name them.
+- **Counts:** skills 33 → 34, process lines 1,984 → about 2,045. Principle 6's targets (27 skills,
+  under 1,900 lines) are met by 8b's add-ons and 8q, which names what it removes.
+- **Checked before shipping:** a shaping run by hand in an empty repository (vendor, no epics, a
+  feature, stories, a convention page, `check`, `index`); both pilots' `check` gives the same counts
+  as main's tool (connect 182, pulse-v2 561); neither uses the new keys.
+- **Review at close:** 0 Blockers, 7 Shoulds and 12 Nits; every Should and most Nits fixed, with
+  tests where code changed. The worst: `spry/README.md` was written before the approval, so a run
+  stopped at the ask could not resume; stories named convention pages before they were written; the
+  definition of `critical` differed between quick.md and DESIGN.md. It also found CH-208.
+- **Next:** the measure against plain Claude Code (row M, due once 5c is in); 6, claims and backlog;
+  8q, the quick build, after 8b; affected tests' C after its re-measure.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
