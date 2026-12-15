@@ -48,6 +48,11 @@ and spry checks you stick to it.</p>
   <dd>Knowledge files every conflict check reads, whatever the document — by default security,
   performance and the decisions index. <a href="config.html">Configuration</a>.</dd>
 
+  <dt>Areas</dt>
+  <dd>The convention pages a story is expected to touch, by file name, in its front-matter
+  (<code>areas: [catalog]</code>). Written by <code>/spry:new</code>; <code>check</code> refuses one that
+  is no page. <a href="../reference/skills.html#sprynew">/spry:new</a>.</dd>
+
   <dt>Audience</dt>
   <dd>How technical a document is, from 1 (no technical knowledge) to 10 (an engineer in this
   codebase). Every template declares one, and it sets the tone of the conversation while a skill works
@@ -141,6 +146,11 @@ and spry checks you stick to it.</p>
 
 <h2>D–F</h2>
 <dl class="terms">
+  <dt>Critical criterion</dt>
+  <dd>A criterion whose break loses data, money or access, named in its story's front-matter
+  (<code>critical: [AC-1]</code>). Proposed by the agent in <code>/spry:new</code> and confirmed by you.
+  <a href="../reference/skills.html#sprynew">/spry:new</a>.</dd>
+
   <dt>Decision</dt>
   <dd>A choice between options that someone will later ask about: context, the decision, the options
   rejected and why, consequences. One file each, <code>D-1</code>, <code>D-2</code> ….

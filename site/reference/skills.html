@@ -37,7 +37,7 @@ your project. This page lists all 33, grouped by when you reach for them.</p>
 <table>
   <thead><tr><th>Group</th><th>Skills</th></tr></thead>
   <tbody>
-    <tr><td>Set up</td><td><a href="#spryinit"><code>init</code></a>, <a href="#spryadopt"><code>adopt</code></a></td></tr>
+    <tr><td>Set up</td><td><a href="#spryinit"><code>init</code></a>, <a href="#sprynew"><code>new</code></a>, <a href="#spryadopt"><code>adopt</code></a></td></tr>
     <tr><td>Plan</td><td><a href="#sprymilestone"><code>milestone</code></a>, <a href="#spryepic"><code>epic</code></a>, <a href="#spryfeature"><code>feature</code></a>, <a href="#sprystory"><code>story</code></a>, <a href="#sprybug"><code>bug</code></a>, <a href="#sprytask"><code>task</code></a></td></tr>
     <tr><td>Build</td><td><a href="#spryslice"><code>slice</code></a>, <a href="#spryslice-open"><code>slice-open</code></a>, <a href="#spryslice-plan"><code>slice-plan</code></a>, <a href="#spryslice-build"><code>slice-build</code></a>, <a href="#spryslice-close"><code>slice-close</code></a>, <a href="#spryworktree"><code>worktree</code></a></td></tr>
     <tr><td>Review and merge</td><td><a href="#spryreview"><code>review</code></a>, <a href="#sprymerge"><code>merge</code></a></td></tr>
@@ -48,8 +48,8 @@ your project. This page lists all 33, grouped by when you reach for them.</p>
   </tbody>
 </table>
 
-<p>Fourteen skills only run when you type them — the agent never starts them on its own:
-<code>init</code>, <code>adopt</code>, <code>update</code>, <code>contribute</code> and
+<p>Fifteen skills only run when you type them — the agent never starts them on its own:
+<code>init</code>, <code>new</code>, <code>adopt</code>, <code>update</code>, <code>contribute</code> and
 <code>prelaunch</code>, which set up, change the whole project or send something out; and
 <code>pace</code>, <code>tidy</code>, <code>test-review</code>,
 <code>memory-check</code>, <code>work-report</code>, <code>explore</code>,
@@ -72,6 +72,26 @@ services, stack and tests, and the words you use — then writes everything a pr
   <li><strong>Writes:</strong> <code>spry/spry.config.json</code>, the roadmap and first milestones, knowledge files (glossary, security, performance, constraints, external services), the backlog, coverage and done pages, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, a CI workflow, <code>CODEOWNERS</code> for a team, and <code>spry/README.md</code> last.</li>
   <li><strong>Stops part-way?</strong> Run it again; it resumes from the first topic with no answer.</li>
   <li><strong>Guide:</strong> <a href="../guides/new-project.html">Set up a new project</a>.</li>
+</ul>
+
+<h3 id="sprynew">/spry:new</h3>
+<p>Shapes a new app from an idea in one interview, so it can be built straight away. It sets spry up
+as <code>init</code> does, asking only for the stack, then writes the idea, one milestone
+(<code>v1</code>), its features with their rules, the stories under each with criteria a person can
+check, and a convention page for each part of the code. The whole spec gets one conflict check, one
+review by a new agent and one yes from you, which makes every story ready to slice.</p>
+<ul>
+  <li><strong>When:</strong> once, for a small new app that may grow — a weekend, internal or
+  prototype app. For spry's full set-up interview, use <code>init</code>; for existing code, <code>adopt</code>.</li>
+  <li><strong>Arguments:</strong> the idea, in a line or two.</li>
+  <li><strong>Audience:</strong> 3.</li>
+  <li><strong>Writes:</strong> what <code>init</code> writes, without a CI workflow, <code>CODEOWNERS</code>
+  or issue forms; the milestone, features and stories, each story's <code>blocked_by</code>,
+  <code>areas</code> (the convention pages it touches) and <code>critical</code> (the criteria whose
+  break loses data, money or access); one commit with how long shaping took.</li>
+  <li><strong>Afterwards:</strong> it lists what <code>init</code> would have asked — team, ID
+  prefixes, security, performance, CI — with the default it took, and names the first story to slice.
+  From there it is a normal spry project.</li>
 </ul>
 
 <h3 id="spryadopt">/spry:adopt</h3>
