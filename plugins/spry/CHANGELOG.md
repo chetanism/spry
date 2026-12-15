@@ -832,6 +832,7 @@ Format:
   `spry/baseline.json` under `survivors`, keyed by file and line, with the slice that found it. It
   drops entries whose line has left its file. One entry a line, sorted by key, so two slices rarely
   touch the same lines. `falsify suggest` leaves listed guards out of the draft and says how many.
-  `merge-check` passes the row as a gap older than the slice, instead of asking a person to accept
-  it. *Test review* offers a test for each listed guard in its scope.
+  `merge-check` passes the row as a gap older than the slice, when its key is listed, instead of
+  asking a person to accept it. A listed guard a later run catches leaves the list. *Test review*
+  offers a test for each listed guard in its scope, and its `--whole` draft keeps them, to prove it.
 - **Migrate:** nothing. Rows already accepted stay as they are.

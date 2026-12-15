@@ -272,7 +272,7 @@ def folded_falsify(rows: list) -> list:
         out.append(f"  - {len(results) - len(judge)} survived on the base branch too: this branch lost nothing there")
     out += [f"  - `{control}` — {result}" for control, result in judge[:FOLDED_ROWS_MAX]]
     if len(judge) > FOLDED_ROWS_MAX:
-        out.append(f"  - and {len(judge) - FOLDED_ROWS_MAX} more not caught, in the slice file")
+        out.append(f"  - and {len(judge) - FOLDED_ROWS_MAX} more not caught, in the slice's Falsify table")
     return out
 
 

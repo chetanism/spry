@@ -1131,8 +1131,9 @@ def pr_body(project: Project, slice_id: str, base: str | None = None) -> str:
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
     if falsify_text(item) is not item.text:   # CH-198: the table from its sidecar, where the slice holds a count
         table = "\n".join(l for _i, l in section_lines(falsify_text(item), "Falsify") if l.startswith("|"))
-        body = re.sub(r"^### Falsify[ \t]*\n.*?(?=^#{2,3} |\Z)", lambda _m: f"### Falsify\n\n{table}\n\n", body,
-                      flags=re.S | re.M).strip()
+        body = re.sub(r"^(### Falsify[ \t]*\n.*?)(?=^#{2,3} |\Z)",
+                      lambda m: re.sub(r"^- .*\]\(" + re.escape(os.path.basename(falsify_sidecar(item))) + r"\)[ \t]*$\n?", "",
+                                       m.group(1), flags=re.M).rstrip() + f"\n\n{table}\n\n", body, flags=re.S | re.M).strip()
     parent = f" · {item.parent.label}" if item.parent else ""
     head = f"**{item.label}**{parent} — `{project.rel(item.doc)}`\n\n"
     whole = f"{head}{reviewer_page(project, item, base)}{body}\n"
