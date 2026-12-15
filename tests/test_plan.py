@@ -951,10 +951,17 @@ class Patterns(Base):
     def test_a_cited_pattern_must_exist(self):
         cited = slice_("SL-1", plan="- `src/loans/lend.ts` — `lend()`; built on `openLoans`, P-1\n")
         t = self.tree(**{f"{S}/SL-1-a.md": cited, "src/loans/lend.ts": "x\n"})
-        self.assertProblem(t.problems(), "names P-1, which is not a pattern")
+        self.assertEqual(t.problems(), [], "a project with no patterns cites none: P-1 may be anything there")
         t = self.tree(**{f"{S}/SL-1-a.md": cited, "src/loans/lend.ts": "x\n", self.PAT: self.pattern()})
         self.assertEqual(t.problems(), [])
         self.assertEqual(spry.patterns_cited(t.project(), cited), ["P-1"])
+        curve = slice_("SL-1", plan="- ECDSA P-256 with SHA-256, keys as `P-384`; built on P-1\n")
+        t = self.tree(**{f"{S}/SL-1-a.md": curve, "src/loans/lend.ts": "x\n", self.PAT: self.pattern()})
+        self.assertEqual(t.problems(), [], "a number past the newest pattern, or in a code span, is not a citation")
+        gone = slice_("SL-1", plan="- built on P-1\n")
+        t = self.tree(**{f"{S}/SL-1-a.md": gone, "src/loans/lend.ts": "x\n",
+                         "spry/knowledge/patterns/P-2-x.md": self.pattern("P-2")})
+        self.assertProblem(t.problems(), "names P-1, which is not a pattern")
 
     def test_a_pattern_needs_its_exemplar_and_stays_short(self):
         t = self.tree(**{self.PAT: self.pattern(exemplar="src/gone.ts")})
@@ -969,7 +976,7 @@ class Patterns(Base):
 
     def test_a_page_that_names_no_files_or_files_that_are_gone_is_warned(self):
         t = self.tree(**{"spry/knowledge/conventions/domain.md": self.convention(applies=None),
-                         "spry/knowledge/conventions/api/web.md": self.convention(applies="[src/web/**, src/a.test.ts]"),
+                         "spry/knowledge/conventions/api/web.md": self.convention(applies='[src/web/**, "src/a.test.ts"]'),
                          "spry/knowledge/conventions/INDEX.md": "---\ntitle: Conventions\naudience: 6\n---\n# C\n"})
         git_repo(t.root)
         found = self.all_problems(t)

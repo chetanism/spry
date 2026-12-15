@@ -3056,7 +3056,7 @@ def applies_to(fm: dict):
     """The globs a page names in `applies_to`, or None when it names none — the template's `<glob>`
     is none."""
     value = fm.get("applies_to")
-    globs = [g.strip() for g in (value if isinstance(value, list) else [value] if isinstance(value, str) else [])]
+    globs = [g.strip().strip("\"'") for g in (value if isinstance(value, list) else [value] if isinstance(value, str) else [])]
     globs = [g for g in globs if g and "<" not in g]
     return globs or None
 
@@ -3105,13 +3105,21 @@ def guide_checks(project: Project):
             project.problem(path, start + 1, f"{len(body)} lines — a pattern is at most {PATTERN_LINES}: when it "
                                              f"applies, the exemplar, the test shape, the guards; the rest is a "
                                              f"convention's", "warning")
-    cited = re.compile(r"(?<![\w/-])" + re.escape(project.ids["pattern"]) + r"-\d+\b")
     for item in project.items.values():
         for n, line in enumerate(item.text.split("\n")[item.body_start:], item.body_start + 1):
-            for ident in cited.findall(line):
+            for ident in pattern_refs(project, line):
                 if ident not in project.patterns:
                     project.problem(item.doc, n, f"names {ident}, which is not a pattern in "
                                                  f"spry/knowledge/{FILED_IDS['pattern']}/")
+
+
+def pattern_refs(project: Project, line: str) -> list:
+    """The P-n a line cites: outside code spans, and no higher than the newest pattern's number — so
+    `ECDSA P-256` is a curve, not a pattern, and a project with no patterns cites none."""
+    top = max((int(p.rsplit("-", 1)[1]) for p in project.patterns), default=0)
+    text = re.sub(r"`[^`]*`", "", line)
+    found = re.findall(r"(?<![\w/-])" + re.escape(project.ids["pattern"]) + r"-(\d+)\b", text)
+    return [f"{project.ids['pattern']}-{m}" for m in found if int(m) <= top]
 
 
 def strip_comments(lines: list) -> list:
@@ -17327,8 +17335,8 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
 
 def patterns_cited(project: Project, text: str) -> list:
     """The P-n IDs a work order names that are patterns of the project, in order (CH-204)."""
-    cited = re.findall(r"(?<![\w/-])(" + re.escape(project.ids["pattern"]) + r"-\d+)\b", text)
-    return sorted({p for p in cited if p in project.patterns}, key=natural_key)
+    cited = {p for line in text.split("\n") for p in pattern_refs(project, line)}
+    return sorted((p for p in cited if p in project.patterns), key=natural_key)
 
 
 def pace_patterns(project: Project, chosen: list) -> list:

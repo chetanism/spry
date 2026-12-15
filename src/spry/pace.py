@@ -1347,8 +1347,8 @@ def pace_measures(s: dict, weights: dict | None = None) -> dict:
 
 def patterns_cited(project: Project, text: str) -> list:
     """The P-n IDs a work order names that are patterns of the project, in order (CH-204)."""
-    cited = re.findall(r"(?<![\w/-])(" + re.escape(project.ids["pattern"]) + r"-\d+)\b", text)
-    return sorted({p for p in cited if p in project.patterns}, key=natural_key)
+    cited = {p for line in text.split("\n") for p in pattern_refs(project, line)}
+    return sorted((p for p in cited if p in project.patterns), key=natural_key)
 
 
 def pace_patterns(project: Project, chosen: list) -> list:
