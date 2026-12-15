@@ -1097,6 +1097,22 @@ class ShapedKeys(Base):
                              item("F-1", extra="critical: [AC-1]\n")})
         self.assertProblem(t.problems(), "`critical` names a story's acceptance criteria, and F-1 is a feature")
 
+    def test_critical_names_the_criterion_alone_and_must_be_a_list(self):
+        t = self.tree(**{self.S2: self.story2("critical: [S-2/AC-1]\n")})
+        self.assertProblem(t.problems(), "`critical` names S-2/AC-1 — name the story's own criterion as `AC-n`")
+        t = self.tree(**{self.S2: self.story2("critical: AC-1\n")})
+        self.assertProblem(t.problems(), "`critical` must be a list")
+
+    def test_a_dropped_story_is_not_checked(self):
+        t = self.tree(**{self.S2: self.story2("areas: [nowhere]\ncritical: [AC-9]\n").replace("state: ready", "state: dropped")})
+        self.assertEqual([p for p in t.problems() if "`areas`" in p or "`critical`" in p], [])
+
+    def test_a_convention_split_into_a_folder_keeps_its_name(self):
+        t = self.tree(**{self.S2: self.story2("areas: [catalog]\n"),
+                         "spry__knowledge__conventions__catalog__INDEX.md": "# Catalog\n",
+                         "spry__knowledge__conventions__catalog__loans.md": self.PAGE})
+        self.assertEqual([p for p in t.problems() if "`areas`" in p], [])
+
     def test_a_spec_with_good_keys_is_clean(self):
         t = self.tree(**{self.S2: self.story2("blocked_by: [S-1]\nareas: [catalog]\ncritical: [AC-1]\n"),
                          "spry__knowledge__conventions__catalog.md": self.PAGE})
