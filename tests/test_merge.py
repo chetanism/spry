@@ -3,8 +3,9 @@ from common import *  # noqa: F401,F403
 
 
 class Merge(Base):
-    def closed_slice(self, falsify_rows, covers="[AC-1]"):
+    def closed_slice(self, falsify_rows, covers="[AC-1]", design=True):
         text = slice_("SL-1", covers=covers).replace("### Plan", "### Summary\n\n- Lends a book.\n\n### Plan")
+        text += "\n### Design review\n\n- 0 Blocker, 1 Should — 0 asked\n" if design else ""
         return text + "\n## Close summary\n\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n" + falsify_rows
 
     def check(self, rows, **files):
@@ -28,20 +29,16 @@ class Merge(Base):
     def test_no_falsify_results_blocks(self):
         self.assertIn("no falsify results", " ".join(self.blocks(self.check(""))))
 
-    def design(self, section, on=True):
+    def design(self, section):
         """merge-check's design-review lines for a slice whose work order ends with `section`."""
-        text = self.closed_slice("| g | m | S-1/AC-1 | caught |\n").replace("\n## Close summary", section + "\n## Close summary")
-        config = {**CONFIG, "slices": {"design_review": True}} if on else CONFIG
-        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): text, "spry__spry.config.json": json.dumps(config)})
+        text = self.closed_slice("| g | m | S-1/AC-1 | caught |\n", design=False).replace("\n## Close summary", section + "\n## Close summary")
+        t = self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): text, "spry__spry.config.json": json.dumps(CONFIG)})
         lines = spry.merge_check(t.project(), "SL-1")
         self.assertEqual(self.blocks(lines), [], "a design review never blocks")
         return [(status, said) for status, said in lines if said.startswith("design review")]
 
-    def test_without_the_switch_a_design_review_is_not_looked_for(self):
-        self.assertEqual(self.design("", on=False), [])
-        self.assertEqual(self.design("\n### Design review\n\n- 1 Blocker, 0 Should — 0 asked\n", on=False), [])
-
-    def test_with_the_switch_a_work_order_nobody_reviewed_warns(self):
+    def test_a_work_order_nobody_reviewed_warns(self):
+        """CH-190: the design review always runs, with no switch to turn it on."""
         (status, said), = self.design("")
         self.assertEqual(status, "warn")
         self.assertIn("none recorded", said)
@@ -59,9 +56,11 @@ class Merge(Base):
         self.assertEqual(status, "warn")
         self.assertIn("2 went unasked", said)
 
-    def test_design_review_is_true_or_false(self):
-        t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "slices": {"design_review": "yes"}})})
-        self.assertProblem(t.problems(), "`slices.design_review` is `yes`")
+    def test_the_design_review_switch_is_gone(self):
+        t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "slices": {"design_review": True}})})
+        problems = [str(p) for p in spry.check(t.project())]
+        self.assertTrue(any("`slices.design_review` is gone" in p and "remove the key" in p for p in problems), problems)
+        self.assertFalse(any("not a spry setting" in p for p in problems), "a retired key is not an unknown one")
 
     def test_planning_review_and_slices_pick_are_gone(self):
         def warned(config):

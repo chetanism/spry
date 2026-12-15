@@ -206,8 +206,8 @@ def design_review_said(found: dict) -> str:
 
 
 def design_review_lines(project: Project, item: Item, base: str | None = None) -> list:
-    """With `slices.design_review` on, a work order nobody read before the code is a warning, and so is
-    a Blocker that was not asked. Never a block: the review is a reading, and the merge is the person's.
+    """A work order nobody read before the code is a warning (CH-190: the design review always runs),
+    and so is a Blocker that was not asked. Never a block: the review is a reading, and the merge is the person's.
     A light slice (level 0) is not read before the code; one that outgrew light with no design review
     is a warning whatever the config says."""
     found = design_review(item.text)
@@ -217,10 +217,8 @@ def design_review_lines(project: Project, item: Item, base: str | None = None) -
         return [("ok", f"design review: not asked — light (level 0): {why}") if fits else
                 ("warn", f"design review: none — planned light (level 0), and it is not: {why}. Nobody read its "
                          "design before the code; the review at close is in full and reads the design too")]
-    if not (project.config.get("slices") or {}).get("design_review"):
-        return []
     if found is None:
-        return [("warn", "design review: none recorded — `slices.design_review` is on and the work order has no "
+        return [("warn", "design review: none recorded — the work order has no "
                          "`### Design review` with `<n> Blocker, <n> Should — <n> asked` (slicing.md *Open* step 4); "
                          "the plan was built unread")]
     if found["asked"] < found["blockers"]:

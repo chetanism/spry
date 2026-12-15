@@ -659,3 +659,18 @@ Format:
 - **What the tool does:** `merge-ready` lists the choices before its `ready — ask` line, one a line,
   wrapped lines joined, and the ask says it carries them. "None." lists nothing.
 - **Migrate:** nothing. A slice with no section shows no choices.
+
+### CH-190 · The design review always runs; `slices.design_review` is gone
+
+- **Touches:** `tool/spry.py`, `process/slicing.md` (*Open*, *Plan* step 4),
+  `process/templates/spry.config.json` (`slices.design_review` removed)
+- **Why:** both pilots turned it on, and it pays. In connect, all 57 answered design-review
+  Blockers changed the plan, each before any code. It is the one reading of a plan another session
+  builds from. Off by default, a new project never got it.
+- **Adapt:** nothing. `/spry:slice-open` reads the work order with a new agent, as `/spry:slice-plan`
+  always has; a light slice is still not read before the code.
+- **What the tool does:** `merge-check` warns when a slice that is not light has no
+  `### Design review`, whatever the config says; `check` warns that `slices.design_review` is gone
+  until it is removed.
+- **Migrate:** remove `design_review` from `slices` in `spry/spry.config.json`. With it off until
+  now, a slice planned before the update shows a `!` at its merge, for the person to accept.
