@@ -858,3 +858,15 @@ Format:
 - **What the tool does:** `brief --as slice-plan` and `--as slice-open` include *Test kinds*.
 - **Migrate:** nothing. Closed slices keep their sections; a slice already planned keeps its shape
   until it is opened, and is written in the new one from there.
+
+### CH-201 · `init` and `adopt` ask where shared code lives
+
+- **Touches:** `process/setup.md` (§2 topic i), `process/tidying.md` (§5)
+- **Why:** where a package keeps the code its parts share was recorded only at the first tidy, after
+  the copies it would have stopped were written; copy #2 is cheaper to stop than copy #53 to merge.
+  Neither pilot has the line: connect's repository layout names one shared package, pulse-v2 none.
+- **Adapt:** nothing. Topic i asks it, and `adopt` offers what its survey found.
+- **Migrate:** write `spry/knowledge/conventions/shared-code.md` (`/spry:record`) when no convention
+  says it: a line a package — where its helpers, types and test fixtures live — from what exists,
+  with `applies_to` naming the package's folders. The design review's search for a re-implemented
+  helper reads it.
