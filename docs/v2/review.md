@@ -1935,6 +1935,56 @@ nothing in config for 0.129.0. For 0.128.0 they list their ratchets: connect
 - **Next:** 5c, written once (the rest of the slice template's sections for new slices); affected
   tests' C after its re-measure.
 
+### Release 5c (0.130.0 and 0.131.0), written once, as built
+
+Two releases on 2026-12-15: #141 (0.130.0) and #142 (0.131.0), split so each could be reviewed
+whole. No slice wait. Its measures — document lines per 100 code lines, test lines per source line,
+knowledge lines read, and now patterns cited — are in `pace`; judge it after about 15 slices a
+project. What the pilots set when they take it:
+- **0.130.0:** `slices.steps.max_lines` to about 1,400 (connect, now 2,500) and 900 (pulse-v2, now
+  1,500), so the same share of slices is over the cap once tests are left out; and
+  `spry/knowledge/conventions/shared-code.md`, a line a package.
+- **0.131.0:** nothing in config. pulse-v2 gives `applies_to` to the 34 of its 43 convention pages
+  that lack it; until then `brief` lists them on every slice. connect has it on all 144.
+
+| Entry | What |
+|---|---|
+| CH-200 | offered: the lean work order — the template drops `### Covers`, `### Tests` and `### Follow-ups`; a step's bullet is a file's contract (names and shapes it adds, the code it builds on), a test file a file of its step with its criterion, layer and what it joins; the five test kinds move into slicing.md's *Test kinds*, which `brief` includes for a plan when present; the design review's sixth check searches each name the plan would define and the test kinds, a Should; follow-ups go under *What changed*; closed and planned slices keep their shape |
+| CH-201 | offered: `init` and `adopt` ask where each package keeps its shared code, written to `conventions/shared-code.md` |
+| CH-202 | offered: the size caps (`slices.steps.max_lines`, `step_lines`, `light.max_lines`) leave out `tests.match` files, and each size says so; `pace` dates its light/full split at the update, a table each side, and reads a test-only slice as no code |
+| CH-203 | offered: `tests.file_seconds` — `merge-check` warns on a test file the branch touched that ran past it (JUnit `file`, a path in `classname`, or pytest's dotted module); `tests --hold` holds the files already over it in `spry/baseline.json` (`slow_tests`), each warning again only a fifth past its held time |
+| CH-204 | offered: patterns — `spry/knowledge/patterns/P-<n>-<slug>.md`, minted like a decision (`ids.pattern`, `P`; `PAT` when a project already uses `P`), at most 15 lines with an `exemplar`; a step cites the `P-n` it follows; `check` refuses a cited pattern that does not exist in a slice not yet closed (a number past the newest pattern's, or a code span holding more than the ID, is not a citation), an exemplar that is gone, and two types sharing a prefix; `pace` counts patterns cited and names the ones none cites; the merge ask may offer one on its own line |
+| CH-205 | offered: `new test-map --title <package folder>` — `conventions/test-maps/<package>.md`, a row a layer: what it proves, its fixture, an example file; `applies_to` set to the package |
+| CH-206 | offered: `brief --as slice-plan / slice-open / slice-build` lists the convention pages, patterns and test maps whose `applies_to` matches the slice's files (before its steps: its parent's other slices' and `related` items' files) and every page naming none; `brief --guides` prints that list alone; *Plan* step 3 runs it once the steps name files; `check` warns on a page with no `applies_to` and a glob matching no tracked file (quoted globs and `{a,b}` read) |
+
+- **Changed from the plan:**
+  - **The light limit stays 300 lines** although code-only counting lets more slices be light
+    (connect 190 of 348 merged slices instead of 131; pulse-v2 283 of 398 instead of 214). CH-202's
+    *Adapt* says to lower it if that is too many; the user has not decided a new default.
+  - **No migration checks each glob:** `check` warns on a glob that matches no tracked file, every
+    run, in place of a one-off migration. Run over the pilots it found pulse-v2's quoted globs,
+    which matched nothing until quotes were read.
+  - **No migration writes the shared-code line:** CH-201's *Migrate* asks each project to write it
+    with `/spry:record`, from what exists.
+  - **Pace lists uncited patterns, not uncited conventions.** A convention is read by its files,
+    not cited, so "never cited" means nothing for one.
+  - **`brief --guides`** was added at review: the first slice of a story has no sibling files, so
+    its first brief lists only pages with no `applies_to`.
+- **Found by running the new checks over the pilots before shipping:** connect's "ECDSA P-256" read
+  as a citation of a missing pattern (6 errors), and pulse-v2's quoted globs. Both fixed; after the
+  fixes connect has no new errors or warnings, pulse-v2 34 warnings (pages with no `applies_to`).
+- **Review at close:**
+  - 0.130.0: 1 Blocker, 8 Shoulds and 11 Nits, all fixed. The Blocker: `brief` failed for a project
+    whose slicing.md has no *Test kinds*. Four Shoulds were rules lost while shortening slicing.md
+    to its 400 lines, all put back.
+  - 0.131.0: 1 Blocker, 8 Shoulds and 9 Nits; the Blocker, every Should and the Nits that held are
+    fixed with tests. The Blocker: the new default `P` would have dropped the plan folders of a
+    project already using `P` for another type. Also: a removed pattern would have failed `check` on
+    closed slices for good; two packages could share a test map file; `{ts,tsx}` globs never
+    matched; the glob check now looks only under each glob's literal prefix (under a second on
+    connect).
+- **Next:** 5q, the quick shape (proposals/quick-start.md); affected tests' C after its re-measure.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
