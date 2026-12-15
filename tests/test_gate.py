@@ -40,6 +40,17 @@ class ReviewCheck(unittest.TestCase):
         open_block = self.payload({"path": "story.md", "line": 2, "body": "```suggestion\nx\n"})
         self.assertIn("not closed", spry.review_check(open_block, self.DIFF)[0])
 
+    def test_a_nit_is_never_posted_inline(self):
+        """CH-191: Nits go in the body's one collapsed list; an inline comment that is one is refused."""
+        for body in ("Nit: a trailing space.", "**Nit** — trailing space", "[nit] spacing"):
+            found = spry.review_check(self.payload({"path": "story.md", "line": 21, "body": body}), self.DIFF)
+            self.assertEqual(len(found), 1, body)
+            self.assertIn("a Nit is not posted inline", found[0])
+        self.assertEqual(spry.review_check(self.payload({"path": "story.md", "line": 21, "body": "Nitrogen is named twice."}),
+                                           self.DIFF), [])
+        collapsed = {**self.payload(), "body": "One Should.\n\n<details><summary>2 Nits</summary>\n\n- story.md:2 — x\n</details>"}
+        self.assertEqual(spry.review_check(collapsed, self.DIFF), [])
+
     def test_your_own_pull_request_takes_only_a_comment(self):
         own = spry.review_check(self.payload(event="REQUEST_CHANGES"), self.DIFF, own=True)
         self.assertIn("use COMMENT", own[0])

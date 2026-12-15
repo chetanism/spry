@@ -915,6 +915,9 @@ def diff_lines(diff: str) -> dict:
     return files
 
 
+NIT_COMMENT = re.compile(r"^\W*nit\b", re.I)  # `Nit:`, `**Nit**`, `[Nit]` — CH-191
+
+
 def review_check(payload, diff: str, own: bool = False) -> list:
     """What GitHub would refuse, or a reader would trip on, in a review payload — before it is posted."""
     if not isinstance(payload, dict):
@@ -941,6 +944,9 @@ def review_check(payload, diff: str, own: bool = False) -> list:
         where = f"comment {n} ({path}:{line})"
         if not isinstance(c.get("body"), str) or not c["body"].strip():
             problems.append(f"{where}: empty body")
+        elif NIT_COMMENT.match(c["body"]):
+            problems.append(f"{where}: a Nit is not posted inline — it goes in the body's one collapsed list "
+                            "(reviewing.md §5), for the author to apply or ignore")
         if not isinstance(path, str) or type(line) is not int or type(start) is not int:
             problems.append(f"{where}: needs path, and line (and start_line) as numbers")
             continue

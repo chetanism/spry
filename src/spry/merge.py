@@ -155,21 +155,37 @@ def design_review(text: str) -> dict | None:
 
 
 CLOSE_REVIEW = re.compile(r"(\d+)\s+Blockers?\s*,\s*(\d+)\s+Shoulds?\s*(?:,\s*(\d+)\s+Nits?)?\s*(?:—|–|--|-)\s*(\d+)\s+fixed", re.I)
+# CH-191: Nits are collapsed, never asked about, so the count line keeps them apart from what was fixed:
+# `- 1 Blocker, 3 Should — 4 fixed · 6 Nit`. Before it, `fixed` counted Nits too.
+NITS_APART = re.compile(r"fixed\s*(?:·|;|,)\s*(\d+)\s+Nits?\b", re.I)
 
 
 def close_review(text: str) -> dict | None:
     """What a slice's `### Review` says: the findings that stood at the close, and how many were fixed.
     One count line per review, summed. None when the section or a count line is missing."""
-    found = [m for m in (CLOSE_REVIEW.search(line) for _i, line in section_lines(text, "Review") or []) if m]
-    if not found:
-        return None
-    return {"reviews": len(found), "blockers": sum(int(m.group(1)) for m in found),
-            "shoulds": sum(int(m.group(2)) for m in found), "nits": sum(int(m.group(3) or 0) for m in found),
-            "fixed": sum(int(m.group(4)) for m in found)}
+    out = {"reviews": 0, "blockers": 0, "shoulds": 0, "nits": 0, "fixed": 0, "rejected": 0}
+    for _i, line in section_lines(text, "Review") or []:
+        m = CLOSE_REVIEW.search(line)
+        if not m:
+            continue
+        apart = NITS_APART.search(line[m.end() - len("fixed"):])
+        b, s, fixed = int(m.group(1)), int(m.group(2)), int(m.group(4))
+        nits = int(apart.group(1)) if apart and m.group(3) is None else int(m.group(3) or 0)
+        out["reviews"] += 1
+        out["blockers"] += b
+        out["shoulds"] += s
+        out["nits"] += nits
+        out["fixed"] += fixed
+        # A Nit kept apart was never asked about, so leaving it is no rejection.
+        out["rejected"] += max(0, b + s - fixed) if apart and m.group(3) is None else max(0, b + s + nits - fixed)
+    return out if out["reviews"] else None
 
 
 def review_rejected(found: dict) -> int:
-    """Findings that stood at the close and were not fixed: the person turned them down."""
+    """Findings that stood at the close and were not fixed: the person turned them down. A summary
+    stored before CH-191 has no `rejected`: every finding then counted, Nits too."""
+    if "rejected" in found:
+        return found["rejected"]
     return max(0, found["blockers"] + found["shoulds"] + found["nits"] - found["fixed"])
 
 

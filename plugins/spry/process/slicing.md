@@ -267,9 +267,9 @@ that merges.
    to; never `--squash`, whose message would bury the step's trailer. The review reads no Falsify
    rows yet; `merge-check` and the merge's ask cover them. The close waits for the review's Ask 1; on
    *c* or *d* it goes on to *Falsify* with nothing fixed.
-   - **Record it** under `### Review` in the close summary: `- <n> Blocker, <n> Should, <n> Nit —
-     <n> fixed` — the findings that stood once verified, every reviewer counted together, and
-     how many were fixed. Another review after the fixes adds its own line.
+   - **Record it** under `### Review` in the close summary: `- <n> Blocker, <n> Should — <n> fixed ·
+     <n> Nit` — the findings that stood once verified, every reviewer counted together, how many
+     Blockers and Shoulds were fixed, and the Nits apart. A review after the fixes adds its own line.
      `spry pace` reads the counts; `merge-check` shows them.
 6. **Falsify** — prove the tests notice each safeguard the slice added. The tool says what each
    other case needs as it meets it — a control to write by hand, one no test names, a wide one,
