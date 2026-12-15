@@ -777,3 +777,20 @@ Format:
   removed clones. A baseline the branch creates is being set up, and passes, as does a
   `chore(spry): update` branch.
 - **Migrate:** nothing. With no `checks.baselines`, nothing is read.
+
+### CH-197 · Falsify by coverage: a guard no test reaches is recorded, never run
+
+- **Touches:** `tool/spry.py`, `process/slicing.md` (*Close* step 6)
+- **Why:** until now coverage picked guards only for a branch that changed only tests (`--whole`).
+  On every other slice, each drafted guard ran its tests to learn what one coverage run can tell:
+  that no test ever executes the line. Those guards are the gaps falsify exists to find. Falsify
+  took 14 seconds a control in both pilots, and connect's survivors became tests 15 times in 10,996
+  controls.
+- **Adapt:** nothing in config. Both pilots set `falsify.coverage`, or coverage on their runners,
+  already. A project without it drafts as before.
+- **What the tool does:** `falsify suggest` runs the test files that could notice the drafted guards
+  once, with coverage, in a scratch tree at HEAD. It marks each guard none of them ran
+  `"unreached": true`. `falsify run` records those rows `survived — no test reaches it` without
+  running anything; the rest run as before. A coverage run that fails, or reports no line reached,
+  marks nothing.
+- **Migrate:** nothing.

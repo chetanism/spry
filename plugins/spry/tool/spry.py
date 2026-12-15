@@ -5872,7 +5872,8 @@ def load_plan(project: Project, path: str) -> list:
             raise PlanError(f"{where}: no test cites {', '.join(entry['expect'])} — nothing could notice{hint}; "
                             "put the ID in a test's name, or name the test file that guards it")
         # `files: []` is the draft's word that no test citing `expect` names the source file: nothing is run
-        entry["_unnamed"] = entry.get("files") == []
+        # `unreached: true`: coverage saw no test run the line (CH-197), so removing it cannot be noticed
+        entry["_unnamed"] = entry.get("files") == [] or bool(entry.get("unreached"))
         chosen = [] if entry["_unnamed"] else entry.get("files") or cited
         stray = sorted(set(chosen) - set(cited))
         if stray:
@@ -6830,8 +6831,13 @@ def falsify_run(project: Project, plan_path: str, dry: bool = False, say=print, 
     table = runners(project)
     timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
     groups = group_files(project, [f for e in plan for f in e["_tests"]])
-    unnamed = {id(e): (e, "survived", f"no test names {source_name(e['file'])}") for e in whole if e["_unnamed"]}
+    unnamed = {id(e): (e, "survived", UNREACHED if e.get("unreached") else f"no test names {source_name(e['file'])}")
+               for e in whole if e["_unnamed"]}
     for entry, _result, note in unnamed.values():
+        if entry.get("unreached"):
+            say(f"not run: `{entry['control']}` — {note}: no test that could notice it ran the line; write one that "
+                "does, or accept the gap at the merge")
+            continue
         say(f"not run: `{entry['control']}` — {note} among those citing {', '.join(entry['expect'])}; "
             "write one that does, or remove `files` from the control to run them all")
     for entry in plan:
@@ -8437,6 +8443,41 @@ def whole_reached(project: Project, fork: str, touched: dict, notes: list | None
     return reached
 
 
+UNREACHED = "no test reaches it"
+
+
+def mark_unreached(project: Project, plan: list, notes: list | None = None) -> None:
+    """CH-197: with `falsify.coverage` set, the tests that could notice the drafted guards run once, with
+    coverage, at HEAD; a guard none of them ran is marked `unreached`, and `run` records it `survived — no
+    test reaches it` with nothing run — the gap falsify exists to find, found for the price of one run.
+    A coverage run that fails marks nothing: every guard is then run as before."""
+    tests = sorted({f for e in plan for f in e.get("files") or []})
+    if not tests:
+        return
+    say = (lambda line: notes.append(line)) if notes is not None else (lambda *_: None)
+    head = git(project.root, "rev-parse", "HEAD").stdout.strip()
+    try:
+        with heavy_lock(project, "falsify coverage", print):
+            with scratch_tree(project, head, say) as (tree, env):
+                reached, said = covered_lines(project, tree, {f: None for f in tests}, env)
+    except PlanError as e:
+        say(f"coverage: not used — {e}; every guard is drafted to run")
+        return
+    if not reached:
+        say("coverage: the run reported no line reached — every guard is drafted to run")
+        return
+    gaps = 0
+    for entry in plan:
+        if entry.get("files") and unspaced(entry["find"]) not in reached.get(entry["file"], ()):
+            entry["unreached"] = True
+            gaps += 1
+    say(f"coverage: {len(tests)} test file{'s' if len(tests) != 1 else ''} run once at {head[:9]}; {gaps} of {len(plan)} "
+        f"guard{'s' if len(plan) != 1 else ''} no test reached {'are' if gaps != 1 else 'is'} marked `unreached` — "
+        "recorded `survived — no test reaches it`, nothing run")
+    for line in said:
+        say(line)
+
+
 def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool = True, notes: list | None = None,
                     whole: bool = False) -> list:
     """A draft plan from the source lines this branch added: the lines that refuse, stop or decide.
@@ -8538,6 +8579,8 @@ def falsify_suggest(project: Project, slice_id: str, base: str, fallback: bool =
             notes.append(f"{unnamed} control{'s' if unnamed != 1 else ''} with `files: []`: no test citing `expect` names the "
                          "source file, so the run reports `survived` without running — write a test that does, or remove "
                          "`files` to run them all")
+    if plan and not whole and coverage_config(project) is not None:
+        mark_unreached(project, plan, notes)
     if plan or not fallback:
         return plan
     for path, source in added:
