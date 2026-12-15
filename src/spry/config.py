@@ -52,6 +52,7 @@ CONFIG = [
     ("tests.always", "list", [], "commands run after the tests whenever code changed"),
     ("tests.all", "text", "", "every test, in parallel where the runner allows"),
     ("tests.junit", "text", "", "where the runner writes JUnit XML"),
+    ("tests.file_seconds", "number", 0, "the run-time ceiling a test file; merge-check warns on a touched one over it; 0 is off"),
     ("tests.list", "text", "", "lists the tests in {files}, one per line"),
     ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
     ("ci", "object", None, "what CI runs"),

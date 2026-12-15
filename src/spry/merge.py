@@ -140,6 +140,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         out += required_controls(project, item, rows, base)
         out += criteria_and_code(project, item, base)
         out += loosened_lines(project, base)
+        out += slow_test_lines(project, base)
         if slice_steps(item.text):
             out += step_merge_lines(project, item, base)
     else:

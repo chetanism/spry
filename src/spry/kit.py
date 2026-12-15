@@ -529,10 +529,88 @@ def cmd_codeowners(project, args) -> int:
 command("codeowners", "write .github/CODEOWNERS from team.review", args_codeowners, cmd_codeowners)
 
 
+SLOW_GROWTH = 1.2   # a held test file warns again once it runs this much longer: run time moves with machine load
+
+
+def report_file_seconds(project: Project) -> dict:
+    """{test file, as the JUnit report names it: seconds} — the sum of its cases in the last report."""
+    out: dict = {}
+    for seconds, where, _name in junit_cases(project):
+        out[where] = out.get(where, 0) + seconds
+    return out
+
+
+def file_ceiling(project: Project) -> float:
+    value = project.config.get("tests", {}).get("file_seconds") or 0
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+
+def slow_tests_held(project: Project) -> dict:
+    """`spry/baseline.json`'s `slow_tests` — {test file: seconds}: the files already over
+    `tests.file_seconds` when it was set, each held at its time then."""
+    found = read_baseline(project).get("slow_tests")
+    return {k: v for k, v in found.items() if isinstance(v, (int, float))} if isinstance(found, dict) else {}
+
+
+def hold_slow_tests(project: Project) -> str:
+    """`tests --hold`: list in `spry/baseline.json` every test file the last JUnit report has over
+    `tests.file_seconds`, at today's time, so `merge-check` warns only when one grows; a new file meets
+    the ceiling itself. The list is written again whole: a file now under the ceiling leaves it."""
+    limit = file_ceiling(project)
+    if not limit:
+        raise SystemExit("set tests.file_seconds first — the run-time ceiling a test file")
+    over = {where: round(seconds, 1) for where, seconds in report_file_seconds(project).items() if seconds > limit}
+    data = read_baseline(project)
+    if over:
+        data["slow_tests"] = over
+    else:
+        data.pop("slow_tests", None)
+    write_baseline(project, data)
+    return (f"held {len(over)} test file{'s' if len(over) != 1 else ''} over {limit:g}s in spry/baseline.json — "
+            "merge-check warns when one grows by a fifth, or a new one is over" if over else
+            f"no test file is over {limit:g}s — nothing held")
+
+
+def slow_test_lines(project: Project, base: str) -> list:
+    """`merge-check`'s warnings for the test files the branch touched that ran longer than
+    `tests.file_seconds` in the last JUnit report. A warning, never red: run time moves with machine
+    load. A file `tests --hold` listed warns only once it grows by a fifth."""
+    limit = file_ceiling(project)
+    if not limit:
+        return []
+    try:
+        seconds_of = report_file_seconds(project)
+    except SystemExit as e:
+        return [("warn", f"tests.file_seconds: {e}")]
+    fork = fork_point(project, base)
+    done = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..HEAD")
+    tests = project._test_globs()
+    touched = sorted(p for p in done.stdout.split("\n") if p.strip() and any(g.match(p) for g in tests)
+                     and os.path.exists(native(os.path.join(project.root, p))))
+    held, out = slow_tests_held(project), []
+    for rel in touched:
+        seconds = file_seconds(seconds_of, rel)
+        if seconds is None or seconds <= limit:
+            continue
+        was = file_seconds(held, rel)
+        if was is not None and seconds <= was * SLOW_GROWTH:
+            out.append(("ok", f"tests: `{rel}` took {seconds:.0f}s, over `tests.file_seconds` ({limit:g}s) — held at "
+                              f"{was:.0f}s in spry/baseline.json"))
+        elif was is not None:
+            out.append(("warn", f"tests: `{rel}` grew from {was:.0f}s to {seconds:.0f}s in the last report, over "
+                                f"`tests.file_seconds` ({limit:g}s) — split it while that is cheap (`tidy: split`)"))
+        else:
+            out.append(("warn", f"tests: `{rel}` took {seconds:.0f}s in the last report, over `tests.file_seconds` "
+                                f"({limit:g}s) — split it while it is small (`tidy: split`)"))
+    return out
+
+
 def args_tests(p):
     p.add_argument("--slowest", action="store_true", help="the slowest tests and files")
     p.add_argument("--record", nargs="+", metavar="PART=SECONDS", help="/spry:test-all: the whole suite's time, "
                    "each part's (and total= when the parts overlap), into the step log for the upkeep line")
+    p.add_argument("--hold", action="store_true", help="list the test files over tests.file_seconds in "
+                   "spry/baseline.json at today's time, so merge-check warns only when one grows")
     p.add_argument("--junit", help="report file, folder or glob (default: tests.junit)")
     p.add_argument("--limit", type=int, default=10)
 
@@ -541,8 +619,11 @@ def cmd_tests(project, args) -> int:
     if args.record:
         print(test_all_record(project, args.record))
         return 0
+    if args.hold:
+        print(hold_slow_tests(project))
+        return 0
     if not args.slowest:
-        raise SystemExit("tests --slowest, or tests --record part=seconds …")
+        raise SystemExit("tests --slowest, tests --hold, or tests --record part=seconds …")
     print(slowest(project, args.junit, args.limit))
     return 0
 
