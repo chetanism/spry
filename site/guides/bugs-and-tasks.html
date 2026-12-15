@@ -60,6 +60,9 @@ introduced_by: SL-1
 ## What should happen
 - The due date is always 14 days from the day of the loan (F-1/R-2, S-1 AC-2).
 
+## What must keep working
+- K-1 · A loan made before 18:30 still shows a due date 14 days from today.
+
 ## Steps to reproduce
 1. After 18:30, lend book 9780141439518 to library card 1001.
 2. Read the due date on the receipt → it is 13 days from today.
@@ -69,6 +72,10 @@ introduced_by: SL-1
 
 ## Impact
 - Every loan made in the evening — about a quarter of all loans. Members may return books a day early or be told they are overdue when they are not.</code></pre>
+
+<p><strong>What must keep working</strong> is one to three things that work today and the fix must not
+change. The slice that fixes the bug pins each one with a test named <code>B-1/K-1</code> before it touches
+the code, and <code>merge-check</code> warns about any line no test names.</p>
 
 <h3>Severity</h3>
 

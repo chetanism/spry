@@ -120,6 +120,11 @@ false catch.</p>
 draft need a person: <code>mutation: write one</code>, where deleting the line would not parse, and
 <code>files: []</code>, where no test names the file — that one is reported <em>survived</em> without running.</p>
 
+<p>With coverage set up (<code>falsify.coverage</code>), the draft first runs the tests that could notice
+once, with coverage. A guard none of them ran is marked <em>unreached</em> and recorded
+<code>survived — no test reaches it</code>, with nothing run: a gap in the tests, found in one run, for
+a new test or a reason you accept at the merge.</p>
+
 <pre data-label="Terminal"><code><span class="p">$ </span>python3 spry/tool/spry.py falsify suggest SL-1
 <span class="p">$ </span>python3 spry/tool/spry.py falsify run .spry/falsify/SL-1.json --dry-run
 <span class="p">$ </span>python3 spry/tool/spry.py falsify run .spry/falsify/SL-1.json --record SL-1</code></pre>

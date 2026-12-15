@@ -21,6 +21,10 @@ issues: [3]
 
 - The due date is always 14 days from the day of the loan (F-1/R-2, [S-1](../../S-1-lend-a-book/README.md) AC-2).
 
+## What must keep working
+
+- K-1 · A loan made before 18:30 still shows a due date 14 days from today.
+
 ## Steps to reproduce
 
 1. After 18:30, lend book `9780141439518` to library card `1001`.
