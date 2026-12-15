@@ -16518,7 +16518,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             s["bugs"] = None if bugs is None else bugs.get(slice_id, [])
             # light as planned and as built: level 0, and no more code than the light limit, counted as
             # the tool counted it then — every line before the project took CODE_ONLY, code without tests since
-            size = pace_light_size(s, code_only)
+            size = pace_cap_size(s, code_only)
             s["rigor"] = 0 if (item.type == "slice" and rigor_of(project, item) == 0
                                and (size or 0) <= light_config(project)["max_lines"]) else 1
             for key, read_it in (("design", design_review), ("review", close_review), ("choices", choices_taken),
@@ -16795,8 +16795,8 @@ def pace_code_only_since(project: Project) -> float | None:
     return None
 
 
-def pace_light_size(s: dict, code_only: float | None) -> int | None:
-    """A slice's size as the light limit counted it when it was built: every line it changed before
+def pace_cap_size(s: dict, code_only: float | None) -> int | None:
+    """A slice's size as the size caps counted it when it was built: every line it changed before
     the project took `CODE_ONLY`, its source lines without tests since."""
     if code_only is not None and (s.get("last") or 0) >= code_only:
         return (s.get("split") or {}).get("source", s.get("lines"))
@@ -16895,8 +16895,9 @@ def pace_guards(project: Project, chosen: list, numbers: dict) -> list:
     steps = steps_config(project)
     cap = steps["max_lines"]
     if not cap or cap > STEP_DEFAULTS["max_lines"]:
+        code_only = pace_code_only_since(project)
         sized = [s for s in chosen if s.get("lines")]
-        big = [s for s in sized if s["lines"] > STEP_DEFAULTS["max_lines"]]
+        big = [s for s in sized if (pace_cap_size(s, code_only) or 0) > STEP_DEFAULTS["max_lines"]]
         def later(group):
             known = [len(s["bugs"]) for s in group if s.get("bugs") is not None]
             return f"{sum(known)} bug{'' if sum(known) == 1 else 's'} filed later ({sum(known) / len(known):.2f} a slice)" if known else "bugs filed later unknown"

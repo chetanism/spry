@@ -816,9 +816,9 @@ class Pace(Base):
         self.assertEqual(since, datetime.datetime(2026, 9, 5, 12).timestamp(), "the first update to 0.130.0 or later")
         before, after = {"last": since - 1, "lines": 400, "split": {"source": 100, "test": 300}}, \
             {"last": since + 1, "lines": 400, "split": {"source": 100, "test": 300}}
-        self.assertEqual(spry.pace_light_size(before, since), 400, "counted as the tool counted it then")
-        self.assertEqual(spry.pace_light_size(after, since), 100)
-        self.assertEqual(spry.pace_light_size(after, None), 400, "a project still before the release")
+        self.assertEqual(spry.pace_cap_size(before, since), 400, "counted as the tool counted it then")
+        self.assertEqual(spry.pace_cap_size(after, since), 100)
+        self.assertEqual(spry.pace_cap_size(after, None), 400, "a project still before the release")
 
         def one(n, last, rigor):
             return {"id": f"SL-{n}", "kinds": {"agent": 600}, "phases": {}, "first": last - 100, "last": last, "sessions": 1,
