@@ -195,8 +195,8 @@ spry/
 - **A tool's ratchet** (CH-196): `checks.baselines` names the upkeep tools' own baseline files (a
   clone tool's fingerprints, an unused-export list). The floor guard refuses a branch whose count of
   entries in one rose — the count, since a clone that moved returns under a new hash key; keys
-  would have refused 32 of connect's 37 changes to its clone baseline, counts refused three slices
-  that let a clone through. Nothing migrates: the tools keep their files.
+  would have refused 32 of connect's 37 changes to its clone baseline, counts would have refused only
+  the three slices that let a clone through. Nothing migrates: the tools keep their files.
 - **Pin before change** (CH-195): a bug's `## What must keep working`, `K-1` to `K-3`, each pinned by
   a test named `B-<n>/K-<k>` before the fix; `merge-check` warns on one no test names. The design
   review's fifth check asks where each new guard lives and which test reaches it.

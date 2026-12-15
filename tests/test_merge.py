@@ -36,11 +36,20 @@ class Merge(Base):
         sl = self.closed_slice("| g | m | B-1 | caught |\n", covers="[]").replace("id: SL-1", "id: SL-2")
         t = self.tree(**{f"{B}/README.md".replace("/", "__"): bug, f"{B}/SL-2-fix.md".replace("/", "__"): sl,
                          "src__fee.test.ts": 'test("B-1/K-1 a fee under a day is free", () => {})\n'
+                                             'test("B-1/K-20 a later line is not K-2", () => {})\n'
                                              'test("B-1 the fee is charged once", () => {})\n'})
         lines = spry.merge_check(t.project(), "SL-2")
         self.assertIn(("ok", "B-1/K-1 pinned — 1 test"), lines)
         self.assertIn(("warn", "B-1/K-2 — what must keep working, and no test names `B-1/K-2`; QA must check it by hand"), lines)
         self.assertEqual(spry.keep_working(bug), ["K-1", "K-2"])
+
+    def test_a_guard_no_test_reaches_blocks_until_a_reason_is_written(self):
+        """CH-197: the tool writes `survived — no test reaches it`; only a person's reason after it lets it go
+        to the merge's ask."""
+        self.assertIn("no test reaches it: write one", " ".join(self.blocks(self.check("| g | m | S-1/AC-1 | survived — no test reaches it |\n"))))
+        lines = self.check("| g | m | S-1/AC-1 | survived — no test reaches it; logged only |\n")
+        self.assertEqual(self.blocks(lines), [])
+        self.assertTrue(any(s == "warn" and "logged only" in x for s, x in lines), lines)
 
     def test_no_falsify_results_blocks(self):
         self.assertIn("no falsify results", " ".join(self.blocks(self.check(""))))

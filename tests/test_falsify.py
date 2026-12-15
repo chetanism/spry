@@ -829,7 +829,10 @@ class Falsify(unittest.TestCase):
         "if lcov:\n    os.makedirs(os.path.dirname(lcov), exist_ok=True)\n"
         "    with open(lcov, 'w') as out:\n"
         "        for path, lines in seen.items():\n"
-        "            out.write('SF:' + path + '\\n' + ''.join(f'DA:{n},1\\n' for n in sorted(lines)) + 'end_of_record\\n')\n"
+        "            body = [t.strip() for t in open(path).read().split('\\n')]\n"
+        "            idle = [n for n, t in enumerate(body, 1) if t and not t.startswith(('def ', '#')) and n not in lines]\n"
+        "            out.write('SF:' + path + '\\n' + ''.join(f'DA:{n},1\\n' for n in sorted(lines))\n"
+        "                      + ''.join(f'DA:{n},0\\n' for n in idle) + 'end_of_record\\n')\n"
         "if failed:\n    print('1 failed'); sys.exit(1)\n")
     LEND_TESTS = ('"""S-1/AC-1"""\nimport sys; sys.path.insert(0, "src")\nfrom loans import lend, renew\n\n\n'
                   'def test_limit():\n    assert lend(3, False) == "limit"\n\n\n'
