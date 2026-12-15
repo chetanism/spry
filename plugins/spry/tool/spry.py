@@ -257,6 +257,7 @@ CONFIG = [
     ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
     ("slices.steps", "object", None, "slices built in steps"),
     ("slices.steps.max", "whole", 5, "the most steps one slice may hold"),
+    ("slices.steps.one_reviewer", "whole", 3, "a slice of up to this many steps has one reviewer at close; above it, one a step and one for the seams"),
     ("slices.steps.max_lines", "whole", 800, "lines of code one slice may change"),
     ("slices.steps.step_lines", "whole", 0, "lines of code one step's commit should change; 0 is off"),
     ("slices.steps.tests", "bool", False, "step --commit runs the test files the step changed"),
@@ -4948,8 +4949,8 @@ def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head
         rows = ([f"- **Light (level 0):** {why}. One reviewer reads the whole diff at step 5 — `spry.py step {item.id} "
                  f"--ranges` prints the one diff — not one for each step and one for the seams."]
                 if fits else
-                [f"- **No longer light:** {why}. Step 5 reviews it in full, one reviewer for each step and one for the seams. "
-                 f"No design review was done: tell the seams reviewer, who also runs the four checks of *Plan* step 4."])
+                [f"- **No longer light:** {why}. Step 5 reviews it in full, with the reviewers `step {item.id} --ranges` names. "
+                 f"No design review was done: tell the reviewer of the whole diff, who also runs the four checks of *Plan* step 4."])
     return "## Rigor\n\n" + "\n".join(rows) + "\n"
 
 
@@ -14101,6 +14102,12 @@ def step_ranges(project: Project, item: Item, base: str, head: str = "HEAD") -> 
             for c in state["done"]]
 
 
+def one_reviewer_steps(project: Project) -> int:
+    """`slices.steps.one_reviewer`: up to this many steps, one reviewer reads a slice's whole diff (CH-192)."""
+    value = ((project.config.get("slices") or {}).get("steps") or {}).get("one_reviewer", 3)
+    return value if type(value) is int and value >= 1 else 1
+
+
 def step_head(project: Project, item: Item, head: str | None) -> str | None:
     """Where the slice's commits are: `head` as given; HEAD on the slice's branch; else the branch on
     the remote — a reviewer never checks the branch out. None when it cannot be found."""
@@ -14162,6 +14169,18 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         lit = light(project, item, base, head)
         if lit is not None and lit[0]:
             say(f"light · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {lit[1]}")
+            if left:
+                say(left)
+            return 0
+        up_to = one_reviewer_steps(project)
+        if state["done"] and total <= up_to:  # CH-192: steps this few, one reader sees each seam with both sides
+            say(f"{total} steps · one reviewer reads the whole diff (up to {up_to}: `slices.steps.one_reviewer`) · "
+                f"git diff {fork[:12]} {tip}{spec}")
+            if lit is not None:
+                say(f"not light: {lit[1]} — no design review was done, so the reviewer also runs the checks of "
+                    "slicing.md *Plan* step 4")
+            for n, sha, title, _covers in step_ranges(project, item, base, head):
+                say(f"  step {n} is {sha[:12]} · {title} — a fix to it is `git commit --fixup={sha[:12]}`")
             if left:
                 say(left)
             return 0

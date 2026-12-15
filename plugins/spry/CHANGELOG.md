@@ -691,3 +691,20 @@ Format:
   `**Nit**`, `[nit]`). `pace` and `merge-check` read both count lines. A Nit kept apart is never
   counted as rejected. In the old line, `fixed` counted Nits too, and it reads as before.
 - **Migrate:** nothing. Closed slices keep their lines.
+
+### CH-192 · One reviewer for a slice of up to `slices.steps.one_reviewer` steps (3)
+
+- **Touches:** `tool/spry.py`, `process/reviewing.md` (§2, §3a), `process/slicing.md` (*Close* step 5),
+  `process/templates/spry.config.json` (`slices.steps.one_reviewer`)
+- **Why:** a slice of two steps had three reviewers, and one of three steps had four. The close review
+  was 3.3 and 2.7 agents a slice, 12–15% of the spend, and each agent reads the work order again.
+  With 3 steps or fewer, one reader sees every seam from both sides. Of the slices built in steps,
+  that is 75% in connect and 78% in pulse-v2. Had this rule applied to their closed slices, it would
+  have started 328 fewer agents in connect and 482 fewer in pulse-v2.
+- **Adapt:** `slices.steps.one_reviewer` in `spry/spry.config.json`, 3 when absent. `1` keeps one
+  reviewer a step.
+- **What the tool does:** `step SL-<n> --ranges` prints `<k> steps · one reviewer reads the whole diff`
+  when the slice has that many steps or fewer. The line gives the whole diff's command, then each
+  step's commit for a fix's `--fixup`. Above the number it prints a range a step and the seams, as
+  before. A slice that outgrew light tells its one reviewer to run the design review's checks too.
+- **Migrate:** nothing.

@@ -91,7 +91,7 @@
   "slices": {
     "fresh_context": 150000,
     "light": {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]},
-    "steps": {"max": 5, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": ""}
+    "steps": {"max": 5, "one_reviewer": 3, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": ""}
   },
   "worktrees": {
     "dir": ".claude/worktrees",

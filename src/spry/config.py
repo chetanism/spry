@@ -108,6 +108,7 @@ CONFIG = [
     ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
     ("slices.steps", "object", None, "slices built in steps"),
     ("slices.steps.max", "whole", 5, "the most steps one slice may hold"),
+    ("slices.steps.one_reviewer", "whole", 3, "a slice of up to this many steps has one reviewer at close; above it, one a step and one for the seams"),
     ("slices.steps.max_lines", "whole", 800, "lines of code one slice may change"),
     ("slices.steps.step_lines", "whole", 0, "lines of code one step's commit should change; 0 is off"),
     ("slices.steps.tests", "bool", False, "step --commit runs the test files the step changed"),

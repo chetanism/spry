@@ -768,6 +768,12 @@ def step_ranges(project: Project, item: Item, base: str, head: str = "HEAD") -> 
             for c in state["done"]]
 
 
+def one_reviewer_steps(project: Project) -> int:
+    """`slices.steps.one_reviewer`: up to this many steps, one reviewer reads a slice's whole diff (CH-192)."""
+    value = ((project.config.get("slices") or {}).get("steps") or {}).get("one_reviewer", 3)
+    return value if type(value) is int and value >= 1 else 1
+
+
 def step_head(project: Project, item: Item, head: str | None) -> str | None:
     """Where the slice's commits are: `head` as given; HEAD on the slice's branch; else the branch on
     the remote — a reviewer never checks the branch out. None when it cannot be found."""
@@ -829,6 +835,18 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         lit = light(project, item, base, head)
         if lit is not None and lit[0]:
             say(f"light · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {lit[1]}")
+            if left:
+                say(left)
+            return 0
+        up_to = one_reviewer_steps(project)
+        if state["done"] and total <= up_to:  # CH-192: steps this few, one reader sees each seam with both sides
+            say(f"{total} steps · one reviewer reads the whole diff (up to {up_to}: `slices.steps.one_reviewer`) · "
+                f"git diff {fork[:12]} {tip}{spec}")
+            if lit is not None:
+                say(f"not light: {lit[1]} — no design review was done, so the reviewer also runs the checks of "
+                    "slicing.md *Plan* step 4")
+            for n, sha, title, _covers in step_ranges(project, item, base, head):
+                say(f"  step {n} is {sha[:12]} · {title} — a fix to it is `git commit --fixup={sha[:12]}`")
             if left:
                 say(left)
             return 0

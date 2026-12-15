@@ -56,10 +56,9 @@ together. With no argument, the current branch's PR.
   words, the whole diff and its checks in one call, rather than piece by piece with `git show` and `sed`. It
   opens a file only for what the diff does not show; `checks.generated` files are left out of it. Never paste the brief into its prompt — the
   session would pay to write it.
-- **A slice of more than one step** gets one new agent per step and one for the seams, all in
-  parallel (§3a). When `spry.py step SL-<n> --ranges` prints one line — a slice of one step, a
-  light one (`slicing.md` *Light*), or a work order from before steps — it is one agent, started
-  with `brief SL-<n> --diff`.
+- **One agent for a slice of up to `slices.steps.one_reviewer` steps (3)**, a light one or one from
+  before steps, started with `brief SL-<n> --diff`; above that, one per step and one for the seams,
+  in parallel (§3a). `spry.py step SL-<n> --ranges` says which: *one reviewer reads the whole diff*.
 - **An agent with no subagents:** ask the person to run `/spry:review <target>` in a new session.
 - **Another review after fixes** gets another new agent. It writes its own findings before it reads
   the earlier ones. Then it says which of the earlier ones still stand.
@@ -93,8 +92,8 @@ said not to do".
    `### Tidy exceptions`: each file's change against its reason.
 7. **Demo.** Run it when it can run locally. If you did not run it, say so.
 
-**A slice of more than one step** — *For the reviewer* lists them. The scope stays one step per
-reviewer, and one more reads the seams between them:
+**A slice of more steps than `slices.steps.one_reviewer`** — *For the reviewer* lists them. The
+scope stays one step per reviewer, and one more reads the seams between them:
 
 - **One agent per step.** `spry.py step SL-<n> --ranges` prints each step's `git diff <a> <b>` — from
   the slice's branch on the remote when it is not checked out, so nothing is switched (`--head <ref>`
