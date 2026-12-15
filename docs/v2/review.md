@@ -1833,6 +1833,65 @@ missed when #112 shipped as CH-161: the time range went in, the dates did not.
   against what was built before the release is called shipped.
 - **Next:** unchanged — 4b, CI and config.
 
+### Release 4b (0.126.0), CI and config, as built
+
+#135, shipped 2026-12-15. No slice wait: its measures (CI minutes, floors caught) are read from GitHub
+Actions history and from the guard run over slices already merged.
+
+| Entry | What |
+|---|---|
+| CH-182 | offered: `ci.mode` light, off or full (absent reads as full); `templates/ci-light.yml` runs `check --base` on a pull request and `index` and `issues --sync` on a push, one job, no install. Under light or off `merge-ready` takes the gate on the PR's head as the proof — no `!`, no `--ci-local` — and `merge-finish` refuses unless the head has a green gate (its `spry/gate` status or this clone's stamp); the trailer reads `CI: ci.mode <mode>; gate green locally at <sha>`; the upkeep line says the whole suite is due after 7 days |
+| CH-183 | offered: the floor guard in `check --base` and `merge-ready` — a blanket suppression, a coverage or mutation ignore, a test file deleted (unless its code went too) or left with no assertion, a threshold lowered in a checker's config (matched across config files), a new or changed patch. Let through: an `allow: <file> <what>` line under the step, migrations, `chore(spry): update` branches except a patch, tidy slices; documents and generated files unread. *Floor guard* in `pace` |
+| CH-184 | offered: `hooks` as one list of the hooks that are on; the object still reads, and `check` warns with the list to write |
+| CH-185 | taken with the tool: the `spry/gate` commit status, posted by a full gate on a clean, pushed commit and by `publish ready`; `merge-ready` reads it; never counted as a CI check; `SPRY_GATE_STATUS=off` |
+| CH-186 | taken with the tool: light reads the diff — a new dependency, a dropped column, a contract file, a public declaration removed or changed |
+| CH-187 | taken with the tool: `spry config --explain [KEY] [--all]` |
+| CH-188 | taken with the tool: a migration number taken twice is refused by `check --base`, only for pairs the branch brings; Laravel dates and `.up`/`.down` pairs handled |
+
+- **Different from the plan — the floor guard is narrower.** The plan refused every suppression. Run
+  over the pilots' slices merged since 2026-11-15, that would have stopped 94 of 238 in connect and
+  102 of 405 in pulse-v2, nearly all `oxlint-disable-next-line <rule> -- <reason>`. A line-scoped
+  exception that names its rule is the linter's own record, so it passes; the narrow rule stopped 1
+  (a new patch) and 2 (deleted test files, one a tidy split CI lets through).
+- **Not built:** `merge-finish` gating the rebased main branch under light — it says to run
+  `/spry:test-all`; `merge-check` reading the status — `merge-ready` does. The migration check runs
+  only with `--base`, so a pair already on main is never refused.
+- **Review at close:** 9 findings and 2 Nits, all fixed with tests. The worst would have refused a
+  renamed file's suppression. Others: `spry/gate` counted as a CI check, `merge-finish` under light
+  merging with no gate, a subfolder project's paths, Laravel dates misread, an old plugin crashing on
+  the hooks list (now in CH-184's Migrate: every teammate's plugin at 0.126.0 first).
+- **To measure on the pilots:** CI minutes after `ci.mode: light`, from GitHub Actions; floors the
+  guard catches, from *Floor guard*.
+
+### Release 5a (0.127.0), review, as built
+
+#136, shipped 2026-12-15, the same day as 4b; the pilots can take 4a, 4b and 5a in one update. No
+slice wait: review spend and Blockers found have been in `pace` since 2a, so slices before the update
+are the baseline. Judge it after about 15 slices a project.
+
+| Entry | What |
+|---|---|
+| CH-189 | offered: `### Choices taken` in the plugin's slice template, after `### Conflict check`; `merge-ready` lists each choice before its ask, wrapped lines joined, a bare or bulleted "None." listing nothing; a review's *fix, then merge* answer covers them only when its report named them |
+| CH-190 | offered: the design review always runs, under `slice-open` as under `slice-plan`, never for a light slice; `slices.design_review` retired (`check` warns until removed); `merge-check` warns on a slice that is not light with none |
+| CH-191 | offered: inline comments only for Blockers and Shoulds; Nits in one `<details>` list in the review's body, never asked about; `review-check` refuses an inline Nit (`Nit:`, `**Nit**`, `[nit]`, `Nits:`, `Nitpick:`); the count line `<n> Blocker, <n> Should — <n> fixed · <n> Nit`, where a Nit left is never a rejection; old lines and stored summaries read as before |
+| CH-192 | offered: one reviewer for a slice of up to `slices.steps.one_reviewer` steps (3); `step --ranges` prints a *one reviewer reads the whole diff* line, each step's commit for a fix's `--fixup`, and any step not committed yet; `pace`'s review-agent flag allows one agent a step only above the number |
+| CH-193 | offered: one fix wave — the accepted findings fixed once, one re-review of the fixes' diff by a new agent, no second round; what stands goes to the merge ask or a follow-up; a finding outside the slice's criteria is a follow-up at once; the re-review's count line counts only what the fixes broke; the `spry:reviewer` agent knows the re-review as a kind |
+| CH-194 | taken with the tool: the `pace` skill at 64 lines from 95; *Flags, counted* says what each flag reads as — note, finding, or **finding: not being read** |
+
+- **Choices made while building:** N = 3, from the pilots' closed slices — 3 steps or fewer is 75% of
+  connect's slices built in steps and 78% of pulse-v2's; the rule would have started 328 and 482
+  fewer agents over them. Nits counted apart, because 2,692 of the two projects' 4,351 close-review
+  findings were Nits and counting them in `fixed` made every unfixed one a rejection.
+- **The skill table's other 5a lines** (`review` 21 → 18, `merge` 19 → 16) were not cut: the review
+  skill changed one bullet, and the merge skill reaches the choices through `merging.md`.
+- **Review at close:** 6 Shoulds and 8 Nits, all fixed, with tests where code changed — the choices
+  skipped on answer *fix, then merge*; the re-review's count line counting findings twice; the
+  review-agent flag still allowing one agent a step for 2–3 steps; the re-review missing from the
+  reviewer agent; stale wording on design review and reviewers in DESIGN.md and the site; four
+  judgment rules the trimmed `pace` skill had dropped.
+- **Next:** 5b, proof, and 5c, written once; affected tests' C after its
+  re-measure.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
