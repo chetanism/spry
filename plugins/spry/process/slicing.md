@@ -14,7 +14,7 @@ A person decides three things, and the agent works through everything else witho
 
 - **The criteria** — a story goes `ready` only on a yes. They are what "done" means.
 - **The merge** — `/spry:merge`, with what a person must accept (survivors, skipped controls,
-  changed criteria) listed in its one ask.
+  changed criteria) and the choices the agent took alone (`### Choices taken`) in its one ask.
 - **Anything hard to undo** — a database migration, a public API or event shape, a new
   dependency, deleting data or files, or breaking a `Must not` rule.
 
@@ -110,6 +110,7 @@ exception to `chat.md`'s single `(recommended)`.
      or a criterion one names that `covers` does not, or `covers` has that none does. A step that must add
      a suppression, delete or empty a test, or lower a threshold says so in a line `allow: <file> <what>`.
    - `Must not`: the rules this could break, linked.
+   - `Choices taken`: each choice made without asking — chosen, not taken, why. The merge ask lists them.
    - `Tests`: each criterion cited by a test whose name contains `<story>/AC-<n>` — an existing test
      extended (the ID in its name, assertions added) before a new one. A test gains, never loses.
      Each criterion is proved once, at the lowest layer where a test can fail for it — a domain rule

@@ -46,6 +46,10 @@ related: []
 
 <!-- guide: written by the agent — spry/process/conflicts.md, including open slices touching the same files. -->
 
+### Choices taken
+
+<!-- guide: each choice the work order makes without asking, being easy to undo (slicing.md *When to stop and ask*): what was chosen, the option not taken, the one line that decided it. The merge ask lists them, so the person can veto any. "None." when there are none. -->
+
 ## Close summary
 
 ### What changed

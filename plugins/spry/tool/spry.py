@@ -12652,11 +12652,25 @@ def close_review_said(found: dict) -> str:
             + (f", over {found['reviews']} reviews" if found["reviews"] > 1 else ""))
 
 
-def choices_taken(text: str) -> int | None:
-    """How many choices a slice lists under `### Choices taken` — a section a project's own process
-    may ask for; spry's does not. None when the slice has no such section."""
+def choices_listed(text: str) -> list | None:
+    """The choices a slice's work order took without asking, under `### Choices taken` (CH-189): one
+    entry a bullet, its wrapped lines joined. None when the slice has no such section."""
     found = section_lines(text, "Choices taken")
-    return None if found is None else sum(1 for _i, line in found if re.match(r"^[-*] ", line))
+    if found is None:
+        return None
+    out = []
+    for _i, line in found:
+        if re.match(r"^[-*] ", line):
+            out.append(line[2:].strip())
+        elif out and line.startswith((" ", "\t")) and line.strip():
+            out[-1] += " " + line.strip()
+    return out
+
+
+def choices_taken(text: str) -> int | None:
+    """How many choices a slice lists under `### Choices taken`. None when the slice has no such section."""
+    found = choices_listed(text)
+    return None if found is None else len(found)
 
 
 def design_review_said(found: dict) -> str:
@@ -13008,8 +13022,14 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
         say(f"{len(blocks)} thing{'s block' if len(blocks) != 1 else ' blocks'} the merge")
         return 1
     accept = [t for level, t in lines if level == "warn"]
+    choices = choices_listed(item.text) or []
+    if choices:  # the third decision the person owns: what the agent chose alone, shown so it can be vetoed
+        say(f"choices taken alone ({len(choices)}) — list each in the ask; the person may veto any:")
+        for choice in choices:
+            say(f"  - {choice}")
     say(f"ready — ask: squash PR #{pr} `{item.id} {item.title}` into {main} with `Slice: {item.id}`"
-        + (f", the person accepting the {len(accept)} `!` above" if accept else ""))
+        + (f", the person accepting the {len(accept)} `!` above" if accept else "")
+        + (f" and seeing the {len(choices)} choice{'s' if len(choices) != 1 else ''} taken alone" if choices else ""))
     say(f"then: spry.py merge-finish {pr}" + (f' --ci-local "{ci_local}"' if ci_local else ""))
     return 0
 
