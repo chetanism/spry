@@ -870,3 +870,23 @@ Format:
   says it: a line a package — where its helpers, types and test fixtures live — from what exists,
   with `applies_to` naming the package's folders. The design review's search for a re-implemented
   helper reads it.
+
+### CH-202 · The size caps count code, not tests
+
+- **Touches:** `tool/spry.py`, `process/slicing.md` (*Split* step 3, *Light*), `process/templates/spry.config.json`
+- **Why:** with 0.76 test lines a source line in connect and 0.95 in pulse-v2, a cap on every line
+  halves the code a slice may hold, and pushes against writing tests. Both projects raised
+  `slices.steps.max_lines` to get room, connect to 2,500 and pulse-v2 to 1,500.
+- **Adapt:** a cap set on every line holds about twice the code once tests are left out. To keep
+  the share of slices over it that you have today, connect sets `slices.steps.max_lines` to about
+  1,400 in place of 2,500, and pulse-v2 to about 900 in place of 1,500. Measured on the merged
+  slices: 69 of 348 in connect were over 2,500 lines with tests, 75 over 1,250 without; in pulse-v2,
+  34 of 398 over 1,500 with tests, 27 over 1,000 without. `slices.light.max_lines` stays at 300 and
+  now lets through slices whose code, without tests, is under it: 190 of connect's 348 rather than
+  131, and 283 of pulse-v2's 398 rather than 214. Lower it if that is too many.
+- **What the tool does:** `slices.steps.max_lines`, `slices.steps.step_lines` and
+  `slices.light.max_lines` leave out the files `tests.match` names, as they left out documents and
+  generated files; each size says so: `3 lines of code changed (tests not counted)`. `pace` dates
+  its light-against-full comparison at the commit that took this release: slices before it were
+  light by every line, slices after by code alone, and each side gets its own table.
+- **Migrate:** nothing.
