@@ -2058,6 +2058,34 @@ it made was checked again before being taken.
 - **Not taken:** `merging.md:30-31` was listed as a contradiction; it is the by-hand path for PRs no
   slice names. Dropped.
 
+### 0.133.0, a test merge proved by `tidy-merge`, as built
+
+Contribution #146 from pulse-v2, between releases, on 2026-12-15, #147. Not a release of the plan; it
+lands in 5b's ground (proof) and lightens test review (§28). pulse-v2's SL-1312 merged 18 tests into 8:
+falsify drafted 436 controls, held the lock about 20 hours and lost two runs, where the equivalence
+check by hand took 15 minutes (1,937 lines, 832 branches, 439 functions on both sides; 34 of 43
+assertions word for word).
+
+| Entry | What |
+|---|---|
+| CH-209 | offered: `spry.py tidy-merge SL-<n>` — the old changed and removed tests run where the branch began, the new ones now, each by name with falsify's coverage commands; every source file's lines, branches and functions the old ran, the new must; each old assertion, its whole statement, matched to one new one word for word in order or listed to read, with each table test changed, each shared helper changed and each old test asserting only through a helper; a file whose tests were only deleted runs whole now, `--also` adds files on both sides; against `origin/<main>` by default; refuses a branch that changes source. Writes `### Equivalence` with fingerprints of the tests and of its own lines; `merge-check` accepts it once nothing is lost and every item ticked; falsify stays accepted. testing.md's *Test review* drops falsify's estimate and cap for merges; tidying.md's `tests` row names it |
+
+- **Changed from the issue:**
+  - **No `tidy.coverage` key:** falsify's coverage commands already run named tests with coverage.
+  - **Lines, branches and functions all compared,** read from lcov (`DA`, `BRDA`, `FNDA` or lcov 2's
+    `FNA`). Coverage with no branch or function records says so, and the rest decide.
+  - **Assertions by each stack's `assertions` rows,** not a Vitest-only parser: Python's `assert`
+    and Go's `t.Error` work too.
+- **Review at close:** 2 Blockers, 6 Shoulds, 11 Nits; both Blockers, every Should and most Nits fixed,
+  with tests. The Blockers: an assertion's values on its later lines were never compared, and one
+  kept assertion could stand for several dropped ones — either let a merge that dropped a check pass
+  with nothing to read. Left: functions keyed by name, rough table row counts, pnpm junctions on
+  Windows in the scratch tree.
+- **Not yet run on a real merge:** SL-1312 again with the tool needs a pulse-v2 worktree and its
+  database; until then the figures above are the issue's, by hand.
+- **For the pilots:** nothing to set. pulse-v2 replaces its own equivalence check in its testing.md
+  with the plugin's *Test review*.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:` were decided on 2026-12-07 (*Decided*). Open since
