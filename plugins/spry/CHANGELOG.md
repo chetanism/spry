@@ -736,3 +736,21 @@ Format:
   `note` on one slice, a `finding` on several, and **finding: not being read** on more than a third,
   so the skill no longer explains it. Every judgment the skill made, it still makes, more tersely,
   and it names `slices.steps.one_reviewer` among the ways to narrow a review that returns little.
+
+## 0.128.0 · 2026-12-15
+
+### CH-195 · Pin before change: a bug's `What must keep working`, and the design review asks where each guard lives
+
+- **Touches:** `tool/spry.py`, `process/templates/bug.md` (`## What must keep working`),
+  `process/slicing.md` (*Plan* step 2 `Tests`, step 4's fifth check, *Close* step 3)
+- **Why:** a fix that changes behaviour no test covers is where brownfield code breaks most, and
+  nothing asked what the fix must leave alone. Kiro's bug specs ask it; falsify already proves a pin
+  can fail. A guard deep in a route or a job costs a slow test to reach. The design review asking
+  where each new guard lives is what makes a falsify control cheap, before the code exists.
+- **Adapt:** a bug gains `## What must keep working`: one to three lines, `- K-1 · <behaviour>`. Its
+  fixing slice pins each with a test named `B-<n>/K-<k>` before changing the code. Any slice that
+  changes behaviour no test covers starts with a test of what the code does today. The design
+  review's fifth check: where each new guard lives, and which test reaches it.
+- **What the tool does:** `merge-check` says `B-<n>/K-<k> pinned` for each line a test names, and
+  warns on one no test names, for QA to check by hand.
+- **Migrate:** nothing. A bug without the section is read as before.

@@ -26,6 +26,22 @@ class Merge(Base):
         self.assertEqual(self.blocks(lines), [])
         self.assertTrue(any(s == "warn" and '"logged only" — a person accepts this' in x for s, x in lines), lines)
 
+    def test_a_bugs_keep_working_lines_are_pinned_by_tests(self):
+        """CH-195: each `K-<k>` line of a bug's `What must keep working` is cited by a test named `B-<n>/K-<k>`,
+        as a criterion is; one no test names is a warning, for QA to check by hand."""
+        B = f"{F}/bugs/B-1-b"
+        bug = ("---\nid: B-1\ntitle: Overdue fee doubles\nstate: ready\nowner: A\naudience: 4\nseverity: major\n---\n"
+               "# B-1 · Overdue fee doubles\n\n## What happens\n\nx\n\n## What must keep working\n\n"
+               "- K-1 · a fee under a day is free\n- K-2 · a returned book clears its fee\n\n## Slices\n")
+        sl = self.closed_slice("| g | m | B-1 | caught |\n", covers="[]").replace("id: SL-1", "id: SL-2")
+        t = self.tree(**{f"{B}/README.md".replace("/", "__"): bug, f"{B}/SL-2-fix.md".replace("/", "__"): sl,
+                         "src__fee.test.ts": 'test("B-1/K-1 a fee under a day is free", () => {})\n'
+                                             'test("B-1 the fee is charged once", () => {})\n'})
+        lines = spry.merge_check(t.project(), "SL-2")
+        self.assertIn(("ok", "B-1/K-1 pinned — 1 test"), lines)
+        self.assertIn(("warn", "B-1/K-2 — what must keep working, and no test names `B-1/K-2`; QA must check it by hand"), lines)
+        self.assertEqual(spry.keep_working(bug), ["K-1", "K-2"])
+
     def test_no_falsify_results_blocks(self):
         self.assertIn("no falsify results", " ".join(self.blocks(self.check(""))))
 

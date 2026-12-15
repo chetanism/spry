@@ -123,6 +123,12 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("warn", f"{ref} — the latest manual check failed ({manual[0]}, {manual[2]}); is there a bug for it?"))
         else:
             out.append(("warn", f"{ref} — no test cites it; QA must check it by hand after the merge"))
+    bug = item.parent if item.parent and item.parent.type == "bug" else None
+    for k in keep_working(bug.text) if bug else []:  # CH-195: pinned before the change, as a criterion is cited
+        ref = f"{bug.id}/{k}"
+        named = [t for t in project.item_tests.get(bug.id, []) if re.search(re.escape(ref) + r"(?!\d)", t[2])]
+        out.append(("ok", f"{ref} pinned — {len(named)} test{'s' if len(named) != 1 else ''}") if named else
+                   ("warn", f"{ref} — what must keep working, and no test names `{ref}`; QA must check it by hand"))
     if base:
         changed_criteria(project, base)
         id_collisions(project, base)
@@ -136,6 +142,12 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
 
 
 DESIGN_REVIEW = re.compile(r"(\d+)\s+Blockers?\s*,\s*(\d+)\s+Shoulds?\s*(?:—|–|--|-)\s*(\d+)\s+asked", re.I)
+
+
+def keep_working(text: str) -> list:
+    """The `K-<k>` lines of a bug's `## What must keep working` (CH-195), in order."""
+    return [m.group(1) for _i, line in section_lines(text, "What must keep working") or []
+            for m in [re.match(r"^[-*]\s+(K-\d+)\b", line)] if m]
 
 
 def design_review(text: str) -> dict | None:

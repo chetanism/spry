@@ -20,6 +20,10 @@ related: []
 
 <!-- guide: cite the acceptance criterion or feature rule it breaks, if there is one. -->
 
+## What must keep working
+
+<!-- guide: one to three lines, `- K-1 · <behaviour that works today and the fix must not change>`, each one a person can check. The fixing slice pins each with a test named `B-<n>/K-<k>` before it changes the code, as a criterion is cited. Delete the section when the fix can change nothing else. -->
+
 ## Steps to reproduce
 
 1. <step>
