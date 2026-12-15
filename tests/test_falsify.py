@@ -34,6 +34,7 @@ class Falsify(unittest.TestCase):
             "## Close summary\n\n### Falsify\n\n| Control | Mutation | Expect | Result |\n|---|---|---|---|\n")})
         self.commit("slice")
         self.slice_doc = os.path.join(self.root, story, "SL-1-refuse.md")
+        self.sidecar = os.path.join(self.root, story, "SL-1.falsify.md")   # CH-198: where its table is recorded
         self.addCleanup(rmtree, spry.falsify_home(spry.Project(self.root)), True)
 
     def write(self, files):
@@ -653,13 +654,42 @@ class Falsify(unittest.TestCase):
         self.configure(parallel=True)
         self.assertGreaterEqual(spry.jobs_for(spry.Project(self.root), None, 5), 2)
 
-    def test_record_writes_the_slice_table(self):
-        results = self.run_plan([self.guard("    if overdue:", ["S-1/AC-2"])])
-        spry.record_falsify(spry.Project(self.root), "SL-1", spry.falsify_rows(results))
+    def test_record_writes_the_table_beside_the_slice(self):
+        """CH-198: the table goes to `SL-1.falsify.md`; the slice's `### Falsify` keeps one line counting it."""
         with open(self.slice_doc, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(self.slice_doc, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("## Close summary", "## Work order\n\nRefuse.\n\n## Close summary"))
+        results = self.run_plan([self.guard("    if overdue:", ["S-1/AC-2"])])
+        doc, _kept = spry.record_falsify(spry.Project(self.root), "SL-1", spry.falsify_rows(results))
+        self.assertEqual(doc, self.sidecar)
+        with open(self.sidecar, encoding="utf-8") as handle:
             self.assertIn("| if overdue: <!-- f:", handle.read())
+        with open(self.slice_doc, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("### Falsify\n\n- 1 control: 1 survived — the table: [SL-1.falsify.md](SL-1.falsify.md)\n", text)
+        self.assertNotIn("| if overdue:", text)
         rows = spry.falsify_table(spry.Project(self.root).items["SL-1"])
         self.assertEqual(rows, [["if overdue:", "`if overdue:` → `if False and (overdue):`", "S-1/AC-2", "survived"]])
+        spry.record_falsify(spry.Project(self.root), "SL-1", ["| New | — | S-1/AC-1 | caught |"])
+        with open(self.slice_doc, encoding="utf-8") as handle:
+            self.assertEqual(handle.read().count("the table: [SL-1.falsify.md]"), 1, "the count line is rewritten, not added")
+        p = spry.Project(self.root)
+        self.assertEqual([x.message for x in p.problems if "falsify.md" in x.path], [])
+        self.assertIn("### Falsify\n\n| Control |", spry.pr_body(p, "SL-1", "main"), "the PR shows the table itself")
+        os.rename(self.sidecar, os.path.join(self.root, "spry", "plan", "SL-1.falsify.md"))
+        self.assertTrue(any("no SL-1 beside it" in x.message for x in spry.Project(self.root).problems))
+
+    def test_a_slice_that_holds_its_table_keeps_it(self):
+        """CH-198: a slice recorded before 0.129.0 keeps its table in the slice; nothing moves."""
+        with open(self.slice_doc, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(self.slice_doc, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("|---|---|---|---|\n", "|---|---|---|---|\n| Old | — | S-1/AC-1 | caught |\n"))
+        doc, _kept = spry.record_falsify(spry.Project(self.root), "SL-1", ["| New | — | S-1/AC-1 | caught |"])
+        self.assertEqual(doc, self.slice_doc)
+        self.assertFalse(os.path.exists(self.sidecar))
+        self.assertEqual([r[0] for r in spry.falsify_table(spry.Project(self.root).items["SL-1"])], ["Old", "New"])
 
     def test_recording_a_subset_keeps_the_other_rows(self):
         first = spry.falsify_rows(self.run_plan(self.both_guards()))
@@ -1343,13 +1373,13 @@ class Falsify(unittest.TestCase):
         self.assertEqual(spry.falsify_pending_keys(item), {spry.control_key("src/loans.py", "    if overdue:")})
         lines = spry.merge_check(spry.Project(self.root), "SL-1", "sl-1")
         self.assertTrue(any(s == "block" and "`if overdue:` is not finished — pending" in x for s, x in lines), lines)
-        self.assertEqual(spry.falsify_outcomes(item.text)["open"], 1, "pending is open, never accepted")
+        self.assertEqual(spry.falsify_outcomes(spry.falsify_text(item))["open"], 1, "pending is open, never accepted")
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(spry.main(["--root", self.root, "falsify", "run", self.plan(both), "--for", "30m",
                                         "--before", "sl-1", "--record", "SL-1"]), 0)
         self.assertIn("skipped 1 control with a row already", out.getvalue())
-        with open(self.slice_doc, encoding="utf-8") as handle:
+        with open(self.sidecar, encoding="utf-8") as handle:
             text = handle.read()
         self.assertNotIn("pending", text)
         self.assertIn("| survived — survived at sl-1 too |", text)
@@ -1388,7 +1418,7 @@ class Falsify(unittest.TestCase):
                               "--record", "SL-1"])
         self.assertEqual(code, 130)
         self.assertIn("the 1 control that finished are recorded", err.getvalue())
-        with open(self.slice_doc, encoding="utf-8") as handle:
+        with open(self.sidecar, encoding="utf-8") as handle:
             text = handle.read()
         self.assertIn("| survived — pending: not yet checked at sl-1", text)
         self.assertEqual(spry.falsify_keys(spry.Project(self.root).items["SL-1"]),
@@ -1408,7 +1438,7 @@ class Falsify(unittest.TestCase):
             self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m", "--record", "SL-1"]), 0)
             self.assertEqual(spry.main(["--root", self.root, "falsify", "run", path, "--for", "30m", "--record", "SL-1"]), 0)
         self.assertIn("every control has a row — nothing left to run", out.getvalue())
-        with open(self.slice_doc, encoding="utf-8") as handle:
+        with open(self.sidecar, encoding="utf-8") as handle:
             self.assertEqual(handle.read().count("<!-- f:"), 2)
 
     def gate_config(self, fast, affected="python3 run.py tests/test_limit.py"):

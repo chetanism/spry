@@ -1,8 +1,25 @@
 # ---------------------------------------------------------------- merge-check / merge-message
 
+def falsify_sidecar(item: Item) -> str:
+    """CH-198: where a slice's Falsify table lives once it has left the slice — `SL-<n>.falsify.md` beside it."""
+    return os.path.join(os.path.dirname(item.doc), f"{item.id}.falsify.md")
+
+
+def falsify_text(item: Item) -> str:
+    """The text holding a slice's Falsify table: its sidecar when there is one, else the slice (closed
+    slices, and those recorded before 0.129.0, keep theirs)."""
+    side = falsify_sidecar(item)
+    if os.path.isfile(native(side)):
+        try:
+            return read(side)
+        except (OSError, UnicodeDecodeError):
+            pass
+    return item.text
+
+
 def falsify_table(item: Item) -> list:
     """Cells of each result row in the slice's Falsify table, row keys left out."""
-    return falsify_table_of(item.text)
+    return falsify_table_of(falsify_text(item))
 
 
 def falsify_table_of(text: str) -> list:
@@ -41,13 +58,13 @@ def falsify_outcomes_said(f: dict) -> str:
 
 
 def falsify_keys(item: Item) -> set:
-    return {m.group(1) for _i, line in section_lines(item.text, "Falsify") or [] for m in ROW_KEY.finditer(line)}
+    return {m.group(1) for _i, line in section_lines(falsify_text(item), "Falsify") or [] for m in ROW_KEY.finditer(line)}
 
 
 def falsify_pending_keys(item: Item) -> set:
     """The keys of rows a cut run left pending: the next piece runs them again."""
     out = set()
-    for _i, line in section_lines(item.text, "Falsify") or []:
+    for _i, line in section_lines(falsify_text(item), "Falsify") or []:
         cells = re.split(r"(?<!\\)\|", line.strip().strip("|"))
         if len(cells) >= 4 and PENDING_ROW.match(cells[-1].strip()):
             out |= {m.group(1) for m in ROW_KEY.finditer(line)}

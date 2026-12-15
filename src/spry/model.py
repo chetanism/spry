@@ -144,6 +144,8 @@ class Project:
         self.type_of_prefix = {v: k for k, v in self.ids.items()}
         self.item_dir = re.compile(r"^([A-Z]+)-(\d+)(?:-[a-z0-9][a-z0-9-]*)?$")
         self.slice_file = re.compile(r"^" + re.escape(self.ids["slice"]) + r"-(\d+)(?:-[a-z0-9][a-z0-9-]*)?\.md$")
+        self.sidecar_file = re.compile(r"^(" + re.escape(self.ids["slice"]) + r"-\d+)\.falsify\.md$")
+        self.sidecars: list = []   # CH-198: (path, slice ID) of each `SL-<n>.falsify.md`
         self.items: dict[str, Item] = {}
         self.top: list[Item] = []
         self.decisions: dict[str, str] = {}
@@ -154,6 +156,10 @@ class Project:
             self.tests, self.manual = {}, {}
             return
         self._load_plan()
+        for path, ident in self.sidecars:
+            owner = self.items.get(ident)
+            if owner is None or os.path.dirname(owner.doc) != os.path.dirname(path):
+                self.problem(path, 0, f"a Falsify table with no {ident} beside it — move it to its slice's folder")
         self._load_decisions()
         self.tests = self._scan_tests()
         self.manual = self._load_checks()
@@ -211,6 +217,8 @@ class Project:
                 continue
             elif self.slice_file.match(name):
                 self._add_slice(path, parent)
+            elif self.sidecar_file.match(name):
+                self.sidecars.append((path, self.sidecar_file.match(name).group(1)))
             else:
                 self.problem(path, 0, "not part of the plan — expected an item folder, a slice, README.md or checks.md")
 

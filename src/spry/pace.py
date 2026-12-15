@@ -828,7 +828,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
                                and (s.get("lines") or 0) <= light_config(project)["max_lines"]) else 1
             for key, read_it in (("design", design_review), ("review", close_review), ("choices", choices_taken),
                                  ("returned", falsify_outcomes)):
-                found = read_it(item.text)
+                found = read_it(falsify_text(item) if key == "returned" else item.text)
                 if found is not None:
                     s[key] = found
         if item is not None and item.state == "closed" and s["first"] is not None:

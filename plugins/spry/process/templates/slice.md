@@ -62,10 +62,7 @@ related: []
 
 ### Falsify
 
-<!-- guide: filled from `spry.py falsify`. Every control the draft lists keeps a row. A `survived` row needs a new test or a reason; a control that cannot run is `skipped — <reason>`. A person accepts each reason at the merge. -->
-
-| Control | Mutation | Expect | Result |
-|---|---|---|---|
+<!-- guide: filled from `spry.py falsify run --record`: the table goes to `SL-<n>.falsify.md` beside this file, and a line here counts its rows. Every control the draft lists keeps a row. A `survived` row needs a new test or a reason, written in that file; a control that cannot run is `skipped — <reason>`. A person accepts each reason at the merge. -->
 
 ### Follow-ups
 
