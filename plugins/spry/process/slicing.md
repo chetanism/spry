@@ -107,7 +107,7 @@ exception to `chat.md`'s single `(recommended)`.
 
      `check` refuses steps not numbered from 1, more than `slices.steps.max`, a step without `Covers:`,
      or a criterion one names that `covers` does not, or `covers` has that none does. A step that must add
-     a suppression, delete or empty a test, or lower a threshold says so in a line `allow: <file> <what>`.
+     a suppression, delete or empty a test, lower a threshold or grow a baseline says so: `allow: <file> <what>`.
    - `Must not`: the rules this could break, linked.
    - `Choices taken`: each choice made without asking — chosen, not taken, why. The merge ask lists them.
    - `Tests`: each criterion cited by a test whose name contains `<story>/AC-<n>` — an existing test

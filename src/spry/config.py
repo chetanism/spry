@@ -32,6 +32,7 @@ CONFIG = [
     ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
     ("checks.docs", "list", ["spry/**", "**/*.md"], "globs of files whose change never needs a test run"),
     ("checks.generated", "list", [], "globs of files a command writes"),
+    ("checks.baselines", "list", [], "a tool's own ratchet files (a clone or unused baseline): the floor guard refuses a branch that adds to one"),
     ("checks.lock", "bool|object", {"slots": "auto", "long": 15},
      "heavy runs queue for a slot across the clone's worktrees; false is off, true one slot"),
     ("checks.lock.slots", "whole|text", "auto", "how many run at once; auto: one per 4 cores and 8 GiB, 1 to 4"),

@@ -894,6 +894,30 @@ class FloorGuard(Base):
         self.assertTrue(any(x.level == "error" and "the floor guard refuses it" in x.message
                             and "`allow: src/a.ts <what>`" in x.message for x in p.problems))
 
+    def test_a_tool_baseline_that_gains_an_entry_is_refused(self):
+        """CH-196: `checks.baselines` names a tool's own ratchet — a clone baseline's fingerprints, an unused
+        list. A branch that adds to one lowered a floor; one that only removes entries raised it."""
+        self.run("switch", "-q", "main")
+        config = {**CONFIG, "checks": {"baselines": [".jscpd-baseline.json", "scripts/unused-baseline.json"]}}
+        self.change({"spry/spry.config.json": json.dumps(config),
+                     ".jscpd-baseline.json": json.dumps({"version": 1, "fingerprints": {"aa": 1, "bb": 2}}),
+                     "scripts/unused-baseline.json": json.dumps(["exports a.ts x", "exports b.ts y"])}, "baselines")
+        self.run("switch", "-qC", "sl-1-a")
+        self.change({".jscpd-baseline.json": json.dumps({"version": 2, "fingerprints": {"aa": 1, "bb": 1}}),
+                     "scripts/unused-baseline.json": json.dumps(["exports a.ts x"])}, "fewer")
+        self.assertEqual(self.found(), ([], []), "fewer entries, and a new format version, raise nothing")
+        self.change({".jscpd-baseline.json": json.dumps({"version": 2, "fingerprints": {"aa": 1, "dd": 1}})}, "moved")
+        self.assertEqual(self.found(), ([], []), "a clone that moved comes back under a new hash: the count held")
+        self.change({".jscpd-baseline.json": json.dumps({"version": 2, "fingerprints": {"aa": 1, "dd": 1, "cc": 2}}),
+                     "scripts/unused-baseline.json": json.dumps(["exports a.ts x", "exports b.ts y", "exports c.ts z"])},
+                    "more")
+        refused, _allowed = self.found()
+        self.assertEqual([p for p, _w in refused], [".jscpd-baseline.json", "scripts/unused-baseline.json"])
+        self.assertIn("ratchet raised: 3 → 4 entries in a baseline the checks read (`checks.baselines`) — e.g. "
+                      "`fingerprints/", refused[0][1])
+        self.assertIn('`"exports c.ts z"`', refused[1][1])
+        self.assertEqual(spry.ratchet_entries("a\n\nb\na\n"), spry.collections.Counter({"a": 2, "b": 1}), "a text file, by line")
+
     def test_a_raised_threshold_a_moved_suppression_and_a_renamed_test_are_not(self):
         self.change({"src/a.ts": "export function a(x: number) { return x } // @ts-ignore\n"}, "first")
         self.run("switch", "-q", "main")

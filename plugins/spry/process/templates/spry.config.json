@@ -34,6 +34,7 @@
     ],
     "docs": ["spry/**", "**/*.md"],
     "generated": [],
+    "baselines": [],
     "lock": {"slots": "auto", "long": 15}
   },
   "tests": {
