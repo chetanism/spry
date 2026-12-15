@@ -662,7 +662,7 @@ class Falsify(unittest.TestCase):
             handle.write(text.replace("## Close summary", "## Work order\n\nRefuse.\n\n## Close summary"))
         results = self.run_plan([self.guard("    if overdue:", ["S-1/AC-2"])])
         doc, _kept = spry.record_falsify(spry.Project(self.root), "SL-1", spry.falsify_rows(results))
-        self.assertEqual(doc, self.sidecar)
+        self.assertEqual(os.path.normpath(doc), os.path.normpath(self.sidecar))
         with open(self.sidecar, encoding="utf-8") as handle:
             self.assertIn("| if overdue: <!-- f:", handle.read())
         with open(self.slice_doc, encoding="utf-8") as handle:
@@ -698,7 +698,7 @@ class Falsify(unittest.TestCase):
         with open(self.slice_doc, "w", encoding="utf-8") as handle:
             handle.write(text.replace("|---|---|---|---|\n", "|---|---|---|---|\n| Old | — | S-1/AC-1 | caught |\n"))
         doc, _kept = spry.record_falsify(spry.Project(self.root), "SL-1", ["| New | — | S-1/AC-1 | caught |"])
-        self.assertEqual(doc, self.slice_doc)
+        self.assertEqual(os.path.normpath(doc), os.path.normpath(self.slice_doc))
         self.assertFalse(os.path.exists(self.sidecar))
         self.assertEqual([r[0] for r in spry.falsify_table(spry.Project(self.root).items["SL-1"])], ["Old", "New"])
 
