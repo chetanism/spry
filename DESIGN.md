@@ -144,9 +144,11 @@ spry/
 - Plan items may add `issues: [42]` — the GitHub issues they were asked for in (§14), set by
   `link <ID> --issue 42`. `check` refuses a value that is not a number, and `issues` on a slice.
 - **A slice file has two parts:** the **Work order** (written at `slice-open`, before any code —
-  summary, covers, plan, must-not, tests, demo, conflict check) and the **Close summary** (written at
-  `slice-close` — what changed, falsify, follow-ups). The file is the source; the PR body is copied
-  from it — work order at open, both parts at close — and never edited by hand.
+  summary, steps, must-not, demo, conflict check, choices taken) and the **Close summary** (written
+  at `slice-close` — what changed with its follow-ups, review, falsify). The file is the source; the
+  PR body is copied from it — work order at open, both parts at close — and never edited by hand.
+  Slices from before 0.130.0 (CH-200) also have `### Covers`, `### Tests` and `### Follow-ups`; the
+  tool reads both shapes.
 - The tool builds the relationship map (hierarchy, blocked-by, related) from these; nobody
   maintains a map by hand.
 
@@ -579,8 +581,10 @@ it grows with the guards a diff adds, not with the number of slices.
   its work order has `### Steps` even for one. The story is planned as steps (a title, the
   criteria each covers, one visible change each, in build order). Then consecutive steps are
   packed into the fewest slices that fit `slices.steps.max` (default 5) and
-  `slices.steps.max_lines` (default 800 lines changed, documents and `checks.generated` files
-  left out; `0` turns it off). With `slices.steps.step_lines` set (default `0`, off), each step
+  `slices.steps.max_lines` (default 800 lines of code; tests, documents and `checks.generated`
+  files left out; `0` turns it off). Tests are left out since 0.130.0 (CH-202): with 0.76–0.95 test
+  lines a source line, a cap on every line halved the code a slice could hold and pushed against
+  writing tests. With `slices.steps.step_lines` set (default `0`, off), each step
   is also kept under that many lines — the size one reviewer reads. Steps that could be built at
   the same time by different people go into different slices, so the slices can run side by side.
   - **`slices.steps.max: 1` is what `split` was:** every change its own slice and pull request.
@@ -597,9 +601,13 @@ it grows with the guards a diff adds, not with the number of slices.
     hand and read by one reviewer; `check` and `merge-check` take it as they did. A config that
     still says `slices.mode: split` is read as `steps.max: 1` unless it sets `steps.max`, and
     `check` warns until the key is removed.
-- **The work order.** `### Steps` holds the plan. Each
+- **The work order holds what the diff cannot show** (CH-200). `### Steps` holds the plan. Each
   `#### Step <k> · <title>` has a `Covers:` line (the slice's criteria it covers, or `—` for a
-  step that only prepares) and one plan bullet per file. `check` refuses steps that are not
+  step that only prepares) and one bullet per file: its contract — the names and shapes it adds, an
+  invariant of that file, the existing code it builds on — not its implementation in English. A
+  test file is a file of its step: the criterion, its layer, and the test, table or fixture it
+  joins; a new test file or a new start (app, database, server) says why. A rule only one file
+  could break is in its step; one the whole slice could, in `### Must not`. `check` refuses steps that are not
   numbered from 1, more steps than `slices.steps.max`, a criterion that is in `covers` but in no
   step, and a step that covers a criterion outside `covers`.
 - **One commit per step, made by the tool.** `spry.py step SL-<n>` prints the next step (its
@@ -1572,7 +1580,8 @@ small slices the design review left 0.05 Blockers a slice, and the review at clo
   seams reviewer above `slices.steps.one_reviewer` steps) also runs the design checks, and `merge-check` warns that nobody read the design before the code. The
   reading that was skipped cannot be had back, which is why the limit is small.
 - **Not written into the slice.** Level 0 is recomputed from the limits, and `pace` reads a slice
-  as light when it is at level 0 and within `max_lines`.
+  as light when it is at level 0 and within `max_lines` — every line before the project took
+  0.130.0, code without tests since (CH-202), so *By level* shows the two sides as two tables.
 - **`pace`: *By level*** sets the light slices against the level 1 slices no bigger than the
   largest of them: slices, spend, spend per 100 lines, review agents, the close review's Blockers
   and Shoulds, and bugs filed later. Absent until a slice is light. This table decides whether
@@ -1827,11 +1836,20 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
 
 ### Tests — each rule proved once, at the lowest layer that can notice
 
-- **The rule, in `process/slicing.md`** (*Plan*, `Tests`, where a slice's tests are chosen):
-  a criterion is proved at the lowest layer where a test can fail for it — a domain rule in a
-  domain test. A higher layer tests its own job once per route or screen: the mapping, the wiring,
-  the rendering, not each rule again. Pulse's 884 criteria tested in more than one layer built up
-  because nothing said otherwise. Not in `testing.md`, which the slice skills do not read.
+- **The rule, in `process/slicing.md`** (*Plan*, *Tests are shaped here*, where a slice's tests are
+  chosen): a criterion is proved at the lowest layer where a test can fail for it — a domain rule in
+  a domain test. A higher layer adds one wiring test a seam, not each rule again. Pulse's 884
+  criteria tested in more than one layer built up because nothing said otherwise. Not in
+  `testing.md`, which the slice skills do not read.
+- **Tests shaped at the plan** (CH-200). The five kinds `test-review` merges — subsumed, one table,
+  one start, several criteria, proved below — are slicing.md's *Test kinds*, which `brief --as
+  slice-plan` includes. The design review refuses them from each step's test bullets, before the
+  test exists, and searches the code for each name the plan would define (a re-implemented helper is
+  a Should there, not at close). `test-review` reads them from there: moved, not copied.
+- **A run-time ceiling a test file** (CH-203): `tests.file_seconds`, off by default. `merge-check`
+  warns on a test file the branch touched that took longer in the last JUnit report — a warning,
+  since run time moves with machine load. `tests --hold` lists the files already over in
+  `spry/baseline.json` (`slow_tests`), each warning only once it runs a fifth longer.
 - **Readable on its own (DAMP, from *Software Engineering at Google*).** Sharing setup is a good
   tidy (`buildServer`, `cookieFor`). Pulling assertions into helpers is not: a test should say what
   it checks without opening another file.
@@ -1872,7 +1890,8 @@ must read come last, and are short.
 - **Copy #2 is cheaper to stop than copy #53 is to merge.** The review at close reports code that
   re-implements a helper the repository has, with both paths, as a Should.
 - **What the agent reads is short.** The project's conventions say where shared code lives — one
-  line per package — and `tidy.md` says what is settled. The rest is named, not copied: *Tidy
+  line per package, asked by `init` and `adopt` since 0.130.0 (CH-201), not at the first tidy — and
+  `tidy.md` says what is settled. The rest is named, not copied: *Tidy
   First?*, Fowler's catalogue, *Software Engineering at Google*'s testing chapters, Google's code
   review guide. A rule that matters becomes a lint rule, not a line that says "follow the guide".
 

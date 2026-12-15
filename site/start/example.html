@@ -127,18 +127,15 @@ the agent wrote its <strong>work order</strong>. The summary is for anyone; the 
 #### Step 1 · Refuse a loan over the limit
 Covers: AC-1, AC-2
 - src/loans/eligibility.ts — canBorrow(memberId, today); reads loans.due_on (D-1)
-- src/loans/lend.ts — call canBorrow before inserting
-- src/desk/LendPanel.tsx — show the refusal after the card scan; disable Lend
-- src/loans/eligibility.test.ts — unit tests below
+- src/loans/lend.ts — calls canBorrow before inserting; built on SL-1's LendError
+- src/desk/LendPanel.tsx — shows the refusal after the card scan; Lend disabled
+- src/loans/eligibility.test.ts — "S-2/AC-1 refuses a member with 3 books on loan",
+  "S-2/AC-2 refuses a member with an overdue book"; domain layer
 - db/seed.ts — members 1003 (3 loans) and 1004 (one overdue)
 
 ### Must not
 - D-1 — overdue means due_on &lt; today, from the stored date.
 - PERF-1 — card scan to screen under 1 s: one query for both checks.
-
-### Tests
-- "S-2/AC-1 refuses a member with 3 books on loan"
-- "S-2/AC-2 refuses a member with an overdue book"
 
 ### Conflict check
 - Checked 2026-10-07 against: S-2, S-1, SL-1, D-1, security, performance, open slices (none)

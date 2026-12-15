@@ -150,10 +150,8 @@ answer it: spry.py run SL-2 --answer "&lt;your answer&gt;"</code></pre>
   <thead><tr><th>Section</th><th>What it holds</th></tr></thead>
   <tbody>
     <tr><td><strong>Summary</strong></td><td>2–4 bullets anyone on the team can read: what will be done, and what a person will see</td></tr>
-    <tr><td><strong>Covers</strong></td><td>The criteria this slice proves, as links — never restated</td></tr>
-    <tr><td><strong>Steps</strong></td><td>One heading per <a href="slicing.html#built-in-steps">step</a> — a slice of one change has one — with the criteria it covers, then one bullet per file and what changes in it</td></tr>
-    <tr><td><strong>Must not</strong></td><td>The decisions and rules this change could break, linked, each with one line on how</td></tr>
-    <tr><td><strong>Tests</strong></td><td>At least one per criterion, each name containing the criterion, like <code>S-2/AC-1</code></td></tr>
+    <tr><td><strong>Steps</strong></td><td>One heading per <a href="slicing.html#built-in-steps">step</a> — a slice of one change has one — with the criteria it covers, then one bullet per file: its contract (the names and shapes it adds, the code it builds on), never the implementation in English. A test file is a file of its step: the criterion its test names, like <code>S-2/AC-1</code>, its layer, and what it joins</td></tr>
+    <tr><td><strong>Must not</strong></td><td>The decisions and rules the whole slice could break, linked, each with one line on how; a rule only one file could break is in its step</td></tr>
     <tr><td><strong>Demo</strong></td><td>Steps anyone can copy and paste to see it working — no values to fill in by hand</td></tr>
     <tr><td><strong>Conflict check</strong></td><td>What it was checked against, each finding, and its resolution</td></tr>
     <tr><td><strong>Choices taken</strong></td><td>Each choice made without asking, because it is easy to undo: what was chosen, the option not taken, and why. The merge lists them so you can veto any</td></tr>
@@ -168,10 +166,6 @@ answer it: spry.py run SL-2 --answer "&lt;your answer&gt;"</code></pre>
 - The desk refuses a loan when the member already has 3 books, or has an overdue one.
 - The refusal shows on the desk as soon as the library card is scanned, before any book.
 
-### Covers
-
-- [S-2](README.md) AC-1, AC-2
-
 ### Steps
 
 #### Step 1 · Refuse a loan over the limit
@@ -179,20 +173,16 @@ answer it: spry.py run SL-2 --answer "&lt;your answer&gt;"</code></pre>
 Covers: AC-1, AC-2
 
 - `src/loans/eligibility.ts` — `canBorrow(memberId, today): Result&lt;void, AtLimit | Overdue&gt;`; reads `loans.due_on` (D-1)
-- `src/loans/lend.ts` — call `canBorrow` before inserting; same errors
-- `src/desk/LendPanel.tsx` — show the refusal after the card scan; disable **Lend**
-- `src/loans/eligibility.test.ts` — unit tests below
+- `src/loans/lend.ts` — calls `canBorrow` before inserting; built on SL-1's `LendError` union
+- `src/desk/LendPanel.tsx` — shows the refusal after the card scan; **Lend** disabled
+- `src/loans/eligibility.test.ts` — "S-2/AC-1 refuses a member with 3 books on loan" and "S-2/AC-2
+  refuses a member with an overdue book"; domain, beside the existing `canBorrow` cases
 - `db/seed.ts` — members `1003` (3 loans) and `1004` (one overdue)
 
 ### Must not
 
 - [D-1](../../../../../knowledge/decisions/D-1-store-the-due-date.md) — overdue means `due_on &lt; today`, from the stored date.
 - [PERF-1](../../../../../knowledge/performance.md) — card scan to screen under 1 s: one query for both checks.
-
-### Tests
-
-- "S-2/AC-1 refuses a member with 3 books on loan"
-- "S-2/AC-2 refuses a member with an overdue book"
 
 ### Demo
 
