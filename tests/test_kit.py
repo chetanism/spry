@@ -374,6 +374,33 @@ class FileCeiling(Base):
             json.dump(config, handle)
         self.assertEqual(spry.slow_test_lines(t.project(), "main"), [], "off by default")
 
+    def test_a_report_without_file_names_matches_by_module_and_by_either_slash(self):
+        """pytest's JUnit names a case by its dotted class; a Windows report writes `\\`."""
+        usual = {"tests.test_lend.TestLend": 3.0, "tests.test_lend.TestMore": 2.0, "tests.test_due.TestDue": 9.0,
+                 "pkg\\b.test.ts": 1.5}
+        self.assertEqual(spry.file_seconds(usual, "tests/test_lend.py"), 5.0)
+        self.assertEqual(spry.file_seconds(usual, "app/tests/test_lend.py"), 5.0, "run from a package")
+        self.assertIsNone(spry.file_seconds(usual, "tests/test_other.py"))
+        self.assertEqual(spry.file_seconds(usual, "pkg/b.test.ts"), 1.5)
+
+    def test_no_report_is_said_and_never_a_warning(self):
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 60}}
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "src__a.test.ts": "a\n"})
+        git_repo(t.root)
+        lines = spry.slow_test_lines(t.project(), "main")
+        self.assertEqual([s for s, _x in lines], ["ok"], lines)
+        self.assertIn("tests.file_seconds: not checked", lines[0][1])
+
+    def test_an_unreadable_baseline_is_never_written_over(self):
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 5}}
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "reports__junit.xml": "<testsuite/>",
+                         "spry__baseline.json": '{\n<<<<<<< HEAD\n "survivors": {}\n'})
+        self.report(t, **{"a.test.ts": 9})
+        with self.assertRaises(spry.PlanError):
+            spry.hold_slow_tests(t.project())
+        with open(os.path.join(t.root, "spry", "baseline.json"), encoding="utf-8") as handle:
+            self.assertIn("<<<<<<<", handle.read(), "left as it was, to be mended")
+
     def test_the_held_list_sits_beside_the_survivors(self):
         config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 5}}
         t = self.tree(**{"spry__spry.config.json": json.dumps(config), "reports__junit.xml": "<testsuite/>",
@@ -445,6 +472,11 @@ class Proc(Base):
         old = self.tree(**{"spry__process__slicing.md": "# Slicing\n\n## When to stop and ask\n\na\n\n## Build — x\n\nb\n\n"
                                                          "## While building\n\nc\n\n## Steps — `slices.mode: steps`\n\nd\n"})
         self.assertIn("## Steps — `slices.mode: steps`", spry.proc_for(old.project(), "slice-build"))
+        before = self.tree(**{"spry__process__slicing.md": "# Slicing\n\n## When to stop and ask\n\na\n\n## What a slice is\n\nb\n\n"
+                                                            "## Plan — x\n\nc\n\n"})
+        self.assertIn("## Plan — x", spry.proc_for(before.project(), "slice-plan"),
+                      "CH-200: a slicing.md without *Test kinds* — its project kept its own — still reads")
+        self.assertIn("## Test kinds", spry.proc_for(t.project(), "slice-plan"))
         p = t.project()
         self.assertIn("# Conflict check", spry.proc_for(p, "slice-plan"))
         self.assertIn("## Merge", spry.proc_for(p, "merge"))

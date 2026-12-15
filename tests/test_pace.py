@@ -800,7 +800,7 @@ class Pace(Base):
         """CH-202: before the project took 0.130.0 the light limit counted every line; since, code without tests.
         The same limit let different slices through, so the two sides are never one table."""
         t = self.tree()
-        subprocess.run(["git", "init", "-q", t.root], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", t.root], check=True)
         config = os.path.join(t.root, "spry", "spry.config.json")
         for n, (version, when) in enumerate([("0.129.0", "2026-09-02T12:00:00"), ("0.130.0", "2026-09-05T12:00:00"),
                                              ("0.131.0", "2026-09-08T12:00:00")]):
@@ -819,6 +819,8 @@ class Pace(Base):
         self.assertEqual(spry.pace_cap_size(before, since), 400, "counted as the tool counted it then")
         self.assertEqual(spry.pace_cap_size(after, since), 100)
         self.assertEqual(spry.pace_cap_size(after, None), 400, "a project still before the release")
+        self.assertEqual(spry.pace_cap_size({"last": since + 1, "lines": 450, "split": {"test": 450}}, since), 0,
+                         "a slice of tests alone has no source lines")
 
         def one(n, last, rigor):
             return {"id": f"SL-{n}", "kinds": {"agent": 600}, "phases": {}, "first": last - 100, "last": last, "sessions": 1,

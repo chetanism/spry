@@ -175,8 +175,8 @@ Covers: AC-1, AC-2
 - `src/loans/eligibility.ts` — `canBorrow(memberId, today): Result&lt;void, AtLimit | Overdue&gt;`; reads `loans.due_on` (D-1)
 - `src/loans/lend.ts` — calls `canBorrow` before inserting; built on SL-1's `LendError` union
 - `src/desk/LendPanel.tsx` — shows the refusal after the card scan; **Lend** disabled
-- `src/loans/eligibility.test.ts` — "S-2/AC-1 refuses a member with 3 books on loan" and "S-2/AC-2
-  refuses a member with an overdue book"; domain, beside the existing `canBorrow` cases
+- `src/loans/eligibility.test.ts` — new, beside the new `eligibility.ts`: "S-2/AC-1 refuses a member
+  with 3 books on loan" and "S-2/AC-2 refuses a member with an overdue book"; domain
 - `db/seed.ts` — members `1003` (3 loans) and `1004` (one overdue)
 
 ### Must not
@@ -239,7 +239,7 @@ gate still run, and you still merge.</p>
   <code>"rigor": 0</code> in the <a href="../reference/config.html">config</a> covers the whole project.
   The agent never sets it.</li>
   <li><strong>The tool checks the slice fits.</strong> Light holds while the slice changes at most 300
-  lines of code (<code>slices.light.max_lines</code>) and touches no migration or SQL file
+  lines of code, tests not counted (<code>slices.light.max_lines</code>) and touches no migration or SQL file
   (<code>slices.light.never</code> — add your own: auth, billing, a public API).</li>
   <li><strong>A slice that outgrows it</strong> is reviewed in full at close, and <code>merge-check</code>
   warns that nobody read its design before the code.</li>
@@ -269,6 +269,9 @@ built, under <code>/spry:slice-open</code> and <code>/spry:slice-plan</code> ali
       <li>An option that is harder to build and better for the product.</li>
       <li>In a slice <a href="slicing.html#built-in-steps">built in steps</a>, what one step needs from an earlier one.</li>
       <li>Where each new guard lives, and which test reaches it: a guard in plain code that a unit test reaches is the cheapest to prove.</li>
+      <li>Each name the plan would add, searched for in the code — a helper written again is a Should — and each
+      step's tests against the <em>test kinds</em> a plan avoids: a test another already covers, tests that differ
+      only in values, a start per test, one setup and action per criterion, a retest of what a lower layer proves.</li>
     </ul></li>
   <li><strong>What it reports.</strong> Each finding is a <em>Blocker</em>, a <em>Should</em> or a <em>Nit</em>,
   and names the line of the work order it rests on. The agent opening the slice checks each one and drops what

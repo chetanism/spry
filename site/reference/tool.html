@@ -197,8 +197,9 @@ without a <code>Step:</code> trailer, or a fixup not folded in, or when <code>ch
 at the merge — a survivor or skipped control with a reason, a covered criterion no test cites (QA
 checks it by hand after the merge), one whose latest manual check failed, a slice over
 <code>slices.steps.max_lines</code> or a step over <code>slices.steps.step_lines</code>, or a work order that is not light with no
-<em>Design review</em> or with a Blocker that was not asked. Lines in <code>checks.generated</code> files are not part of that size;
-they are printed beside it.</p>
+<em>Design review</em> or with a Blocker that was not asked, or a test file the branch touched that took longer
+than <code>tests.file_seconds</code> in the last JUnit report. Tests, and lines in <code>checks.generated</code> files, are
+not part of the size; generated lines are printed beside it.</p>
 
 <h3 id="review-check">review-check</h3>
 <p>Would GitHub take this review as it stands? Exits 1 if not.</p>
