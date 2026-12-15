@@ -837,7 +837,7 @@ class Falsify(unittest.TestCase):
         self.merge_lines("\n".join(rows) + "\n")
         lines = spry.merge_check(spry.Project(self.root), "SL-1", "sl-1")
         self.assertTrue(any(s == "block" and "`if count >= 3:` survived — caught at sl-1" in x for s, x in lines), lines)
-        self.assertTrue(any(s == "warn" and "`if overdue:` survived, because \"survived at sl-1 too\"" in x
+        self.assertTrue(any(s == "ok" and "`if overdue:` — survived at sl-1 too: a gap older than this slice" in x
                             for s, x in lines), lines)
 
     COVER_RUNNER = (
