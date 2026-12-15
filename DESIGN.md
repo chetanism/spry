@@ -83,7 +83,9 @@ spry/
   knowledge/
     glossary.md                   # one term per concept; banned synonyms
     conventions/INDEX.md + <area>.md
+    conventions/test-maps/<package>.md # each layer a package tests at, its fixture (CH-205)
     decisions/INDEX.md + D-<n>-<slug>.md
+    patterns/INDEX.md + P-<n>-<slug>.md # a shape one kind of code repeats, and its exemplar (CH-204)
     external/<dependency>/INDEX.md + <behaviour>.md
     security.md  performance.md  … # interview outputs, index→item when over budget
     tidy.md                       # /spry:tidy: what was kept on purpose, and each run (§28)
@@ -295,6 +297,24 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 - **External dependencies:** `knowledge/external/<dep>/` — one file per behaviour: what was
   observed, when, evidence, source (`documented` | `observed`), confidence, items it affects.
 - **Decisions:** one file each — context, decision, rejected options, consequences.
+- **Patterns** (CH-204): a shape one kind of code repeats here — a repository with its audit row, a
+  route with its contract test — in at most 15 lines: when it applies, the `exemplar` file, the test
+  shape, the guards. It points at the exemplar and never copies it, so it cannot drift from the code
+  the way a pasted snippet does. `P-<n>` is an ID like a decision's, taken by `new pattern` (on the
+  main branch with `mint: main`), so a step's bullet can cite the one it follows. `check` refuses a
+  cited `P-n` with no pattern — read only outside code spans and up to the newest pattern's number,
+  so `ECDSA P-256` stays a curve — and an exemplar that is gone; `pace` counts the patterns each
+  slice cites and names those no slice cites. The merge ask may offer a pattern on its own line;
+  nothing is written unasked.
+- **Test maps** (CH-205): one page a package, `conventions/test-maps/<package>.md` — each layer it
+  tests at, what only that layer proves, its fixture, an example file — so a step names its test's
+  layer from what the package does, not from what the session guessed.
+- **Found by the files** (CH-206): a convention page, a pattern and a test map each name the files
+  they govern in `applies_to`. `brief --as slice-plan`, `slice-open` and `slice-build` list the
+  pages whose globs match the files the slice's steps name — before the steps exist, the files its
+  parent's other slices and `related` items name — and every page that names none. The session
+  reads those, not the index, and not every page: connect has 144. `check` warns on a page with no
+  `applies_to` and on a glob that matches no tracked file.
 - **Interview outputs:** security, performance, constraints, people/roles, each its own file.
 
 ## 13. Generated views
@@ -1104,6 +1124,8 @@ it never changes anything.
     flag names the largest, so a fix can aim at it.
   - **Knowledge read:** the lines of `spry/knowledge/` the slice's sessions read, by `Read` or a
     shell line that only reads — what loading conventions by path is measured against.
+  - **Patterns cited** (CH-204): the patterns each slice's work order cites, and a *Patterns* table
+    of how many slices cite each — a pattern no slice cites is a pointer nobody follows.
   - **What a slice wrote:** each squash commit's lines split by one reading of a file's kind —
     generated (`checks.generated`), test (`tests.match`), document (`checks.docs`) or source — as
     document lines per 100 lines of code and test lines per source line.
@@ -1396,7 +1418,7 @@ set, its value, its default when it differs, and what it means.
 | `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
-| `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
+| `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (CH-206); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file (CH-170) |
 | `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). A touched test file over `tests.file_seconds` in the last JUnit report is a warning (CH-203). |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
@@ -1445,7 +1467,7 @@ set, its value, its default when it differs, and what it means.
 | `work-report` | reader's | What one person built between two dates: each story, task and bug with 2–3 lines on their part, written from the close summaries, and its slices by ID and title; what they are building now. Report only |
 | `tone` | — | Personal audience override |
 | `test-scenarios` | 4 | Scenarios in a story's `checks.md` from its ACs |
-| `record` | 6–7 | A decision, convention or external behaviour, into the right index |
+| `record` | 6–7 | A decision, convention, pattern, test map or external behaviour, into the right index |
 | `security-audit`, `prelaunch` | 8 | Standalone reviews |
 | `pace` | 7 | Where slices' time went (§17): a fresh agent reads the page and proposes a process change, config change, bug or nothing per finding, each with its evidence. Report only |
 | `test-all` | 8 | The whole suite on purpose, the local services managed; failures, slow and flaky tests named. Report only |

@@ -48,9 +48,11 @@ not settled, an outside team's date — is the person's call. See <a href="team.
     <p><code>spry.py brief SL-2 --as slice-open</code> first: one call for the slice, the criteria it
     covers, its story and feature, what the conflict check starts from, and the procedure itself. If the
     session is already past <code>slices.fresh_context</code> — it built and merged the last slice, say — it
-    stops and asks you to <code>/clear</code> and run <code>/spry:slice-open SL-2</code> again. Then every
-    knowledge file the change could touch — conventions,
-    decisions, how external services behave, security and performance rules — and the code.</p></li>
+    stops and asks you to <code>/clear</code> and run <code>/spry:slice-open SL-2</code> again. Then the
+    convention pages, patterns and test maps the brief lists — those whose <code>applies_to</code> matches the
+    files the slice touches — the other knowledge the change could touch (decisions, how external services
+    behave, security and performance rules), and the code. A step that follows a pattern cites its
+    <code>P-n</code>.</p></li>
   <li><strong>Write the work order.</strong>
     <p>Every section of the slice file's <em>Work order</em>, before any code. What goes in each is below.</p></li>
   <li><strong>Conflict check.</strong>
