@@ -46,22 +46,22 @@ together. With no argument, the current branch's PR.
   where the plugin's is not installed.
 - **Its prompt holds only:**
   - the target and its kind;
-  - for a general-purpose agent, the command that prints its part of this file —
-    `spry.py proc --for review-slice`, `review-plan` or `review-other` (§3): about half the file;
-    the rest is for the session that runs the review. The `spry:reviewer` agent runs it unasked,
-    and for a slice `brief --diff` ends with it;
+  - for a general-purpose agent, the command that prints its part of this file (about half):
+    `spry.py proc --for review-slice`, `review-plan` or `review-other` (§3). The `spry:reviewer`
+    agent runs it unasked, and for a slice `brief --diff` ends with it;
   - the output shape in §4.
 - **Leave out why the work was written as it was.** That reasoning is what the review is testing.
 - **A slice's reviewer starts with `spry.py brief SL-<n> --diff`:** the work order, the criteria in
-  words, the whole diff and its checks in one call, rather than piece by piece with `git show` and `sed`. It
-  opens a file only for what the diff does not show; `checks.generated` files are left out of it. Never paste the brief into its prompt — the
-  session would pay to write it.
+  words, the whole diff but `checks.generated` and its checks, in one call. It opens a file only for
+  what the diff does not show. Never paste the brief into its prompt — the session would pay to write it.
 - **One agent for a slice of up to `slices.steps.one_reviewer` steps (3)**, a light one or one from
   before steps, started with `brief SL-<n> --diff`; above that, one per step and one for the seams,
   in parallel (§3a). `spry.py step SL-<n> --ranges` says which: *one reviewer reads the whole diff*.
 - **An agent with no subagents:** ask the person to run `/spry:review <target>` in a new session.
-- **Another review after fixes** gets another new agent. It writes its own findings before it reads
-  the earlier ones. Then it says which of the earlier ones still stand.
+- **One fix wave.** After the accepted fixes, one re-review by a new agent, given the findings and
+  `git diff <the head reviewed> HEAD` alone: which findings still stand, and what the fixes broke.
+  There is no second wave — what stands goes in the merge ask, or becomes a follow-up item. A finding
+  outside the criteria the slice covers is a follow-up task or bug at once, never more tests here.
 
 ## 3. Checks
 
@@ -260,10 +260,11 @@ The session that ran the review does this, not the reviewing agent.
      row), then `spry.py gate`; the slice's *What changed* and the PR body when the diff did.
 4. **Commit** each fix as `git commit --fixup=<its step's commit>` (`step SL-<n> --ranges`),
    folded in before the gate (`slicing.md` *Close* step 7); in a slice with no steps, or another
-   PR, `fix(<SL-n>): review findings`. Reviewed at close: the close pushes, at its end. Otherwise push once.
+   PR, `fix(<SL-n>): review findings`. Then the one re-review (§2), its findings verified as in §4.
+   Reviewed at close: the close pushes, at its end. Otherwise push once.
 5. **Reviewed at close,** record the counts under the slice's `### Review` (`slicing.md` *Close*
-   step 5) and finish the close (from *Falsify*). A draft PR reviewed
-   before its close: stop there; the close runs from step 1 when the build is done. **On *a*,** then
+   step 5) and finish the close (from *Falsify*). A draft PR reviewed before its close: stop
+   there; the close runs from step 1 when the build is done. **On *a*,** then
    run `/spry:merge` — every step. The answer was its step 6 yes, for the `!` items the
    report named; anything else it finds, it asks.
 

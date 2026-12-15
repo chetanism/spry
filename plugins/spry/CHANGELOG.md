@@ -708,3 +708,17 @@ Format:
   step's commit for a fix's `--fixup`. Above the number it prints a range a step and the seams, as
   before. A slice that outgrew light tells its one reviewer to run the design review's checks too.
 - **Migrate:** nothing.
+
+### CH-193 · One fix wave after the close review
+
+- **Touches:** `process/reviewing.md` (§2, §5a step 4), `process/slicing.md` (*Close* step 5)
+- **Why:** a review after fixes read the whole slice again. What it found started another round, with
+  no rule for when to stop. A finding outside the slice's criteria grew the slice: one of
+  Superpowers' tasks went from 25 tests to 62 that way (#2112).
+- **Adapt:** the accepted findings are fixed once, then one re-review by a new agent reads only the
+  findings and the fixes' diff (`git diff <the head reviewed> HEAD`). It says which findings still
+  stand and what the fixes broke. What stands after it goes in the merge ask or becomes a follow-up
+  item, and there is no second round. A finding outside the criteria the slice covers becomes a task
+  or bug at once, not more tests in this slice. The re-review writes its own count line under
+  `### Review`.
+- **Migrate:** nothing.
