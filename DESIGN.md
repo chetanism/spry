@@ -16,6 +16,7 @@ why it is worth it. The principles below are the means.
 - **Written for its reader.** Every document type declares an audience level; planning is
   non-technical, slicing is technical — in the files and in the chat.
 - **Incremental.** No up-front BRD. Plan one milestone, then one epic, then one feature, as needed.
+  The one exception is a new app shaped by `/spry:new` (CH-207): its whole v1 in one interview.
 - **Checked or not written.** A rule that matters is in `spry check`, not in prose.
 - **Small files, indexed.** Anything that grows becomes `INDEX.md` + one file per item.
 - **Agent-neutral.** Logic lives in templates, process files and the tool; skills are thin. State
@@ -135,6 +136,12 @@ spry/
   `blocked_by`. `check` refuses a dropped blocker (it never finishes) and a circle — counting that
   an item is done only when what it counts is (§6), so a slice naming its own story is one.
   Filled by the conflict check (`Dependency`) and by `slice` (a slice that needs an earlier one).
+- A story shaped by `/spry:new` (CH-207) also carries `areas: [<page>]`, the convention pages of
+  the module boundaries it is expected to touch, by file name, and `critical: [AC-n]`, the criteria
+  whose break loses data, money or access. `check` refuses an area that is no convention page while
+  the story is not done, and a critical criterion the story lacks or has struck through. Nothing else
+  reads them yet: they are recorded so a build that runs stories side by side can schedule by area,
+  and a merge can refuse a critical criterion with no test.
 - `state` for plan items: `draft` | `ready` | `dropped`. For slices: `planned` | `open` |
   `closed` | `dropped`. **`done` is never written** — it is derived (§6).
 - A slice's `owner` is **who builds it**, not who planned it: set when the build starts (`take`, or
@@ -1454,6 +1461,7 @@ set, its value, its default when it differs, and what it means.
 | Skill | Audience | Does |
 |---|---|---|
 | `init` | 3 | Interview: product context, team, IDs, stack, security, performance → config, roadmap of milestones, knowledge files, CI, `AGENTS.md` |
+| `new` | 3 | A new app from an idea in one interview (`process/quick.md`): set up as `init` does, asking only the stack; one milestone `v1`, its features, stories with `blocked_by`, `areas` and `critical`, and a convention page for each module boundary; one conflict check, one review by one agent and one approval over the whole spec, which takes every story `ready`; what `init` would have asked listed after with its defaults |
 | `milestone` | 2 | Interview to define one milestone (not its epics); conflict check |
 | `epic` | 2 | Interview to define one epic under a milestone; conflict check |
 | `feature` | 3 | Interview → feature spec (not its stories); conflict check |
@@ -1485,8 +1493,8 @@ set, its value, its default when it differs, and what it means.
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 
-**Who starts a skill.** Fourteen carry `disable-model-invocation`, so only a person starts them and
-their descriptions stay out of every session: `init`, `adopt`, `update`, `contribute` and
+**Who starts a skill.** Fifteen carry `disable-model-invocation`, so only a person starts them and
+their descriptions stay out of every session: `init`, `new`, `adopt`, `update`, `contribute` and
 `prelaunch`, which set up, change the whole project or send something out; and the reports and
 settings a person wants when they want them — `pace`, `tidy`, `test-review`,
 `memory-check`, `work-report`, `explore`, `test-scenarios`, `security-audit` and `tone`. The
