@@ -69,6 +69,7 @@ counted child is.
 from __future__ import annotations
 
 import argparse
+import bisect
 import collections
 import contextlib
 import copy
@@ -592,6 +593,9 @@ def glob_regex(pattern: str):
             out, i = out + "[^/]*", i + 1
         elif pattern[i] == "?":
             out, i = out + "[^/]", i + 1
+        elif pattern[i] == "{" and "}" in pattern[i:]:   # `{ts,tsx}`: one of
+            end = pattern.index("}", i)
+            out, i = out + "(?:" + "|".join(glob_regex(a).pattern[1:-1] for a in pattern[i + 1:end].split(",")) + ")", end + 1
         else:
             out, i = out + re.escape(pattern[i]), i + 1
     return re.compile("^" + out + "$")
@@ -1725,6 +1729,9 @@ class Project:
         except json.JSONDecodeError as e:
             raise SystemExit(f"spry/spry.config.json is not valid JSON: {e}")
         self.ids = {**DEFAULT_IDS, **self.config.get("ids", {})}
+        if "pattern" not in (self.config.get("ids") or {}) and \
+                self.ids["pattern"] in {v for k, v in self.ids.items() if k != "pattern"}:
+            self.ids["pattern"] = "PAT"   # CH-204: a project already on `P` keeps it; patterns step aside
         self.levels = self.config.get("levels") or DEFAULT_LEVELS
         self.type_of_prefix = {v: k for k, v in self.ids.items()}
         self.item_dir = re.compile(r"^([A-Z]+)-(\d+)(?:-[a-z0-9][a-z0-9-]*)?$")
@@ -2424,6 +2431,14 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.pick` is gone: `slice-open` with no ID lists the first four ready slices and recommends "
                         "none — remove the key", "warning")
+    shared = {}
+    for kind, prefix in project.ids.items():
+        shared.setdefault(prefix, []).append(kind)
+    for prefix, kinds in sorted(shared.items()):
+        if len(kinds) > 1:
+            project.problem(os.path.join(project.spry, "spry.config.json"), 1,
+                            f"`ids`: {' and '.join(kinds)} share the prefix `{prefix}`, so one type's folders read as "
+                            f"the other's — give `ids.{kinds[-1]}` a prefix of its own")
     known = set(project.items) | set(project.decisions) | set(project.patterns)
     for item in project.items.values():
         for key in ("blocked_by", "related"):
@@ -3056,7 +3071,12 @@ def applies_to(fm: dict):
     """The globs a page names in `applies_to`, or None when it names none — the template's `<glob>`
     is none."""
     value = fm.get("applies_to")
-    globs = [g.strip().strip("\"'") for g in (value if isinstance(value, list) else [value] if isinstance(value, str) else [])]
+    pieces, globs = [g.strip().strip("\"'") for g in (value if isinstance(value, list) else [value] if isinstance(value, str) else [])], []
+    for piece in pieces:   # the front matter splits `src/*.{ts,tsx}` at its comma: join it again
+        if globs and globs[-1].count("{") > globs[-1].count("}"):
+            globs[-1] += "," + piece
+        else:
+            globs.append(piece)
     globs = [g for g in globs if g and "<" not in g]
     return globs or None
 
@@ -3076,8 +3096,8 @@ def guide_checks(project: Project):
     """Warnings on convention pages and patterns `brief` cannot place, and on patterns that do not
     hold: a cited P-n that does not exist, an exemplar that is gone, a pattern past PATTERN_LINES."""
     pages = guides(project)
-    done = git(project.root, "ls-files")
-    tracked = [p for p in done.stdout.split("\n") if p] if done.returncode == 0 else None
+    done = git(project.root, "ls-files", "-z")
+    tracked = sorted(p for p in done.stdout.split("\0") if p) if done.returncode == 0 else None
     seen: dict = {}
     for kind, path, fm, text in pages:
         globs = applies_to(fm)
@@ -3087,8 +3107,7 @@ def guide_checks(project: Project):
         elif tracked is not None:
             for g in globs:
                 if g not in seen:
-                    rx = glob_regex(g)
-                    seen[g] = any(rx.match(p) for p in tracked)
+                    seen[g] = glob_matches_any(g, tracked)
                 if not seen[g]:
                     project.problem(path, 1, f"`applies_to` glob `{g}` matches no file in the repository", "warning")
         if kind != "pattern":
@@ -3106,6 +3125,8 @@ def guide_checks(project: Project):
                                              f"applies, the exemplar, the test shape, the guards; the rest is a "
                                              f"convention's", "warning")
     for item in project.items.values():
+        if gone(item) or (item.type == "slice" and item.state == "closed"):
+            continue   # history: a pattern removed later does not reopen what cited it
         for n, line in enumerate(item.text.split("\n")[item.body_start:], item.body_start + 1):
             for ident in pattern_refs(project, line):
                 if ident not in project.patterns:
@@ -3114,12 +3135,27 @@ def guide_checks(project: Project):
 
 
 def pattern_refs(project: Project, line: str) -> list:
-    """The P-n a line cites: outside code spans, and no higher than the newest pattern's number — so
-    `ECDSA P-256` is a curve, not a pattern, and a project with no patterns cites none."""
-    top = max((int(p.rsplit("-", 1)[1]) for p in project.patterns), default=0)
-    text = re.sub(r"`[^`]*`", "", line)
-    found = re.findall(r"(?<![\w/-])" + re.escape(project.ids["pattern"]) + r"-(\d+)\b", text)
-    return [f"{project.ids['pattern']}-{m}" for m in found if int(m) <= top]
+    """The P-n a line cites — in a code span only when the span is the ID alone — no higher than the
+    newest pattern's number: `ECDSA P-256` is a curve, and a project with no patterns cites none."""
+    prefix = project.ids["pattern"]
+    top = project._memo.get("pattern_top")
+    if top is None:
+        top = project._memo["pattern_top"] = max((int(p.rsplit("-", 1)[1]) for p in project.patterns), default=0)
+    text = re.sub(r"`([^`]*)`", lambda m: m.group(1) if re.fullmatch(re.escape(prefix) + r"-\d+", m.group(1)) else "", line)
+    found = re.findall(r"(?<![\w/-])" + re.escape(prefix) + r"-(\d+)\b", text)
+    return [f"{prefix}-{m}" for m in found if int(m) <= top]
+
+
+def glob_matches_any(glob: str, tracked: list) -> bool:
+    """Whether a glob matches a path of the sorted list — only the paths under its literal prefix are
+    tried, so 400 globs over 50,000 files stay well under a second."""
+    rx, head = glob_regex(glob), re.split(r"[*?{\[]", glob, maxsplit=1)[0]
+    at = bisect.bisect_left(tracked, head)
+    while at < len(tracked) and tracked[at].startswith(head):
+        if rx.match(tracked[at]):
+            return True
+        at += 1
+    return False
 
 
 def strip_comments(lines: list) -> list:
@@ -4324,12 +4360,12 @@ def new_document(project: Project, kind: str, parent_id: str | None, title: str,
         path = os.path.join(folder, f"{slugify(title)}.md")
         text = template.replace("<area>", title)
     elif kind == "test-map":   # CH-205: one a package, matched to its files by applies_to
-        package = title.strip().strip("/")
+        package = title.strip().replace("\\", "/").strip("/")
         folder = os.path.join(knowledge, "conventions", "test-maps")
         os.makedirs(native(folder), exist_ok=True)
         ensure_index(project, os.path.join(knowledge, "conventions"), "Conventions")
         ensure_index(project, folder, "Test maps")
-        path = os.path.join(folder, f"{slugify(package)}.md")
+        path = os.path.join(folder, re.sub(r"[^a-z0-9]+", "-", package.lower()).strip("-") + ".md")   # whole: two packages never share a map
         text = template.replace("<package>/**", f"{package}/**").replace("<package>", package)
     elif kind == "external":
         if not dependency:
@@ -5541,9 +5577,17 @@ def args_brief(p):
     p.add_argument("--diff", action="store_true", help="for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)")
     p.add_argument("--as", dest="skill", choices=BRIEF_SKILLS, help="the skill this session runs: the context check names it, and the brief ends with what it reads "
                    "before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure")
+    p.add_argument("--guides", action="store_true", help="only the convention pages and patterns for the slice's files — "
+                   "again once its steps name them")
 
 
 def cmd_brief(project, args) -> int:
+    if args.guides:
+        item = project.items.get(args.slice)
+        if item is None or item.type != "slice":
+            raise SystemExit(f"no slice {args.slice}")
+        print(brief_guides(project, item), end="")
+        return 0
     print(brief(project, args.slice, args.diff, args.skill), end="")
     return 0
 

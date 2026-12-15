@@ -143,6 +143,9 @@ class Project:
         except json.JSONDecodeError as e:
             raise SystemExit(f"spry/spry.config.json is not valid JSON: {e}")
         self.ids = {**DEFAULT_IDS, **self.config.get("ids", {})}
+        if "pattern" not in (self.config.get("ids") or {}) and \
+                self.ids["pattern"] in {v for k, v in self.ids.items() if k != "pattern"}:
+            self.ids["pattern"] = "PAT"   # CH-204: a project already on `P` keeps it; patterns step aside
         self.levels = self.config.get("levels") or DEFAULT_LEVELS
         self.type_of_prefix = {v: k for k, v in self.ids.items()}
         self.item_dir = re.compile(r"^([A-Z]+)-(\d+)(?:-[a-z0-9][a-z0-9-]*)?$")

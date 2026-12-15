@@ -934,13 +934,15 @@ Format:
   taken; nothing is written unasked. A project with its own slice template or merge ask takes these
   lines, or keeps its own.
 - **What the tool does:** `ids.pattern` is `P` by default; `new pattern` takes the next number, on
-  the main branch with `mint: main`, as `new decision` does. `check` refuses a plan item that cites a
-  `P-n` with no pattern — a number past the newest pattern's, or one in a code span, is not read as a
-  citation, so `ECDSA P-256` stays a curve — and a pattern whose `exemplar` is gone; it warns on a pattern with no
+  the main branch with `mint: main`, as `new decision` does. `check` refuses a plan item not yet closed that
+  cites a `P-n` with no pattern — a number past the newest pattern's is not read as a citation, nor
+  is a code span holding more than the ID, so `ECDSA P-256` stays a curve — and a pattern whose
+  `exemplar` is gone; it refuses two types that share an ID prefix; it warns on a pattern with no
   exemplar, and past 15 lines. `pace` counts the patterns each slice cites (*patterns cited*) and
   lists the ones no slice shown cites, to rewrite or remove. A folder index the tool writes no longer
   keeps its template's guide, which `check` refused.
-- **Migrate:** nothing. A project whose IDs already use `P` sets `ids.pattern` to another prefix.
+- **Migrate:** nothing. A project whose IDs already use `P` for another type keeps it: patterns take
+  `PAT` until `ids.pattern` names a prefix of its own.
 
 ### CH-205 · A test map for each package
 
@@ -951,24 +953,26 @@ Format:
   `spry/knowledge/conventions/test-maps/<package>.md`: one row a layer — what it proves, its
   fixture, an example file — with `applies_to` set to the package's folder. Write one for each
   package with tests, from the tests it has.
-- **What the tool does:** `new test-map` makes the page, and the conventions and test-maps indexes
-  when they are missing. A step names its test file's layer from it.
+- **What the tool does:** `new test-map` makes the page, named for the whole package folder, and the
+  conventions and test-maps indexes when they are missing. A step names its test file's layer from it.
 - **Migrate:** nothing.
 
 ### CH-206 · Conventions and patterns found by the files a slice touches
 
-- **Touches:** `process/slicing.md` (*Plan* step 1, *Build* step 2), `process/recording.md`, `tool/spry.py`
+- **Touches:** `process/slicing.md` (*Plan* steps 1 and 3, *Build* step 2), `process/recording.md`, `tool/spry.py`
 - **Why:** a session read the conventions index and guessed which pages applied; connect has 144
   convention pages and pulse-v2 43. Every page already names the files it governs, or should:
   `applies_to` was in the template, and nothing read it.
 - **Adapt:** *Plan* step 1 reads the pages the brief lists, and *Build* step 2 the same, in place
-  of "every knowledge file the change could touch". A project with its own slicing.md takes these
+  of "every knowledge file the change could touch"; once the steps name their files, *Plan* step 3
+  runs `brief SL-<n> --guides` for the pages they add. A project with its own slicing.md takes these
   lines, or keeps its own.
 - **What the tool does:** `brief --as slice-plan`, `slice-open` and `slice-build` add *Conventions
   and patterns for these files*: each convention page and pattern whose `applies_to` matches a file
   the slice's steps name — before the steps exist, the files its parent's other slices and its
   `related` items name — and every page that names no `applies_to`. `check` warns on a convention
-  page or pattern with no `applies_to`, and on a glob that matches no tracked file. A glob may be quoted.
+  page or pattern with no `applies_to`, and on a glob that matches no tracked file. A glob may be
+  quoted and may hold `{ts,tsx}`. `brief --guides` prints the list alone.
 - **Migrate:** give each convention page `applies_to`, as globs of the files it governs: pulse-v2
   has it on 9 of its 43 pages; until then the other 34 are listed for every slice. connect has it on
   all 144.

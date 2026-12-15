@@ -212,6 +212,9 @@ def glob_regex(pattern: str):
             out, i = out + "[^/]*", i + 1
         elif pattern[i] == "?":
             out, i = out + "[^/]", i + 1
+        elif pattern[i] == "{" and "}" in pattern[i:]:   # `{ts,tsx}`: one of
+            end = pattern.index("}", i)
+            out, i = out + "(?:" + "|".join(glob_regex(a).pattern[1:-1] for a in pattern[i + 1:end].split(",")) + ")", end + 1
         else:
             out, i = out + re.escape(pattern[i]), i + 1
     return re.compile("^" + out + "$")

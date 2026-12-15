@@ -120,8 +120,8 @@ exception to `chat.md`'s single `(recommended)`.
    - `Must not`: a rule the whole slice could break, linked; one only a file could break is in its step.
    - `Choices taken`: each choice made without asking — chosen, not taken, why. The merge ask lists them.
    - `Demo`: copy-pasteable; no value to fill in by hand.
-3. **Conflict check** — `conflicts.md`, from the brief's *Related*; once the steps name their
-   files, `spry.py related <slice file>` again for open slices on the same ones.
+3. **Conflict check** — `conflicts.md`, from the brief's *Related*; once the steps name their files,
+   `spry.py related <slice file>` for open slices on them, and `brief SL-<n> --guides` for the pages they add.
 4. **Design review** — always, under `slice-open` as under `slice-plan`; **never for a light slice**
    (its brief's *Rigor* section says so, *Light* below). The review at close asks whether the code is
    what the work order said; this one asks whether the work order is right, while that costs nothing.
@@ -186,7 +186,7 @@ Run on whichever model the person chose; the work order holds what this session 
 2. **Read** what the work order names — the files in the steps still to build, the patterns they cite,
    the rules linked under `Must not`, the `### Design review` answers — and the pages the brief's
    *Conventions and patterns* lists, in one call. Its *Rules that failed the checks most* are the lint and type rules this
-   project's code keeps breaking: write to them. Not the planning again: the parent and feature were read for the plan.
+   project's code keeps breaking: write to them. Not the planning again: the parent, feature and indexes were read for the plan.
 3. **Build one step at a time.** `spry.py step SL-<n>` names the next step and its plan, from the
    commits already made — so a new session, or one after a compaction, starts there. Build that
    step only, as *While building* says, then `spry.py step SL-<n> --commit`:

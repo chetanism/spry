@@ -302,8 +302,10 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   shape, the guards. It points at the exemplar and never copies it, so it cannot drift from the code
   the way a pasted snippet does. `P-<n>` is an ID like a decision's, taken by `new pattern` (on the
   main branch with `mint: main`), so a step's bullet can cite the one it follows. `check` refuses a
-  cited `P-n` with no pattern — read only outside code spans and up to the newest pattern's number,
-  so `ECDSA P-256` stays a curve — and an exemplar that is gone; `pace` counts the patterns each
+  cited `P-n` with no pattern in a slice not yet closed — read up to the newest pattern's number, and
+  in a code span only when the span is the ID alone, so `ECDSA P-256` stays a curve — and an
+  exemplar that is gone. A project whose IDs already use `P` keeps it: patterns take `PAT` unless
+  `ids.pattern` says otherwise, and `check` refuses two types that share a prefix; `pace` counts the patterns each
   slice cites and names those no slice cites. The merge ask may offer a pattern on its own line;
   nothing is written unasked.
 - **Test maps** (CH-205): one page a package, `conventions/test-maps/<package>.md` — each layer it
@@ -313,8 +315,9 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   they govern in `applies_to`. `brief --as slice-plan`, `slice-open` and `slice-build` list the
   pages whose globs match the files the slice's steps name — before the steps exist, the files its
   parent's other slices and `related` items name — and every page that names none. The session
-  reads those, not the index, and not every page: connect has 144. `check` warns on a page with no
-  `applies_to` and on a glob that matches no tracked file.
+  reads those, not the index, and not every page: connect has 144. Once the steps name their files,
+  `brief --guides` lists the pages they add. A glob may be quoted and may hold `{ts,tsx}`. `check`
+  warns on a page with no `applies_to` and on a glob that matches no tracked file.
 - **Interview outputs:** security, performance, constraints, people/roles, each its own file.
 
 ## 13. Generated views
@@ -1399,7 +1402,7 @@ set, its value, its default when it differs, and what it means.
 
 | Command | Does |
 |---|---|
-| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides; with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
+| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
 | `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
 | `status [--level]` | roll-up from §6 |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
@@ -1418,7 +1421,7 @@ set, its value, its default when it differs, and what it means.
 | `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
-| `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (CH-206); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
+| `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (CH-206; `--guides` prints that list alone, once the steps name their files); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file (CH-170) |
 | `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). A touched test file over `tests.file_seconds` in the last JUnit report is a warning (CH-203). |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
