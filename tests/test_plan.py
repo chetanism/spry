@@ -533,7 +533,7 @@ class PrBody(Base):
         body = spry.pr_body(t.project(), "SL-1")
         self.assertLess(len(body.encode("utf-8")), spry.PR_BODY_MAX)
         self.assertIn("- **Falsify:** 150 of 240 caught\n  - 30 survived on the base branch too", body)
-        self.assertIn("  - `s49` — survived — logged only\n  - and 10 more not caught, in the slice file", body)
+        self.assertIn("  - `s49` — survived — logged only\n  - and 10 more not caught, in the slice's Falsify table", body)
         self.assertNotIn("`s50`", body)
         self.assertIn("### Falsify\n\n- 240 rows, left out of a body too long to hold them", body)
         self.assertNotIn(pad, body)
