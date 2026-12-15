@@ -584,6 +584,33 @@ branch changed, as they were where it began and as they are now, and compares th
 aside. The same names, or it prints the ones gone and new and exits 1.</p>
 <pre><code>spry tidy-split [--base BASE] slice</code></pre>
 
+<h3 id="tidy-merge">tidy-merge</h3>
+<p>The proof of a test merge (<code>tidy: tests</code>, from <code>/spry:test-review</code>). It runs the old
+changed and removed tests as they were where the branch began, and the new changed and added ones now,
+each by name with falsify's coverage commands. On a branch that changes tests only, the source is the
+same on both sides, so it compares every source file's lines, branches and functions: anything the old
+tests ran and the new ones don't is listed as lost. Coverage that records no branches says so, and lines
+and functions decide. Each old test's assertions are looked for word for word in the new tests, in order;
+the rest are listed for a person to read as the same or stricter, with each table test changed. It writes
+<code>### Equivalence</code> into the slice, and the reviewer ticks each item once read.
+<a href="#merge-check"><code>merge-check</code></a> passes the slice when nothing was lost, every item is
+ticked and the tests are as they were when it ran. Exits 1 when something was lost. It refuses a branch
+that changes source.</p>
+<pre><code>spry tidy-merge [--base BASE] [--also [TEST_FILE ...]] [--dry-run] slice</code></pre>
+<ul>
+  <li><code>--also</code> — test files the branch left alone, run on both sides: where tests were deleted
+  because others now test their code.</li>
+  <li><code>--dry-run</code> — print the record; write nothing.</li>
+</ul>
+<pre data-label="18 tests merged into 8"><code><span class="p">$ </span>python3 spry/tool/spry.py tidy-merge SL-12
+### Equivalence
+
+- tests 18 → 8, in 6 → 6 test files, against main at 1d8a515
+- coverage: lines 1937 → 1937 · branches 832 → 832 · functions 439 → 439 — nothing lost
+- assertions: 34 of 43 word for word, 9 to read
+- [ ] `src/notices.test.ts` › 'sends one reminder': `expect(sent).toMatchObject({ to })` — nearest: 'reminders'
+…</code></pre>
+
 <h3 id="falsify-estimate">falsify estimate</h3>
 <p>What proving a change to some tests would cost, before the change is made — what
 <a href="skills.html#sprytest-review"><code>/spry:test-review</code></a> reports for each group it offers. The

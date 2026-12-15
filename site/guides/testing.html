@@ -87,22 +87,17 @@ behaviour. The report says how many such it saw and left alone.</p>
 
 <p><strong>Nothing is lost.</strong> A merged test keeps every criterion ID and every assertion, or one
 that is equal or stronger. The skill changes nothing itself: the groups you pick become a task, built as any
-slice. At its close, falsify removes each guard in the code those tests import, on the merged tests and,
-for any guard nobody caught, on the tests as they were before. A guard the old tests caught and the
-new ones miss blocks the merge, and the line that noticed it goes back. A count of lines or of covered
-lines can't tell you that — only falsify can.</p>
+slice. At its close, <a href="../reference/tool.html#tidy-merge"><code>tidy-merge</code></a> runs the old tests as
+they were and the new ones as they are, each with coverage. Every line, branch and function of the code
+the old tests ran, the new ones must still run; anything lost blocks the merge. Each old assertion is found
+word for word in the new tests, or listed for the reviewer to read as the same or stricter — as is each
+table of values, since a value nudged off its boundary still runs the same code.</p>
 
-<p><strong>The proof's cost is in the report.</strong> Each group says what proving it would take
-(<code>falsify estimate</code>): the guards its tests reach, the test runs, and about how long. With
-<code>falsify.coverage</code> set, falsify tries only the guards the changed tests reached, not every guard in
-the code they import.</p>
-
-<p><strong>A big file is split first.</strong> Falsify reruns a test file once for every guard it
-tries, so in a file that takes two minutes to run, even a small merge costs two minutes a guard.
-Cutting the merges into smaller groups doesn't help — each group still reruns the whole file. When
-one file's runs are most of a proof over <code>tidy.falsify_cap</code>, the estimate says so, and the
-first task splits that file along its parts; the merges wait for it and are estimated again in the
-smaller file each lands in. A task over the cap is never written on an approval.</p>
+<p><strong>Proved in minutes, not hours.</strong> It used to be falsify: remove each guard in the code the
+tests import, on the tests before and after. That asks whether some test notices each guard, not whether the
+new tests do what the old ones did, and it is slow — one merge of 18 tests into 8 drafted 436 guards and held
+the check lock for about 20 hours. The same merge, checked this way, took 15 minutes. Falsify is still
+accepted as the proof.</p>
 
 <h2>Exploratory testing — /spry:explore</h2>
 

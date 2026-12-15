@@ -268,7 +268,10 @@ own baseline, so it doesn't need a gate first. <a href="../guides/closing.html">
 
 <h3>When the change is to the tests</h3>
 <p>A branch that only merges or rewrites tests adds no guard, so there is nothing new to remove.
-But if it removes or changes an assertion, it could have lost one that noticed something. Then
+But if it removes or changes an assertion, it could have lost one that noticed something. Since
+0.133.0 such a branch is proved by <a href="../reference/tool.html#tidy-merge"><code>tidy-merge</code></a>:
+the same code run and the same checks made, before and after, in two coverage runs. Falsify is still
+accepted, and works this way:
 <code>falsify suggest --whole</code> drafts every guard in the code those tests import — by the module
 path on each import line, each guard expected only of the tests that import its file — and
 <code>falsify run --before origin/main</code> runs each guard the new tests miss again, against the tests
