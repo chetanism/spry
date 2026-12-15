@@ -1892,6 +1892,49 @@ are the baseline. Judge it after about 15 slices a project.
 - **Next:** 5b, proof, and 5c, written once; affected tests' C after its
   re-measure.
 
+### Release 5b (0.128.0 and 0.129.0), proof, as built
+
+Two releases on 2026-12-15: #138 (0.128.0) and #139 (0.129.0), split so each could be reviewed
+whole. No slice wait. Its measures (falsify hours, survivors turned into tests, falsify seconds a
+control, tests lost) are in `pace` today; judge it after about 15 slices a project. The pilots take
+nothing in config for 0.129.0. For 0.128.0 they list their ratchets: connect
+`"checks": {"baselines": [".jscpd-baseline.json"]}`, pulse-v2 `[".jscpd-baseline.json",
+"scripts/unused-baseline.json"]`.
+
+| Entry | What |
+|---|---|
+| CH-195 | offered: pin before change — the bug template's `## What must keep working`, `K-1` to `K-3`, each pinned by a test named `B-<n>/K-<k>` before the fix; `merge-check` warns on a line no test names; *Close* step 3 counts them as it counts criteria; the design review's fifth check asks where each new guard lives and which test reaches it |
+| CH-196 | offered: `checks.baselines` — the floor guard refuses a branch whose count of entries in a tool's own ratchet file rose (JSON keys, list elements — a record whole — and numbers in an all-number object; a text file by line); a renamed baseline read at its old path; a new one passes; `allow: <file> <what>` lets one through |
+| CH-197 | offered: falsify by coverage on every slice — with `falsify.coverage`, `suggest` runs the tests that could notice once, with coverage, at HEAD; a guard on a line lcov records with no hit is `unreached`, recorded `survived — no test reaches it` unrun, and `merge-check` blocks it until a test or a reason; a coverage run that fails marks nothing |
+| CH-198 | offered: the Falsify table in `SL-<n>.falsify.md` beside the slice, which keeps one line counting it; a slice whose own table has rows keeps it; every reader goes through `falsify_text`; the PR body shows the table; `check` asks no front matter of a sidecar, counts no budget on its rows, and reports one with no slice beside it |
+| CH-199 | offered: `survived at <ref> too` controls listed in `spry/baseline.json` (`survivors`, keyed as a control, one a line), never drafted again except by test-review's `--whole`; `merge-check` passes a listed row; a listed guard caught later, or whose line is gone, leaves the list; *Test review* offers each a test |
+
+- **Changed from the plan:**
+  - **No single baseline file for ratchets** (the user's choice, 2026-12-15). Both pilots already
+    hold their ceilings in their tools' own files (jscpd's fingerprints, pulse-v2's unused list),
+    each failing on anything new. What was missing was a guard on the file itself, and
+    `checks.baselines` adds it; nothing migrates. `spry/baseline.json` holds only what spry
+    measures: survivors on main.
+  - **Counts, not keys:** jscpd keys a clone by a hash of its code, so a moved clone gets a new key.
+    Keys would have refused 32 of connect's 37 changes to its clone baseline since 2026-11-15.
+    Counts refuse three: connect SL-797 and SL-802, pulse-v2 SL-1160.
+  - **Noise by glob was already built** (`falsify.exclude`, set in both pilots). 5b added only the
+    survivors on main.
+  - **Numbers:** the table move became CH-198 and the survivors list CH-199, so the commits could
+    follow the changelog; the survivors test reads the sidecar.
+- **Review at close:**
+  - 0.128.0: 6 Shoulds and 7 Nits, all fixed with tests. The worst: lcov names only the line a
+    statement starts on, so a wrapped condition's second line read as unreached however well
+    tested; now only a line recorded with no hit is. Also: a failed coverage run still marked
+    guards; a tool-written `no test reaches it` passed the merge as a warning; the fifth design
+    check and the ratchet were missing from the site.
+  - 0.129.0: 2 Blockers, 4 Shoulds and 4 Nits, all fixed with tests. The Blockers: `check` failed on
+    every sidecar (no front matter), which would have stopped every slice at `publish ready`; and
+    the sidecar's rows counted against the slice budget. Also: a hand-typed `survived at … too`
+    passed the merge; a listed guard could never leave the list.
+- **Next:** 5c, written once (the rest of the slice template's sections for new slices); affected
+  tests' C after its re-measure.
+
 ## 7. What the fresh review changed
 
 A new agent that did not write this document reviewed it on 2026-12-07. It checked the figures
