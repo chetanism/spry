@@ -16523,8 +16523,9 @@ PACE_OFTEN = (6, 1 / 3)   # with this many slices, a flag in more than this shar
 
 
 def pace_flags_counted(project: Project, chosen: list) -> list:
-    """The flags by kind, with the slices each is on. One in more than a third of the slices is marked:
-    a rule broken that often is not being read, and wording it again has not helped."""
+    """The flags by kind, with the slices each is on, and what each reads as (CH-194): on one slice a
+    note, on several a finding. One in more than a third of the slices is marked: a rule broken that
+    often is not being read, and wording it again has not helped."""
     counts = {}
     for s in chosen:
         for kind in {kind for kind, _line in pace_flag_pairs(project, s)}:
@@ -16532,12 +16533,13 @@ def pace_flags_counted(project: Project, chosen: list) -> list:
     if not counts:
         return []
     least, share = PACE_OFTEN
-    rows = ["## Flags, counted", "", "| flag | slices | share |", "|---|---:|---:|"]
+    rows = ["## Flags, counted", "", "| flag | slices | share | reads as |", "|---|---:|---:|---|"]
     often = []
     for kind, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
         marked = len(chosen) >= least and n / len(chosen) > share
         often += [kind] if marked else []
-        rows.append(f"| {'**' + kind + '**' if marked else kind} | {n} | {pace_share(n, len(chosen))} |")
+        reads = "**finding: not being read**" if marked else "finding" if n > 1 else "note"
+        rows.append(f"| {'**' + kind + '**' if marked else kind} | {n} | {pace_share(n, len(chosen))} | {reads} |")
     if often:
         rows += ["", f"In bold: on more than a third of the {len(chosen)} slices. A rule broken that often is not fixed by "
                  "wording it again — the tool or the config has to do it, or the flag's threshold (`pace.flags`) is wrong."]
