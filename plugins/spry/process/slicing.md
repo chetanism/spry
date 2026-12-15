@@ -112,6 +112,8 @@ exception to `chat.md`'s single `(recommended)`.
    - `Choices taken`: each choice made without asking — chosen, not taken, why. The merge ask lists them.
    - `Tests`: each criterion cited by a test whose name contains `<story>/AC-<n>` — an existing test
      extended (the ID in its name, assertions added) before a new one. A test gains, never loses.
+     **Pin before change:** behaviour the slice changes that no test covers gets a test of what the
+     code does today, first; a bug's `K-<k>` lines are pinned so, named `B-<n>/K-<k>`.
      Each criterion is proved once, at the lowest layer where a test can fail for it — a domain rule
      in a domain test; a route or screen tests its own job once (mapping, wiring, rendering), not
      each rule again. Share setup, never assertions: a test says what it checks without another file.
@@ -123,7 +125,7 @@ exception to `chat.md`'s single `(recommended)`.
    nowhere. The review at close asks whether the code is what the work order said; this one asks
    whether the work order is right, while changing it costs nothing.
    - **One new agent** — the `spry:reviewer` agent in Claude Code — never a fork of this session, given only: the slice file, its parent and
-     the parent's feature, `AGENTS.md`, the decisions and conventions indexes, and the four checks
+     the parent's feature, `AGENTS.md`, the decisions and conventions indexes, and the five checks
      below. It may read the code; it edits nothing. Leave out why the plan is as it is.
    - It checks:
      1. each choice the plan makes without asking — is it truly easy to undo (*When to stop and
@@ -131,7 +133,9 @@ exception to `chat.md`'s single `(recommended)`.
         happens on failure;
      2. what the plan assumes that no story, feature or decision says;
      3. for each such choice, an option harder to build and better for the product;
-     4. what each step needs from an earlier one, and whether the plan names it.
+     4. what each step needs from an earlier one, and whether the plan names it;
+     5. where each new guard lives, and which test reaches it — pure code a unit test reaches is
+        what a falsify control costs least.
    - It reports **Blocker** (hard to undo, and not asked), **Should** or **Nit**, each with the
      line of the work order it rests on.
    - **Verify each finding** against the plan and the code; drop what does not hold. A Blocker that
@@ -251,8 +255,8 @@ that merges.
    `falsify run` pull it in too when it changed the slice's files. `spry.py gate --fast` passes.
 2. **What changed:** compare the diff (`git diff <main>...HEAD`) with each step's plan under `###
    Steps`; write only the differences and why. Delete the section if none.
-3. **Proof:** every criterion in `covers` has a citing test, or tell QA which need a manual check
-   (`[Test]` under `NEXT`).
+3. **Proof:** every criterion in `covers`, and a bug's each `What must keep working` line
+   (`B-<n>/K-<k>`), has a citing test, or tell QA which need a manual check (`[Test]` under `NEXT`).
 4. **Follow-ups:** bugs, tasks, decisions found — create them (`spry.py new …`, `/spry:record`) and
    list their IDs. With `mint: main` each number is taken on the main branch and the main branch is
    merged into this one, so the ID is final at once: cite it anywhere.

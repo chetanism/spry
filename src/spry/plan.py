@@ -1310,7 +1310,7 @@ def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head
                  f"--ranges` prints the one diff — not one for each step and one for the seams."]
                 if fits else
                 [f"- **No longer light:** {why}. Step 5 reviews it in full, with the reviewers `step {item.id} --ranges` names. "
-                 f"No design review was done: tell the reviewer of the whole diff, who also runs the four checks of *Plan* step 4."])
+                 f"No design review was done: tell the reviewer of the whole diff, who also runs the five checks of *Plan* step 4."])
     return "## Rigor\n\n" + "\n".join(rows) + "\n"
 
 
