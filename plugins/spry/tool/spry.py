@@ -176,7 +176,7 @@ CONFIG = [
     ("glossary", "text", "spry/knowledge/glossary.md", "where the glossary is"),
     ("always_check", "list", [], "knowledge files every conflict check reads"),
     ("tidy", "object", None, "/spry:tidy and /spry:test-review"),
-    ("tidy.falsify_cap", "number", 30, "minutes of falsify a tidy or test-review task may need"),
+    ("tidy.falsify_cap", "number", 30, "minutes of falsify a code tidy task may need"),
     ("tidy.tests", "list", [], "globs of shared test code outside tests.match"),
     ("checks", "object", None, "the fast checks and what never needs a test run"),
     ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
@@ -228,7 +228,7 @@ CONFIG = [
     ("falsify.exclude", "list", [], "globs of files whose lines are never falsified"),
     ("falsify.runners", "list", [], "how to run a list of test files: {match, command, named, cwd, coverage, …}"),
     ("falsify.experimental", "list", [], "warm-runner trials, each removable: fresh-by-run, map"),
-    ("falsify.coverage", "object", None, "coverage for suggest --whole and estimate"),
+    ("falsify.coverage", "object", None, "coverage for suggest --whole, estimate and tidy-merge"),
     ("falsify.coverage.command", "text", "", "runs test files with coverage: {files}"),
     ("falsify.coverage.named", "text", "", "runs tests by name with coverage: {names}"),
     ("falsify.coverage.lcov", "text", "", "where the lcov report is written"),
@@ -557,10 +557,12 @@ def section_lines(text: str, title: str):
 
 
 def falsify_record_lines(text: str) -> int:
-    """How many lines of a slice's `### Falsify` section are its table — the lines a line budget leaves out.
-    Only table lines: prose written under the heading still counts."""
+    """How many lines of a slice's `### Falsify` section are its table, and of its `### Equivalence` the lines
+    `tidy-merge` writes (CH-209) — the lines a line budget leaves out. Prose written under a heading still counts."""
     found = section_lines(text, "Falsify")
-    return sum(1 for _i, line in found if line.lstrip().startswith("|")) if found else 0
+    table = sum(1 for _i, line in found if line.lstrip().startswith("|")) if found else 0
+    proof = section_lines(text, "Equivalence") or []
+    return table + sum(1 for _i, line in proof if line.lstrip().startswith(("- ", "* ", "<!-- equivalence:")))
 
 
 def generated_block_lines(text: str) -> int:
@@ -8529,28 +8531,65 @@ def lcov_files(tree: str, pattern: str) -> list:
     return sorted(glob.glob(os.path.join(tree, pattern), recursive=True))
 
 
-def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
-    """{file relative to `tree`: {line numbers run}} from one lcov file. A file's path may be absolute,
-    or relative to the folder the run ran in, the tree, the lcov file's folder or the one above it."""
-    out: dict = {}
+def lcov_records(tree: str, path: str, cwd: str | None = None):
+    """(file relative to `tree`, [its records' lines]) for each file one lcov file covers, inside `tree`.
+    A file's path may be absolute, or relative to the folder the run ran in, the tree, the lcov file's
+    folder or the one above it."""
     real = os.path.realpath(tree)
-    current = None
     bases = [b for b in (cwd, tree, os.path.dirname(path), os.path.dirname(os.path.dirname(path))) if b]
+    current, body = None, []
     for line in read(path).split("\n"):
         if line.startswith("SF:"):
-            name, current = line[3:].strip(), None
+            name, current, body = line[3:].strip(), None, []
             for at in ([""] if os.path.isabs(name) else bases):
                 full = os.path.realpath(os.path.join(at, name))
                 if os.path.isfile(native(full)) and full.startswith(real + os.sep):
-                    current = out.setdefault(os.path.relpath(full, real).replace(os.sep, "/"), set())
+                    current = os.path.relpath(full, real).replace(os.sep, "/")
                     break
-        elif line.startswith("DA:") and current is not None:
-            parts = line[3:].split(",")
+        elif line.startswith("end_of_record"):
+            if current is not None:
+                yield current, body
+            current, body = None, []
+        elif current is not None:
+            body.append(line)
+
+
+def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
+    """{file relative to `tree`: {line numbers run}} from one lcov file (`lcov_records`)."""
+    out: dict = {}
+    for source, body in lcov_records(tree, path, cwd):
+        numbers = out.setdefault(source, set())
+        for line in body:
+            parts = line[3:].split(",") if line.startswith("DA:") else []
             if len(parts) >= 2 and parts[0].isdigit() and parts[1].strip().lstrip("-").isdigit():
                 # a line run, by its number; one lcov saw and never ran, by its number negated (CH-197)
-                current.add(int(parts[0]) if int(parts[1]) > 0 else -int(parts[0]))
-        elif line.startswith("end_of_record"):
-            current = None
+                numbers.add(int(parts[0]) if int(parts[1]) > 0 else -int(parts[0]))
+    return out
+
+
+def read_lcov_detail(tree: str, path: str, cwd: str | None = None) -> dict:
+    """{file relative to `tree`: {"lines": {numbers run}, "branches": {(line, block, branch) taken},
+    "functions": {names run}, "branched": whether the file records branches at all}} from one lcov file:
+    what `tidy-merge` compares (CH-209). On the same source, the same coverage command gives each line,
+    branch and function the same id on both sides."""
+    out: dict = {}
+    for source, body in lcov_records(tree, path, cwd):
+        got = out.setdefault(source, {"lines": set(), "branches": set(), "functions": set(), "branched": False})
+        for line in body:
+            kind, _, rest = line.partition(":")
+            parts = [x.strip() for x in rest.split(",")]
+            if kind == "DA" and len(parts) >= 2 and parts[0].isdigit() and parts[1].lstrip("-").isdigit():
+                if int(parts[1]) > 0:
+                    got["lines"].add(int(parts[0]))
+            elif kind == "BRDA" and len(parts) >= 4:
+                got["branched"] = True
+                if parts[3].isdigit() and int(parts[3]) > 0:
+                    got["branches"].add(tuple(parts[:3]))
+            elif kind == "FNDA" and len(parts) >= 2 and parts[0].isdigit():
+                if int(parts[0]) > 0:
+                    got["functions"].add(",".join(parts[1:]))
+            elif kind in ("BRF", "BRH") and parts and parts[0].isdigit() and int(parts[0]) > 0:
+                got["branched"] = True
     return out
 
 
@@ -8560,16 +8599,14 @@ def named_coverage(runner: dict, cover: dict):
     return runner.get("coverage_named") or (cover.get("named") if not runner.get("coverage") else None)
 
 
-def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None, zero: dict | None = None) -> tuple:
-    """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
-    None for the whole file}) reached, run with coverage in `tree`: once for each runner and folder
-    the falsify runners put them in, in that folder — the named tests by the named command, the rest
-    whole — reading the lcov file each run writes there."""
+def coverage_runs(project: Project, tree: str, tests: dict, env: dict | None = None, notes: list | None = None):
+    """Run `tests` ({test file: names, or None for the whole file}) with coverage in `tree`: once for
+    each runner and folder the falsify runners put them in, in that folder — the named tests by the
+    named command, the rest whole. Yields (an lcov file the run wrote, the folder it ran in, whether
+    the run passed) before the next run clears it; a note in `notes` for each run that failed."""
     cover = coverage_config(project) or {}
     table = runners(project)
     timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
-    reached: dict = {}
-    notes = []
     for (index, cwd), files in group_files(project, list(tests)).items():
         runner = table[index]
         command = runner.get("coverage") or cover.get("command")
@@ -8594,14 +8631,23 @@ def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = N
             if not found:
                 why = "timed out" if code is None else f"exited {code}" + (f": {last}" if last else "")
                 raise PlanError(f"the coverage run in {where} wrote no {lcov} — `{line}` {why}")
-            if code != 0:
+            if code != 0 and notes is not None:
                 notes.append(f"the coverage run in {where} exited {code}" + (f" ({last})" if last else "")
                              + " — its lcov is used as written")
-                if zero is not None:
-                    zero[None] = True   # a run that failed proves no line unreached
             for path in found:
-                for source, numbers in read_lcov(tree, path, here).items():
-                    reached.setdefault(source, set()).update(numbers)
+                yield path, here, code == 0
+
+
+def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None, zero: dict | None = None) -> tuple:
+    """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
+    None for the whole file}) reached, run with coverage in `tree` (`coverage_runs`)."""
+    reached: dict = {}
+    notes: list = []
+    for path, here, passed in coverage_runs(project, tree, tests, env, notes):
+        if not passed and zero is not None:
+            zero[None] = True   # a run that failed proves no line unreached
+        for source, numbers in read_lcov(tree, path, here).items():
+            reached.setdefault(source, set()).update(numbers)
     out = {}
     for source, numbers in reached.items():
         try:
@@ -8744,17 +8790,17 @@ def falsify_estimate_tests(project: Project, wanted: list, say=print) -> list:
 
 def over_cap(total: float, cap: float, rows: list, seconds: dict) -> str:
     """What to do with a proof over `tidy.falsify_cap`. When one test file's runs are most of it —
-    each control reruns the whole file — smaller groups rerun it just the same: the file is split
-    first, its own task, and the merges are estimated again in the part they land in (§28)."""
+    each control reruns the whole file — smaller pieces rerun it just the same: the file is split
+    first, its own task, and the change is estimated again in the part it lands in (§28). A test merge
+    needs no estimate: `tidy-merge` proves it (CH-209)."""
     share = {t: s * (1 + sum(1 for r in rows if t in r)) / total for t, s in seconds.items() if s}
     big = max(share, key=share.get) if share else None
     if big and share[big] > 0.5:
         return (f"over tidy.falsify_cap ({duration(cap * 60)}): {round(100 * share[big])}% of it is {big}'s runs, "
-                f"{duration(seconds[big])} each, once per control — smaller groups rerun it whole just the same. "
-                f"Split {big} first (`tidy: split`, its own task; the merges wait on it), then estimate the merges "
-                "again in the file each lands in")
-    return (f"over tidy.falsify_cap ({duration(cap * 60)}): smaller — one merge group, one helper, one package — "
-            "until each part fits")
+                f"{duration(seconds[big])} each, once per control — smaller pieces rerun it whole just the same. "
+                f"Split {big} first (`tidy: split`, its own task; the change waits on it), then estimate the change "
+                "again")
+    return (f"over tidy.falsify_cap ({duration(cap * 60)}): smaller — one helper, one package — until each part fits")
 
 
 def whole_reached(project: Project, fork: str, touched: dict, notes: list | None = None) -> dict:
@@ -11825,6 +11871,226 @@ def split_check(project: Project, slice_id: str, base: str | None = None, say=pr
     return out
 
 
+# ---------------------------------------------------------------- tidy-merge (CH-209)
+
+EQUIVALENCE_MARK = re.compile(r"<!-- equivalence: ([0-9a-f]{12}) -->")
+OUTSIDE = "(outside any test)"
+
+
+def test_bodies(lines: list) -> dict:
+    """{test name, or OUTSIDE: [(line, every space taken out), …]} — each test's lines in a test file, and
+    the lines outside any test (imports, helpers, shared set-up) under OUTSIDE. Blank lines aside."""
+    tables = table_tests(lines)
+    out: dict = {}
+    for n, line in enumerate(lines):
+        if line.strip():
+            out.setdefault(test_around(lines, n, tables) or OUTSIDE, []).append((line.strip(), unspaced(line)))
+    return out
+
+
+def asserted(body: list) -> list:
+    """[(line, unspaced)] of a test's lines that assert (`ASSERTION_LINE`, each stack's rows), comments aside."""
+    return [(text, flat) for text, flat in body if ASSERTION_LINE.search(text) and not COMMENT_LINE.match(text)]
+
+
+def in_order(old: list, new: list) -> set:
+    """The indexes of `old` found in `new` in the same order: their longest common run, by unspaced text."""
+    rows = [[0] * (len(new) + 1) for _ in range(len(old) + 1)]
+    for i in range(len(old) - 1, -1, -1):
+        for j in range(len(new) - 1, -1, -1):
+            rows[i][j] = rows[i + 1][j + 1] + 1 if old[i][1] == new[j][1] else max(rows[i + 1][j], rows[i][j + 1])
+    found, i, j = set(), 0, 0
+    while i < len(old) and j < len(new):
+        if old[i][1] == new[j][1]:
+            found.add(i)
+            i, j = i + 1, j + 1
+        elif rows[i + 1][j] >= rows[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    return found
+
+
+def table_row_count(lines: list, first: int, name: str) -> int:
+    """How many rows a table test's table holds: its lines from the declaration to its name, brackets aside."""
+    rows = 0
+    for line in lines[first + 1:]:
+        if name and name in line:
+            break
+        if line.strip() and not CLOSER.match(line) and not COMMENT_LINE.match(line):
+            rows += 1
+    return rows
+
+
+def equivalence_print(project: Project, base: str) -> str:
+    """A fingerprint of the test files the branch changed, as they are now: `tidy-merge` records it, and
+    `merge-check` finds a record stale once a test changed after it."""
+    digest = hashlib.sha256()
+    for path in sorted(diff_files(project, base)):
+        full = os.path.join(project.root, path)
+        digest.update(path.encode() + b"\0")
+        digest.update(open(native(full), "rb").read() if os.path.isfile(native(full)) else b"(deleted)")
+        digest.update(b"\0")
+    return digest.hexdigest()[:12]
+
+
+def equivalence_state(project: Project, item: Item, base: str):
+    """None when the slice has no `### Equivalence`; else (holds, why) — it holds when nothing was lost, every
+    item to read is ticked and the tests are as they were when it was written."""
+    found = section_lines(item.text, "Equivalence")
+    if found is None:
+        return None
+    text = "\n".join(line for _i, line in found)
+    mark = EQUIVALENCE_MARK.search(text)
+    if not mark or mark.group(1) != equivalence_print(project, base):
+        return False, f"the tests changed since it was written — run `spry.py tidy-merge {item.id}` again"
+    if "- lost:" in text:
+        return False, "the new tests no longer run what the old ones ran (`- lost:`)"
+    open_items = sum(1 for _i, line in found if re.match(r"^\s*[-*]\s+\[ \]", line))
+    if open_items:
+        return False, f"{open_items} item{'s' if open_items != 1 else ''} to read not ticked yet"
+    return True, "nothing lost, every item read"
+
+
+def equivalence_check(project: Project, slice_id: str, base: str | None = None, also=(), say=print) -> tuple:
+    """`tidy-merge`: a test-only merge proved by equivalence (CH-209), not by falsify. The old changed and
+    removed tests run where the branch began, the new changed and added ones now, each by name with
+    falsify's coverage commands; every line, branch and function the old ran, the new must run. Each old
+    test's assertions are found in the new tests word for word, in order, or listed for a person to read,
+    as is each table test changed. Returns (the `### Equivalence` lines, whether nothing was lost)."""
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise PlanError(f"no slice {slice_id}")
+    if current_branch(project) not in (branch_of(item), slice_branch(item)):
+        raise PlanError(f"switch to {slice_branch(item)} first: the new tests run in this tree")
+    if not coverage_config(project):
+        raise PlanError("tidy-merge runs tests with falsify's coverage commands — set `falsify.coverage` (or each "
+                        "runner's `coverage`, `coverage_named` and `lcov`)")
+    base = base or project.config.get("main_branch", default("main_branch"))
+    fork = fork_point(project, base)
+    prefix = git_prefix(project.root)
+    tests = project._test_globs()
+    shared = [glob_regex(g) for g in tidy_config(project)["tests"]]
+    files = diff_files(project, base)
+    source = sorted(p for p in files if not any(g.match(p) for g in tests + shared) and not p.endswith(".md"))
+    if source:
+        raise PlanError(f"tidy-merge proves a branch that changes tests only; this one changes {', '.join(source[:3])}"
+                        + (f" and {len(source) - 3} more" if len(source) > 3 else "") + " — prove it with falsify")
+    helpers = sorted(p for p in files if not any(g.match(p) for g in tests))
+    old_runs, new_runs, old_pool, new_pool, tables = {}, {}, [], [], []
+    for path in sorted(p for p in files if any(g.match(p) for g in tests)):
+        was = git(project.root, "show", f"{fork}:{prefix}{path}")
+        then = was.stdout.split("\n") if was.returncode == 0 else None
+        full = os.path.join(project.root, path)
+        now = read(full).split("\n") if os.path.isfile(native(full)) else None
+        old, new = test_bodies(then or []), test_bodies(now or [])
+        gone = sorted(n for n in old if n != OUTSIDE and new.get(n) != old[n])
+        came = sorted(n for n in new if n != OUTSIDE and old.get(n) != new[n])
+        setup = old.get(OUTSIDE) != new.get(OUTSIDE) and then is not None and now is not None
+        if then is not None and (gone or setup):
+            old_runs[path] = None if setup or now is None else set(gone)
+        if now is not None and (came or setup):
+            new_runs[path] = None if setup or then is None else set(came)
+        old_pool += [(path, n, old[n]) for n in gone] + ([(path, OUTSIDE, old[OUTSIDE])] if setup and OUTSIDE in old else [])
+        new_pool += [(path, n, new[n]) for n in came] + ([(path, OUTSIDE, new[OUTSIDE])] if setup and OUTSIDE in new else [])
+        for first, _last, name in table_tests(now or []):
+            if name in came:
+                tables.append((path, name, table_row_count(now, first, name)))
+    for path in also:
+        if git(project.root, "cat-file", "-e", f"{fork}:{prefix}{path}").returncode == 0:
+            old_runs.setdefault(path, None)
+        if os.path.isfile(native(os.path.join(project.root, path))):
+            new_runs.setdefault(path, None)
+    if not old_runs and not new_runs:
+        raise PlanError("the branch changes no test — nothing to prove")
+
+    def measured(tree, runs, env=None):
+        got: dict = {}
+        if not runs:
+            return got
+        for path, here, passed in coverage_runs(project, tree, runs, env):
+            if not passed:
+                raise PlanError(f"a coverage run failed in {project.rel(here) if here.startswith(project.root) else 'the base tree'}"
+                                " — the tests must pass on both sides before they can be compared")
+            for name, detail in read_lcov_detail(tree, path, here).items():
+                if any(g.match(name) for g in tests + shared):
+                    continue
+                into = got.setdefault(name, {"lines": set(), "branches": set(), "functions": set(), "branched": False})
+                for key in ("lines", "branches", "functions"):
+                    into[key] |= detail[key]
+                into["branched"] = into["branched"] or detail["branched"]
+        return got
+
+    say(f"tidy-merge: running {sum(1 for _ in old_runs)} old test file(s) at {fork[:7]} with coverage")
+    with scratch_tree(project, fork, say) as (tree, env):
+        before = measured(tree, old_runs, env)
+    say(f"tidy-merge: running {sum(1 for _ in new_runs)} new test file(s) here with coverage")
+    after = measured(project.root, new_runs)
+    total = lambda got, key: sum(len(d[key]) for d in got.values())  # noqa: E731
+    branched = any(d["branched"] for d in list(before.values()) + list(after.values()))
+    lost = []
+    for name in sorted(before):
+        now = after.get(name, {"lines": set(), "branches": set(), "functions": set()})
+        lines = sorted(before[name]["lines"] - now["lines"])
+        branches = sorted(before[name]["branches"] - now["branches"])
+        functions = sorted(before[name]["functions"] - now["functions"])
+        parts = ([f"lines {', '.join(map(str, lines[:12]))}" + (" …" if len(lines) > 12 else "")] if lines else []) + \
+            ([f"branches {', '.join('.'.join(b) for b in branches[:8])}" + (" …" if len(branches) > 8 else "")] if branches else []) + \
+            ([f"functions {', '.join(functions[:8])}" + (" …" if len(functions) > 8 else "")] if functions else [])
+        if parts:
+            lost.append(f"- lost: `{name}` — " + "; ".join(parts))
+    verbatim, to_read = 0, []
+    for path, name, body in old_pool:
+        mine = asserted(body)
+        if not mine:
+            continue
+        best, near = set(), None
+        for other_path, other, other_body in new_pool:
+            found = in_order(mine, asserted(other_body))
+            if near is None or len(found) > len(best):
+                best, near = found, (other_path, other)
+        verbatim += len(best)
+        where = f"`{path}` › {name if name == OUTSIDE else repr(name)}"
+        hint = f" — nearest: {near[1] if near[1] == OUTSIDE else repr(near[1])}" if near else " — no new test"
+        to_read += [f"- [ ] {where}: `{text[:100]}`{hint}" for k, (text, _f) in enumerate(mine) if k not in best]
+    asked = sum(len(asserted(b)) for _p, _n, b in old_pool)
+    to_read += [f"- [ ] `{p}` › {n!r}: {rows} row{'s' if rows != 1 else ''} — read each against the tests it replaces"
+                for p, n, rows in tables]
+    to_read += [f"- [ ] `{p}` — shared test code changed: read it; only tests named with `--also` ran for it" for p in helpers]
+    named = lambda pool: sum(1 for _p, n, _b in pool if n != OUTSIDE)  # noqa: E731
+    out = [f"<!-- equivalence: {equivalence_print(project, base)} --> written by `spry.py tidy-merge {item.id}`; tick each item once read as the same or stricter",
+           f"- tests {named(old_pool)} → {named(new_pool)}, in {len(old_runs)} → {len(new_runs)} test files, against {base} at {fork[:7]}",
+           f"- coverage: lines {total(before, 'lines')} → {total(after, 'lines')} · "
+           + (f"branches {total(before, 'branches')} → {total(after, 'branches')}" if branched else "branches: not recorded by this coverage")
+           + f" · functions {total(before, 'functions')} → {total(after, 'functions')} — "
+           + ("nothing lost" if not lost else f"{len(lost)} file{'s' if len(lost) != 1 else ''} lost coverage"),
+           f"- assertions: {verbatim} of {asked} word for word, {asked - verbatim} to read"]
+    return out + lost + to_read, not lost
+
+
+def record_equivalence(project: Project, item: Item, lines: list) -> str:
+    """Write `### Equivalence` into the slice, before `### Falsify` (or at its end): an item ticked in the
+    last record stays ticked when its words are the same."""
+    text = item.text
+    ticked = {re.sub(r"\[[xX]\]", "[ ]", line.strip(), count=1) for _i, line in section_lines(text, "Equivalence") or []
+              if re.match(r"^\s*[-*]\s+\[[xX]\]", line)}
+    lines = [re.sub(r"\[ \]", "[x]", l, count=1) if l.strip() in ticked else l for l in lines]
+    block = ["### Equivalence", ""] + lines + [""]
+    rows = text.split("\n")
+    at = next((i for i, l in enumerate(rows) if l.strip() == "### Equivalence"), None)
+    if at is not None:
+        end = next((i for i in range(at + 1, len(rows)) if re.match(r"^#{1,3} ", rows[i])), len(rows))
+        rows[at:end] = block
+    else:
+        falsify = next((i for i, l in enumerate(rows) if l.strip() == "### Falsify"), None)
+        if falsify is None:
+            rows = rows + ([""] if rows and rows[-1].strip() else []) + block
+        else:
+            rows[falsify:falsify] = block
+    write(item.doc, "\n".join(rows).rstrip("\n") + "\n")
+    return item.doc
+
+
 def test_file_count(project: Project) -> int:
     """How many test files the repository holds: a bigger suite and a slower one read apart."""
     listed = git(project.root, "ls-files", "--", ".", ":(exclude)spry").stdout.split("\n")
@@ -11930,6 +12196,30 @@ def cmd_tidy_split(project, args) -> int:
 
 command("tidy-split", "a split's proof: tests.list names the same tests before and after (§28)",
         args_tidy_split, cmd_tidy_split)
+
+
+def args_tidy_merge(p):
+    p.add_argument("slice")
+    p.add_argument("--base", help="branch to diff against (default: main_branch in config)")
+    p.add_argument("--also", nargs="*", default=[], metavar="TEST_FILE",
+                   help="test files the branch left alone to run on both sides too: where the removed tests' code is tested now")
+    p.add_argument("--dry-run", action="store_true", help="print the record; write nothing")
+
+
+def cmd_tidy_merge(project, args) -> int:
+    try:
+        lines, held = equivalence_check(project, args.slice, args.base, args.also)
+    except PlanError as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    print("\n".join(["### Equivalence", ""] + lines))
+    if not args.dry_run:
+        print(f"wrote {project.rel(record_equivalence(project, project.items[args.slice], lines))}")
+    return 0 if held else 1
+
+
+command("tidy-merge", "a test-only merge's proof: the old tests' coverage and assertions, kept by the new ones (CH-209)",
+        args_tidy_merge, cmd_tidy_merge)
 # module: serve.py
 # ---------------------------------------------------------------- view / hooks
 
@@ -13184,10 +13474,16 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)
     listed = falsify_listed(project, item)
+    proved = equivalence_state(project, item, base) if not rows and base else None
     if not rows and base and not added_or_none(project, base) and loosened_tests(project, base):
-        out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove they notice what "
-                             f"they did: `falsify suggest {item.id} --whole`, then `falsify run … --before {base} "
-                             f"--record {item.id}`"))
+        if proved and proved[0]:
+            out.append(("ok", f"tidy-merge: the new tests run what the old ones ran, every item read (### Equivalence)"))
+        elif proved:
+            out.append(("block", f"tidy-merge: ### Equivalence does not hold yet — {proved[1]}"))
+        else:
+            out.append(("block", f"falsify: the branch adds no source lines but may loosen tests — prove the new tests "
+                                 f"keep what the old ones ran and checked: `tidy-merge {item.id}` (or falsify: "
+                                 f"`falsify suggest {item.id} --whole`, then `falsify run … --before {base} --record {item.id}`)"))
     elif not rows and base and not added_or_none(project, base):
         out.append(("ok", "falsify: the branch adds no source lines — nothing to falsify"))
     elif not rows:
@@ -19965,7 +20261,7 @@ COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "wo
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "patch", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "run", "step", "gate", "pace", "memory-check",
-                 "changed", "tidy-signals", "tidy-split", "falsify", "agent-hook", "worktree",
+                 "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
                  "review-check"]
 
 

@@ -176,10 +176,12 @@ def section_lines(text: str, title: str):
 
 
 def falsify_record_lines(text: str) -> int:
-    """How many lines of a slice's `### Falsify` section are its table — the lines a line budget leaves out.
-    Only table lines: prose written under the heading still counts."""
+    """How many lines of a slice's `### Falsify` section are its table, and of its `### Equivalence` the lines
+    `tidy-merge` writes (CH-209) — the lines a line budget leaves out. Prose written under a heading still counts."""
     found = section_lines(text, "Falsify")
-    return sum(1 for _i, line in found if line.lstrip().startswith("|")) if found else 0
+    table = sum(1 for _i, line in found if line.lstrip().startswith("|")) if found else 0
+    proof = section_lines(text, "Equivalence") or []
+    return table + sum(1 for _i, line in proof if line.lstrip().startswith(("- ", "* ", "<!-- equivalence:")))
 
 
 def generated_block_lines(text: str) -> int:

@@ -2534,28 +2534,65 @@ def lcov_files(tree: str, pattern: str) -> list:
     return sorted(glob.glob(os.path.join(tree, pattern), recursive=True))
 
 
-def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
-    """{file relative to `tree`: {line numbers run}} from one lcov file. A file's path may be absolute,
-    or relative to the folder the run ran in, the tree, the lcov file's folder or the one above it."""
-    out: dict = {}
+def lcov_records(tree: str, path: str, cwd: str | None = None):
+    """(file relative to `tree`, [its records' lines]) for each file one lcov file covers, inside `tree`.
+    A file's path may be absolute, or relative to the folder the run ran in, the tree, the lcov file's
+    folder or the one above it."""
     real = os.path.realpath(tree)
-    current = None
     bases = [b for b in (cwd, tree, os.path.dirname(path), os.path.dirname(os.path.dirname(path))) if b]
+    current, body = None, []
     for line in read(path).split("\n"):
         if line.startswith("SF:"):
-            name, current = line[3:].strip(), None
+            name, current, body = line[3:].strip(), None, []
             for at in ([""] if os.path.isabs(name) else bases):
                 full = os.path.realpath(os.path.join(at, name))
                 if os.path.isfile(native(full)) and full.startswith(real + os.sep):
-                    current = out.setdefault(os.path.relpath(full, real).replace(os.sep, "/"), set())
+                    current = os.path.relpath(full, real).replace(os.sep, "/")
                     break
-        elif line.startswith("DA:") and current is not None:
-            parts = line[3:].split(",")
+        elif line.startswith("end_of_record"):
+            if current is not None:
+                yield current, body
+            current, body = None, []
+        elif current is not None:
+            body.append(line)
+
+
+def read_lcov(tree: str, path: str, cwd: str | None = None) -> dict:
+    """{file relative to `tree`: {line numbers run}} from one lcov file (`lcov_records`)."""
+    out: dict = {}
+    for source, body in lcov_records(tree, path, cwd):
+        numbers = out.setdefault(source, set())
+        for line in body:
+            parts = line[3:].split(",") if line.startswith("DA:") else []
             if len(parts) >= 2 and parts[0].isdigit() and parts[1].strip().lstrip("-").isdigit():
                 # a line run, by its number; one lcov saw and never ran, by its number negated (CH-197)
-                current.add(int(parts[0]) if int(parts[1]) > 0 else -int(parts[0]))
-        elif line.startswith("end_of_record"):
-            current = None
+                numbers.add(int(parts[0]) if int(parts[1]) > 0 else -int(parts[0]))
+    return out
+
+
+def read_lcov_detail(tree: str, path: str, cwd: str | None = None) -> dict:
+    """{file relative to `tree`: {"lines": {numbers run}, "branches": {(line, block, branch) taken},
+    "functions": {names run}, "branched": whether the file records branches at all}} from one lcov file:
+    what `tidy-merge` compares (CH-209). On the same source, the same coverage command gives each line,
+    branch and function the same id on both sides."""
+    out: dict = {}
+    for source, body in lcov_records(tree, path, cwd):
+        got = out.setdefault(source, {"lines": set(), "branches": set(), "functions": set(), "branched": False})
+        for line in body:
+            kind, _, rest = line.partition(":")
+            parts = [x.strip() for x in rest.split(",")]
+            if kind == "DA" and len(parts) >= 2 and parts[0].isdigit() and parts[1].lstrip("-").isdigit():
+                if int(parts[1]) > 0:
+                    got["lines"].add(int(parts[0]))
+            elif kind == "BRDA" and len(parts) >= 4:
+                got["branched"] = True
+                if parts[3].isdigit() and int(parts[3]) > 0:
+                    got["branches"].add(tuple(parts[:3]))
+            elif kind == "FNDA" and len(parts) >= 2 and parts[0].isdigit():
+                if int(parts[0]) > 0:
+                    got["functions"].add(",".join(parts[1:]))
+            elif kind in ("BRF", "BRH") and parts and parts[0].isdigit() and int(parts[0]) > 0:
+                got["branched"] = True
     return out
 
 
@@ -2565,16 +2602,14 @@ def named_coverage(runner: dict, cover: dict):
     return runner.get("coverage_named") or (cover.get("named") if not runner.get("coverage") else None)
 
 
-def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None, zero: dict | None = None) -> tuple:
-    """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
-    None for the whole file}) reached, run with coverage in `tree`: once for each runner and folder
-    the falsify runners put them in, in that folder — the named tests by the named command, the rest
-    whole — reading the lcov file each run writes there."""
+def coverage_runs(project: Project, tree: str, tests: dict, env: dict | None = None, notes: list | None = None):
+    """Run `tests` ({test file: names, or None for the whole file}) with coverage in `tree`: once for
+    each runner and folder the falsify runners put them in, in that folder — the named tests by the
+    named command, the rest whole. Yields (an lcov file the run wrote, the folder it ran in, whether
+    the run passed) before the next run clears it; a note in `notes` for each run that failed."""
     cover = coverage_config(project) or {}
     table = runners(project)
     timeout = int(project.config.get("falsify", {}).get("timeout", default("falsify.timeout")))
-    reached: dict = {}
-    notes = []
     for (index, cwd), files in group_files(project, list(tests)).items():
         runner = table[index]
         command = runner.get("coverage") or cover.get("command")
@@ -2599,14 +2634,23 @@ def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = N
             if not found:
                 why = "timed out" if code is None else f"exited {code}" + (f": {last}" if last else "")
                 raise PlanError(f"the coverage run in {where} wrote no {lcov} — `{line}` {why}")
-            if code != 0:
+            if code != 0 and notes is not None:
                 notes.append(f"the coverage run in {where} exited {code}" + (f" ({last})" if last else "")
                              + " — its lcov is used as written")
-                if zero is not None:
-                    zero[None] = True   # a run that failed proves no line unreached
             for path in found:
-                for source, numbers in read_lcov(tree, path, here).items():
-                    reached.setdefault(source, set()).update(numbers)
+                yield path, here, code == 0
+
+
+def covered_lines(project: Project, tree: str, tests: dict, env: dict | None = None, zero: dict | None = None) -> tuple:
+    """({source file: {lines run, spaces taken out}}, [notes]) — what `tests` ({test file: names, or
+    None for the whole file}) reached, run with coverage in `tree` (`coverage_runs`)."""
+    reached: dict = {}
+    notes: list = []
+    for path, here, passed in coverage_runs(project, tree, tests, env, notes):
+        if not passed and zero is not None:
+            zero[None] = True   # a run that failed proves no line unreached
+        for source, numbers in read_lcov(tree, path, here).items():
+            reached.setdefault(source, set()).update(numbers)
     out = {}
     for source, numbers in reached.items():
         try:
@@ -2749,17 +2793,17 @@ def falsify_estimate_tests(project: Project, wanted: list, say=print) -> list:
 
 def over_cap(total: float, cap: float, rows: list, seconds: dict) -> str:
     """What to do with a proof over `tidy.falsify_cap`. When one test file's runs are most of it —
-    each control reruns the whole file — smaller groups rerun it just the same: the file is split
-    first, its own task, and the merges are estimated again in the part they land in (§28)."""
+    each control reruns the whole file — smaller pieces rerun it just the same: the file is split
+    first, its own task, and the change is estimated again in the part it lands in (§28). A test merge
+    needs no estimate: `tidy-merge` proves it (CH-209)."""
     share = {t: s * (1 + sum(1 for r in rows if t in r)) / total for t, s in seconds.items() if s}
     big = max(share, key=share.get) if share else None
     if big and share[big] > 0.5:
         return (f"over tidy.falsify_cap ({duration(cap * 60)}): {round(100 * share[big])}% of it is {big}'s runs, "
-                f"{duration(seconds[big])} each, once per control — smaller groups rerun it whole just the same. "
-                f"Split {big} first (`tidy: split`, its own task; the merges wait on it), then estimate the merges "
-                "again in the file each lands in")
-    return (f"over tidy.falsify_cap ({duration(cap * 60)}): smaller — one merge group, one helper, one package — "
-            "until each part fits")
+                f"{duration(seconds[big])} each, once per control — smaller pieces rerun it whole just the same. "
+                f"Split {big} first (`tidy: split`, its own task; the change waits on it), then estimate the change "
+                "again")
+    return (f"over tidy.falsify_cap ({duration(cap * 60)}): smaller — one helper, one package — until each part fits")
 
 
 def whole_reached(project: Project, fork: str, touched: dict, notes: list | None = None) -> dict:

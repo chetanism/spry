@@ -1005,3 +1005,29 @@ Format:
   `--root` goes before the command. An agent following them hit an error at set-up and at every update.
 - **Adapt:** nothing.
 - **Migrate:** in a project's own `setup.md` and `updating.md`, write `spry.py --root . patch apply`.
+
+## 0.133.0 · 2026-12-15
+
+### CH-209 · A test merge is proved by `tidy-merge`, not by falsify
+
+- **Touches:** `process/testing.md` (*Test review*), `process/tidying.md` (§3, §6), `skills/test-review`,
+  `skills/tidy`, `tool/spry.py`
+- **Why:** a test-only merge was proved by `falsify suggest --whole` and `run --before`. pulse-v2's
+  SL-1312 merged 18 tests into 8: falsify drafted 436 controls, held the lock about 20 hours and lost
+  two runs. Checked by hand, coverage and assertions took 15 minutes, and asked the right question.
+- **Adapt:** nothing: `tidy-merge` uses falsify's coverage commands (`falsify.coverage`, or each
+  runner's `coverage`, `coverage_named` and `lcov`). A project that wrote its own equivalence check
+  into its testing.md, as pulse-v2 did, takes the plugin's text in its place.
+- **What the tool does:** `spry.py tidy-merge SL-<n>` runs the old changed and removed tests where
+  the branch began and the new changed and added ones now, each by name with coverage. It compares
+  every source file's lines, branches and functions: whatever the old tests ran, the new ones must,
+  and each one lost is listed. Where the coverage records no branches, it says so and lines and
+  functions decide. Each old test's assertions are found word for word in the new tests, in order,
+  or listed for a person to read, as is each table test changed and each shared test helper. It
+  writes `### Equivalence` into the slice; the reviewer ticks each item read as the same or
+  stricter. `--also <test files>` runs unchanged files on both sides, for tests deleted because
+  others now test their code. It refuses a branch that changes source. `merge-check` accepts a
+  test-only slice whose `### Equivalence` lost nothing, has every item ticked and matches the tests
+  as they are; its hint names `tidy-merge`. Falsify stays accepted. The section's lines count
+  against no line budget.
+- **Migrate:** nothing: a closed slice keeps its own proof.

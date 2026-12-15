@@ -1,6 +1,6 @@
 ---
 name: test-review
-description: Find tests that can be merged into fewer, or that retest what a lower layer proves, with nothing they notice lost; each becomes a task proven by falsify. Report only. Use when the suite feels too big or slow.
+description: Find tests that can be merged into fewer, or that retest what a lower layer proves, with nothing they notice lost; each becomes a task proved by `tidy-merge`. Report only. Use when the suite feels too big or slow.
 disable-model-invocation: true
 argument-hint: "[package, folder, feature or test file]"
 ---
@@ -13,5 +13,5 @@ argument-hint: "[package, folder, feature or test file]"
   Read `chat.md` beside it.
 - **Scope:** `$ARGUMENTS`, else ask. Never the whole repository in one run.
 - **Never** edit a test or commit; never offer a merge that drops a criterion ID or an assertion.
-- **Coverage kept is falsify's word, not a count of lines:** the task's close runs
-  `falsify suggest --whole` and `falsify run --before`.
+- **Coverage kept is `tidy-merge`'s word, not a count of lines:** the task's close compares the old
+  tests' coverage and assertions with the new ones'.

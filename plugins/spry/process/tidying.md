@@ -30,8 +30,8 @@ are the measure of behaviour, so a code tidy keeps them still and a test tidy ke
 
 ## 3. Size — by what it costs to prove
 
-- `spry.py falsify estimate --tests <file>[::<test>]…` — for the tests a finding changes, or that
-  test the code it changes. Over `tidy.falsify_cap` (default 30 minutes), do as the estimate says.
+- `spry.py falsify estimate --tests <file>[::<test>]…` — for the tests of the code a finding
+  changes. Over `tidy.falsify_cap` (default 30 minutes), do as the estimate says.
   One file's runs most of it → a `tidy: split` of that file first, its own task, the merges
   waiting on it: smaller groups would rerun it whole just the same. Else smaller — one merge group,
   one helper, one package. Never written over the cap on an approval.
@@ -62,13 +62,13 @@ on purpose → a *Settled* row with their reason, its name in backticks, never o
 | `tidy:` | May change | Proof at close |
 |---|---|---|
 | `code` | source; a test only by deleting lines, an import, or a name the source renames | the unchanged tests pass; falsify of what the diff adds |
-| `tests` | tests only | `falsify suggest SL-<n> --whole`, then `run --before origin/<main>` |
+| `tests` | tests only | `spry.py tidy-merge SL-<n>`: the old tests' coverage and assertions kept; no falsify |
 | `split` | tests only, every line moved | `spry.py tidy-split SL-<n>`, with `tests.list` set; no falsify |
 
 - `check --base` refuses anything else. A change the cleanup needs that it would refuse goes under
   `### Tidy exceptions` in the work order, `` - `file` — why ``; the reviewer checks each.
 - Deleting the tests of deleted code is a deletion. Deleting tests of code that stays is proved
-  like a merge: a guard only a deleted test noticed reads `survived — caught at …`, and blocks.
+  like a merge, with `--also` naming the files that test that code now: anything lost blocks.
 - Shared test helpers outside `tests.match` count as tests when listed in `tidy.tests`.
 
 Never: touch a file a slice in progress holds; take documents (`/spry:compact` has them); set a

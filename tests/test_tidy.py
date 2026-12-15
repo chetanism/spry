@@ -143,5 +143,189 @@ class Tidy(Base):
         self.assertIn("- `Pool` × 2 — src/b.ts, src/seed.ts", out)
 
 
+class TidyMerge(unittest.TestCase):
+    """CH-209: a test-only merge proved by equivalence — coverage and assertions — not by falsify."""
+    STORY = "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s"
+    # Runs the named tests of each file it is given; writes lcov with the lines and functions of src/ they ran.
+    RUNNER = (
+        "import os, re, runpy, sys\n"
+        "args, names, lcov, seen, calls, failed = sys.argv[1:], None, None, {}, {}, False\n"
+        "if '-k' in args:\n    i = args.index('-k'); names = args[i + 1]; del args[i:i + 2]\n"
+        "if '--lcov' in args:\n    i = args.index('--lcov'); lcov = args[i + 1]; del args[i:i + 2]\n"
+        "def trace(frame, event, arg):\n"
+        "    if os.sep + 'src' + os.sep in frame.f_code.co_filename:\n"
+        "        if event == 'call':\n            calls.setdefault(frame.f_code.co_filename, set()).add(frame.f_code.co_name)\n"
+        "        if event == 'line':\n            seen.setdefault(frame.f_code.co_filename, set()).add(frame.f_lineno)\n"
+        "        return trace\n"
+        "sys.settrace(trace)\n"
+        "for f in args:\n"
+        "    for name, fn in runpy.run_path(f).items():\n"
+        "        if name.startswith('test') and callable(fn) and (names is None or re.search(names, name)):\n"
+        "            try:\n                fn()\n            except AssertionError:\n                failed = True\n"
+        "sys.settrace(None)\n"
+        "os.makedirs(os.path.dirname(lcov), exist_ok=True)\n"
+        "with open(lcov, 'w') as out:\n"
+        "    for path in sorted(set(seen) | set(calls)):\n"
+        "        out.write('SF:' + path + '\\n' + ''.join(f'FNDA:1,{n}\\n' for n in sorted(calls.get(path, ())))\n"
+        "                  + ''.join(f'DA:{n},1\\n' for n in sorted(seen.get(path, ()))) + 'end_of_record\\n')\n"
+        "if failed:\n    print('1 failed'); sys.exit(1)\n")
+    LOANS = ('def lend(count, overdue):\n    if count >= 3:\n        return "limit"\n'
+             '    if overdue:\n        return "overdue"\n    return "ok"\n\n\n'
+             'def renew(days):\n    return days\n')
+    HEAD = 'import sys; sys.path.insert(0, "src")\nfrom loans import lend, renew\n\n\n'
+    TESTS = (HEAD + 'def test_limit():\n    assert lend(3, False) == "limit"\n\n\n'
+             'def test_ok():\n    assert lend(2, False) == "ok"\n\n\n'
+             'def test_overdue():\n    assert lend(0, True) == "overdue"\n\n\n'
+             'def test_renew():\n    assert renew(3) == 3\n')
+    MERGED = (HEAD + 'def test_lend():\n    assert lend(3, False) == "limit"\n    assert lend(2, False) == "ok"\n'
+              '    assert lend(0, True) == "overdue"\n\n\n'
+              'def test_renew():\n    assert renew(3) == 3\n')
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(rmtree, self.root)
+        config = {"main_branch": "main", "tests": {"match": ["tests/test_*.py"]},
+                  "falsify": {"runners": [{"match": ["tests/**"], "cwd": "root", "command": "python3 cover.py {files}"}],
+                              "coverage": {"command": "python3 cover.py {files} --lcov cov/lcov.info",
+                                           "named": "python3 cover.py {files} -k {names} --lcov cov/lcov.info",
+                                           "lcov": "cov/lcov.info"}}}
+        self.write({
+            "spry/spry.config.json": json.dumps(config),
+            "spry/plan/M-1-m/README.md": "---\nid: M-1\ntitle: m\nstate: draft\n---\n# M-1\n",
+            "spry/plan/M-1-m/E-1-e/README.md": "---\nid: E-1\ntitle: e\nstate: draft\n---\n# E-1\n",
+            "spry/plan/M-1-m/E-1-e/F-1-f/README.md": "---\nid: F-1\ntitle: f\nstate: draft\n---\n# F-1\n",
+            f"{self.STORY}/README.md": story_text(),
+            f"{self.STORY}/SL-1-merge.md": ("---\nid: SL-1\ntitle: Merge\nstate: open\ncovers: [AC-1]\nbranch: sl-1-merge\n---\n"
+                                            "# SL-1\n\n## Close summary\n\n### Falsify\n\n"),
+            "cover.py": self.RUNNER, ".gitignore": "cov/\n", "src/loans.py": self.LOANS, "tests/test_lend.py": self.TESTS})
+        self.git("init", "-q", "-b", "main")
+        self.commit("base")
+        self.git("checkout", "-q", "-b", "sl-1-merge")
+        self.doc = os.path.join(self.root, self.STORY, "SL-1-merge.md")
+        self.addCleanup(rmtree, spry.falsify_home(spry.Project(self.root)), True)
+
+    def write(self, files):
+        for rel, text in files.items():
+            path = os.path.join(self.root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.root, "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                              capture_output=True, text=True, check=True).stdout
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def prove(self, tests, also=()):
+        self.write({"tests/test_lend.py": tests})
+        self.commit("merge tests")
+        return spry.equivalence_check(spry.Project(self.root), "SL-1", also=also, say=lambda *_: None)
+
+    def record(self, lines):
+        p = spry.Project(self.root)
+        spry.record_equivalence(p, p.items["SL-1"], lines)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "record")
+
+    def merge_line(self):
+        lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
+        return next((s, x) for s, x in lines if x.startswith(("tidy-merge", "falsify: the branch adds no source")))
+
+    def test_a_merge_that_keeps_every_line_function_and_assertion_holds(self):
+        lines, held = self.prove(self.MERGED)
+        self.assertTrue(held)
+        self.assertEqual(lines[1:], [
+            "- tests 3 → 1, in 1 → 1 test files, against main at " + self.git("rev-parse", "--short=7", "main").strip(),
+            "- coverage: lines 7 → 7 · branches: not recorded by this coverage · functions 2 → 2 — nothing lost",
+            "- assertions: 3 of 3 word for word, 0 to read"])
+        self.assertTrue(lines[0].startswith("<!-- equivalence: "))
+
+    def test_a_rewritten_assertion_is_read_by_a_person_and_merge_check_waits_for_the_tick(self):
+        lines, held = self.prove(self.MERGED.replace("lend(0, True)", "lend(1, True)"))
+        self.assertTrue(held, "the same lines still run")
+        self.assertIn("- assertions: 2 of 3 word for word, 1 to read", lines)
+        self.assertIn("- [ ] `tests/test_lend.py` › 'test_overdue': `assert lend(0, True) == \"overdue\"` — nearest: 'test_lend'", lines)
+        self.assertEqual(self.merge_line(), ("block", f"falsify: the branch adds no source lines but may loosen tests — prove "
+                                                      f"the new tests keep what the old ones ran and checked: `tidy-merge SL-1` "
+                                                      f"(or falsify: `falsify suggest SL-1 --whole`, then `falsify run … "
+                                                      f"--before main --record SL-1`)"))
+        self.record(lines)
+        self.assertEqual(self.merge_line(), ("block", "tidy-merge: ### Equivalence does not hold yet — 1 item to read not ticked yet"))
+        with open(self.doc, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertLess(text.index("### Equivalence"), text.index("### Falsify"))
+        self.write({os.path.relpath(self.doc, self.root): text.replace("- [ ] `tests", "- [x] `tests")})
+        self.commit("read")
+        self.assertEqual(self.merge_line()[0], "ok")
+        again, _ = spry.equivalence_check(spry.Project(self.root), "SL-1", say=lambda *_: None)
+        self.record(again)
+        with open(self.doc, encoding="utf-8") as handle:
+            self.assertIn("- [x] `tests/test_lend.py` › 'test_overdue'", handle.read(), "a tick stays when its words do")
+        self.assertEqual(self.merge_line()[0], "ok")
+        self.write({"tests/test_lend.py": self.MERGED.replace("lend(0, True)", "lend(2, True)")})
+        self.commit("change a test after the record")
+        self.assertEqual(self.merge_line(), ("block", "tidy-merge: ### Equivalence does not hold yet — the tests changed "
+                                                      "since it was written — run `spry.py tidy-merge SL-1` again"))
+
+    def test_the_command_prints_the_record_writes_it_and_exits_on_what_was_lost(self):
+        self.write({"tests/test_lend.py": self.MERGED})
+        self.commit("merge tests")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(spry.main(["--root", self.root, "tidy-merge", "SL-1", "--dry-run"]), 0)
+        self.assertIn("- assertions: 3 of 3 word for word, 0 to read", out.getvalue())
+        with open(self.doc, encoding="utf-8") as handle:
+            self.assertNotIn("### Equivalence", handle.read(), "a dry run writes nothing")
+        self.write({"tests/test_lend.py": self.MERGED.replace('    assert lend(0, True) == "overdue"\n', "")})
+        self.commit("drop one")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(spry.main(["--root", self.root, "tidy-merge", "SL-1"]), 1)
+        with open(self.doc, encoding="utf-8") as handle:
+            self.assertIn("- lost: `src/loans.py` — lines 5", handle.read())
+
+    def test_a_merge_that_drops_what_an_old_test_ran_is_lost_and_blocks(self):
+        lines, held = self.prove(self.MERGED.replace('    assert lend(0, True) == "overdue"\n', ""))
+        self.assertFalse(held)
+        self.assertIn("- lost: `src/loans.py` — lines 5", lines)
+        self.assertIn("1 file lost coverage", lines[2])
+        self.record(lines)
+        self.assertEqual(self.merge_line(), ("block", "tidy-merge: ### Equivalence does not hold yet — the new tests no "
+                                                      "longer run what the old ones ran (`- lost:`)"))
+
+    def test_a_deleted_test_file_is_proved_by_the_files_named_with_also(self):
+        self.write({"tests/test_more.py": self.HEAD + 'def test_overdue_again():\n    assert lend(0, True) == "overdue"\n'})
+        self.commit("another file that already tests the overdue path")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "sl-1-merge")
+        self.git("checkout", "-q", "sl-1-merge")
+        lines, held = self.prove(self.MERGED.replace('    assert lend(0, True) == "overdue"\n', ""), also=["tests/test_more.py"])
+        self.assertTrue(held, lines)
+
+    def test_a_branch_that_changes_source_is_not_a_merge(self):
+        self.write({"src/loans.py": self.LOANS + "\nLIMIT = 3\n"})
+        with self.assertRaises(spry.PlanError) as e:
+            self.prove(self.MERGED)
+        self.assertIn("changes tests only; this one changes src/loans.py — prove it with falsify", str(e.exception))
+
+    def test_lcov_branches_and_functions_are_read(self):
+        path = os.path.join(self.root, "lcov.info")
+        self.write({"lcov.info": "SF:src/loans.py\nFN:1,lend\nFNDA:2,lend\nFNDA:0,renew\nDA:2,1\nDA:3,0\n"
+                                 "BRDA:2,0,0,1\nBRDA:2,0,1,-\nBRF:2\nBRH:1\nend_of_record\n"})
+        got = spry.read_lcov_detail(self.root, path)["src/loans.py"]
+        self.assertEqual(got, {"lines": {2}, "branches": {("2", "0", "0")}, "functions": {"lend"}, "branched": True})
+
+    def test_a_table_test_lists_its_rows_and_its_tests_are_found_by_name(self):
+        lines = ("import { lend } from './lend'\n\nit.each([\n  [3, 'limit'],\n  [2, 'ok'],\n])('lends %s', (n, want) => {\n"
+                 "  expect(lend(n)).toBe(want)\n})\n\ntest('renews', () => {\n  expect(renew(1)).toBe(1)\n})\n").split("\n")
+        bodies = spry.test_bodies(lines)
+        self.assertEqual(sorted(bodies), ["(outside any test)", "lends %s", "renews"])
+        self.assertEqual(spry.asserted(bodies["renews"]), [("expect(renew(1)).toBe(1)", "expect(renew(1)).toBe(1)")])
+        first, _last, name = spry.table_tests(lines)[0]
+        self.assertEqual(spry.table_row_count(lines, first, name), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
