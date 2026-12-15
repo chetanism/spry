@@ -5,8 +5,8 @@ audience: 7
 ---
 # Interviewing
 
-Used by `init`, `adopt`, `milestone`, `epic`, `feature`, `story`, `task` and `bug`. Replies follow `chat.md`;
-tone follows the audience of the document being written.
+Used by `init`, `adopt`, `new`, `milestone`, `epic`, `feature`, `story`, `task` and `bug`. Replies
+follow `chat.md`; tone follows the audience of the document being written.
 
 ## Protocol
 

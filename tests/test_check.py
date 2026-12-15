@@ -1060,5 +1060,47 @@ class MigrationNumbers(Base):
                                    "app/migrations/0005_merge.py"])
         self.assertEqual(spry.migration_clashes(t.project(), "main"), [])
 
+
+class ShapedKeys(Base):
+    """CH-207: the keys `/spry:new` writes on a story are checked while the spec is fresh."""
+    S2 = "spry__plan__M-1-m__E-1-e__F-1-f__S-2-t__README.md"
+    PAGE = "---\ntitle: Catalog conventions\nsummary: s\napplies_to: [src/**]\naudience: 8\n---\n# Catalog\n\n- a rule — why\n"
+
+    def story2(self, front):
+        text = story("S-2", acs=("AC-1", "~~AC-2~~"))
+        return text.replace("audience: 3\n", "audience: 3\n" + front, 1)
+
+    def test_areas_name_convention_pages_by_file_name(self):
+        t = self.tree(**{self.S2: self.story2("areas: [catalog, loans]\n"),
+                         "spry__knowledge__conventions__catalog.md": self.PAGE})
+        problems = t.problems()
+        self.assertProblem(problems, "`areas` names `loans`, which is no convention page")
+        self.assertFalse(any("`catalog`" in p for p in problems), problems)
+
+    def test_areas_must_be_a_list_and_a_done_story_keeps_its_own(self):
+        t = self.tree(**{self.S2: self.story2("areas: catalog\n"),
+                         "spry__plan__M-1-m__E-1-e__F-1-f__S-1-s__README.md":
+                             story("S-1").replace("audience: 3\n", "audience: 3\nareas: [gone]\n", 1)})
+        problems = t.problems()
+        self.assertProblem(problems, "`areas` must be a list")
+        self.assertFalse(any("`gone`" in p for p in problems), "S-1 is done: its pages may have been renamed since")
+
+    def test_critical_names_criteria_the_story_has_and_has_not_struck(self):
+        t = self.tree(**{self.S2: self.story2("critical: [AC-1, AC-2, AC-9]\n")})
+        problems = t.problems()
+        self.assertProblem(problems, "`critical` names AC-9, which S-2 does not have")
+        self.assertProblem(problems, "`critical` names AC-2, which is struck through")
+        self.assertFalse(any("AC-1," in p or "names AC-1" in p for p in problems), problems)
+
+    def test_critical_is_for_stories(self):
+        t = self.tree(**{"spry__plan__M-1-m__E-1-e__F-1-f__README.md":
+                             item("F-1", extra="critical: [AC-1]\n")})
+        self.assertProblem(t.problems(), "`critical` names a story's acceptance criteria, and F-1 is a feature")
+
+    def test_a_spec_with_good_keys_is_clean(self):
+        t = self.tree(**{self.S2: self.story2("blocked_by: [S-1]\nareas: [catalog]\ncritical: [AC-1]\n"),
+                         "spry__knowledge__conventions__catalog.md": self.PAGE})
+        self.assertEqual([p for p in t.problems() if "S-2" in p or "catalog" in p], [])
+
 if __name__ == "__main__":
     unittest.main()
