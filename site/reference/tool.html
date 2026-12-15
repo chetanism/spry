@@ -59,8 +59,10 @@ written rules into rules that are actually enforced.</p>
   <li>Always: front-matter, IDs, each item's place in the folder tree, the glossary's banned words,
   line budgets, links, references to acceptance criteria, QA scenarios, conflict checks present and
   resolved before <code>ready</code> / <code>open</code>, guide comments and placeholders left in
-  finished documents, <code>blocked_by</code> pointing at a dropped item or forming a circle; a warning
-  at a path over 200 characters, which Windows without long paths cannot open from most folders.</li>
+  finished documents, <code>blocked_by</code> pointing at a dropped item or forming a circle, a cited pattern (<code>P-n</code>)
+  that does not exist, a pattern whose <code>exemplar</code> is gone; a warning at a path over 200
+  characters, which Windows without long paths cannot open from most folders, at a convention page or
+  pattern with no <code>applies_to</code> or a glob in it that matches no file, and at a pattern past 15 lines.</li>
   <li><code>--base BASE</code> — the git ref the branch merges into. Adds: a warning when a criterion's
   text changed under a test, a QA scenario or a check-log row that relied on it; a refusal when the
   branch changed a generated block; and an ID the branch and the base both took. CI passes it on pull
@@ -373,8 +375,8 @@ of mixed types. All are written, or none.</p>
 <pre><code>spry new [--parent PARENT] --title TITLE [--title TITLE …] [--owner OWNER] [--dependency DEPENDENCY] type
 spry new --batch FILE</code></pre>
 <ul>
-  <li>Item types, with IDs: <code>milestone</code>, <code>epic</code>, <code>feature</code>, <code>story</code>, <code>slice</code>, <code>task</code>, <code>bug</code>, <code>decision</code>.</li>
-  <li>Documents without an ID of their own: <code>checks</code> (a story's QA file, its first scenario <code>TS-&lt;story&gt;-1</code>; <code>--parent</code> is the story), <code>convention</code>, <code>external</code> (<code>--dependency</code> names the service), <code>audit</code>.</li>
+  <li>Item types, with IDs: <code>milestone</code>, <code>epic</code>, <code>feature</code>, <code>story</code>, <code>slice</code>, <code>task</code>, <code>bug</code>, <code>decision</code>, <code>pattern</code>.</li>
+  <li>Documents without an ID of their own: <code>checks</code> (a story's QA file, its first scenario <code>TS-&lt;story&gt;-1</code>; <code>--parent</code> is the story), <code>convention</code>, <code>external</code> (<code>--dependency</code> names the service), <code>audit</code>, <code>test-map</code> (the title is the package's folder; its <code>applies_to</code> is set to it).</li>
   <li>Repeat <code>--title</code> for several items of one type under one parent; they are numbered in the order given.</li>
   <li><code>--batch</code> reads a JSON list of <code>{"type", "title", "parent", "owner", "key"}</code> from a file, or stdin with <code>-</code>. A <code>parent</code> names an item in the plan or the <code>key</code> of an earlier entry, so a feature and its stories go in one call.</li>
   <li>With <code>mint: main</code>, the IDs are taken on the main branch in one commit and one push, then merged into the current branch, so two sessions never take one number. Nothing is checked out.</li>
@@ -457,7 +459,9 @@ place of ten saves nine readings of it.</p>
 <p><code>--as slice-plan | slice-open | slice-build | slice-close</code> — the skill this session runs.
 The brief then ends with everything that skill reads before it starts, so the session asks for none of
 it in calls of its own: the procedure (<code>proc --for</code>, below); for a plan, the slice's parent
-and its feature and the output of <code>related</code>; for a close, whether the working tree is
+and its feature and the output of <code>related</code>; for a plan, an open or a build, the convention
+pages, patterns and test maps whose <code>applies_to</code> matches the files the slice touches, and those
+that name none; for a close, whether the working tree is
 committed and how far the main branch has moved since the branch left it (it fetches first); for a build,
 the rules that failed this project's checks most often — up to six that turned a check red in three or
 more of the last 400 gates — so the code is written to them.</p>

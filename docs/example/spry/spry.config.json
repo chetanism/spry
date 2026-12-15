@@ -5,7 +5,7 @@
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
     "milestone": "M", "epic": "E", "feature": "F", "story": "S",
-    "slice": "SL", "task": "T", "bug": "B", "decision": "D"
+    "slice": "SL", "task": "T", "bug": "B", "decision": "D", "pattern": "P"
   },
   "team": {
     "members": [

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Record what you learn · spry</title>
-<meta name="description" content="Record a decision, a coding convention or how an external service really behaves with /spry:record, so the next person and the next agent session find it.">
+<meta name="description" content="Record a decision, a coding convention, a pattern or how an external service really behaves with /spry:record, so the next person and the next agent session find it.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,6 +30,8 @@ the right file, findable from an index.</p>
 <tbody>
 <tr><td><strong>Decision</strong></td><td>a choice was made between options, and someone will later ask why</td><td>its own file, <code>spry/knowledge/decisions/D-1-….md</code></td></tr>
 <tr><td><strong>Convention</strong></td><td>a rule about how code is written here that the code doesn't make obvious</td><td>the area's file in <code>spry/knowledge/conventions/</code>, or a new bullet in it</td></tr>
+<tr><td><strong>Pattern</strong></td><td>a shape one kind of code repeats here, and one file shows it best</td><td>its own file, <code>spry/knowledge/patterns/P-1-….md</code></td></tr>
+<tr><td><strong>Test map</strong></td><td>how one package tests: each layer, what it proves, its fixture</td><td><code>spry/knowledge/conventions/test-maps/&lt;package&gt;.md</code></td></tr>
 <tr><td><strong>External behaviour</strong></td><td>a fact about how a service you depend on actually behaves</td><td><code>spry/knowledge/external/&lt;service&gt;/</code>, one file per behaviour</td></tr>
 <tr><td><strong>Knowledge rule</strong></td><td>a security, performance or constraint rule</td><td>a numbered rule in <code>security.md</code>, <code>performance.md</code> or <code>constraints.md</code></td></tr>
 </tbody>
@@ -90,6 +92,37 @@ affects: [F-1, S-1, S-2]
 …</code></pre>
 
 <p>The reason is what lets someone tell, later, whether the rule still applies.</p>
+
+<p>Each page names the files it governs in <code>applies_to</code>, as globs. When a slice is planned or
+built, its brief lists the pages whose globs match the files the slice touches, plus any page that
+names none. The agent reads those pages, not every page and not just the index. <code>spry check</code>
+warns about a page with no <code>applies_to</code>, and about a glob that matches no file.</p>
+
+<pre data-label="spry/knowledge/conventions/domain.md (front matter)"><code>applies_to: [src/loans/**]</code></pre>
+
+<h2>Patterns</h2>
+
+<p>A convention is a rule. A pattern is a shape: the way one kind of code is built here, such as a
+repository with its audit row, or a route with its contract test. It has an ID, like a decision,
+so a step in a work order can say which one it follows:</p>
+
+<pre data-label="A step in a work order"><code>- `src/loans/renew.ts` — `renew(loan, today): Loan | TooLate`; built on `openLoans`, P-1</code></pre>
+
+<p>A pattern is at most 15 lines: when it applies, the <code>exemplar</code> file that shows it best, the
+shape of its test, and what it must refuse. It points at the exemplar and never copies it, so it
+can't drift from the code. <code>spry check</code> refuses a step that cites a pattern that doesn't
+exist, and a pattern whose exemplar is gone. <code>spry pace</code> shows how many slices cite each
+pattern, so one that nobody follows can be rewritten or removed.</p>
+
+<p>When a slice merges, the agent may offer a shape from it as a new pattern, on its own line. Nothing
+is written unless you say yes.</p>
+
+<h2>Test maps</h2>
+
+<p>One page per package: each layer it tests at, what only that layer can prove, the fixture it runs
+on, and an example file. A step names its test's layer from this page, not from a guess.
+<code>spry.py new test-map --title apps/api</code> makes one, with <code>applies_to</code> set to the
+package's folder.</p>
 
 <h2>External behaviour</h2>
 

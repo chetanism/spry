@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Knowledge and size · spry</title>
-<meta name="description" content="Where spry keeps what a project learns — decisions, conventions, how external services behave, security and performance rules — and how line budgets, indexes and search keep it small enough for an agent to use.">
+<meta name="description" content="Where spry keeps what a project learns — decisions, conventions, patterns, how external services behave, security and performance rules — and how line budgets, indexes and search keep it small enough for an agent to use.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,6 +26,8 @@ has learned in small, findable files, and puts hard limits on the ones an agent 
 <tbody>
 <tr><td><strong>Decisions</strong></td><td><code>knowledge/decisions/</code>, one file each (<code>D-1</code>, …)</td><td>The context, the decision, the options rejected and why, the consequences. Superseding one makes a new decision; the old one is marked <em>superseded by D-n</em>.</td></tr>
 <tr><td><strong>Conventions</strong></td><td><code>knowledge/conventions/</code>, one file per area of code</td><td>Rules about how code is written here that the code doesn't make obvious — one per bullet, each with its why.</td></tr>
+<tr><td><strong>Patterns</strong></td><td><code>knowledge/patterns/</code>, one file each (<code>P-1</code>, …)</td><td>A shape one kind of code repeats here, in at most 15 lines: when it applies, the <code>exemplar</code> file that shows it, the test shape, the guards. A step in a work order cites the one it follows.</td></tr>
+<tr><td><strong>Test maps</strong></td><td><code>knowledge/conventions/test-maps/</code>, one file per package</td><td>Each layer the package tests at, what only that layer proves, its fixture and an example file.</td></tr>
 <tr><td><strong>External behaviour</strong></td><td><code>knowledge/external/&lt;service&gt;/</code>, one file per behaviour</td><td>What was observed, when, the evidence, the source (<code>documented</code> or <code>observed</code>), confidence, and which items it affects. Observed wins when the two disagree.</td></tr>
 <tr><td><strong>Interview outputs</strong></td><td><code>security.md</code>, <code>performance.md</code>, <code>constraints.md</code>, people and roles</td><td>Numbered rules — <code>SEC-1</code>, <code>PERF-1</code> — from the setup interview, each in its own file.</td></tr>
 <tr><td><strong>Glossary</strong></td><td><code>knowledge/glossary.md</code></td><td>One term per concept, and the words not to use. <a href="audience.html#one-term-per-concept">One term per concept →</a></td></tr>
@@ -71,6 +73,10 @@ the same file.</p>
 <p>Conventions, decisions, external behaviour, security notes and audit reports are each an <code>INDEX.md</code> plus one
 file per item. The index is generated from each item's <code>title</code> and <code>summary</code>. An agent
 reads the index — one line per item — and opens only the one it needs.</p>
+<p>Convention pages, patterns and test maps go one step further: each names the files it governs in
+<code>applies_to</code>. A slice's brief lists the pages whose globs match the files the slice touches,
+so the agent opens those and no others. A page with no <code>applies_to</code> is listed for every slice,
+and <code>spry check</code> warns about it.</p>
 <p>That is why a <code>summary</code> must say the fact itself. From the Shelf example: "Open Library —
 lookups are rate-limited without a User-Agent: about 100 lookups per 5 minutes, then HTTP 429" is
 useful in an index; "Rate limit notes" is not.</p>
