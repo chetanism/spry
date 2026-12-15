@@ -192,6 +192,14 @@ spry/
   no test cites now. A line added back elsewhere in the diff, every space aside, only moved. No field
   clears it, `criteria_approved_by:` included: a person reads the lines at the merge. In one
   project it marked 29 of 72 merged slices, nearly all restyles changing an expected class name.
+- **A tool's ratchet** (CH-196): `checks.baselines` names the upkeep tools' own baseline files (a
+  clone tool's fingerprints, an unused-export list). The floor guard refuses a branch whose count of
+  entries in one rose — the count, since a clone that moved returns under a new hash key; keys
+  would have refused 32 of connect's 37 changes to its clone baseline, counts refused three slices
+  that let a clone through. Nothing migrates: the tools keep their files.
+- **Pin before change** (CH-195): a bug's `## What must keep working`, `K-1` to `K-3`, each pinned by
+  a test named `B-<n>/K-<k>` before the fix; `merge-check` warns on one no test names. The design
+  review's fifth check asks where each new guard lives and which test reaches it.
 - **The floor guard** (CH-183) refuses, in `check --base`, what falsify cannot see: a new blanket
   suppression (each stack module names its own — `@ts-ignore`, a file-wide `eslint-disable` with no
   reason, a bare `# noqa` or `//nolint`) and any coverage or mutation ignore (`istanbul ignore`,
@@ -768,6 +776,10 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   makes it `caught` — a removed test another covers never blocks — and only when none does is it
   `caught at <ref>: this branch lost…`. A control without names, or none at the fork, runs as
   before. From #101: 301 controls, whole files for most, could not finish in a working day.
+- **Coverage on every slice** (CH-197). With `falsify.coverage` set, `suggest` runs the test files
+  that could notice the drafted guards once, with coverage, in a scratch tree at HEAD; a guard none
+  of them ran is drafted `unreached` and recorded `survived — no test reaches it` with nothing run —
+  the gaps falsify exists to find, for the price of one run. A coverage run that fails marks nothing.
 - **`--whole` narrowed to the tests that changed** (§28). A guard can lose the test
   that noticed it only if a test the branch removed or changed reached it. With
   `falsify.coverage` set — a command that runs test files with coverage, `named` the same for
