@@ -765,7 +765,8 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   import, by name, expecting those test files; `run --before <ref>` runs each bare survivor again in
   a worktree where the branch left `<ref>`, with the tests as they were there. Caught there →
   `survived — caught at <ref>: this branch lost the test that noticed`, which blocks; survived →
-  `survived at <ref> too`, a person's to accept. A test file new since `<ref>` cannot be compared, so
+  `survived at <ref> too`, a gap older than the slice: listed in `spry/baseline.json` (CH-199), never
+  drafted again, and passed by `merge-check`. A test file new since `<ref>` cannot be compared, so
   a survivor whose tests are all new stays a bare `survived`: a merge goes into a file that existed.
 - **`--before` runs the changed tests at the fork before any whole file** (CH-143). A control with
   `names` runs only those tests here; a survivor runs at the fork by the names its changed tests had
@@ -971,7 +972,9 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
 - **Every write gets a fresh, increasing mtime.** Two same-size mutations written in one second
   otherwise let size-and-mtime build caches (Python's `.pyc`) run the previous mutation's code — a
   false `caught`, found while building this.
-- **`--record SL-n`** writes the results into the slice's Falsify table.
+- **`--record SL-n`** writes the results into the slice's Falsify table, kept in `SL-n.falsify.md`
+  beside the slice; the slice's `### Falsify` holds one line counting it (CH-198). A slice whose own
+  table already has rows keeps it there.
 - **The diff decides what is falsified, not the agent.** `merge-check --base` runs `suggest` again
   and blocks when a control it lists has no row. A row is matched by the `<!-- f:… -->` key the
   run writes (a hash of file and `find`), so a row renamed in plain words still counts. The agent can add controls, never drop one; a

@@ -68,7 +68,8 @@ for the lines that matter — the safeguards the slice added — so it takes min
     <p>The draft gives each control its <code>files</code>: the tests that cite its <code>expect</code>
     <em>and</em> name its source file. When none does, <code>files</code> is empty and the control is reported
     <code>survived — no test names &lt;file&gt;</code> without running anything.</p></li>
-  <li><strong>The result is recorded</strong> in the slice file's Falsify table, with <code>--record</code>.</li>
+  <li><strong>The result is recorded</strong> with <code>--record</code>, in <code>SL-12.falsify.md</code> beside the slice file; the slice keeps one line counting the rows. A slice that recorded its table before 0.129.0 keeps it in the slice.</li>
+  <li><strong>A gap older than the slice</strong> — a guard that survives where the branch began too — is listed once in <code>spry/baseline.json</code>. Later drafts leave it out, the merge does not ask about it, and test-review offers it a test.</li>
 </ol>
 
 <h2>Which mutations</h2>
