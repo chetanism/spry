@@ -20,7 +20,3 @@ related: [SL-1]
 
 - Loans made in the evening before the fix get their due date moved one day later.
 - A member who was told a book is overdue a day early is no longer shown as overdue.
-
-### Covers
-
-- [B-1](README.md) — "What should happen", for loans already on the books

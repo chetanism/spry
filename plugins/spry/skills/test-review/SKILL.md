@@ -7,7 +7,8 @@ argument-hint: "[package, folder, feature or test file]"
 
 # spry — test-review
 
-- **Procedure:** `spry/process/testing.md` → *Test review* — print only it: `python3 spry/tool/spry.py proc testing "Test review"`.
+- **Procedure:** `spry/process/testing.md` → *Test review* — print only it: `python3 spry/tool/spry.py proc testing "Test review"`,
+  and the kinds it looks for: `python3 spry/tool/spry.py proc slicing "Test kinds"`.
   Read `chat.md` beside it.
 - **Scope:** `$ARGUMENTS`, else ask. Never the whole repository in one run.
 - **Never** edit a test or commit; never offer a merge that drops a criterion ID or an assertion.
