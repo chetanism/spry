@@ -2,8 +2,9 @@
 # billed minute a run. The tests run in the local gate, which posts its result on the PR's head as
 # the `spry/gate` commit status; merge-ready reads it, and runs the gate when it is missing.
 # Pull requests: check --base — the plan, the generated blocks, IDs both branches took, the floor
-# guard. Main branch: spry index commits the progress tables, and the request issues plan items name
-# get their stage. The whole suite runs locally: /spry:test-all, and `status` says when it is due.
+# guard. Main branch: the request issues plan items name get their stage. Once a day: spry index
+# commits the progress tables (`ci.index: daily`); backlog, status and serve read the plan live.
+# The whole suite runs locally: /spry:test-all, and `status` says when it is due.
 # `ci.mode: full` is templates/ci-github.yml; `off` is no workflow, and merge-finish refreshes the
 # tables and syncs the issues itself.
 name: spry
@@ -11,6 +12,9 @@ on:
   pull_request:
   push:
     branches: [<main branch>]
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
 concurrency:
   group: spry-${{ github.ref }}
   cancel-in-progress: true
@@ -32,9 +36,9 @@ jobs:
       - if: github.event_name == 'push'
         run: python3 spry/tool/spry.py check
       # Slice branches, so the backlog lists a slice someone is building as in progress.
-      - if: github.event_name == 'push'
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: git fetch --depth=1 origin '+refs/heads/*:refs/remotes/origin/*'
-      - if: github.event_name == 'push'
+      - if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           python3 spry/tool/spry.py index
           git diff --quiet && exit 0

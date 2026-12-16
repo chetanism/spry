@@ -94,16 +94,16 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
        `gh run watch <id> --exit-status`. No CI on push, `ci.mode` light or off, or CI that cannot run → offer
        the full suite once (`/spry:test-all`), and say why. Red → say so at once, and offer a bug or a revert — never
        leave it.
-   - **The progress tables:** `git pull --ff-only`, then `python3 spry/tool/spry.py index --check`.
-     Up to date → nothing to do. Stale while any CI run on `<main>` is still going
-     (`gh run list --branch <main> --status in_progress`) → wait for it (`gh run watch`), pull, and
-     look again. Stale with no run going — CI could not start (step 1), or has no `index` job → `python3 spry/tool/spry.py index`, commit only the files it
+   - **The progress tables:** under `ci.mode` light or full, CI refreshes them once a day (`ci.index:
+     daily`) — nothing to do; `backlog`, `status` and `serve` read the plan live. Under `off`, or with
+     `ci.index: merge` (a workflow with no daily job): `git pull --ff-only`, then `python3
+     spry/tool/spry.py index --check`. Up to date → nothing to do. Stale while a CI run on `<main>` is
+     going → wait for it, pull, look again. Stale → `python3 spry/tool/spry.py index`, commit only the files it
      names as `chore(spry): refresh progress after #<n> [skip ci]`, and push to `<main>`. Push
      refused as not a fast-forward — someone merged meanwhile → `git fetch`,
      `git reset --keep origin/<main>`, and start this bullet again, up to three times. Refused for
      any other reason — a protected branch → `git reset --keep origin/<main>`, stop, and say the
-     tables stay stale until CI runs. Never leave the tables stale: the backlog and the Done page on the main
-     branch are what people read.
+     tables stay stale until CI runs.
    - **Request issues:** `python3 spry/tool/spry.py issues --sync` — an issue the merged work came
      from shows its new stage (`planning.md` → *From a GitHub issue*). It changes only what is out of
      step, so CI's own run afterwards changes nothing. Nothing names an issue → it says so; go on.
