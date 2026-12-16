@@ -80,7 +80,7 @@ start on <code>SL-4</code>. The <code>mint</code> setting says where an ID is ta
   <tbody>
     <tr><td><strong>Counter</strong></td><td>The next number in your working tree</td><td>The main branch on the remote — the push is the lock</td></tr>
     <tr><td><strong>Two sessions, one number</strong></td><td>Possible. <code>check --base</code> names it before the merge, and the later branch renames</td><td>Can't happen. A refused push fetches and tries again, up to five times</td></tr>
-    <tr><td><strong>Claiming a slice</strong></td><td>Makes the branch locally</td><td>Writes <code>branch:</code> and <code>planned_by:</code> on the slice on the main branch, and refuses when someone holds it, naming their branch</td></tr>
+    <tr><td><strong>Claiming a slice</strong></td><td>Makes the branch locally — or, with <code>claims.branch</code>, pushes it as <code>mint: main</code> does</td><td>Pushes the slice's branch with one claim commit, and refuses when the branch already exists, naming who holds it. Nothing goes on the main branch</td></tr>
     <tr><td><strong>Needs</strong></td><td>Nothing</td><td>A main branch that accepts a direct commit of documents</td></tr>
   </tbody>
 </table></div>
@@ -92,11 +92,17 @@ that commit into your branch — so the ID is final the moment you have it. Seve
 and writes nothing; it never falls back to a local number.</p>
 
 <pre data-label="Terminal"><code><span class="p">$ </span>python3 spry/tool/spry.py claim SL-4 --owner Ravi   <span class="c"># take it before writing the work order, for Ravi to build</span>
-<span class="p">$ </span>python3 spry/tool/spry.py release SL-4             <span class="c"># give it back: planned again, branch empty</span></code></pre>
+<span class="p">$ </span>python3 spry/tool/spry.py release SL-4             <span class="c"># give it back: its branch deleted, if it holds only the claim</span></code></pre>
 
-<p>With <code>mint: main</code>, the backlog lists a claimed slice under <em>In progress</em> for everyone, so
-nobody else picks it up; with <code>mint: local</code>, only your own clone sees the claim until you push the
-branch.</p>
+<p>With <code>mint: main</code>, the claim <em>is</em> the slice's branch on the remote. The push lands only while
+the branch does not exist, so two people can never both hold one slice, and the backlog — which fetches the
+slice branches first — lists it under <em>In progress</em> for everyone. With <code>mint: local</code>, only your
+own clone sees the claim until you push the branch, unless you set <code>claims.branch</code>.</p>
+
+<p>A claim nobody works on doesn't block a slice for ever. When its branch has had no commit for
+<code>claims.stale_after</code> hours (72 by default), the backlog marks it <em>stale</em>, and
+<code>claim SL-4 --take-stale</code> takes it — with a commit on that branch saying whom it was taken from. The
+work already on the branch stays. Agents ask you before taking one.</p>
 
 <div class="callout tip">
   <span class="callout-title">Setting it up</span>

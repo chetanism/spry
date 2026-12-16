@@ -154,7 +154,7 @@ each run. A logged pass proves a criterion; a logged fail un-proves it and becom
 
 <h3>Can several people — or several agent sessions — work at once?</h3>
 <p>Yes. Slices of stories that touch different files can be built side by side, each in its own git
-worktree and session. With <code>mint: main</code>, IDs and slice claims are taken on the main branch,
+worktree and session. With <code>mint: main</code>, IDs are taken on the main branch and a slice is claimed by pushing its branch,
 so two sessions never take one number or start the same slice. Generated pages are written only on the
 main branch, so branches never conflict over them. <a href="../guides/team.html">Work as a team</a>.</p>
 

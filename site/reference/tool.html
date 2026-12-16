@@ -399,12 +399,17 @@ check log's old rows still read. A second run changes nothing.</p>
 <pre><code>spry next type</code></pre>
 
 <h3 id="claim">claim</h3>
-<p>Takes a slice before opening it, then cuts its branch <code>sl-&lt;n&gt;-&lt;slug&gt;</code>. With
-<code>mint: main</code> the claim is made on the main branch and refused when someone already holds it.</p>
-<pre><code>spry claim [--owner OWNER] [--no-switch] slice</code></pre>
+<p>Takes a slice before opening it, as its branch <code>sl-&lt;n&gt;-&lt;slug&gt;</code>. With
+<code>mint: main</code> (or <code>claims.branch</code>) the branch is pushed with one claim commit, and the push
+lands only while the branch does not exist — so it is refused, naming who holds it, when someone already
+does. Nothing is written to the main branch.</p>
+<pre><code>spry claim [--owner OWNER] [--no-switch] [--take-stale] slice
+spry claim --migrate</code></pre>
 <ul>
-  <li><code>--owner OWNER</code> — who will build it, when that is already known: a <code>team.members</code> name or GitHub login. With <code>mint: main</code>, the claim on the main branch names you as <code>planned_by</code>. It is refused, with nothing written, when git's name and email match no one in <code>team.members</code>.</li>
+  <li><code>--owner OWNER</code> — who will build it, when that is already known: a <code>team.members</code> name or GitHub login. The claim names you as <code>planned_by</code>. It is refused, with nothing written, when git's name and email match no one in <code>team.members</code>.</li>
   <li><code>--no-switch</code> — make the branch without switching to it, for a separate worktree.</li>
+  <li><code>--take-stale</code> — take a slice whose branch has had no commit for <code>claims.stale_after</code> hours, with a commit on that branch naming whom it was taken from. The work on it stays.</li>
+  <li><code>--migrate</code> — once, after updating: give each slice claimed the old way (<code>branch:</code> set on the main branch) its branch on the remote, so nobody loses a slice they hold.</li>
 </ul>
 
 <h3 id="take">take</h3>
@@ -527,7 +532,7 @@ or <code>MINUTES</code>), then report. Run in the background, it costs the agent
 <p>On the person's yes: checks CI and <code>merge-check</code> again, squashes with
 <code>merge-message</code> at the PR's head, deletes the branch, brings this tree to the main branch
 (a spry worktree goes home), waits for CI there only when the main branch gained code the PR's checks
-never saw, writes the progress tables when CI left them stale, runs <code>issues --sync</code>, and
+never saw, writes the progress tables under <code>ci.mode: off</code> or <code>ci.index: merge</code> (CI writes them once a day otherwise), runs <code>issues --sync</code>, and
 names what is unblocked.</p>
 <pre><code>spry merge-finish [--ci-local REASON] [pr | slice]</code></pre>
 <p><code>--ci-local REASON</code> — as <code>merge-ready</code> printed it, when CI never ran under <code>ci.mode: full</code>. Under light or off it is not needed: the trailer names the mode.</p>
