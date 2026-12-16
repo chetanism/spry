@@ -1019,7 +1019,8 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     for name, make, _required in makers.get(same(doc), []):
         page = name == "backlog" and same(doc) == same(os.path.join(project.spry, "BACKLOG.md"))
         if page or (name == "backlog" and hide):   # the backlog page: this clone's dates, rendered only
-            make = lambda: backlog_block(project, doc, hide=hide, local=backlog_local(project) if page else None)  # noqa: E731
+            make = lambda: backlog_block(project, doc, hide=hide, local=backlog_local(project) if page else None,
+                                         stale=claim_staleness(project, fetch=False) if page else None)  # noqa: E731
         made = make()
         if page:
             made = backlog_times(project, made)   # this clone's hint, rendered only: never in the file

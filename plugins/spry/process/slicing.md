@@ -81,10 +81,10 @@ else bears on the choice (a design not settled, an outside team's date) is the p
 exception to `chat.md`'s single `(recommended)`.
 
 0. **Claim it:** `spry.py claim SL-<n>` — before anything else, so nobody spends an hour on a work
-   order someone else is writing. With `mint: main` it sets the slice's `branch:` and `planned_by:` on
-   the main branch and pushes; refused when someone
-   holds it, naming the branch — then offer the next ready row. Either way it makes the branch
-   `sl-<n>-<slug>` and switches to it. Not opened after all → `spry.py release SL-<n>`.
+   order someone else is writing. It makes the branch `sl-<n>-<slug>` and switches to it; with
+   `mint: main` (or `claims.branch`) that branch is pushed with a claim commit, and is the claim.
+   Refused when someone holds it → offer the next ready row; a claim it calls stale is taken only on
+   the person's yes (`claim SL-<n> --take-stale`). Not opened after all → `spry.py release SL-<n>`.
 1. **Read:** `spry.py brief SL-<n> --as <skill>` first (`<skill>` is the one running, `slice-plan`
    or `slice-open`) — one call for the slice, the criteria it covers, its parent and feature, what
    the conflict check starts from, and this procedure. Do not open those again. When it says the
@@ -388,13 +388,13 @@ an ID is taken and a slice is claimed:
   <ID> <title>` on that tip and pushes, fetching and retrying up to five times when someone pushed
   first; several items are one commit, renumbered together. It then merges that commit into the
   current branch, so the branch's edits never meet the main branch's copy as a second addition.
-  `claim` does the same with `branch:`, and refuses when a branch for it exists here or on the
-  remote. Offline, another refusal, files staged or a merge in progress → it stops and writes
-  nothing, never a local number. It costs the fetch and the push.
+  Offline, another refusal, files staged or a merge in progress → it stops and writes nothing,
+  never a local number. It costs the fetch and the push.
 - **`local`** — the next number in this tree, as before. For a main branch that takes no direct
   commit. Two branches can take the same number; `check --base origin/<main>` names it before the
   merge, and the later branch renames.
-- **`spry.py release SL-<n>`** gives back a slice nobody is building: `planned` again, `branch:`
-  empty. The branch itself is left for its owner to delete.
-- The backlog's *In progress* lists a claimed slice (a `planned` slice with a `branch:`), and
-  `related` lists it among open slices, whoever claimed it.
+- **The claim is the slice's remote branch**, under `mint: main` or `claims.branch`: `claim` pushes
+  it with a commit of its own, landing only while the branch does not exist; nothing goes on the
+  main branch. A branch with no commit for `claims.stale_after` hours is stale: the backlog says
+  so, and `claim --take-stale` takes it, keeping its work. `release` deletes a branch holding only
+  its claim. The backlog fetches the slice branches, so *In progress* lists every claimed slice.

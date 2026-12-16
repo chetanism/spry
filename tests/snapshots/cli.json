@@ -217,8 +217,8 @@
        "help": null,
        "kind": "_StoreAction",
        "metavar": null,
-       "nargs": null,
-       "required": true
+       "nargs": "?",
+       "required": false
       },
       {
        "choices": null,
@@ -247,9 +247,37 @@
        "metavar": null,
        "nargs": 0,
        "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "take_stale",
+       "flags": [
+        "--take-stale"
+       ],
+       "help": "take a slice whose branch has had no commit for claims.stale_after hours; the work on it stays",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "migrate",
+       "flags": [
+        "--migrate"
+       ],
+       "help": "give every slice claimed on the main branch its claim branch on the remote (mint: main)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
       }
      ],
-     "help": "take a slice before opening it: on the main branch with `mint: main`, then cut its branch"
+     "help": "take a slice before opening it: its branch, pushed to the remote with mint: main or claims.branch"
     },
     "codeowners": {
      "args": [
@@ -1721,7 +1749,7 @@
        "required": true
       }
      ],
-     "help": "give back a claimed slice nobody is building: planned again, branch cleared"
+     "help": "give back a claimed slice nobody is building: its claim branch deleted, or branch: cleared"
     },
     "review-check": {
      "args": [

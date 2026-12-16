@@ -1032,3 +1032,31 @@ Format:
   `### Equivalence` lost nothing, has every item ticked and matches both; its hint names
   `tidy-merge`. Falsify stays accepted. The section's lines count against no line budget.
 - **Migrate:** nothing: a closed slice keeps its own proof.
+
+## 0.134.0 · 2026-12-17
+
+### CH-210 · The claim is the slice's remote branch
+
+- **Touches:** `process/slicing.md` (*Open* step 0, *IDs and claims*), `templates/spry.config.json`
+  (`claims`), `tool/spry.py`
+- **Why:** under `mint: main` every claim was a commit pushed to the main branch: 570 in connect,
+  about a quarter of its bookkeeping commits. The branch the slice is built on can be the lock
+  itself: one push that lands only while the branch does not exist.
+- **What the tool does:** `claim SL-<n>` makes one commit of its own on the main branch's tip — the
+  slice's `branch:`, `planned_by:` and `owner:`, and a `Claim:` nonce, so two clones never push the
+  same commit — and pushes it as `sl-<n>-…` with `--force-with-lease=refs/heads/sl-<n>-…:`. A
+  second claim is refused, naming who holds it; `= [up to date]` counts as refused. Nothing is
+  written to the main branch. `release` deletes a branch that holds only its claim, and refuses one
+  holding work. `link --branch` refuses another branch while the slice is held on its own. A branch
+  with no commit for `claims.stale_after` hours (72) is stale: `backlog` and `serve` say so, and
+  `claim --take-stale` takes it with a commit on that branch naming whom it was taken from, keeping
+  the work. `backlog` fetches the slice branches with `--prune` first. With `mint: local`,
+  `claims.branch: true` gives the same lock.
+- **Adapt:** under `mint: main`, nothing: it cannot be declined, since claims on the main branch and
+  on branches would not see each other. Under `mint: local`, choose `claims.branch` (default false).
+- **Migrate:** under `mint: main`, after taking the tool, run `python3 spry/tool/spry.py claim
+  --migrate` once from a clone with every worktree's branches: each slice still claimed the old way
+  (`planned` with `branch:` on the main branch) gets its branch on the remote — this clone's branch
+  when it has one — so nobody loses a slice they hold. `branch:` stays on the main branch; pace
+  reads it. Add `"claims": {"stale_after": 72}` to the config to change the hours.
+
