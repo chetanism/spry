@@ -104,5 +104,6 @@
     "stale_after": 12
   },
   "main_branch": "main",
-  "mint": "local"
+  "mint": "local",
+  "claims": {"branch": false, "stale_after": 72}
 }

@@ -676,28 +676,152 @@ class Shared(unittest.TestCase):
         self.assertIn("F-9 is not on origin/main yet", self.refused(lambda: spry.mint(spry.Project(self.a), "story", "F-9", "X")))
         self.assertEqual(self.worktrees(self.a), 1)
 
-    def test_a_second_claim_is_refused_naming_the_branch_and_release_frees_it(self):
-        self.assertEqual(spry.claim(spry.Project(self.a), "SL-2", owner="Asha"), "sl-2-b")
-        self.assertEqual(self.git(self.a, "branch", "--show-current"), "sl-2-b")
-        self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), self.remote_head())
+    def branch_tip(self, branch):
+        done = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/heads/{branch}"], cwd=self.remote,
+                              capture_output=True, text=True)
+        return done.stdout.strip() or None
+
+    def test_a_claim_is_the_slice_branch_on_the_remote_and_main_is_untouched(self):
+        """CH-210: one push makes the slice's branch; the main branch gains nothing."""
+        head = self.remote_head()
+        self.assertEqual(spry.claim(spry.Project(self.a), "SL-2", owner="Asha", planner="a"), "sl-2-b")
+        self.assertEqual(self.remote_head(), head)
+        tip = self.branch_tip("sl-2-b")
+        self.assertEqual(self.git(self.a, "rev-parse", "HEAD"), tip)
+        self.assertEqual(self.git(self.remote, "log", "-1", "--format=%P", tip), head)
+        self.assertEqual(self.git(self.a, "rev-parse", "--abbrev-ref", "@{u}"), "origin/sl-2-b")
+        text = self.git(self.remote, "show", f"{tip}:{S}/SL-2-b.md")
+        for field in ("branch: sl-2-b", "planned_by: a", "owner: Asha"):
+            self.assertIn(field, text)
+        message = self.git(self.remote, "log", "-1", "--format=%B", tip)
+        self.assertTrue(message.startswith("docs(slice): claim SL-2 for sl-2-b"), message)
+        self.assertRegex(message, r"Claim: [0-9a-f]{16}")
         said = self.refused(lambda: spry.claim(spry.Project(self.b), "SL-2"))
-        self.assertIn("SL-2 is taken: claimed on `sl-2-b` by Asha", said)
+        self.assertIn("SL-2 is taken: `origin/sl-2-b` exists — Asha holds it", said)
+        self.assertNotIn("stale", said)
         self.assertEqual(self.git(self.b, "branch", "--show-current"), "main")
-        self.git(self.b, "pull", "-q", "--ff-only")
+        self.git(self.b, "fetch", "-q")
         project = spry.Project(self.b)
         self.assertEqual([row[0].id for row in spry.backlog(project)["progress"]], ["SL-2"])
-        self.assertEqual(spry.release(project, "SL-2"), "sl-2-b")
+        self.assertEqual(spry.release(spry.Project(self.b), "SL-2"), "sl-2-b")
+        self.assertIsNone(self.branch_tip("sl-2-b"))
+        self.assertEqual(self.remote_head(), head)
         self.assertEqual(spry.claim(spry.Project(self.b), "SL-2", switch=False), "sl-2-b")
         self.assertEqual(self.git(self.b, "branch", "--show-current"), "main")
+
+    def test_two_claims_at_once_one_wins_and_the_same_commit_twice_is_refused(self):
+        real, raced = spry.git, []
+
+        def git(root, *args, **kw):
+            if root == self.a and "push" in args and not raced:
+                raced.append(True)   # b claims between a's claim commit and a's push
+                spry.claim(spry.Project(self.b), "SL-2", switch=False)
+            return real(root, *args, **kw)
+
+        spry.git = git
+        self.addCleanup(setattr, spry, "git", real)
+        said = self.refused(lambda: spry.claim(spry.Project(self.a), "SL-2", switch=False))
+        spry.git = real
+        self.assertIn("SL-2 is taken: someone claimed `sl-2-b` on origin first — nothing written", said)
+        tip = self.branch_tip("sl-2-b")
+        self.assertEqual(self.git(self.b, "rev-parse", "sl-2-b"), tip)
+        self.assertEqual(self.git(self.a, "branch", "--list", "sl-2-b"), "")
+        self.git(self.a, "fetch", "-q", "origin", "sl-2-b")
+        self.assertFalse(spry.push_claim(spry.Project(self.a), tip, "sl-2-b"), "`= [up to date]` is a refusal")
+        self.assertEqual(self.branch_tip("sl-2-b"), tip)
+
+    def test_release_deletes_a_bare_claim_and_refuses_one_that_holds_work(self):
+        spry.claim(spry.Project(self.a), "SL-2")
+        with open(os.path.join(self.a, "code.txt"), "w", encoding="utf-8") as handle:
+            handle.write("work")
+        self.git(self.a, "add", "code.txt")
+        self.git(self.a, "commit", "-qm", "step 1")
+        self.git(self.a, "push", "-q")
+        said = self.refused(lambda: spry.release(spry.Project(self.b), "SL-2"))
+        self.assertIn("SL-2 is being built: `origin/sl-2-b` holds 1 commit past its claim", said)
+        self.assertIsNotNone(self.branch_tip("sl-2-b"))
+
+    def test_a_stale_claim_is_marked_and_taken_with_the_work_kept(self):
+        spry.claim(spry.Project(self.a), "SL-2", owner="Asha", planner="a")
+        self.git(self.a, "commit", "-q", "--allow-empty", "-m", "step 1")
+        self.git(self.a, "push", "-q")
+        before = self.branch_tip("sl-2-b")
+        said = self.refused(lambda: spry.take_stale(spry.Project(self.b), "SL-2", switch=False))
+        self.assertIn("SL-2's claim is not stale: the last commit on `sl-2-b` is 0 h old, under claims.stale_after (72 h)", said)
+        real = spry.commit_hours
+        spry.commit_hours = lambda project, commit: 80.0
+        self.addCleanup(setattr, spry, "commit_hours", real)
+        self.assertIn("no commit on it for 80 h, past claims.stale_after (72 h) — `claim SL-2 --take-stale` takes it",
+                      self.refused(lambda: spry.claim(spry.Project(self.b), "SL-2")))
+        self.git(self.b, "fetch", "-q")
+        project = spry.Project(self.b)
+        stale = spry.claim_staleness(project)
+        self.assertEqual(stale(project.items["SL-2"]), " · stale, 3 d idle — `claim SL-2 --take-stale`")
+        page = spry.backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), stale=stale)
+        self.assertIn("stale, 3 d idle", page)
+        self.assertNotIn("stale", spry.backlog_block(project, os.path.join(project.spry, "BACKLOG.md")))
+        self.assertEqual(spry.take_stale(spry.Project(self.b), "SL-2", switch=False), ("sl-2-b", "Asha"))
+        tip = self.branch_tip("sl-2-b")
+        self.assertEqual(self.git(self.remote, "log", "-1", "--format=%P", tip), before)
+        self.assertTrue(self.git(self.remote, "log", "-1", "--format=%s", tip)
+                        .startswith("docs(slice): SL-2 stale claim taken from Asha by b"))
+        self.assertIn("planned_by: b", self.git(self.remote, "show", f"{tip}:{S}/SL-2-b.md"))
+        self.assertEqual(self.git(self.b, "rev-parse", "sl-2-b"), tip)
+
+    def test_migrate_moves_claims_made_on_the_main_branch_to_their_branches(self):
+        """An old claim — `planned` with `branch:` on the main branch — keeps its holder."""
+        path = os.path.join(self.a, S, "SL-2-b.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(spry.set_fields(text, {"branch": "sl-2-b", "planned_by": "a"}))
+        self.git(self.a, "commit", "-qam", "docs(slice): claim SL-2 for sl-2-b")
+        self.git(self.a, "push", "-q", "origin", "main")
+        head = self.remote_head()
+        self.git(self.b, "pull", "-q", "--ff-only")
+        self.assertIn("SL-2 is taken: claimed on `sl-2-b`", self.refused(lambda: spry.claim(spry.Project(self.b), "SL-2")))
+        self.assertEqual(spry.migrate_claims(spry.Project(self.b)), [("SL-2", "sl-2-b", "claim branch pushed")])
+        self.assertEqual(self.remote_head(), head)
+        tip = self.branch_tip("sl-2-b")
+        self.assertIn("Moved off `main` by `claim --migrate`.", self.git(self.remote, "log", "-1", "--format=%B", tip))
+        self.assertEqual(spry.migrate_claims(spry.Project(self.b)),
+                         [("SL-2", "sl-2-b", "its branch is on the remote already")])
+        self.assertEqual(spry.release(spry.Project(self.b), "SL-2"), "sl-2-b")
+        self.assertIsNone(self.branch_tip("sl-2-b"))
+        self.assertIn("\nbranch:\n", self.git(self.remote, "show", f"main:{S}/SL-2-b.md"))
+
+    def test_claims_branch_gives_mint_local_the_same_lock(self):
+        config = os.path.join(self.a, "spry", "spry.config.json")
+        with open(config, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({**CONFIG, "mint": "local", "claims": {"branch": True}}))
+        self.git(self.a, "commit", "-qam", "mint local")
+        head = self.remote_head()
+        self.assertEqual(spry.claim(spry.Project(self.a), "SL-2", switch=False), "sl-2-b")
+        self.assertEqual(self.remote_head(), head)
+        self.assertEqual(self.git(self.remote, "log", "-1", "--format=%P", "sl-2-b"), self.git(self.a, "rev-parse", "main"))
+        self.git(self.a, "branch", "-D", "sl-2-b")
+        self.assertIn("`origin/sl-2-b` exists", self.refused(lambda: spry.claim(spry.Project(self.a), "SL-2", switch=False)))
+        with open(config, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({**CONFIG, "mint": "local"}))
+        self.git(self.a, "commit", "-qam", "no branch claims")
+        self.assertEqual(spry.claim(spry.Project(self.a), "SL-2", switch=False), "sl-2-b")   # cut here, as before
+
+    def test_link_to_another_branch_is_refused_while_the_slice_is_held(self):
+        spry.claim(spry.Project(self.a), "SL-2", switch=False)
+        self.git(self.b, "pull", "-q", "--ff-only")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = spry.main(["--root", self.b, "link", "SL-2", "--branch", "feature/other"])
+        self.assertEqual(code, 1)
+        self.assertIn("SL-2 is taken: `origin/sl-2-b` exists", err.getvalue())
 
     def test_a_bare_claim_names_its_owner_or_writes_nothing(self):
         """CH-90: a claim on the main branch always names who holds it."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             spry.main(["--root", self.a, "claim", "SL-2", "--no-switch"])
-        self.assertEqual(out.getvalue().strip(), "SL-2 claimed by a on main; branch `sl-2-b`")
-        self.assertIn("planned_by: a\n", self.git(self.remote, "show", f"main:{S}/SL-2-b.md"))  # CH-105
-        self.git(self.b, "pull", "-q", "--ff-only")
+        self.assertEqual(out.getvalue().strip(), "SL-2 claimed by a on origin; branch `sl-2-b`")
+        self.assertIn("planned_by: a\n", self.git(self.remote, "show", f"sl-2-b:{S}/SL-2-b.md"))  # CH-105
         spry.release(spry.Project(self.b), "SL-2")
         self.git(self.b, "branch", "-D", "sl-2-b") if self.git(self.b, "branch", "--list", "sl-2-b") else None
         self.git(self.a, "branch", "-D", "sl-2-b")

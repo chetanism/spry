@@ -710,13 +710,14 @@ def page_trim(text: str, sections: list | None = None, rows: int | None = None, 
 
 
 def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None,
-                  local: dict | None = None) -> str:
+                  local: dict | None = None, stale=None) -> str:
     """The backlog page: what is being built, what to build next, and what stands in the way. With
     `ready_only` the slices table is *Ready to build*, its blocked rows left out — what an agent
     choosing a slice reads. `hide` leaves out the rows under those top-level items (`serve`'s
     milestone picker); a blocker under one is still named, so a row never loses why it waits. `local`
     (`serve` alone, `backlog_local`) adds what this clone's git history says: an *Added* column on every
-    table, and on *In progress* since when the slice is at its stage."""
+    table, and on *In progress* since when the slice is at its stage. `stale(slice)` (the live views
+    alone, never the generated page, which would change with the clock) marks a claim gone stale."""
     items = backlog(project)
     where = {}
     for key, label in (("planning", "needs planning"), ("slicing", "needs slicing"), ("blocked", "blocked"),
@@ -793,7 +794,7 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
                    "the slice file at its branch's tip. Pick up those that *need a builder* (`/spry:slice-build SL-n`); "
                    "leave the rest to whoever holds them.",
                    "| Slice | Type | Part of | Stage | Who | Where | Unblocks |",
-                   [(s, f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage}{since(s, stage)} | {held(stage, who)} | {branch} | {unblocks(s)} |")
+                   [(s, f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage}{since(s, stage)} | {held(stage, who)} | {branch}{stale(s) if stale else ''} | {unblocks(s)} |")
                     for s, branch, stage, who in items["progress"] if shown(s)])
     if ready_only:
         out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
@@ -1657,9 +1658,30 @@ def args_backlog(p):
     p.add_argument("--plain", action="store_true", help="links as their text alone, without the paths — for an agent choosing a slice")
 
 
+def claim_staleness(project: Project, fetch: bool = True):
+    """For the live backlog: fetch the slice branches, pruning deleted ones, so *In progress* is the
+    remote's (`serve` reads what is here); then a function marking a claim with no commit for
+    `claims.stale_after` hours."""
+    if not branch_claims(project):
+        return None
+    prefix = project.ids.get("slice", "SL").lower()
+    if fetch:
+        git(project.root, "fetch", "-q", "--prune", REMOTE, f"+refs/heads/{prefix}-*:refs/remotes/{REMOTE}/{prefix}-*")
+    branches, limit = slice_branches(project), stale_hours(project)
+
+    def stale(s: Item) -> str:
+        ref = branches.get(s.id, "")
+        if s.state == "closed" or not ref.startswith(REMOTE + "/"):
+            return ""
+        hours = commit_hours(project, ref)
+        return f" · stale, {hours / 24:.0f} d idle — `claim {s.id} --take-stale`" if hours >= limit else ""
+    return stale
+
+
 def cmd_backlog(project, args) -> int:
     ready = any("ready to build".startswith(w.lower()) for w in args.section or [])
-    page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready)
+    page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready,
+                         stale=claim_staleness(project))
     if args.section or args.rows is not None or args.plain:
         page = page_trim(page, args.section, args.rows, args.plain)
         if not page.strip():

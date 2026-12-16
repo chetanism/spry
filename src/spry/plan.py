@@ -356,8 +356,9 @@ def related(project: Project, target_path: str, limit: int = 8):
     if item and item.type == "slice":
         mine_paths = plan_paths(text)
         rows = []
+        branches = slice_branches(project)
         for s in project.of_type("slice"):
-            if s is item or not claimed(s):
+            if s is item or not (claimed(s) or (s.state == "planned" and s.id in branches)):
                 continue
             shared = sorted(mine_paths & plan_paths(s.text))
             rows.append(f"- {s.label}" + ("" if s.state == "open" else " (claimed, no work order yet)")
@@ -844,6 +845,43 @@ def push_said(done: subprocess.CompletedProcess) -> str:
     return refused[0] if refused else last_line(done)
 
 
+def remote_url(project: Project) -> str:
+    main = main_branch(project)
+    if git(project.root, "rev-parse", "--show-toplevel").returncode != 0:
+        raise SystemExit("`mint: main` needs a git repository — set `mint` to local in spry/spry.config.json")
+    url = git(project.root, "remote", "get-url", REMOTE).stdout.strip()
+    if not url:
+        raise SystemExit(f"no remote `{REMOTE}` — nothing written. `mint: main` takes IDs from {REMOTE}/{main}")
+    return url
+
+
+def fetch_main(project: Project, url: str, ready=None) -> tuple:
+    """(tip, names) of the remote main branch now, with `names.project` carrying its config."""
+    main = main_branch(project)
+    # By URL, into FETCH_HEAD alone: FETCH_HEAD is per worktree, while a fetch from the named remote
+    # also updates refs/remotes/…, shared by every worktree, which fails to lock when two fetch at once.
+    done = git(project.root, "fetch", "-q", url, f"refs/heads/{main}")
+    tip = git(project.root, "rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}").stdout.strip()
+    if done.returncode != 0 or not tip:
+        raise SystemExit(f"cannot fetch `{main}` from {REMOTE} ({last_line(done)}) — nothing written. "
+                         f"The ID comes from {REMOTE}/{main}; never from this tree alone while `mint` is main")
+    if ready:
+        ready(tip)
+    names = Names(project, tip)
+    config = names.read("spry/spry.config.json")
+    if config is None:
+        raise SystemExit(f"spry is not on {REMOTE}/{main} yet — nothing written. Keep `mint` local "
+                         f"until the setup is merged; IDs are taken on {main} after that")
+    try:
+        config = json.loads(config)
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"spry/spry.config.json on {REMOTE}/{main} is not valid JSON: {e} — nothing written")
+    if not isinstance(config, dict):
+        raise SystemExit(f"spry/spry.config.json on {REMOTE}/{main} is not a JSON object — nothing written")
+    names.project = Project(project.root, load=False, config=config)
+    return tip, names
+
+
 def on_main(project: Project, step, ready=None) -> tuple:
     """Run `step(names of the remote main branch)`, which returns (result, commit message, {path:
     text}), commit those files on that tip and push it to the main branch — again from a fresh fetch
@@ -851,34 +889,10 @@ def on_main(project: Project, step, ready=None) -> tuple:
     anything is written. `names.project` carries the main branch's config. Returns (step's result,
     the pushed commit, tries). Nothing is written to this tree, and no shared ref is written: two
     worktrees of one clone can mint at once."""
+    url = remote_url(project)
     main = main_branch(project)
-    if git(project.root, "rev-parse", "--show-toplevel").returncode != 0:
-        raise SystemExit("`mint: main` needs a git repository — set `mint` to local in spry/spry.config.json")
-    url = git(project.root, "remote", "get-url", REMOTE).stdout.strip()
-    if not url:
-        raise SystemExit(f"no remote `{REMOTE}` — nothing written. `mint: main` takes IDs from {REMOTE}/{main}")
     for attempt in range(1, MAIN_TRIES + 1):
-        # By URL, into FETCH_HEAD alone: FETCH_HEAD is per worktree, while a fetch from the named remote
-        # also updates refs/remotes/…, shared by every worktree, which fails to lock when two fetch at once.
-        done = git(project.root, "fetch", "-q", url, f"refs/heads/{main}")
-        tip = git(project.root, "rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}").stdout.strip()
-        if done.returncode != 0 or not tip:
-            raise SystemExit(f"cannot fetch `{main}` from {REMOTE} ({last_line(done)}) — nothing written. "
-                             f"The ID comes from {REMOTE}/{main}; never from this tree alone while `mint` is main")
-        if ready:
-            ready(tip)
-        names = Names(project, tip)
-        config = names.read("spry/spry.config.json")
-        if config is None:
-            raise SystemExit(f"spry is not on {REMOTE}/{main} yet — nothing written. Keep `mint` local "
-                             f"until the setup is merged; IDs are taken on {main} after that")
-        try:
-            config = json.loads(config)
-        except json.JSONDecodeError as e:
-            raise SystemExit(f"spry/spry.config.json on {REMOTE}/{main} is not valid JSON: {e} — nothing written")
-        if not isinstance(config, dict):
-            raise SystemExit(f"spry/spry.config.json on {REMOTE}/{main} is not a JSON object — nothing written")
-        names.project = Project(project.root, load=False, config=config)
+        tip, names = fetch_main(project, url, ready)
         result, message, files = step(names)
         done = commit_on(names, files, message)
         if done.returncode != 0:
@@ -1057,11 +1071,117 @@ def slice_named(names: Names, slice_id: str) -> Item | None:
                 None, fm or {}, text, start)
 
 
-def claim(project: Project, slice_id: str, owner: str | None = None, switch: bool = True, planner: str | None = None) -> str:
-    """`slice-open`'s first step: with `mint: main`, set `branch:` on the slice on the remote main branch —
-    refused when someone holds it — then cut the branch from that commit. Returns the branch."""
+# ---------------------------------------------------------------- the claim: the slice's remote branch
+
+# With `mint: main` (or `claims.branch` under `mint: local`) a slice is held by its branch on the
+# remote, made by one push that lands only while that branch does not exist: nothing is written to
+# the main branch. The claim is its own commit — the slice's `branch:`, `planned_by:` and `owner:`,
+# and a nonce — so two clones claiming at once never push the same commit, whose second push would
+# read `= [up to date]` and exit 0. A claim with no commit for `claims.stale_after` hours can be taken
+# (`claim --take-stale`): the branch's last commit is the heartbeat. A slice claimed the old way —
+# `planned` with `branch:` on the main branch — is still held, until `claim --migrate` gives it its
+# branch or `release` frees it.
+
+CLAIM_TRAILER = "Claim"
+
+
+def claims_conf(project: Project) -> dict:
+    conf = project.config.get("claims")
+    return conf if isinstance(conf, dict) else {}
+
+
+def branch_claims(project: Project) -> bool:
+    return mint_mode(project) == "main" or claims_conf(project).get("branch") is True
+
+
+def stale_hours(project: Project) -> float:
+    value = claims_conf(project).get("stale_after")
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+    return float(value if ok else default("claims.stale_after"))
+
+
+def remote_branch(project: Project, branch: str) -> str | None:
+    """The branch's commit on the remote now, or None when it is not there."""
+    done = git(project.root, "ls-remote", "--heads", REMOTE, f"refs/heads/{branch}")
+    if done.returncode != 0:
+        raise SystemExit(f"cannot read {REMOTE} ({last_line(done)}) — nothing written; a claim is made on {REMOTE}")
+    found = [line.split()[0] for line in done.stdout.splitlines() if line.endswith(f"\trefs/heads/{branch}")]
+    return found[0] if found else None
+
+
+def fetch_branch(project: Project, branch: str) -> bool:
+    return git(project.root, "fetch", "-q", REMOTE, f"+refs/heads/{branch}:refs/remotes/{REMOTE}/{branch}").returncode == 0
+
+
+def commit_hours(project: Project, commit: str) -> float:
+    at = git(project.root, "log", "-1", "--format=%ct", commit).stdout.strip()
+    return (time.time() - int(at)) / 3600 if at.isdigit() else 0.0
+
+
+def claim_message(subject: str, body: str = "") -> str:
+    return subject + "\n\n" + (body + "\n\n" if body else "") + f"{CLAIM_TRAILER}: {uuid.uuid4().hex[:16]}"
+
+
+def push_claim(project: Project, commit: str, branch: str, expect: str = "") -> bool:
+    """Push `commit` as `branch` only while the remote's is `expect` — "" for not there. True when it
+    landed; `=`, the same commit already there, is a refusal."""
+    done = git(project.root, *NO_HOOKS, "push", "--porcelain", "--no-verify",
+               f"--force-with-lease=refs/heads/{branch}:{expect}", REMOTE, f"{commit}:refs/heads/{branch}")
+    return done.returncode == 0 and any(
+        len(cols) >= 2 and cols[0] in (" ", "*", "+") and cols[1].endswith(f":refs/heads/{branch}")
+        for cols in (line.split("\t") for line in done.stdout.splitlines()))
+
+
+def held_on_branch(project: Project, slice_id: str, branch: str, tip: str) -> str:
+    """Who holds a slice by its remote branch, and whether the claim is stale — in words."""
+    fetch_branch(project, branch)
+    s = slice_named(Names(project, tip), slice_id)
+    who = (owner_of(s) or unset_if_template(s.fm.get("planned_by"))) if s else ""
+    said = f"`{REMOTE}/{branch}` exists" + (f" — {who} holds it" if who else "")
+    hours, limit = commit_hours(project, tip), stale_hours(project)
+    if hours >= limit:
+        said += (f"; no commit on it for {hours:.0f} h, past claims.stale_after ({limit:g} h) — "
+                 f"`claim {slice_id} --take-stale` takes it")
+    return said
+
+
+def claim_base(project: Project) -> tuple:
+    """(tip, names) a claim commit is made on: the remote main branch with `mint: main`, else this
+    clone's main branch, with the slice read from this tree."""
+    if mint_mode(project) == "main":
+        return fetch_main(project, remote_url(project))
     main = main_branch(project)
-    shared = mint_mode(project) == "main"
+    for ref in (main, f"{REMOTE}/{main}"):
+        tip = git(project.root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}").stdout.strip()
+        if tip:
+            names = Names(project, tip)
+            names.project = project
+            return tip, names
+    raise SystemExit(f"no `{main}` here or on {REMOTE} to cut the slice's branch from — nothing written")
+
+
+def switch_to_claim(project: Project, slice_id: str, branch: str, commit: str, switch: bool) -> None:
+    here = git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").stdout.strip()
+    if here and current_branch(project) == branch:
+        done = git(project.root, "merge", "-q", "--ff-only", commit)
+    elif here:
+        done = git(project.root, "branch", "-q", "-f", branch, commit)
+        if done.returncode == 0 and switch:
+            done = git(project.root, "switch", "-q", branch)
+    else:
+        done = git(project.root, *(["switch", "-q", "-c", branch, commit] if switch else ["branch", "-q", branch, commit]))
+    if done.returncode != 0:
+        raise SystemExit(f"{slice_id} is yours: `{REMOTE}/{branch}` holds the claim — do not claim it again — but "
+                         f"bringing `{branch}` here failed: {last_line(done)}. Then: `git switch {branch}`")
+    git(project.root, "branch", "-q", f"--set-upstream-to={REMOTE}/{branch}", branch)
+
+
+def claim(project: Project, slice_id: str, owner: str | None = None, switch: bool = True, planner: str | None = None) -> str:
+    """`slice-open`'s first step. With branch claims, push the slice's branch with one commit of its
+    own — refused when the branch exists or someone holds the slice — then bring it here. Otherwise
+    cut the branch here. Returns the branch."""
+    main = main_branch(project)
+    shared = branch_claims(project)
 
     def refuse(s: Item | None, where: str):
         if s is None:
@@ -1073,37 +1193,122 @@ def claim(project: Project, slice_id: str, owner: str | None = None, switch: boo
         if git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").returncode == 0:
             raise SystemExit(f"{slice_id} is taken: a branch `{branch}` exists here — someone opened it before "
                              f"claims, or a release left it. Delete it, or `link {slice_id} --branch {branch}`")
-        if shared and git(project.root, "ls-remote", "--exit-code", "--heads", REMOTE, branch).returncode == 0:
-            raise SystemExit(f"{slice_id} is taken: `{REMOTE}/{branch}` exists — someone is building it")
+        if shared:
+            tip = remote_branch(project, branch)
+            if tip:
+                raise SystemExit(f"{slice_id} is taken: {held_on_branch(project, slice_id, branch, tip)}")
         return branch
 
-    if shared and switch and git(project.root, "diff", "--quiet", "HEAD").returncode != 0:
-        raise SystemExit("nothing written: this tree has uncommitted changes, and claim switches to a branch "
-                         f"cut from {REMOTE}/{main} — commit or stash them, or pass --no-switch")
-    if shared:
-        def step(names: Names):
-            s = slice_named(names, slice_id)
-            branch = refuse(s, f" on {REMOTE}/{main} — merge the slices first")
-            text = set_fields(s.text, {"branch": branch, **({"planned_by": planner} if planner else {}),
-                                       **({"owner": owner} if owner else {})})
-            return branch, f"docs(slice): claim {slice_id} for {branch}", {names.project.rel(s.doc): text}
-
-        branch, start, _ = on_main(project, step)
-    else:
+    if not shared:
         branch = refuse(slice_named(Names(project), slice_id), "")
         start = main if git(project.root, "rev-parse", "-q", "--verify", main).returncode == 0 else f"{REMOTE}/{main}"
-    make = ["switch", "-q", "--no-track", "-c", branch, start] if switch else ["branch", "--no-track", branch, start]
-    done = git(project.root, *make)
+        make = ["switch", "-q", "--no-track", "-c", branch, start] if switch else ["branch", "--no-track", branch, start]
+        done = git(project.root, *make)
+        if done.returncode != 0:
+            raise SystemExit(f"making `{branch}` failed: {last_line(done)}. Then: `git {' '.join(make[:1] + make[2:])}`")
+        return branch
+    if switch and git(project.root, "diff", "--quiet", "HEAD").returncode != 0:
+        raise SystemExit("nothing written: this tree has uncommitted changes, and claim switches to the slice's "
+                         "branch — commit or stash them, or pass --no-switch")
+    tip, names = claim_base(project)
+    s = slice_named(names if mint_mode(project) == "main" else Names(project), slice_id)
+    refuse(s, f" on {REMOTE}/{main} — merge the slices first" if mint_mode(project) == "main" else "")
+    branch = slice_branch(s)
+    text = set_fields(s.text, {"branch": branch, **({"planned_by": planner} if planner else {}),
+                               **({"owner": owner} if owner else {})})
+    done = commit_on(names, {names.project.rel(s.doc): text}, claim_message(f"docs(slice): claim {slice_id} for {branch}"))
     if done.returncode != 0:
-        raise SystemExit((f"{slice_id} is yours on {main} — do not claim it again — but " if shared else "")
-                         + f"making `{branch}` failed: {last_line(done)}. Then: `git {' '.join(make[:1] + make[2:])}`")
+        raise SystemExit(f"cannot make the claim commit: {last_line(done)} — nothing written")
+    if not push_claim(project, done.stdout.strip(), branch):
+        if remote_branch(project, branch):
+            raise SystemExit(f"{slice_id} is taken: someone claimed `{branch}` on {REMOTE} first — nothing written")
+        raise SystemExit(f"{REMOTE} refused the claim branch `{branch}` — nothing written")
+    switch_to_claim(project, slice_id, branch, done.stdout.strip(), switch)
     return branch
 
 
-def release(project: Project, slice_id: str) -> str:
-    """Give back a slice nobody is building: `planned` again, `branch:` empty — on the remote main
-    branch with `mint: main`, in this tree otherwise. The branch itself is left for its owner."""
+def take_stale(project: Project, slice_id: str, owner: str | None = None, switch: bool = True) -> tuple:
+    """`claim --take-stale`: take a slice whose branch has had no commit for `claims.stale_after` hours,
+    with a commit on that branch naming whom it was taken from; the work on it stays. Returns
+    (branch, whom it was taken from)."""
+    if not branch_claims(project):
+        raise SystemExit("--take-stale reads the claim from the slice's remote branch: `mint: main`, or `claims.branch`")
+    item = slice_named(Names(project), slice_id)
+    if item is None:
+        raise SystemExit(f"no slice {slice_id}")
+    branch = branch_of(item) or slice_branch(item)
+    tip = remote_branch(project, branch)
+    if not tip:
+        raise SystemExit(f"{slice_id} has no branch `{branch}` on {REMOTE} — nothing to take; `claim {slice_id}`")
+    if not fetch_branch(project, branch):
+        raise SystemExit(f"cannot fetch `{branch}` from {REMOTE} — nothing taken")
+    hours, limit = commit_hours(project, tip), stale_hours(project)
+    if hours < limit:
+        raise SystemExit(f"{slice_id}'s claim is not stale: the last commit on `{branch}` is {hours:.0f} h old, "
+                         f"under claims.stale_after ({limit:g} h) — ask whoever holds it; nothing taken")
+    if switch and git(project.root, "diff", "--quiet", "HEAD").returncode != 0:
+        raise SystemExit("nothing taken: this tree has uncommitted changes — commit or stash them, or pass --no-switch")
+    here = git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").stdout.strip()
+    if here and git(project.root, "merge-base", "--is-ancestor", here, tip).returncode != 0:
+        raise SystemExit(f"`{branch}` here has commits {REMOTE}/{branch} does not — push or delete them first; nothing taken")
+    names = Names(project, tip)
+    names.project = project
+    s = slice_named(names, slice_id)
+    if s is None:
+        raise SystemExit(f"`{REMOTE}/{branch}` holds no {slice_id} file — nothing taken")
+    me = resolve_owner(project, owner or "")
+    was = owner_of(s) or unset_if_template(s.fm.get("planned_by")) or "nobody named"
+    fields = {"owner": me} if s.state == "open" else {"planned_by": me, **({"owner": me} if owner else {})}
+    when = git(project.root, "log", "-1", "--format=%cs", tip).stdout.strip()
+    done = commit_on(names, {names.project.rel(s.doc): set_fields(s.text, fields)},
+                     claim_message(f"docs(slice): {slice_id} stale claim taken from {was} by {me}",
+                                   f"No commit on `{branch}` since {when}, past claims.stale_after ({limit:g} h)."))
+    if done.returncode != 0:
+        raise SystemExit(f"cannot make the commit: {last_line(done)} — nothing taken")
+    if not push_claim(project, done.stdout.strip(), branch, expect=tip):
+        raise SystemExit(f"`{REMOTE}/{branch}` moved while taking it — someone is working on it; nothing taken")
+    switch_to_claim(project, slice_id, branch, done.stdout.strip(), switch)
+    return branch, was
+
+
+def claim_work(project: Project, branch: str, tip: str) -> list:
+    """The commits on a claim branch past the main branch that are not claims: the work on it."""
     main = main_branch(project)
+    git(project.root, "fetch", "-q", REMOTE, f"+refs/heads/{main}:refs/remotes/{REMOTE}/{main}")
+    done = git(project.root, "log", "--format=%H%x1f%(trailers:key=" + CLAIM_TRAILER + ",valueonly)%x1e", tip,
+               "--not", f"{REMOTE}/{main}")
+    rows = [r.strip().split("\x1f") for r in done.stdout.split("\x1e") if r.strip()]
+    return [r[0] for r in rows if len(r) < 2 or not r[1].strip()]
+
+
+def release(project: Project, slice_id: str) -> str:
+    """Give back a slice nobody is building. With branch claims, delete its remote branch — refused
+    when the branch holds work past its claim — and the local one when it holds nothing more. A
+    claim made the old way, `branch:` on the main branch, is cleared there (or in this tree under
+    `mint: local`). Returns the branch it was held on."""
+    main = main_branch(project)
+    was, freed = "", False
+    here_item = slice_named(Names(project), slice_id)
+    if branch_claims(project):
+        if here_item is None:
+            raise SystemExit(f"no slice {slice_id}")
+        branch = branch_of(here_item) or slice_branch(here_item)
+        tip = remote_branch(project, branch)
+        if tip:
+            fetch_branch(project, branch)
+            work = claim_work(project, branch, tip)
+            if work:
+                raise SystemExit(f"{slice_id} is being built: `{REMOTE}/{branch}` holds {len(work)} commit"
+                                 f"{'s' if len(work) != 1 else ''} past its claim — its owner deletes the branch "
+                                 f"(`git push {REMOTE} --delete {branch}`), or `take {slice_id} --force` takes it over")
+            done = git(project.root, *NO_HOOKS, "push", "--porcelain", "--no-verify",
+                       f"--force-with-lease=refs/heads/{branch}:{tip}", REMOTE, f":refs/heads/{branch}")
+            if done.returncode != 0:
+                raise SystemExit(f"`{REMOTE}/{branch}` moved while releasing it ({push_said(done)}) — nothing released")
+            here = git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").stdout.strip()
+            if here and current_branch(project) != branch and git(project.root, "merge-base", "--is-ancestor", here, tip).returncode == 0:
+                git(project.root, "branch", "-q", "-D", branch)
+            was, freed = branch, True
 
     def free(names: Names):
         s = slice_named(names, slice_id)
@@ -1111,16 +1316,52 @@ def release(project: Project, slice_id: str) -> str:
             raise SystemExit(f"no slice {slice_id}" + (f" on {REMOTE}/{main}" if names.commit else ""))
         if not claimed(s):
             raise SystemExit(f"{slice_id} is not held — " + (holder(s) or "planned, with no branch"))
-        was = branch_of(s) or "no branch"
+        old = branch_of(s) or "no branch"
         text = set_fields(s.text, {"state": "planned", "branch": "", **({"planned_by": ""} if "planned_by" in s.fm else {})})
-        return was, f"docs(slice): release {slice_id} from {was}", {names.project.rel(s.doc): text}
+        return old, f"docs(slice): release {slice_id} from {old}", {names.project.rel(s.doc): text}
 
     if mint_mode(project) == "main":
+        if freed and not (here_item and here_item.state == "planned" and branch_of(here_item)):
+            return was
         return on_main(project, free)[0]
-    was, _, files = free(Names(project))
+    if freed and not (here_item and claimed(here_item)):
+        return was
+    old, _, files = free(Names(project))
     for rel, text in files.items():
         write(os.path.join(project.root, rel), text)
-    return was
+    return was or old
+
+
+def migrate_claims(project: Project) -> list:
+    """`claim --migrate`: each slice claimed the old way — `planned` with `branch:` on the main branch —
+    gets its claim on the remote, so nobody loses a slice they hold: this clone's branch when it has
+    one, else a claim commit. A branch already there is the claim. Returns [(slice, branch, what was done)]."""
+    if mint_mode(project) != "main":
+        raise SystemExit("--migrate moves `mint: main`'s claims off the main branch; under `mint: local` there are none")
+    tip, names = fetch_main(project, remote_url(project))
+    plan = project.rel(project.plan_dir)
+    found = git(project.root, "grep", "-l", "-E", r"^branch: *[^<[:space:]]", tip, "--", f"./{plan}").stdout.split()
+    ids = sorted({m.group(1) for path in found if (m := re.match(r"([A-Z]+-\d+)", os.path.basename(path.split(":", 1)[-1])))},
+                 key=natural_key)
+    out = []
+    for slice_id in ids:
+        s = slice_named(names, slice_id)
+        if s is None or s.state != "planned" or not branch_of(s):
+            continue
+        branch = branch_of(s)
+        if remote_branch(project, branch):
+            out.append((s.id, branch, "its branch is on the remote already"))
+            continue
+        here = git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").stdout.strip()
+        if here:
+            ok, did = push_claim(project, here, branch), "this clone's branch pushed"
+        else:
+            done = commit_on(names, {names.project.rel(s.doc): s.text},
+                             claim_message(f"docs(slice): claim {s.id} for {branch}",
+                                           f"Moved off `{main_branch(project)}` by `claim --migrate`."))
+            ok, did = done.returncode == 0 and push_claim(project, done.stdout.strip(), branch), "claim branch pushed"
+        out.append((s.id, branch, did if ok else "refused — look at it by hand"))
+    return out
 
 
 # ---------------------------------------------------------------- pr-body
@@ -1550,6 +1791,13 @@ def cmd_link(project, args) -> int:
         print(project.rel(link_issue(project, args.slice, args.issue)))
         return 0
     fields = {k: getattr(args, k) for k in ("branch", "pr", "issue") if getattr(args, k) is not None}
+    if args.branch and target is not None and branch_claims(project):
+        # The same lock as `claim`: a slice held on its own branch is not linked to another one.
+        own = slice_branch(target)
+        if own != args.branch and remote_branch(project, own):
+            print(f"{args.slice} is taken: {held_on_branch(project, args.slice, own, remote_branch(project, own))}",
+                  file=sys.stderr)
+            return 1
     if args.owner is not None:
         fields["owner"] = resolve_owner(project, args.owner)
     print(project.rel(link_slice(project, args.slice, fields)))
@@ -1561,25 +1809,46 @@ command("link", "set a slice's branch, pr or owner, or add a GitHub issue to a p
 
 
 def args_claim(p):
-    p.add_argument("slice")
+    p.add_argument("slice", nargs="?")
     p.add_argument("--owner", help="who will build it, when known: a team.members name or login (the claim names you as its planner)")
     p.add_argument("--no-switch", action="store_true", help="make the branch without switching to it (for a worktree)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--take-stale", action="store_true",
+                   help="take a slice whose branch has had no commit for claims.stale_after hours; the work on it stays")
+    g.add_argument("--migrate", action="store_true",
+                   help="give every slice claimed on the main branch its claim branch on the remote (mint: main)")
 
 
 def cmd_claim(project, args) -> int:
-    # Only `mint: main` writes the claim. It names who plans (§27) — resolve_owner refuses, before
-    # anything is written, when no one resolves — and the builder only when `--owner` names one.
-    shared = mint_mode(project) == "main"
+    if args.migrate:
+        if args.slice or args.owner:
+            print("--migrate takes no slice and no --owner", file=sys.stderr)
+            return 2
+        rows = migrate_claims(project)
+        for slice_id, branch, did in rows:
+            print(f"{slice_id} `{branch}`: {did}")
+        print(f"{len(rows)} claim{'s' if len(rows) != 1 else ''} on the main branch" + ("" if rows else " — nothing to move"))
+        return 1 if any(did.startswith("refused") for _, _, did in rows) else 0
+    if not args.slice:
+        print("claim SL-n — or --migrate", file=sys.stderr)
+        return 2
+    if args.take_stale:
+        branch, was = take_stale(project, args.slice, args.owner, switch=not args.no_switch)
+        print(f"{args.slice} taken from {was}; branch `{branch}`" + ("" if args.no_switch else ", checked out")
+              + " — the work on it stays; read its commits before going on")
+        return 0
+    # A branch claim names who plans (§27) — resolve_owner refuses, before anything is written, when no
+    # one resolves — and the builder only when `--owner` names one.
+    shared = branch_claims(project)
     planner = resolve_owner(project, "") if shared else None
     owner = resolve_owner(project, args.owner) if shared and args.owner else None
     branch = claim(project, args.slice, owner, switch=not args.no_switch, planner=planner)
     print(f"{args.slice} claimed" + (f" by {planner}" if planner else "") + (f" for {owner} to build" if owner else "")
-          + (f" on {main_branch(project)}" if mint_mode(project) == "main" else "")
-          + f"; branch `{branch}`" + ("" if args.no_switch else ", checked out"))
+          + (f" on {REMOTE}" if shared else "") + f"; branch `{branch}`" + ("" if args.no_switch else ", checked out"))
     return 0
 
 
-command("claim", "take a slice before opening it: on the main branch with `mint: main`, then cut its branch",
+command("claim", "take a slice before opening it: its branch, pushed to the remote with mint: main or claims.branch",
         args_claim, cmd_claim, needs="light")
 
 
@@ -1589,13 +1858,11 @@ def args_release(p):
 
 def cmd_release(project, args) -> int:
     was = release(project, args.slice)
-    print(f"{args.slice} released from `{was}` — planned again" + (
-        f" on {main_branch(project)}; the branch is left for its owner to delete" if mint_mode(project) == "main"
-        else "; commit it"))
+    print(f"{args.slice} released from `{was}` — planned again" + ("" if branch_claims(project) else "; commit it"))
     return 0
 
 
-command("release", "give back a claimed slice nobody is building: planned again, branch cleared",
+command("release", "give back a claimed slice nobody is building: its claim branch deleted, or branch: cleared",
         args_release, cmd_release, needs="light")
 
 
