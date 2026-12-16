@@ -57,6 +57,7 @@ CONFIG = [
     ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
     ("ci", "object", None, "what CI runs"),
     ("ci.mode", "text", "full", "light: check alone, the tests in the local gate · off: no workflow · full: the tests in CI too"),
+    ("ci.index", "text", "daily", "who refreshes the progress tables: daily (CI, once a day) or merge (merge-finish, after each merge); off always merges"),
     ("gate", "object", None, "the gate"),
     ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),
     ("stack", "object", None, "the local services the tests need"),
@@ -132,7 +133,7 @@ CONFIG = [
 ]
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
-CONFIG_WORDS = {"ci.mode": ("light", "off", "full")}
+CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).

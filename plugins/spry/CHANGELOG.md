@@ -1060,3 +1060,20 @@ Format:
   when it has one — so nobody loses a slice they hold. `branch:` stays on the main branch; pace
   reads it. Add `"claims": {"stale_after": 72}` to the config to change the hours.
 
+### CH-211 · The progress tables are refreshed once a day
+
+- **Touches:** `process/merging.md` (step 8), `templates/ci-light.yml`, `templates/ci-github.yml`,
+  `templates/spry.config.json` (`ci.index`), `tool/spry.py`
+- **Why:** each merge wrote a `chore(spry): refresh progress` commit: about 480–506 in connect.
+  `backlog`, `status` and `serve` already read the plan live, so the committed tables need only be
+  a day fresh.
+- **What the tool does:** under `ci.mode` light or full, `merge-finish` no longer refreshes the
+  tables; CI does, once a day and on a manual run. Under `ci.mode: off`, or with `ci.index: merge`,
+  the merge refreshes them as before.
+- **Adapt:** a workflow spry wrote: move its `spry.py index` step from `push` to `schedule` (and
+  `workflow_dispatch`), as the templates now do, keeping its pinned versions, permissions and
+  comments; `issues --sync` stays on push. A workflow that commits the index another way keeps its
+  path and changes only the trigger — pulse-v2's push under its ruleset bypass (SEC-2026-066) moves
+  to the schedule unchanged. A workflow with no index job, as connect's: add the daily job, or set
+  `"ci": {"index": "merge"}` to keep refreshing at the merge.
+- **Migrate:** nothing.

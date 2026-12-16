@@ -685,10 +685,20 @@ def main_runs(project: Project, *filters: str) -> list:
     return [str(r["databaseId"]) for r in runs or [] if isinstance(r, dict) and r.get("databaseId")]
 
 
+def tables_daily(project: Project) -> bool:
+    """CH-211: under `ci.mode` light or full, CI refreshes the progress tables once a day, not after each
+    merge — unless `ci.index` is `merge`, for a workflow with no daily job. Under `off` the merge does it."""
+    ci = project.config.get("ci") if isinstance(project.config.get("ci"), dict) else {}
+    return ci_mode(project) != "off" and ci.get("index", default("ci.index")) != "merge"
+
+
 def merge_tables(project: Project, pr: str, conf: dict | None, say) -> bool:
     """merging.md step 8: the progress tables fresh on the main branch — CI writes them; when it left them
     stale, write them here and push, three tries when someone merged meanwhile."""
     main = main_branch(project)
+    if tables_daily(project):
+        say("✓ progress tables: CI refreshes them once a day (`ci.index: daily`); backlog, status and serve read the plan live")
+        return True
     for _ in range(3):
         stale = index(Project(project.root), dry=True)
         if not stale:
