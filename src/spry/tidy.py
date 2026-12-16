@@ -203,7 +203,7 @@ def in_progress_files(project: Project) -> dict:
     """{file: [slice IDs]} — the files the work orders of slices in progress name: a tidy leaves them be."""
     out: dict = {}
     for item in project.of_type("slice"):
-        if not (claimed(item) or item.state == "closed") or project.done(item):
+        if not (held(project, item) or item.state == "closed") or project.done(item):
             continue
         # the work order is on the slice's branch: the main branch may still say `planned`
         for _i, line in section_lines(stage_text(project, item, branch_of(item)), "Work order") or []:

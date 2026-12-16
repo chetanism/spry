@@ -1661,7 +1661,8 @@ def args_backlog(p):
 def claim_staleness(project: Project, fetch: bool = True):
     """For the live backlog: fetch the slice branches, pruning deleted ones, so *In progress* is the
     remote's (`serve` reads what is here); then a function marking a claim with no commit for
-    `claims.stale_after` hours."""
+    `claims.stale_after` hours. Only a claim still at *planning* goes stale: once its work order is
+    published, the build pushes at close, and taking it over is `take --force`, the person's call."""
     if not branch_claims(project):
         return None
     prefix = project.ids.get("slice", "SL").lower()
@@ -1674,6 +1675,8 @@ def claim_staleness(project: Project, fetch: bool = True):
         if s.state == "closed" or not ref.startswith(REMOTE + "/"):
             return ""
         hours = commit_hours(project, ref)
+        if hours < limit or stage_of(project, s, ref)[0] != "planning":
+            return ""
         return f" · stale, {hours / 24:.0f} d idle — `claim {s.id} --take-stale`" if hours >= limit else ""
     return stale
 

@@ -88,8 +88,8 @@ item shows <code>—</code> and sorts last, in plan order.</p>
 
 <h2>Only the main branch gets them</h2>
 <p>Generated blocks are written <strong>only on the main branch</strong> — by CI once a day, running
-<code>spry index</code> with <code>[skip ci]</code>, or by <code>/spry:merge</code> after each merge when the project
-has no CI (<code>ci.mode: off</code>) or chose <code>ci.index: merge</code>. Branches never touch them.</p>
+<code>spry index</code> with <code>[skip ci]</code> (<code>ci.index: daily</code>, the template's), or by
+<code>/spry:merge</code> after each merge when the project has no CI (<code>ci.mode: off</code>) or no daily job. Branches never touch them.</p>
 <p><strong>Why once a day:</strong> a refresh after every merge was one bookkeeping commit per pull request —
 about 500 in one project. <code>backlog</code>, <code>status</code> and <code>serve</code> read the plan live, so the
 committed tables only need to be a day fresh.</p>

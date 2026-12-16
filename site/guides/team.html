@@ -99,10 +99,11 @@ the branch does not exist, so two people can never both hold one slice, and the 
 slice branches first — lists it under <em>In progress</em> for everyone. With <code>mint: local</code>, only your
 own clone sees the claim until you push the branch, unless you set <code>claims.branch</code>.</p>
 
-<p>A claim nobody works on doesn't block a slice for ever. When its branch has had no commit for
-<code>claims.stale_after</code> hours (72 by default), the backlog marks it <em>stale</em>, and
-<code>claim SL-4 --take-stale</code> takes it — with a commit on that branch saying whom it was taken from. The
-work already on the branch stays. Agents ask you before taking one.</p>
+<p>A claim nobody works on doesn't block a slice for ever. When its work order is still unpublished and its
+branch has had no commit for <code>claims.stale_after</code> hours (72 by default), the backlog marks it
+<em>stale</em>, and <code>claim SL-4 --take-stale</code> takes it — with a commit on that branch saying whom it was
+taken from. Agents ask you before taking one. Once a work order is published, taking over the build is
+<code>take --force</code>, always your call.</p>
 
 <div class="callout tip">
   <span class="callout-title">Setting it up</span>

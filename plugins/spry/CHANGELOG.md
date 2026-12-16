@@ -1047,11 +1047,13 @@ Format:
   same commit — and pushes it as `sl-<n>-…` with `--force-with-lease=refs/heads/sl-<n>-…:`. A
   second claim is refused, naming who holds it; `= [up to date]` counts as refused. Nothing is
   written to the main branch. `release` deletes a branch that holds only its claim, and refuses one
-  holding work. `link --branch` refuses another branch while the slice is held on its own. A branch
-  with no commit for `claims.stale_after` hours (72) is stale: `backlog` and `serve` say so, and
-  `claim --take-stale` takes it with a commit on that branch naming whom it was taken from, keeping
-  the work. `backlog` fetches the slice branches with `--prune` first. With `mint: local`,
-  `claims.branch: true` gives the same lock.
+  holding work, or one it cannot read. `link --branch` refuses another branch while the slice is
+  held on its own. A claim with no published work order and no commit for `claims.stale_after` hours
+  (72) is stale: `backlog` and `serve` say so, and `claim --take-stale` takes it with a commit on that
+  branch naming whom it was taken from; past the work order, a takeover stays `take --force`.
+  `backlog` fetches the slice branches with `--prune` first, and tidy, `serve`, issue stages and
+  `merge-finish`'s next slice count a slice with a branch as held. With `mint: local`,
+  `claims.branch: true` gives the same lock, cut from `origin/<main>`.
 - **Adapt:** under `mint: main`, nothing: it cannot be declined, since claims on the main branch and
   on branches would not see each other. Under `mint: local`, choose `claims.branch` (default false).
 - **Migrate:** under `mint: main`, after taking the tool, run `python3 spry/tool/spry.py claim
@@ -1067,13 +1069,16 @@ Format:
 - **Why:** each merge wrote a `chore(spry): refresh progress` commit: about 480–506 in connect.
   `backlog`, `status` and `serve` already read the plan live, so the committed tables need only be
   a day fresh.
-- **What the tool does:** under `ci.mode` light or full, `merge-finish` no longer refreshes the
-  tables; CI does, once a day and on a manual run. Under `ci.mode: off`, or with `ci.index: merge`,
-  the merge refreshes them as before.
-- **Adapt:** a workflow spry wrote: move its `spry.py index` step from `push` to `schedule` (and
-  `workflow_dispatch`), as the templates now do, keeping its pinned versions, permissions and
-  comments; `issues --sync` stays on push. A workflow that commits the index another way keeps its
-  path and changes only the trigger — pulse-v2's push under its ruleset bypass (SEC-2026-066) moves
-  to the schedule unchanged. A workflow with no index job, as connect's: add the daily job, or set
-  `"ci": {"index": "merge"}` to keep refreshing at the merge.
+- **What the tool does:** with `ci.index: daily`, `merge-finish` no longer refreshes the tables; CI
+  does, once a day and on a manual run on the main branch, and runs `issues --sync` then too, so an
+  issue whose slice was claimed by a branch still moves to in progress. Unset (`merge`), or under
+  `ci.mode: off`, the merge refreshes them as before — a project whose workflow has no daily job
+  never goes without them. The template writes `daily`.
+- **Adapt:** to take the daily refresh, move the workflow's `spry.py index` step from `push` to
+  `schedule` and `workflow_dispatch`, limited to the main branch, as the templates now do — keeping
+  its pinned versions, permissions and comments; `issues --sync` stays on push and runs daily too.
+  Then set `"ci": {"index": "daily"}`. A workflow that commits the index another way keeps its path
+  and changes only the trigger: pulse-v2's push under its ruleset bypass (SEC-2026-066) moves to the
+  schedule unchanged. A workflow with no index job, as connect's, adds the daily job first, or
+  leaves `ci.index` unset and keeps refreshing at the merge.
 - **Migrate:** nothing.

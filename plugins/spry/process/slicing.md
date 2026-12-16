@@ -240,7 +240,7 @@ Run on whichever model the person chose; the work order holds what this session 
   `/spry:test-all` runs it when a person asks.
 - **Push only at close:** once for the review, once when it ends. Each push runs CI again.
 - **Never run `spry.py index` on a branch.** Generated blocks are written only on the main branch —
-  by CI, or by `/spry:merge` when CI left them stale; `check --base` refuses a branch that changed one,
+  by CI once a day, or by `/spry:merge` with `ci.index: merge`; `check --base` refuses a branch that changed one,
   and `index --restore origin/<main>` puts them back. Fresh pages: `spry.py backlog`, `coverage`.
   `view` and `serve` are for people: their backlog's time range never steers a slice.
 - A test's name — title, docstring or parametrize id — holds `<story>/AC-<n>`; a citation in a
@@ -395,6 +395,6 @@ an ID is taken and a slice is claimed:
   merge, and the later branch renames.
 - **The claim is the slice's remote branch**, under `mint: main` or `claims.branch`: `claim` pushes
   it with a commit of its own, landing only while the branch does not exist; nothing goes on the
-  main branch. A branch with no commit for `claims.stale_after` hours is stale: the backlog says
-  so, and `claim --take-stale` takes it, keeping its work. `release` deletes a branch holding only
+  main branch. A claim with no work order and no commit for `claims.stale_after` hours is stale:
+  the backlog says so, and `claim --take-stale` takes it. `release` deletes a branch holding only
   its claim. The backlog fetches the slice branches, so *In progress* lists every claimed slice.
