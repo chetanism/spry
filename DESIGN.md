@@ -126,6 +126,15 @@ spry/
   takes the number there and merges it into the current branch, so two sessions never take one
   number. With `mint: local` (no direct commit to the main branch) `check --base` names a number
   the branch and the main branch both took, and the later branch renames.
+- **A slice is claimed by its remote branch** under `mint: main` (or `claims.branch`, CH-210):
+  `claim` pushes `sl-<n>-…` with one commit of its own — `branch:`, `planned_by:`, `owner:` and a
+  `Claim:` nonce — under `--force-with-lease=refs/heads/sl-<n>-…:`, which lands only while the branch
+  does not exist; `= [up to date]` is a refusal, so two clones never both win with one commit.
+  Nothing goes on the main branch. `release` deletes a branch holding only its claim. A branch with
+  no commit for `claims.stale_after` hours (72) is stale: `claim --take-stale` takes it with a commit
+  on it, keeping its work. A slice claimed on the main branch before CH-210 is still held until
+  `claim --migrate` gives it its branch. Rejected: a counter ref, which would hide plans in flight
+  from the conflict check; a heartbeat command, when the branch's last commit already is one.
 - **Acceptance criteria live only in stories**, numbered `AC-1…`, cited as `S-1/AC-1`.
 
 ### Front-matter
@@ -360,8 +369,10 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   after a checkout or pull that changed `spry/` or a test. `check --base` refuses a generated block
   a branch changed — unless it matches the base now or where the branch forked — and
   `index --restore <base>` puts the base's copy back.
-- **Only the main branch gets these**, written by CI (`spry index`, `[skip ci]`), or by
-  `/spry:merge` when CI left them stale (`merging.md` step 8). Branches never touch them, so they never conflict. `spry check` ignores block contents.
+- **Only the main branch gets these**, written by CI once a day (`spry index`, `[skip ci]`,
+  `ci.index: daily`, CH-211), or by `/spry:merge` under `ci.mode: off` or `ci.index: merge`
+  (`merging.md` step 8). `backlog`, `status` and `serve` read the plan live, so a day-old table
+  costs nobody a decision. Branches never touch them, so they never conflict. `spry check` ignores block contents.
 - **`spry serve` browses the plan in a browser** — optional, read-only, on `127.0.0.1` only (any
   other `Host` header gets 403, so a page elsewhere cannot rebind a name to it and read the plan).
   Standard library only: `http.server` and a small Markdown renderer covering what spry's documents
@@ -576,7 +587,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   since `HEAD` first, as `step --commit` does, and names the files it changed. The full gate never
   changes a file: it is the record that the code as committed passes. The full gate runs once per slice, at close.
 - **CI** follows `ci.mode` (CH-182). **`light`**, the template's: one job, no install, about one
-  billed minute — `check --base` on a PR; `index` and `issues --sync` on a push to the main branch.
+  billed minute — `check --base` on a PR; `issues --sync` on a push to the main branch; `index` once a day.
   The tests run in the local gate, and **the gate on the PR's head is the proof** `merge-ready` asks
   for: no `!`, no reason, no `--ci-local`; the squash's trailer says `CI: ci.mode light; gate green
   locally at <sha>`. The upkeep line says when the whole suite is due (7 days). **`off`**: no
@@ -1425,7 +1436,7 @@ set, its value, its default when it differs, and what it means.
 | `next <type>` | next free ID |
 | `new <type> --parent --title…` · `new --batch <file>` | create items from their templates, next IDs, right folders — several in one call, all or none; with `mint: main` the IDs are taken on the main branch in one push (§22) |
 | `qa-id <story>` | give each scenario of a story's `checks.md` that has none its `TS-<story>-<n>` ID, criteria moved to `**Covers**`; names kept, so old log rows read |
-| `claim <slice>` · `release <slice>` | take a slice before opening it — on the main branch with `mint: main`, refused when someone holds it, with its `planned_by` (and `owner` only with `--owner`) — and cut its branch; give it back |
+| `claim <slice> [--take-stale]` · `claim --migrate` · `release <slice>` | take a slice before opening it — with `mint: main` or `claims.branch`, its branch pushed with a claim commit (§5), refused when someone holds it, with its `planned_by` (and `owner` only with `--owner`); `--take-stale` takes one idle past `claims.stale_after`; `--migrate` moves claims made on the main branch to branches; give it back, deleting a branch that holds only its claim |
 | `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
@@ -1440,7 +1451,7 @@ set, its value, its default when it differs, and what it means.
 | `merge-message <slice>` | the squash commit: subject, summary, `Slice:` / `Parent:` / `Covers:` trailers |
 | `publish <slice> open\|review\|ready [--owner] [--build]` | a slice's pull request, filed: `open` — `state: open`, branch, `planned_by`, and `owner` only with `--build` or `--owner` (§27), refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
 | `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (under `ci.mode` light or off the gate on the PR's head is the proof, or a green `spry/gate` status on it; under full, a run that started no step never ran, and the gate stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
-| `merge-finish [<pr>\|<slice>] [--ci-local]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables when CI left them stale, `issues --sync`, what is unblocked |
+| `merge-finish [<pr>\|<slice>] [--ci-local]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables under `ci.mode: off` or `ci.index: merge`, `issues --sync`, what is unblocked |
 | `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches" |
 | `patch list \| save <name> [--why] [--upstream] \| apply [--continue \| --drop \| --abort]` | the project's own patches to the tool (above): list them; save an edit as one, or the last one again; apply them to the plugin's tool, run with the plugin's copy by `/spry:update` |
 | `scrub <file>` | private words (product, people, glossary terms, emails, URLs) left in text about to leave the project |
@@ -1714,7 +1725,7 @@ planned slice that waits for a builder, is the one state nobody can see.
   is the claim: the page reads the branch on the remote, and two developers must not both pick up
   one slice. `slice-build` runs it once on the branch, and `slice-close` before its rebase; each
   does nothing when the stage is already yours. With `mint: main`, `claim` writes `planned_by`,
-  not `owner`, on the main branch. **Nobody runs it by hand:** the handover is the next person
+  not `owner`, in its claim commit on the slice's branch (§5). **Nobody runs it by hand:** the handover is the next person
   running the next skill. It costs one pushed commit per handover and nothing when the same person
   does every stage. Whose stage it is comes from git's `user.name` or the start of `user.email`;
   when neither names a member, `take` refuses and the skill asks who, then passes `--owner <name>`

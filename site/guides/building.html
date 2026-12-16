@@ -42,8 +42,8 @@ not settled, an outside team's date — is the person's call. See <a href="team.
   <li><strong>Claim it.</strong>
     <p><code>spry.py claim SL-2</code> runs before anything else, so nobody spends an hour on a work order
     someone else is writing. It creates and switches to the branch <code>sl-2-refuse-over-limit</code>. With
-    <code>mint: main</code> set (IDs and claims taken on the main branch), the claim is pushed to the main branch, and refused if someone already
-    holds the slice. Not going ahead after all? <code>spry.py release SL-2</code> gives it back.</p></li>
+    <code>mint: main</code> set, the branch is pushed with a claim commit — that branch is the claim — and it is refused if someone already
+    holds the slice. A claim idle past <code>claims.stale_after</code> hours can be taken, on your yes. Not going ahead after all? <code>spry.py release SL-2</code> gives it back.</p></li>
   <li><strong>Read.</strong>
     <p><code>spry.py brief SL-2 --as slice-open</code> first: one call for the slice, the criteria it
     covers, its story and feature, what the conflict check starts from, and the procedure itself. If the

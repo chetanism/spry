@@ -87,9 +87,12 @@ writes <code>closed:</code> beside <code>state: closed</code>; <code>merge-check
 item shows <code>—</code> and sorts last, in plan order.</p>
 
 <h2>Only the main branch gets them</h2>
-<p>Generated blocks are written <strong>only on the main branch</strong> — by CI, running
-<code>spry index</code> with <code>[skip ci]</code>, or by <code>/spry:merge</code> when CI left them stale.
-Branches never touch them.</p>
+<p>Generated blocks are written <strong>only on the main branch</strong> — by CI once a day, running
+<code>spry index</code> with <code>[skip ci]</code>, or by <code>/spry:merge</code> after each merge when the project
+has no CI (<code>ci.mode: off</code>) or chose <code>ci.index: merge</code>. Branches never touch them.</p>
+<p><strong>Why once a day:</strong> a refresh after every merge was one bookkeeping commit per pull request —
+about 500 in one project. <code>backlog</code>, <code>status</code> and <code>serve</code> read the plan live, so the
+committed tables only need to be a day fresh.</p>
 <p><strong>Why:</strong> if every branch regenerated the progress tables, every pair of branches would
 conflict on them. Kept to the main branch, they never conflict. <code>spry check</code> ignores what is
 inside the blocks, so a stale table never fails a check.</p>
@@ -97,7 +100,7 @@ inside the blocks, so a stale table never fails a check.</p>
   <li><code>check --base</code> refuses a branch that changed a generated block — unless it matches the base
   now, or where the branch forked.</li>
   <li><code>index --restore &lt;base&gt;</code> puts the base's copy back.</li>
-  <li><code>/spry:merge</code> never leaves the tables stale: if no CI run is going to update them, it runs
+  <li>When <code>/spry:merge</code> refreshes the tables, it waits for a CI run already going, or runs
   <code>index</code> and pushes the refresh itself, retrying if someone merged meanwhile.</li>
 </ul>
 

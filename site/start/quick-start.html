@@ -124,7 +124,7 @@ which slices need an earlier one and which could be built side by side.</p>
 <p>With no ID, it lists the slices ready to build and recommends the first. Then, without stopping unless it must:</p>
 
 <ol class="steps">
-  <li><strong>Claims the slice</strong> and creates its branch — and, if your project takes claims on the main branch (<code>mint: main</code>), so nobody else can start it.</li>
+  <li><strong>Claims the slice</strong> and creates its branch — and, if your project shares claims (<code>mint: main</code>), pushes that branch at once, so nobody else can start it.</li>
   <li><strong>Writes the work order</strong> — a short summary anyone can read, the plan file by file, the rules it must not break, the tests (each named after a criterion, like <code>"S-2/AC-1 refuses a member with 3 books on loan"</code>), and a copy-paste demo.</li>
   <li><strong>Runs the conflict check</strong> — against the story, the project's rules and decisions, and open slices touching the same files.</li>
   <li><strong>Opens a draft pull request</strong> (one marked not yet ready to merge) with the work order as its body.</li>
