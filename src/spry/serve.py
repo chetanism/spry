@@ -375,7 +375,7 @@ def serve_mark(project: Project, item: Item) -> str:
         return "done"
     if item.state in ("dropped", "draft", "open", "closed"):
         return item.state
-    if item.type == "slice" and claimed(item):
+    if item.type == "slice" and held(project, item):
         return "open"
     return "todo"
 

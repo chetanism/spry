@@ -686,10 +686,11 @@ def main_runs(project: Project, *filters: str) -> list:
 
 
 def tables_daily(project: Project) -> bool:
-    """CH-211: under `ci.mode` light or full, CI refreshes the progress tables once a day, not after each
-    merge — unless `ci.index` is `merge`, for a workflow with no daily job. Under `off` the merge does it."""
+    """CH-211: with `ci.index: daily` — the template's, for a workflow whose daily job refreshes them — CI
+    writes the progress tables once a day, not the merge. Unset, or under `ci.mode: off`, the merge does,
+    so a project whose workflow has no daily job never goes without them."""
     ci = project.config.get("ci") if isinstance(project.config.get("ci"), dict) else {}
-    return ci_mode(project) != "off" and ci.get("index", default("ci.index")) != "merge"
+    return ci_mode(project) != "off" and ci.get("index", default("ci.index")) == "daily"
 
 
 def merge_tables(project: Project, pr: str, conf: dict | None, say) -> bool:
@@ -748,7 +749,7 @@ def unblocked_by(project: Project, slice_id: str) -> list:
             out.append(f"{other.id} {other.title} — nothing blocks it now")
     if item.parent:
         nxt = next((s for s in sorted(project.of_type("slice"), key=lambda s: s.num)
-                    if s.parent is item.parent and s.state == "planned" and not claimed(s)
+                    if s.parent is item.parent and s.state == "planned" and not held(project, s)
                     and not blockers(project, s)), None)
         if nxt:
             out.append(f"{nxt.id} {nxt.title} — the next planned slice of {item.parent.id}")

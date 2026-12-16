@@ -408,7 +408,7 @@ spry claim --migrate</code></pre>
 <ul>
   <li><code>--owner OWNER</code> — who will build it, when that is already known: a <code>team.members</code> name or GitHub login. The claim names you as <code>planned_by</code>. It is refused, with nothing written, when git's name and email match no one in <code>team.members</code>.</li>
   <li><code>--no-switch</code> — make the branch without switching to it, for a separate worktree.</li>
-  <li><code>--take-stale</code> — take a slice whose branch has had no commit for <code>claims.stale_after</code> hours, with a commit on that branch naming whom it was taken from. The work on it stays.</li>
+  <li><code>--take-stale</code> — take a slice whose work order is not yet published and whose branch has had no commit for <code>claims.stale_after</code> hours, with a commit on that branch naming whom it was taken from.</li>
   <li><code>--migrate</code> — once, after updating: give each slice claimed the old way (<code>branch:</code> set on the main branch) its branch on the remote, so nobody loses a slice they hold.</li>
 </ul>
 

@@ -130,9 +130,11 @@ spry/
   `claim` pushes `sl-<n>-…` with one commit of its own — `branch:`, `planned_by:`, `owner:` and a
   `Claim:` nonce — under `--force-with-lease=refs/heads/sl-<n>-…:`, which lands only while the branch
   does not exist; `= [up to date]` is a refusal, so two clones never both win with one commit.
-  Nothing goes on the main branch. `release` deletes a branch holding only its claim. A branch with
-  no commit for `claims.stale_after` hours (72) is stale: `claim --take-stale` takes it with a commit
-  on it, keeping its work. A slice claimed on the main branch before CH-210 is still held until
+  Nothing goes on the main branch. `release` deletes a branch holding only its claim, and refuses one
+  it cannot read. A claim with no published work order and no commit for `claims.stale_after` hours
+  (72) is stale: `claim --take-stale` takes it with a commit on it; past the work order a takeover is
+  `take --force`, the person's call. Every reader of "held" — backlog, `related`, tidy, `serve`,
+  issue stages, `merge-finish`'s next slice — counts a branch named for the slice. A slice claimed on the main branch before CH-210 is still held until
   `claim --migrate` gives it its branch. Rejected: a counter ref, which would hide plans in flight
   from the conflict check; a heartbeat command, when the branch's last commit already is one.
 - **Acceptance criteria live only in stories**, numbered `AC-1…`, cited as `S-1/AC-1`.
@@ -370,8 +372,8 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   a branch changed — unless it matches the base now or where the branch forked — and
   `index --restore <base>` puts the base's copy back.
 - **Only the main branch gets these**, written by CI once a day (`spry index`, `[skip ci]`,
-  `ci.index: daily`, CH-211), or by `/spry:merge` under `ci.mode: off` or `ci.index: merge`
-  (`merging.md` step 8). `backlog`, `status` and `serve` read the plan live, so a day-old table
+  `ci.index: daily`, the template's, CH-211), or by `/spry:merge` under `ci.mode: off` or with
+  `ci.index` unset or `merge`, so a workflow with no daily job never goes without them (`merging.md` step 8). `backlog`, `status` and `serve` read the plan live, so a day-old table
   costs nobody a decision. Branches never touch them, so they never conflict. `spry check` ignores block contents.
 - **`spry serve` browses the plan in a browser** — optional, read-only, on `127.0.0.1` only (any
   other `Host` header gets 403, so a page elsewhere cannot rebind a name to it and read the plan).

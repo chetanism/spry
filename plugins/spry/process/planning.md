@@ -136,7 +136,7 @@ and anyone may discuss it there. Once it is agreed, a planning skill takes it: `
 - **A problem found in testing** → `/spry:bug #42`: a new bug names the same issue, which goes back
   to `spry:in-progress` until the bug is done.
 - **When it runs:** `issues --sync` is safe to run any time — it changes only what is out of step.
-  CI runs it on the main branch after `index` (`templates/ci-github.yml`), `/spry:merge` after each
+  CI runs it on each push to the main branch and once a day (`templates/ci-light.yml`), `/spry:merge` after each
   merge (`merging.md` step 8), and this procedure after linking. A project with no CI on push runs it
   on a schedule instead, so a merge made outside `/spry:merge` still reaches its issue.
   `spry.py issues` alone shows each issue's stage and which are out of step.

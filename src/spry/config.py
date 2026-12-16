@@ -57,7 +57,7 @@ CONFIG = [
     ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
     ("ci", "object", None, "what CI runs"),
     ("ci.mode", "text", "full", "light: check alone, the tests in the local gate · off: no workflow · full: the tests in CI too"),
-    ("ci.index", "text", "daily", "who refreshes the progress tables: daily (CI, once a day) or merge (merge-finish, after each merge); off always merges"),
+    ("ci.index", "text", "merge", "who refreshes the progress tables: daily (CI, once a day; the template's) or merge (merge-finish, after each merge); off always merges"),
     ("gate", "object", None, "the gate"),
     ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),
     ("stack", "object", None, "the local services the tests need"),

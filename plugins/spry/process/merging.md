@@ -94,9 +94,9 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
        `gh run watch <id> --exit-status`. No CI on push, `ci.mode` light or off, or CI that cannot run → offer
        the full suite once (`/spry:test-all`), and say why. Red → say so at once, and offer a bug or a revert — never
        leave it.
-   - **The progress tables:** under `ci.mode` light or full, CI refreshes them once a day (`ci.index:
-     daily`) — nothing to do; `backlog`, `status` and `serve` read the plan live. Under `off`, or with
-     `ci.index: merge` (a workflow with no daily job): `git pull --ff-only`, then `python3
+   - **The progress tables:** with `ci.index: daily`, CI refreshes them once a day — nothing to do;
+     `backlog`, `status` and `serve` read the plan live. Under `ci.mode: off`, or with `ci.index` unset
+     or `merge` (a workflow with no daily job): `git pull --ff-only`, then `python3
      spry/tool/spry.py index --check`. Up to date → nothing to do. Stale while a CI run on `<main>` is
      going → wait for it, pull, look again. Stale → `python3 spry/tool/spry.py index`, commit only the files it
      names as `chore(spry): refresh progress after #<n> [skip ci]`, and push to `<main>`. Push

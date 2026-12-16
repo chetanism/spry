@@ -474,13 +474,14 @@ class MergeFlow(unittest.TestCase):
 
     def test_under_the_daily_index_finish_leaves_the_tables_to_ci(self):
         """CH-211: CI refreshes the tables once a day; the merge writes no refresh commit."""
+        self.ci_index("daily")
         code, out = self.run_tool("merge-finish", "1")
         self.assertEqual(code, 0, out)
         self.assertIn("✓ progress tables: CI refreshes them once a day (`ci.index: daily`)", out)
         self.assertNotIn("refresh progress", self.git("log", "-1", "--format=%s", "main", root=self.remote))
 
     def test_finish_squashes_comes_home_writes_the_tables_and_names_what_is_unblocked(self):
-        self.ci_index("merge")
+        """`ci.index` unset is `merge`: a workflow with no daily job never goes without the tables."""
         head = self.git("rev-parse", "HEAD")
         code, out = self.run_tool("merge-finish", "1")
         self.assertEqual(code, 0, out)

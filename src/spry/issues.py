@@ -47,7 +47,7 @@ def item_stage(project: Project, item: Item) -> str:
     if project.done(item):
         return "done"
     slices = project.descendants(item, "slice")
-    if any((s.state in ("open", "closed") or claimed(s)) and not gone(s) for s in slices):
+    if any((s.state in ("open", "closed") or held(project, s)) and not gone(s) for s in slices):
         return "in-progress"
     return "ready" if item.state == "ready" else "accepted"
 
