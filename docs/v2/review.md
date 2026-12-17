@@ -2118,9 +2118,39 @@ slices on 0.133.0 and `pace --compare` has been read on both pilots.
 - **For the pilots:** pulse-v2 moves its index job from push to a daily schedule, keeping its bypass
   push, then sets `ci.index: daily`. connect needs nothing until it adds a daily job.
 
+### 6, part two (0.135.0): the backlog, as built
+
+Merged on 2026-12-17, #151. 6's falsify part ships last, once connect has about 15 slices on 0.133.0
+and `pace --compare` has been read on both pilots.
+
+| Entry | What |
+|---|---|
+| CH-212 | offered: `order: <n>` on any plan item, 1 first. Within each backlog table's grouping (*In progress* by stage; what can be sliced now before what waits), rows go by the nearest `order:` on the item or above it, then plan order. `spry order S-3 T-9 B-2` gives those 1, 2, 3 and renumbers the other ordered items after them, ties kept — one commit on the main branch under `mint: main`, in the tree under `mint: local`; alone, it lists the order. `check` refuses a non-positive-integer order; `serve` shows it |
+| CH-213 | offered: `absorbs: [B-7, T-9]` on a task. An absorbed item keeps its folder and parent, is done when the task is, is listed under the task in the backlog, and its blockers' labels, *Unblocks*, issue stage and merge-finish's freed items follow the task. `check` refuses absorbs on a non-task, naming anything but tasks and bugs, an item absorbed twice, one with slices, one that absorbs in turn, and a task blocked by what it absorbs. A task that is a draft, dropped or under one absorbs nothing |
+| CH-214 | offered: slicing.md's *When to stop and ask* — a question for an owner not at the session goes on the item's linked issue, mentioning its author and copying nothing private; the answer goes in `### Choices taken`. With no linked issue, nothing changes |
+
+- **Settled before building:** `order:` a number an item, with `spry order` to renumber (not one
+  ranked list a milestone).
+- **Changed from the plan:**
+  - **`order:` ranks within each table's grouping,** not across it: finishing what is in progress, and
+    slicing what can be sliced now, still come first.
+  - **Chains of `absorbs:` are refused:** one task holds everything it absorbs, so the done date, the
+    backlog note and the issue stage read one task.
+  - **The question's answer goes in `### Choices taken`:** the lean work order (5c) has no
+    `### Questions` section.
+- **Checked:**
+  - `check` and `backlog` over both pilots, read-only, against their own tools: the same output.
+    Neither uses `order:` or `absorbs:` yet;
+  - the suite (709 tests), CI on Linux and Windows.
+- **Review at close:** 1 Blocker, 5 Shoulds, 3 Nits, all fixed with tests. The Blocker: a chain of
+  absorbs (T-2 absorbs T-1, which absorbs B-1) crashed the done page, which `index` and `serve` render.
+- **For the pilots:** nothing to set. connect keeps `catch-up-sort.md` (environment, lane, buckets)
+  and may give its first items an `order:` with one `spry order …`. pulse-v2 keeps or replaces its own
+  question routing (its slicing.md step 6) with CH-214's.
+
 ## 8. Open
 
-Batched small work (`absorbs:`) and `order:` were decided on 2026-12-07 (*Decided*). Open since
+Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
 2026-12-09, each settled by the release that needs it:
 
 - **The measure against plain Claude Code (M):** which tickets, who writes the gotchas, and who
