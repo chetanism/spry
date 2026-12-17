@@ -204,9 +204,9 @@ CONFIG = [
     ("tests.always", "list", [], "commands run after the tests whenever code changed"),
     ("tests.all", "text", "", "every test, in parallel where the runner allows"),
     ("tests.junit", "text", "", "where the runner writes JUnit XML"),
-    ("tests.file_seconds", "number", 0, "the run-time ceiling a test file; merge-check warns on a touched one over it; 0 is off"),
-    ("tests.load_ratio", "number", 2, "a package's loading against its testing, past which merge-check warns (CH-219); 0 is off"),
-    ("tests.load_seconds", "number", 20, "the loading, in seconds of a run, under which a package is never warned on"),
+    ("tests.file_seconds", "number", 0, "the run-time ceiling a test file; /spry:test-all names one over it (CH-222); 0 is off"),
+    ("tests.load_ratio", "number", 2, "a package's loading against its testing, past which /spry:test-all names it (CH-219, CH-222); 0 is off"),
+    ("tests.load_seconds", "number", 20, "the loading, in seconds of a run, under which a package is never named"),
     ("tests.list", "text", "", "lists the tests in {files}, one per line"),
     ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
     ("ci", "object", None, "what CI runs"),
@@ -11221,10 +11221,9 @@ def new_seed() -> str:
 
 # ---------------------------------------------------------------- tests --slowest
 
-def junit_cases(project: Project, junit: str | None = None) -> list:
-    """[(seconds, file or class, test name)] from the JUnit report (`tests.junit`, or `junit`)."""
+def junit_paths(project: Project, junit: str | None = None) -> list:
+    """The JUnit report files of `tests.junit` (or `junit`): a file, a folder or a glob."""
     import glob as globber
-    import xml.etree.ElementTree as ElementTree
     pattern = junit or project.config.get("tests", {}).get("junit", "")
     if not pattern or pattern.startswith("<"):
         raise SystemExit("no JUnit report — set tests.junit in spry.config.json, or pass --junit <path>")
@@ -11233,7 +11232,14 @@ def junit_cases(project: Project, junit: str | None = None) -> list:
         else sorted(globber.glob(base, recursive=True))
     if not paths:
         raise SystemExit(f"no report at {pattern} — run the full test suite first")
+    return paths
+
+
+def junit_cases(project: Project, junit: str | None = None) -> list:
+    """[(seconds, file or class, test name)] from the JUnit report (`tests.junit`, or `junit`)."""
+    import xml.etree.ElementTree as ElementTree
     cases = []
+    paths = junit_paths(project, junit)
     for path in paths:
         try:
             tree = ElementTree.parse(path)
@@ -11479,6 +11485,24 @@ def report_file_seconds(project: Project) -> dict:
     return out
 
 
+def report_by_file(project: Project) -> dict:
+    """`report_file_seconds` with each dotted class (pytest's `tests.test_lend.TestLend`, no `file`) summed
+    into the file its module is: the module whose `.py` exists, else the parts before the first class."""
+    out: dict = {}
+    for where, seconds in report_file_seconds(project).items():
+        if "/" not in where and "." in where and not re.search(r"\.(?:[cm]?[jt]sx?|py|go|rb|rs)$", where):
+            parts = where.split(".")
+            mods = [".".join(parts[:i]) for i in range(len(parts), 0, -1)]
+            found = next((m for m in mods if os.path.isfile(native(os.path.join(project.root, *m.split("."))) + ".py")), None)
+            if found is None:
+                head = [x for x in parts]
+                cut = next((i for i, x in enumerate(head) if x[:1].isupper()), len(head))
+                found = ".".join(head[:cut]) or where
+            where = found.replace(".", "/") + ".py"
+        out[where] = round(out.get(where, 0) + seconds, 3)
+    return out
+
+
 def file_ceiling(project: Project) -> float:
     value = project.config.get("tests", {}).get("file_seconds") or 0
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
@@ -11564,7 +11588,7 @@ def hold_slow_tests(project: Project) -> str:
         raise SystemExit("set tests.file_seconds or tests.load_ratio first — nothing to hold")
     data, said = read_baseline(project), []
     if limit:
-        over = {where: round(seconds, 1) for where, seconds in report_file_seconds(project).items() if seconds > limit}
+        over = {where: round(seconds, 1) for where, seconds in report_by_file(project).items() if seconds > limit}
         if over:
             data["slow_tests"] = over
         else:
@@ -11573,7 +11597,7 @@ def hold_slow_tests(project: Project) -> str:
                     "/spry:test-all names one when it grows by a fifth, or a new one is over" if over else
                     f"no test file is over {limit:g}s — nothing held")
     if ratio:
-        what, split = last_load(project)
+        what, split = last_load(project, command="test-all")   # a gate's runs under other sessions' load
         heavy = over_load(project, split)
         # a run that did not run a package says nothing of it: what is held for it stays
         kept = {p: v for p, v in load_held(project).items() if p not in split}
@@ -11584,19 +11608,30 @@ def hold_slow_tests(project: Project) -> str:
         said.append(f"held {len(heavy)} package{'s' if len(heavy) != 1 else ''} over {ratio:g}× loading in {what} — "
                     "/spry:test-all names one when it grows by a fifth, or a new one is over" if heavy else
                     f"no package is over {ratio:g}× loading in {what}" if what else
-                    "no gate or whole-suite run has recorded its loading yet — nothing held")
+                    "no whole-suite run has recorded its loading yet — nothing held")
     write_baseline(project, data)
     return "\n".join(said)
 
 
-def slow_file_findings(project: Project) -> list:
+def report_unread(project: Project, since: float | None = None) -> str | None:
+    """Why the JUnit report cannot speak for a run that started at `since`: none, unreadable, or older."""
+    try:
+        paths = junit_paths(project)
+    except SystemExit as e:
+        return str(e)
+    if since is not None and max(os.path.getmtime(native(p)) for p in paths) < since:
+        return f"the JUnit report at {project.config.get('tests', {}).get('junit')} is older than this run"
+    return None
+
+
+def slow_file_findings(project: Project, since: float | None = None) -> list:
     """Each test file over `tests.file_seconds` in the last JUnit report — not held, or held and grown by a
-    fifth (CH-203, CH-222). None when the ceiling is off or there is no report."""
+    fifth (CH-203, CH-222). None when the ceiling is off, or the report is missing or older than `since`."""
     limit = file_ceiling(project)
-    if not limit:
+    if not limit or report_unread(project, since):
         return []
     try:
-        seconds_of = report_file_seconds(project)
+        seconds_of = report_by_file(project)
     except SystemExit:
         return []
     held, out = slow_tests_held(project), []
@@ -11611,12 +11646,12 @@ def slow_file_findings(project: Project) -> list:
     return out
 
 
-def suite_findings(project: Project, split: dict | None = None) -> list:
+def suite_findings(project: Project, split: dict | None = None, since: float | None = None) -> list:
     """`/spry:test-all`'s findings on test growth (CH-222): the slow test files and the packages that load
     more than they test, each against what `tests --hold` keeps. Said in the run's report and in
     `status --daily`, never as a `!` on a pull request: a gate runs while other sessions load the machine,
     so its times say load as often as growth, and no one slice can act on them."""
-    return slow_file_findings(project) + load_findings(project, split)
+    return slow_file_findings(project, since) + load_findings(project, split)
 
 
 def args_tests(p):
@@ -13042,13 +13077,16 @@ def test_all_record(project: Project, parts: list, logs: list | None = None) -> 
     total = seconds.pop("total", None)
     total = sum(seconds.values()) if total is None else total
     files = test_file_count(project)
-    found = suite_findings(project, split)   # kept on the run's row, for `status --daily`
+    started = time.time() - total - 60   # a report older than this run is not its
+    found = suite_findings(project, split, started)   # kept on the run's row, for `status --daily`
+    unread = report_unread(project, started) if file_ceiling(project) else None
     pace_log(project, "test-all", total, parts={k: round(v, 1) for k, v in seconds.items()}, files=files,
              findings=found, **({"load": split} if split else {}))
     load, tests = sum(v[0] for v in split.values()), sum(v[1] for v in split.values())
     return (f"recorded · whole suite {duration(total)} · {files} test files"
             + (f" · loading {duration(load)}, testing {duration(tests)}" if split else "")
-            + "".join(f"\n! tests: {line}" for line in found))
+            + "".join(f"\n! tests: {line}" for line in found)
+            + (f"\ntests.file_seconds: not checked — {unread}" if unread else ""))
 
 
 DAY = 86400
@@ -15402,7 +15440,7 @@ def daily_waiting(project: Project) -> dict:
 
 
 def suite_runs_since(project: Project, since: float) -> list:
-    """This checkout's `/spry:test-all` rows since `since`, oldest first."""
+    """The clone's `/spry:test-all` rows since `since`, oldest first."""
     return [r for r in pace_steps(project) if r.get("command") == "test-all" and isinstance(r.get("at"), (int, float))
             and r["at"] > since]
 
@@ -19429,7 +19467,7 @@ def pace_loading(chosen: list) -> list:
         if ratios:
             said.append(f"{kind} {pace_median(ratios):.1f}× over {len(ratios)} run{'s' if len(ratios) != 1 else ''}")
     return ["", "## Loading", "", "Loading code against testing it, the median of the newest runs: " + " · ".join(said)
-            + " — `merge-check` warns on a package past `tests.load_ratio`."] if said else []
+            + " — `/spry:test-all` names a package past `tests.load_ratio`."] if said else []
 
 
 def pace_picked(chosen: list, top: int = 15) -> list:

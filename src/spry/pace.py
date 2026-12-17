@@ -1772,7 +1772,7 @@ def pace_loading(chosen: list) -> list:
         if ratios:
             said.append(f"{kind} {pace_median(ratios):.1f}× over {len(ratios)} run{'s' if len(ratios) != 1 else ''}")
     return ["", "## Loading", "", "Loading code against testing it, the median of the newest runs: " + " · ".join(said)
-            + " — `merge-check` warns on a package past `tests.load_ratio`."] if said else []
+            + " — `/spry:test-all` names a package past `tests.load_ratio`."] if said else []
 
 
 def pace_picked(chosen: list, top: int = 15) -> list:

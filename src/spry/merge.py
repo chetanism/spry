@@ -1078,7 +1078,7 @@ def daily_waiting(project: Project) -> dict:
 
 
 def suite_runs_since(project: Project, since: float) -> list:
-    """This checkout's `/spry:test-all` rows since `since`, oldest first."""
+    """The clone's `/spry:test-all` rows since `since`, oldest first."""
     return [r for r in pace_steps(project) if r.get("command") == "test-all" and isinstance(r.get("at"), (int, float))
             and r["at"] > since]
 

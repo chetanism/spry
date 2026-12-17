@@ -678,13 +678,16 @@ def test_all_record(project: Project, parts: list, logs: list | None = None) -> 
     total = seconds.pop("total", None)
     total = sum(seconds.values()) if total is None else total
     files = test_file_count(project)
-    found = suite_findings(project, split)   # kept on the run's row, for `status --daily`
+    started = time.time() - total - 60   # a report older than this run is not its
+    found = suite_findings(project, split, started)   # kept on the run's row, for `status --daily`
+    unread = report_unread(project, started) if file_ceiling(project) else None
     pace_log(project, "test-all", total, parts={k: round(v, 1) for k, v in seconds.items()}, files=files,
              findings=found, **({"load": split} if split else {}))
     load, tests = sum(v[0] for v in split.values()), sum(v[1] for v in split.values())
     return (f"recorded · whole suite {duration(total)} · {files} test files"
             + (f" · loading {duration(load)}, testing {duration(tests)}" if split else "")
-            + "".join(f"\n! tests: {line}" for line in found))
+            + "".join(f"\n! tests: {line}" for line in found)
+            + (f"\ntests.file_seconds: not checked — {unread}" if unread else ""))
 
 
 DAY = 86400
