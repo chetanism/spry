@@ -2227,6 +2227,45 @@ the proposal is shipped, and connect and pulse-v2 can delete `catch-up.md` (§7 
   against them beside asked light slices; vetoes (bugs titled `Veto:`).
 - **Next:** release 6f, once connect has about 15 slices on 0.133.0 and `pace --compare` is read.
 
+### Test load (0.138.0): the load share, the driver isolates, root imports in tests, as built
+
+Merged on 2026-12-17, #157. `proposals/test-load.md` (revision 2.1), all three entries, from
+pulse-v2's T-391 and connect's T-302: their tests spend most of their time loading code through
+package roots, which `tests.file_seconds` (CH-203) never sees.
+
+| Entry | What |
+|---|---|
+| CH-219 | offered: the load share. A stack field `load_split` reads a runner's summary into seconds loading and testing by package; the ts stack reads vitest 3 (`collect`), 4 (summed seconds) and 5 (shares) alike as the run's wall time split by share, skips a task turbo replayed, reads turbo's and pnpm `-r`'s prefixes. The gate's affected and related steps (first run), every cold falsify run and `tests --record … --log part=file` record it. `merge-check` warns on a package in the slice's last gate over `tests.load_ratio` (2; 0 off) × its testing and over `tests.load_seconds` (20), naming the import-durations command; `tests --hold` holds those over in `spry/baseline.json` `load_share`, a package the run did not reach keeping its value. Upkeep line and `pace --summary` (*Loading*) |
+| CH-220 | offered: the vitest driver sets `isolate: true` at the root, overriding every project's own, so an `isolate: false` package stays warm; the vm pools stay refused. `check` warns on a falsify runner whose reachable package config sets `isolate: false` — in its text, or through an object from a file it imports, one deep — while a command lacks `--isolate` |
+| CH-221 | offered: the review at close flags a new or changed test importing a package's root for what one module exports, where that module can be imported by itself — a Should naming the narrower path. `reviewing.md` stays at 293 of 295, step 1 folded |
+
+- **Changed from the proposal:**
+  - **The floor is 20 s, not 30.** Read from both pilots' logs: the healthy packages sit at 0.3–1.3×
+    (web, platform, ui, api), the barrel-heavy at 2.3× and up; pulse-v2's runner package loads about
+    21 s a run for 0.3 s of tests, which 30 would miss. The ratio stays 2.
+  - **One measure for every vitest:** vitest 5 prints shares, not seconds, so seconds are the run's
+    wall time split by each share — the share of a run spent loading, not workers' summed time.
+  - **§8's questions, settled:** Q1 above; Q2 built (the warning follows an imported object, as
+    pulse-v2's `shareModules`, and only the packages a runner's `match` reaches); Q3, turbo 2.10 and
+    2.11 both print `<pkg>:<task>: cache hit, replaying logs`; with `--log-prefix=none` a replay is
+    not recognised.
+  - **B checked without a spike:** a root `isolate: true` turns a project's `false` to `true` under
+    vitest 4.1.11 and 5.1.2, and on pulse-v2's `apps/api`. `warm-check` on pulse-v2 waited out the
+    check lock and was not run.
+- **Checked:** the suite (734 tests; lock-timing tests fail locally under load, as on main), CI on
+  Linux and Windows (a config path printed with `\` on Windows, fixed); `check` on both pilots
+  matches their own tool's.
+- **Review at close:** 0 Blockers, 3 Shoulds, 8 Nits; fixed with tests: vitest 3's `collect` read as
+  no loading; `pace --summary` dropped the line; `--hold` rewrote what was held from a run that missed
+  packages; pnpm `-r` prefixes; a task run again after a replay; merge-check read the checkout's
+  branch, not the slice's; `--isolate=false` taken as isolated; a runner's `match` ignored.
+- **For the pilots,** with 0.137.0's change: nothing to set. pulse-v2's unit runner already has
+  `--isolate`; its `warm` line no longer needs it. After the first gate on 0.138.0, `tests --hold`
+  holds what is over today, or a task fixes it (T-391, T-302).
+- **Measures** (a month on): the gate's and falsify's median loading over testing in `pace`, before
+  and after T-391 and T-302; whether `merge-check`'s warning is acted on or held.
+- **Next:** release 6f, once connect has about 15 slices on 0.133.0 and `pace --compare` is read.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
