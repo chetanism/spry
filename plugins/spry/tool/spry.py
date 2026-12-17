@@ -15135,12 +15135,15 @@ def merged_since(project: Project, since: float) -> list:
     """[(slice ID, subject, unasked)] of squash commits on the main branch since a moment, newest first."""
     main = main_branch(project)
     ref = f"{REMOTE}/{main}" if git(project.root, "rev-parse", "--verify", "--quiet", f"{REMOTE}/{main}^{{commit}}").returncode == 0 else main
-    done = git(project.root, "log", ref, f"--since=@{int(since)}", "--grep=^Slice:", "--format=%x1e%s%n%B", "--", ".")
+    done = git(project.root, "log", ref, f"--since=@{int(since)}", "--grep=^Slice:", "--format=%x1e%ct%n%s%n%B", "--", ".")
     out = []
     for chunk in done.stdout.split("\x1e") if done.returncode == 0 else []:
-        named = re.search(r"^Slice:\s*(\S+)\s*$", chunk, re.M)
-        if named:
-            out.append((named.group(1), chunk.split("\n", 1)[0].strip(), MERGED_BY in chunk))
+        stamp, _, rest = chunk.partition("\n")
+        named = re.search(r"^Slice:\s*(\S+)\s*$", rest, re.M)
+        # `--since` keeps the mark's own second: a commit in it is taken as before the mark, which is set
+        # after the list it marks was read
+        if named and stamp.strip().isdigit() and int(stamp) > math.floor(since):
+            out.append((named.group(1), rest.split("\n", 1)[0].strip(), MERGED_BY in rest))
     return out
 
 
