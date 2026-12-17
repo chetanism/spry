@@ -451,7 +451,8 @@ def fill_template(template: str, kind: str, ident: str, title: str, owner: str |
                 break
             key = lines[i].split(":", 1)[0]
             value = {"id": ident, "title": title, "state": "planned" if kind == "slice" else "draft",
-                     "covers": "[]", "breaks": "[]", "introduced_by": "", "branch": "", "pr": "", "closed": "", "date": today}.get(key)
+                     "covers": "[]", "breaks": "[]", "introduced_by": "", "branch": "", "pr": "", "closed": "", "estimate_lines": "",
+                     "date": today}.get(key)
             if key == "owner" and owner:
                 value = owner
             if value is not None:
@@ -1713,6 +1714,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
     `skill` is told when its context is better left behind (`slices.fresh_context`); with no skill named,
     the one the slice's state calls for."""
     item = project.items.get(slice_id)
+    if item is not None and item.type in ("story", "task", "bug") and not diff:
+        return brief_parent(project, item)
     if item is None or item.type != "slice":
         raise SystemExit(f"no slice {slice_id}")
     base = f"{REMOTE}/{main_branch(project)}"
@@ -1755,6 +1758,16 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
             out.append(brief_red_rules(project))
         out.append("## Procedure\n\n" + proc_for(project, named, item))
     return "\n".join(out)
+
+
+def brief_parent(project: Project, item: Item) -> str:
+    """`brief <story|task|bug>`, for /spry:slice's *Split* (CH-215): the caps the slices are packed
+    under, and how far this project's estimates usually miss, so the steps are summed and corrected."""
+    steps = steps_config(project)
+    caps = (f"`slices.steps.max_lines` {steps['max_lines']} code lines" if steps["max_lines"] else "no line cap") + \
+           f", `slices.steps.max` {steps['max']} steps"
+    return (f"**{item.label}** — `{project.rel(item.doc)}`\n\n- {estimate_line(project)}\n- caps: {caps}; pack by the "
+            f"corrected estimate, and record each slice's uncorrected sum as `estimate_lines`\n")
 
 
 def brief_plan(project: Project, item: Item) -> str:
@@ -2108,7 +2121,8 @@ command("new", "create items from their templates, with the next IDs, in the rig
 
 
 def args_brief(p):
-    p.add_argument("slice")
+    p.add_argument("slice", help="a slice; or the story, task or bug /spry:slice is splitting — its caps and how far "
+                                 "estimates here usually miss")
     p.add_argument("--diff", action="store_true", help="for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)")
     p.add_argument("--as", dest="skill", choices=BRIEF_SKILLS, help="the skill this session runs: the context check names it, and the brief ends with what it reads "
                    "before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure")

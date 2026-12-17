@@ -6,6 +6,7 @@ owner: <name>
 planned_by: <name>
 audience: 8
 covers: [<AC-1>]
+estimate_lines: <code lines its steps summed to, before any correction — set once, at /spry:slice>
 branch: <sl-n-slug>
 pr: <number, once opened>
 closed: <YYYY-MM-DD, set at close>

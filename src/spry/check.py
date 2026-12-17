@@ -243,6 +243,12 @@ def check(project: Project):
             for ref in value:
                 if ref not in known:
                     project.problem(item.doc, 1, f"`{key}` names {ref}, which does not exist")
+        if "estimate_lines" in item.fm and (item.type != "slice" or (item.fm["estimate_lines"] not in (None, "")
+                                                                     and not str(item.fm["estimate_lines"]).startswith("<")
+                                                                     and estimate_of(item) is None)):
+            project.problem(item.doc, 1, "`estimate_lines` is for slices only (§15)" if item.type != "slice" else
+                            f"`estimate_lines: {item.fm['estimate_lines']}` is not a whole number — the code lines "
+                            "its steps summed to at /spry:slice, or empty")
         if item.type == "slice" and item.fm.get("closed") and not closed_on(item):
             project.problem(item.doc, 1, f"`closed: {item.fm['closed']}` is not a date — YYYY-MM-DD, the day the slice closed")
         if item.type == "slice" and item.state == "open" and not owner_of(item) \
@@ -1209,6 +1215,27 @@ def criteria_edits(project: Project, base: str) -> list:
     return out
 
 
+def estimate_changes(project: Project, base: str) -> None:
+    """`check --base` (CH-215): an error for each slice past `planned` whose `estimate_lines` the branch
+    changed — it is set once, at /spry:slice, so the record compares the guess with what was built."""
+    fork = fork_point(project, base)
+    changed = git(project.root, "diff", "--relative", "--name-only", fork, "--", f"./{project.rel(project.plan_dir)}")
+    paths = set(changed.stdout.split("\n")) if changed.returncode == 0 else set()
+    for item in project.of_type("slice"):
+        rel = project.rel(item.doc)
+        if rel not in paths or item.state == "planned":
+            continue
+        before = git(project.root, "show", f"{fork}:./{rel}")
+        if before.returncode != 0:
+            continue
+        fm, _, _ = parse_front_matter(before.stdout)
+        then = str((fm or {}).get("estimate_lines") if (fm or {}).get("estimate_lines") is not None else "").strip()
+        now = str(item.fm.get("estimate_lines") if item.fm.get("estimate_lines") is not None else "").strip()
+        if then and now != then:
+            project.problem(item.doc, 1, f"`estimate_lines` changed from {then} to {now or 'nothing'} since {base} — it is "
+                                         "set once, at /spry:slice; put it back (a slice over the cap is a `!` at the merge)")
+
+
 def code_changed(project: Project, base: str) -> list:
     """Files outside spry/ that this branch changed since `base` — code, tests and configuration."""
     done = git(project.root, "diff", "--relative", "--name-only", f"{base}...HEAD", "--", ".", ":(exclude)spry")
@@ -1658,6 +1685,7 @@ def cmd_check(project, args) -> int:
         changed_blocks(project, args.base)
         id_collisions(project, args.base)
         step_warnings(project, args.base)
+        estimate_changes(project, args.base)
         loosened_warnings(project, args.base)
         tidy_warnings(project, args.base)
         floor_guard(project, args.base, log=True)

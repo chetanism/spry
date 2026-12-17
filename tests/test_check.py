@@ -1245,3 +1245,43 @@ class ShapedKeys(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EstimateLines(Base):
+    """CH-215: a slice's `estimate_lines` is a whole number, set once at /spry:slice."""
+
+    def with_estimate(self, value, state="closed"):
+        return slice_("SL-1", state=state).replace("covers: [AC-1]\n", f"covers: [AC-1]\nestimate_lines: {value}\n")
+
+    def test_a_whole_number_or_nothing_and_only_on_a_slice(self):
+        for value in ("450", "", "<code lines its steps summed to>"):
+            self.assertEqual([p for p in self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): self.with_estimate(value)}).problems()
+                              if "estimate_lines" in p], [], value)
+        self.assertProblem(self.tree(**{f"{S}/SL-1-a.md".replace("/", "__"): self.with_estimate("about 400")}).problems(),
+                           "`estimate_lines: about 400` is not a whole number")
+        story_with = story("S-1").replace("audience: 3\n", "audience: 3\nestimate_lines: 300\n")
+        self.assertProblem(self.tree(**{f"{S}/README.md".replace("/", "__"): story_with}).problems(),
+                           "`estimate_lines` is for slices only")
+
+    def test_a_branch_may_not_change_the_estimate_of_a_slice_it_builds(self):
+        key = f"{S}/SL-1-a.md".replace("/", "__")
+        t = self.tree(**{key: self.with_estimate(400, "open"), f"{S}/SL-2-b.md".replace("/", "__"): slice_("SL-2", state="open"),
+                         f"{S}/SL-3-c.md".replace("/", "__"): slice_("SL-3", state="planned")
+                         .replace("covers: [AC-1]\n", "covers: [AC-1]\nestimate_lines: 300\n")})
+        run = git_repo(t.root)
+        run("checkout", "-qb", "sl-1")
+        edits = {"SL-1-a.md": ("estimate_lines: 400", "estimate_lines: 900"),
+                 "SL-2-b.md": ("covers: [AC-1]\n", "covers: [AC-1]\nestimate_lines: 200\n"),
+                 "SL-3-c.md": ("estimate_lines: 300", "estimate_lines: 600")}
+        for name, (old, new) in edits.items():
+            path = os.path.join(t.root, S, name)
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text.replace(old, new))
+        run("commit", "-qam", "edit")
+        p = t.project()
+        spry.estimate_changes(p, "main")
+        said = [str(x) for x in p.problems if "estimate_lines" in str(x)]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("SL-1-a.md:1: error: `estimate_lines` changed from 400 to 900 since main — it is set once", said[0])
