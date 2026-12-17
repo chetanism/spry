@@ -446,6 +446,31 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   GitHub logins whose own PRs merge without one — a lead who approves everyone else's has nobody to
   approve theirs. `approval.missing: "warn"` turns a missing approval into a `!` the person accepts
   at the ask. Changes requested blocks under either: it is an objection, not a missing approval.
+- **`merge.ask`** (0.137.0, CH-217): `always` by default, every merge asked. `full` lets a light slice
+  (§25) whose close review left nothing for a person merge without the ask — catch-up's light lane,
+  taken from connect and pulse-v2 as an option, narrowed. Every condition is read by the tool:
+  `light()` says it fits; no file deleted or renamed (`--no-renames`); the close review found no
+  Blocker and nothing was turned down or left standing; the summary's `- Recommended a · choices
+  taken: all easy to undo` (or `none`) line — the reviewer recommended *a* and read each choice
+  taken alone with design-review check 1, since a light slice has no design review; no `!` before
+  the ask; the approval step 4 asks for; the main branch gained no code since the branch left it;
+  and no earlier unasked merge's `!` still unseen. `rigor` resolves per slice, so `rigor: 1` on a
+  risky story keeps its slices asked. `merge-ready` prints `✓ covered by merge.ask full — no ask`;
+  `merge-finish --unasked` checks it all again on what is about to merge, refuses what lost its
+  cover, and adds `Merged-by: merge.ask full` under `Slice:` — the tool decided, so it knows. Any
+  `!` or `✗` after such a merge (code new on the main branch, CI red there) stops the next unasked
+  merge until a person has seen it in the daily list. It saves the person's attention — the wait
+  at the merge was 4.6–7.6% of slice time — more than the slice's time. Light-lane slices of 301
+  code lines up to the cap are asked again: a size key of its own can follow once the record holds.
+  This reverses the v2 plan's "catch-up's light lane merges without asking, which v2 keeps out", as
+  an option; "the person's yes stays, one slice at a time" holds — nothing stores a yes.
+- **The daily list** (CH-218): `status --daily`, since this person's last list (the mark under
+  the main checkout's `.spry/pace/daily/`, one a person): slices merged, each asked or unasked;
+  every choice taken alone, for a veto (a veto is a bug under the slice's story, or under a task's
+  or bug's parent, titled `Veto: …`, `related: [SL-n]`); any `!` after an unasked merge, first; and
+  the PRs waiting for a yes, with the `!` lines `merge-ready` printed when it last ran on each. It
+  stores no yes: each waiting PR still merges with `/spry:merge <n>`. The session-start hook offers
+  it once a day, as a line to the person (`systemMessage`), skipped under `SPRY_RUN`.
 - `CODEOWNERS` is generated from `review`. Skills read roles to decide who an item goes to.
 
 ### Requests in GitHub issues
@@ -1453,7 +1478,7 @@ set, its value, its default when it differs, and what it means.
 |---|---|
 | `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a story's `areas` and `critical` (CH-207), a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
 | `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
-| `status [--level]` | roll-up from §6 |
+| `status [--level] [--daily]` | roll-up from §6; `--daily`, the daily list (§14) |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
 | `coverage` | the coverage page (§13): defined vs done, built but not proven |
 | `backlog [--section]… [--rows] [--plain]` | the backlog page (§13): in progress, slices (ready, then blocked), needs slicing, needs planning — `ready` names the ready slices alone; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads |
@@ -1481,7 +1506,7 @@ set, its value, its default when it differs, and what it means.
 | `merge-message <slice>` | the squash commit: subject, summary, `Slice:` / `Parent:` / `Covers:` trailers |
 | `publish <slice> open\|review\|ready [--owner] [--build]` | a slice's pull request, filed: `open` — `state: open`, branch, `planned_by`, and `owner` only with `--build` or `--owner` (§27), refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
 | `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (under `ci.mode` light or off the gate on the PR's head is the proof, or a green `spry/gate` status on it; under full, a run that started no step never ran, and the gate stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
-| `merge-finish [<pr>\|<slice>] [--ci-local]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables under `ci.mode: off` or `ci.index: merge`, `issues --sync`, what is unblocked |
+| `merge-finish [<pr>\|<slice>] [--ci-local] [--unasked]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables under `ci.mode: off` or `ci.index: merge`, `issues --sync`, what is unblocked; `--unasked`, when `merge-ready` said `merge.ask full` covers it: coverage checked again, refused when lost, `Merged-by: merge.ask full` in the commit, and any `!` after it kept for the daily list (§14) |
 | `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches" |
 | `patch list \| save <name> [--why] [--upstream] \| apply [--continue \| --drop \| --abort]` | the project's own patches to the tool (above): list them; save an edit as one, or the last one again; apply them to the plugin's tool, run with the plugin's copy by `/spry:update` |
 | `scrub <file>` | private words (product, people, glossary terms, emails, URLs) left in text about to leave the project |
@@ -1649,7 +1674,9 @@ small slices the design review left 0.05 Blockers a slice, and the review at clo
   by default), named in its plan or changed on its branch — and, whatever the globs, the branch's
   diff adds no dependency to a manifest a stack reads, drops no column, changes no contract file
   (`.proto`, OpenAPI, GraphQL) and removes or changes no public declaration (CH-186). The agent is never asked to judge
-  "small" or "easy to undo": light leaves a reading out, so its limits are measured.
+  "small" or "easy to undo": light leaves a reading out, so its limits are measured. Under
+  `merge.ask: full`, a light slice whose close review left nothing for a person also merges without
+  the ask (§14).
 - **Where it shows:** `brief SL-n --as <skill>` has a `## Rigor` section for a level 0 slice and
   none otherwise, so a project that never asks pays nothing; `step SL-n --ranges` prints one
   `light` line in place of the steps and the seams; `merge-check` says `design review: not asked
@@ -1692,7 +1719,8 @@ session of its own, started with nothing but the skill's name.
   - a call the session had no permission for — named, with where to allow it;
   - a session that ended with the slice where it was, and no question;
   - `run.max_sessions` (12) sessions without a close.
-- **It never merges.** The run ends at a closed slice and a ready pull request, and prints
+- **It never merges** — not even a slice `merge.ask: full` would cover (§14): four guards and the
+  run's own instruction would change, and nobody would read what `merge-finish` prints after. The run ends at a closed slice and a ready pull request, and prints
   `/spry:merge SL-n`. Every session it starts carries `SPRY_RUN=1`; under it the `merge` hook
   refuses any `gh pr merge` and `merge-finish` refuses to run. The rule is the tool's, not the
   session's.

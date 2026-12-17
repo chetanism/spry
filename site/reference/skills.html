@@ -286,7 +286,7 @@ main branch afterwards.</p>
   <li><strong>Arguments:</strong> a PR number or slice ID; without one, the current branch's PR. It never guesses between two.</li>
   <li><strong>Audience:</strong> 8.</li>
   <li><strong>Writes:</strong> the squash commit on the main branch. Afterwards it re-tests only if the main branch gained code the PR's checks never saw, refreshes the progress tables when CI does not (<code>ci.mode: off</code> or <code>ci.index: merge</code>), and reports what is unblocked.</li>
-  <li><strong>Never:</strong> merges a red or pending PR, merges without a yes for this PR, or uses <code>--admin</code>. When CI never ran at all, the gate on the PR's head stands in — you accept that at the ask, and the commit says so.</li>
+  <li><strong>Never:</strong> merges a red or pending PR, merges without a yes for this PR — unless <code>merge.ask: "full"</code> covers a light slice whose review left nothing for you — or uses <code>--admin</code>. When CI never ran at all, the gate on the PR's head stands in — you accept that at the ask, and the commit says so.</li>
   <li><strong>Guide:</strong> <a href="../guides/closing.html">Close and merge a slice</a>.</li>
 </ul>
 
