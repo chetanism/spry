@@ -1217,7 +1217,8 @@ def criteria_edits(project: Project, base: str) -> list:
 
 def estimate_changes(project: Project, base: str) -> None:
     """`check --base` (CH-215): an error for each slice past `planned` whose `estimate_lines` the branch
-    changed — it is set once, at /spry:slice, so the record compares the guess with what was built."""
+    changed, an empty one given a value included — it is set once, at /spry:slice, so the record
+    compares the guess with what was built. A slice file new on the branch is not compared."""
     fork = fork_point(project, base)
     changed = git(project.root, "diff", "--relative", "--name-only", fork, "--", f"./{project.rel(project.plan_dir)}")
     paths = set(changed.stdout.split("\n")) if changed.returncode == 0 else set()
@@ -1231,8 +1232,8 @@ def estimate_changes(project: Project, base: str) -> None:
         fm, _, _ = parse_front_matter(before.stdout)
         then = str((fm or {}).get("estimate_lines") if (fm or {}).get("estimate_lines") is not None else "").strip()
         now = str(item.fm.get("estimate_lines") if item.fm.get("estimate_lines") is not None else "").strip()
-        if then and now != then:
-            project.problem(item.doc, 1, f"`estimate_lines` changed from {then} to {now or 'nothing'} since {base} — it is "
+        if now != then:
+            project.problem(item.doc, 1, f"`estimate_lines` changed from {then or 'nothing'} to {now or 'nothing'} since {base} — it is "
                                          "set once, at /spry:slice; put it back (a slice over the cap is a `!` at the merge)")
 
 

@@ -888,9 +888,6 @@ class PaceFloor(unittest.TestCase):
         with unittest.mock.patch.object(spry, "pace_steps", lambda _p: rows[3:]):
             self.assertEqual(spry.pace_floor(None, [{"first": 90, "last": 200}]), [])
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class SizedSlices(Base):
     """CH-215 and CH-216: estimates recorded at /spry:slice and corrected by how far this project's miss;
@@ -922,12 +919,21 @@ class SizedSlices(Base):
                          "estimates here run 1.6× low (median, middle half 1.2–2.0×, 10 slices): multiply each step's estimate by 1.6")
 
     def test_brief_on_a_story_gives_the_caps_and_the_correction(self):
-        t = self.tree()
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            self.assertEqual(spry.main(["--root", t.root, "brief", "S-1"]), 0)
-        self.assertIn("estimates: not enough slices yet (0 of 10", out.getvalue())
-        self.assertIn("`slices.steps.max_lines` 800 code lines, `slices.steps.max` 5 steps", out.getvalue())
+        def brief(t):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(spry.main(["--root", t.root, "brief", "S-1"]), 0)
+            return out.getvalue()
+        said = brief(self.tree())
+        self.assertIn("estimates: not enough slices yet (0 of 10", said)
+        self.assertIn("`slices.steps.max_lines` 800 code lines, `slices.steps.max` 5 steps", said)
+        self.assertIn("multiply each step's estimate by 2.0", brief(self.project_with_squashes([(100, 2.0)] * 10)))
+
+    def test_a_new_slice_starts_with_an_empty_estimate(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "..", "plugins", "spry", "process", "templates", "slice.md"), encoding="utf-8") as handle:
+            made = spry.fill_template(handle.read(), "slice", "SL-2", "More", "A", "2026-12-17")
+        self.assertIn("\nestimate_lines:\n", made, "the template's placeholder is cleared, for /spry:slice to fill")
 
     @staticmethod
     def coded(n, lines, seconds, last, bugs=None, you=0):
@@ -946,11 +952,14 @@ class SizedSlices(Base):
                          ["- break-even: not enough slices yet (79 with code in 60 days, 80 needed) — the cap is 800"])
         rows = spry.pace_break_even(p, slices, now=T0)
         self.assertRegex(rows[0], r"^- break-even: about 4[89]0 code lines \(middle half 4\d0–[45]\d0; fixed 42 min a slice, "
-                                  r"8\.5 a 100 lines, 80 slices, your time left out\) — the cap is 800$")
+                                  r"8\.5 min a 100 lines, 80 slices, your time left out\) — the cap is 800$")
         self.assertEqual(rows[1], "- bugs: not enough slices yet (0 below, 0 above, 20 a side, merged 14 days ago or more)")
         flat = {k: {**s, "kinds": {"agent": 3000}} for k, s in slices.items()}
         self.assertEqual(spry.pace_break_even(p, flat, now=T0),
                          ["- no break-even: time does not grow with size here (80 slices, your time left out) — the cap is 800"])
+        one = {k: {**s, "split": {"source": 400}} for k, s in slices.items()}
+        self.assertEqual(spry.pace_break_even(p, one, now=T0),
+                         ["- no break-even: every slice here is one size (80 slices) — the cap is 800"])
 
     def test_bugs_show_beside_the_break_even_once_twenty_aged_slices_sit_on_each_side(self):
         p = self.tree().project()
@@ -963,3 +972,7 @@ class SizedSlices(Base):
                                        "compactions": 0, "reviews": [], "limit": 0, "slowest": [], "suite": 0, "gates": [],
                                        "lines": s["split"]["source"]} for k, s in slices.items()})
         self.assertIn("\n- break-even: about ", page.split("## By size")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

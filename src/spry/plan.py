@@ -2141,7 +2141,8 @@ def cmd_brief(project, args) -> int:
     return 0
 
 
-command("brief", "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer",
+command("brief", "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer; "
+                 "a story, task or bug: the caps and how far estimates here miss",
         args_brief, cmd_brief)
 
 
