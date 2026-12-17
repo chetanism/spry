@@ -2247,7 +2247,7 @@
        "flags": [
         "--hold"
        ],
-       "help": "list the test files over tests.file_seconds and the packages over tests.load_ratio in spry/baseline.json as they are today, so merge-check warns only when one grows",
+       "help": "list the test files over tests.file_seconds and the packages over tests.load_ratio in spry/baseline.json as they are today, so /spry:test-all names one only when it grows",
        "kind": "_StoreTrueAction",
        "metavar": null,
        "nargs": 0,

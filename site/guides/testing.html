@@ -63,10 +63,12 @@ slowest
 
 <p><strong>Time spent loading, not testing.</strong> Each part's output is kept, and the times it records
 say what the tests spent loading code against running it. Tests that import a package's root load the
-whole package, again for each test file: a run can spend minutes loading for seconds of tests. The gate
-reads the same from each affected run, and <code>merge-check</code> warns on a package that loads more than
-<code>tests.load_ratio</code> times what it tests (2 by default), with the command that names its heaviest
-imports. The review at close asks a new test to import the narrower path where one exists.</p>
+whole package, again for each test file: a run can spend minutes loading for seconds of tests. The record
+names each package that loads more than <code>tests.load_ratio</code> times what it tests (2 by default), and each
+test file over <code>tests.file_seconds</code>, with the command that names its heaviest imports; the daily list
+(<code>status --daily</code>) shows them too. A pull request never warns on test times: a gate runs while other
+sessions load the machine, so its times say load as often as growth. Run <code>spry tests --hold</code> right after
+a quiet run to keep what is over today, so only growth is named. The review at close asks a new test to import the narrower path where one exists.</p>
 
 <div class="callout warn">
   <span class="callout-title">Never to get green</span>

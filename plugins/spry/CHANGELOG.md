@@ -1236,3 +1236,19 @@ Format:
   project's design, left to its lint rule.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+## 0.139.0 · 2026-12-17
+
+### CH-222 · Test growth is named by the whole suite, never on a pull request
+
+- **Touches:** `process/testing.md` (*Full suite* step 6), `skills/test-all`, `tool/spry.py`
+- **Why:** a gate runs while other sessions load the machine, so `merge-check`'s slow-test and load-share
+  warnings fired on load, not growth; each was a `!` no one slice could act on, and it stopped
+  `merge.ask: "full"`.
+- **What changes:** `merge-check` no longer says anything of test times. `tests --record`, after
+  `/spry:test-all`, prints as `!` each test file over `tests.file_seconds` in the JUnit report and each
+  package over `tests.load_ratio` in that run, by the same rules — over and not held, or held and grown by
+  a fifth — and keeps them on the run's step-log row. `status --daily` lists the last run's since the
+  person's mark, and the session-start offer counts them. Gates still record their timings and loading.
+- **Adapt:** nothing. Run `tests --hold` right after a quiet `/spry:test-all`, not after a gate.
+- **Migrate:** a project that moved these checks itself drops its local change.
