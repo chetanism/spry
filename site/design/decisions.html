@@ -128,7 +128,8 @@ skills rather than written separately.</p>
 <h3>2026-10-09 — the backlog order is derived</h3>
 <ul>
   <li>The backlog is in plan order, worked out — no <code>priority</code> field and no hand-kept queue,
-  which writ's slice queue needed constant re-editing for.</li>
+  which writ's slice queue needed constant re-editing for. <em>Reversed on 2026-12-17 (0.135.0):</em>
+  <code>order:</code> on items, since both pilots kept an order outside spry.</li>
   <li>A slice branch counts as "in progress", read from git (CI fetches the branches), not from
   GitHub's API.</li>
   <li>Fresh pages for a branch live in <code>.spry/view/</code>, never in the tracked file. Marking the

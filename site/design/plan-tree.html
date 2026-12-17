@@ -162,6 +162,10 @@ related: [SL-1]
   <dd>What must finish first. An item waits on what it, and everything above it, names here. Filled by the conflict check (a <code>Dependency</code> finding) and by <code>/spry:slice</code> when one slice needs another's code.</dd>
   <dt><code>related</code></dt>
   <dd>A pointer to something nearby. It never affects progress.</dd>
+  <dt><code>order</code></dt>
+  <dd>Optional, on any plan item: its place in the backlog, 1 first. An item without one takes the nearest above it; the rest follow in plan order. <code>spry order S-3 T-9 B-2</code> writes it.</dd>
+  <dt><code>absorbs</code></dt>
+  <dd>On a task alone: <code>absorbs: [B-7, T-9]</code>, small bugs and tasks that the task's slices fix. Each keeps its folder and parent, has no slices of its own, and is done when the task is.</dd>
 </dl>
 
 <h3>Blockers must be able to finish</h3>

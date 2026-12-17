@@ -1082,3 +1082,49 @@ Format:
   schedule unchanged. A workflow with no index job, as connect's, adds the daily job first, or
   leaves `ci.index` unset and keeps refreshing at the merge.
 - **Migrate:** nothing.
+
+## 0.135.0 · 2026-12-17
+
+### CH-212 · `order:` puts plan items first in the backlog
+
+- **Touches:** `process/planning.md` (§5), `process/slicing.md` (*Plan*), `tool/spry.py`
+- **Why:** the backlog was in plan order alone, with no priority field (DESIGN.md §22, 2026-10-09),
+  so both pilots kept a hand-made order outside spry — connect's `catch-up-sort.md`. This reverses
+  §22 on that evidence.
+- **What the tool does:** `order: <n>` on any plan item, 1 first. The backlog sorts each table by the
+  nearest `order:` on the item or above it, then the rest in plan order. `spry.py order S-3 T-9 B-2`
+  gives those 1, 2, 3 and renumbers every other item that has an `order:` after them, keeping their
+  places — under `mint: main` one commit on the main branch, brought here; under `mint: local` in
+  this tree, to commit. `spry.py order` alone lists the order. `check` refuses an `order:` that is
+  not a positive whole number; `serve` shows it.
+- **Adapt:** nothing; with no `order:` the backlog is as before. A project with a hand-kept order
+  may give its first items theirs with one `spry.py order …`; connect's `catch-up-sort.md` stays,
+  since it holds each item's environment, lane and buckets too.
+- **Migrate:** nothing.
+
+### CH-213 · A task absorbs small bugs and tasks
+
+- **Touches:** `process/planning.md` (*Bugs and tasks*), `tool/spry.py`
+- **Why:** small slices cost about 3× the tokens and 7× the time per line, and 55–57% of slices are
+  tasks and bugs. Several small ones fixed by one task's slices keep one parent per item.
+- **What the tool does:** `absorbs: [B-7, T-9]` on a task. An absorbed item keeps its folder and
+  parent, is done when the task is (so what waits on it is freed then, and the done page dates it by
+  the task's last slice), and is listed in the backlog under the task, not as work of its own;
+  `serve` shows *Absorbed by*. `check` refuses `absorbs:` on anything but a task, naming anything
+  but a task or bug, an item absorbed twice, an absorbed item with slices of its own, and a circle.
+  A dropped task absorbs nothing.
+- **Adapt:** nothing.
+- **Migrate:** nothing.
+
+### CH-214 · Questions for an absent owner go to the linked issue
+
+- **Touches:** `process/slicing.md` (*When to stop and ask*)
+- **Why:** an owner who is not at the session was asked nowhere they would see. pulse-v2 routes
+  these to the item's GitHub issue, mentioning its author, and keeps the answer in the slice file.
+- **What changes:** when the item has `issues:`, the question goes on that issue
+  (`gh issue comment`, mentioning the issue's author), describing the case and copying nothing
+  private, since an issue may be public. The answer goes in the slice's `### Choices taken`, with
+  who and the date. With no linked issue, nothing changes.
+- **Adapt:** a project that routes questions its own way (pulse-v2's step 6) keeps its wording or
+  takes this one.
+- **Migrate:** nothing.
