@@ -526,7 +526,8 @@ Added 2026-12-09, from the other tools (§0 *Other tools*):
 
 ### What spry is for
 
-A person decides three things: the criteria, anything hard to undo, and the merge. Everything in
+A person decides three things: the criteria, anything hard to undo, and the merge — or the rule for
+which merges need no ask (`merge.ask: "full"`). Everything in
 between runs without them, because the tool's checks stand in for watching. The plan is in plain
 words in the repository, and progress is derived from it.
 
@@ -547,7 +548,8 @@ where another tool suits another way of working, the site says so.
 **What a newcomer reads** — the site's and README's opening, from release 7:
 
 > spry is for building a product with an AI agent over months, when you want proof rather than
-> trust. You decide three things: what "done" means, anything hard to undo, and every merge. The
+> trust. You decide three things: what "done" means, anything hard to undo, and every merge — or
+> the rule for which merges need no ask. The
 > agent does the rest, and the tool checks it: each requirement has a test that names it, and,
 > once you adopt it, spry proves that test fails when the code it guards breaks. The plan lives in
 > plain words in your repository, and progress is computed from it, never ticked.
@@ -1260,7 +1262,8 @@ of every session. Line counts after release 8 are estimates.
 ### What v2 is not
 
 - Not a rewrite. Every part above exists in 0.x or in a project's local process today.
-- Not automatic merging, and not merging without a person.
+- Not automatic merging, and not merging without a person's rule: `merge.ask: "full"` is opt-in and
+  covers only a light slice its review left nothing on.
 - Not a multi-agent product. It is Claude Code first; other agents can follow `next`.
 - Not for every host. Full spry runs on GitHub; trial runs with none.
 - Not the cheapest way to make one change. It keeps proof over months, and the measure against

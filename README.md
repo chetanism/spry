@@ -14,7 +14,7 @@ agents too — that runs a project the way an agile team already thinks about it
   acceptance criterion is proven by a test or a QA check. The folders *are* the hierarchy, so the
   plan is browsable on GitHub by anyone.
 
-> **Status: in use.** Two products are built with it day to day — over 1,500 slices so far.
+> **Status: in use.** Two products are built with it day to day — over 2,100 slices so far.
 > Inspired by [writ](https://github.com/chetanism/writ).
 
 **Documentation:** [chetanism.github.io/spry](https://chetanism.github.io/spry/) — guides, the design,
@@ -51,6 +51,8 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 | `/spry:test-scenarios` | The steps QA follows by hand for each acceptance criterion |
 | `/spry:record` | A decision, a convention, or how an external service really behaves |
 | `/spry:test-all`, `/spry:test-review`, `/spry:explore` | The whole suite on purpose; tests merged into fewer with nothing they notice lost; a seeded exploratory walk over a real, isolated instance — all report only |
+| `/spry:tidy` | The mess agents leave — the same code written again, tests that retest or cost more than they prove — each chosen finding a task; report only |
+| `/spry:worktree` | Move this session into a worktree of its own, so several sessions build side by side |
 | `/spry:compact` | A file back under its line budget, sections moved to where they belong, no fact lost |
 | `/spry:pace` | Where slices' time went, read by a fresh agent that proposes what to change — a rule, a config key, a bug — and starts none until you say |
 | `/spry:memory-check` | Claude Code's memory of the project checked for stale facts: keep, update or delete each, applied only on your yes |
