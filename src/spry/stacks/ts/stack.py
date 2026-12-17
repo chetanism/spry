@@ -128,10 +128,11 @@ def ts_read_imports(project, path: str, budget: set) -> str:
 
 # vitest's summary: `Duration 87.32s (transform 9.1s, setup 0ms, import 430.2s, tests 4.5s, environment 1ms)` in
 # vitest 4, the phases summed across workers; `Duration 165.54s (tests 65%, transform 21%, import 14%)` in 5,
-# each a share of their sum. turbo puts `@pulse/cli:test:` in front, and replays a cached task's old log.
-TS_DURATION = re.compile(r"^\s*(?:([\w@./-]+):([\w:-]+?):\s+)?Duration\s+(\d+(?:\.\d+)?)(ms|s)\s+\(([^)]*)\)")
+# each a share of their sum; vitest 3 calls `import` `collect`. turbo puts `@pulse/cli:test:` in front, and
+# replays a cached task's old log; pnpm -r puts `packages/cli test:`.
+TS_DURATION = re.compile(r"^\s*(?:([\w@./-]+)(?::|\s)([\w:-]+?):\s+)?Duration\s+(\d+(?:\.\d+)?)(ms|s)\s+\(([^)]*)\)")
 TS_PHASE = re.compile(r"\b(\w+) (\d+(?:\.\d+)?)(ms|s|%)")
-TS_REPLAY = re.compile(r"^\s*([\w@./-]+:[\w:-]+?): cache hit, replaying logs\b")
+TS_REPLAY = re.compile(r"^\s*([\w@./-]+:[\w:-]+?): cache (hit, replaying logs|miss, executing)\b")
 
 
 def ts_load_split(text: str) -> dict:
@@ -143,8 +144,8 @@ def ts_load_split(text: str) -> dict:
     replayed, out = set(), {}
     for line in text.split("\n"):
         m = TS_REPLAY.match(line)
-        if m:
-            replayed.add(m.group(1))
+        if m:   # a task turbo runs again after a replay in the same output counts once more
+            (replayed.add if m.group(2).startswith("hit") else replayed.discard)(m.group(1))
             continue
         m = TS_DURATION.match(line)
         if not m or (m.group(1) and f"{m.group(1)}:{m.group(2)}" in replayed):
@@ -153,15 +154,16 @@ def ts_load_split(text: str) -> dict:
         phases = {name: float(n) / (1000 if unit == "ms" else 1) for name, n, unit in TS_PHASE.findall(m.group(5))}
         shares = "%" in m.group(5)
         total = sum(v for k, v in phases.items() if shares or k != "transform")
-        if not total or "tests" not in phases:
+        if not total or "tests" not in phases or not ("import" in phases or "collect" in phases):
             continue
-        load = phases.get("import", 0) + (phases.get("transform", 0) if shares else 0)
+        load = phases.get("import", phases.get("collect", 0)) + (phases.get("transform", 0) if shares else 0)
         was = out.get(m.group(1) or "", (0.0, 0.0))
         out[m.group(1) or ""] = (was[0] + wall * load / total, was[1] + wall * phases["tests"] / total)
     return out
 
 
 TS_ISOLATE_OFF = re.compile(r"\bisolate\s*:\s*false\b")
+TS_ISOLATE_FLAG = re.compile(r"(?:^|\s)--isolate(?:=true)?(?=\s|$)")
 TS_ISOLATE_NAMED = re.compile(r"\b(?:const|let|var)\s+(\w+)\s*=\s*\{[^{}]*\bisolate\s*:\s*false\b")
 
 
@@ -195,11 +197,18 @@ def ts_runner_warning(project, runner: dict) -> str:
     lacking `--isolate`: a cold control over several files would share their modules, and could read
     caught for state another file left missing, not for the change (CH-220)."""
     keys = ("command", "named", "coverage", "coverage_named")
-    bare = [k for k in keys if isinstance(runner.get(k), str) and "vitest" in runner[k] and "--isolate" not in runner[k]]
+    bare = [k for k in keys if isinstance(runner.get(k), str) and "vitest" in runner[k]
+            and not TS_ISOLATE_FLAG.search(runner[k])]
     if not bare:
         return ""
     named = sorted({c for k in bare for c in TS_CONFIG_FLAG.findall(runner[k])})
-    for here in sorted({os.path.join(project.root, d) for d in (ts_package_dirs(project) or {}).values()} | {project.root}):
+    # only the packages its `match` can reach: the folder each glob names before its first wildcard
+    globs = [g for g in runner.get("match") or [] if isinstance(g, str)]
+    heads = [re.split(r"[*?\[{]", g, 1)[0].rsplit("/", 1)[0] if "/" in re.split(r"[*?\[{]", g, 1)[0] else "" for g in globs]
+    folders = {d for d in (ts_package_dirs(project) or {}).values()} | {""}
+    folders = {d for d in folders if not heads or any(not h or d == h or d.startswith(h + "/") or h.startswith(d + "/" if d else "")
+                                                      for h in heads)}
+    for here in sorted(os.path.join(project.root, d) if d else project.root for d in folders):
         try:
             found = ([os.path.join(here, c) for c in named] if named else
                      [os.path.join(here, f) for f in sorted(os.listdir(native(here))) if TS_CONFIG.match(f)])
@@ -208,7 +217,8 @@ def ts_runner_warning(project, runner: dict) -> str:
         for path in found:
             off = ts_isolate_off(project, path) if os.path.isfile(native(path)) else ""
             if off:
-                return (f"{off} sets isolate: false, and its `{'`, `'.join(bare)}` lack `--isolate` — add it to each, "
+                return (f"{off} sets isolate: false, and its `{'`, `'.join(bare)}` {'lacks' if len(bare) == 1 else 'lack'} "
+                        "`--isolate` — add it to each, "
                         "so a cold control over several files never reads caught for state another left missing")
     return ""
 
