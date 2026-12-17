@@ -17,3 +17,5 @@ argument-hint: "[#issue] [milestone or epic ID] [the work]"
 - **From a GitHub issue** (`#<n>` in `$ARGUMENTS`): read it and its discussion first, and link the
   item to it — `planning.md` → *From a GitHub issue*.
 - **Is it really a task?** If a user would notice the result, offer `/spry:story` instead.
+- **Small bugs and tasks batched:** a task may absorb them — `absorbs: [B-7, T-9]` (`planning.md` →
+  *Bugs and tasks*). Ask before writing it; `spry check` refuses what it cannot mean.

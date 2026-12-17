@@ -18,6 +18,11 @@ A person decides three things, and the agent works through everything else witho
 - **Anything hard to undo** — a database migration, a public API or event shape, a new
   dependency, deleting data or files, or breaking a `Must not` rule.
 
+**An owner who is not here** is asked on the item's linked issue when it has `issues:` — `gh issue
+comment <n> --body "@<author> …"`, the author from `gh issue view <n> --json author`. An issue may be
+public: describe the case, copy no name, record or secret. The answer goes in `### Choices taken`,
+with who and the date. With no linked issue, ask the person here.
+
 Between them the checks stand in for a person watching: `spry.py gate` at close, every control
 the diff adds falsified, a test's name citing each criterion, and `merge-check` blocking what is
 missing. So open, build, test and close run as one piece of work.
@@ -31,15 +36,13 @@ missing. So open, build, test and close run as one piece of work.
 - **Its `owner` is who builds it**, set by `take` as the build starts: the person at this clone
   (their `team.members` name; solo, git's `user.name`). The planner is `planned_by`, who closes
   another's build `closed_by`. `merge-check` needs an owner; `/spry:work-report` counts by it.
-- **Built in steps:** a slice holds one or more steps — each one visible change, its own commit
-  and its own review. As much of a story as fits `slices.steps` goes in one slice, so the work
-  order, falsify, the full gate, CI and the merge are paid once. The tool, not this file, keeps
-  the agent to one step at a time (DESIGN.md §15).
+- **Built in steps:** each one visible change, its own commit and its own review. As much of a
+  story as fits `slices.steps` goes in one slice, so the work order, falsify, the full gate, CI and
+  the merge are paid once; the tool keeps the agent to one step at a time (DESIGN.md §15).
 - A work order from before steps (`### Plan`, no `### Steps`) is one step, committed by hand, read
   by one reviewer; one may have `### Covers`, `### Tests`, `### Follow-ups`. Each reads as written.
-- Lives as `SL-<n>-<slug>.md` in its parent's folder. States: `planned` → `open` → `closed`
-  (or `dropped`). `closed` is set in the pull request's last commit, so on the main branch it
-  means merged.
+- Lives as `SL-<n>-<slug>.md` in its parent's folder: `planned` → `open` → `closed` (or `dropped`);
+  `closed` is set in the pull request's last commit, so on the main branch it means merged.
 
 ## Split — `/spry:slice <story, task or bug>`
 
@@ -73,18 +76,16 @@ design review included. Then stop, as *Build* ends: the close starts in a fresh 
 The work order, reviewed and published, and nothing else — so the person can build it in a session
 of its own, with a smaller model if they like (`/spry:slice-build`), and close in another.
 
-No argument → read `spry.py backlog --section "in progress" --section ready --rows 4 --plain` — the
-rows to choose from, without the rest of the backlog or its links' paths. An *In progress* row that
-*needs a builder* is planned already: offer `/spry:slice-build` for it first. Then ask which to open,
-from the first four rows, none recommended: the order is the plan's and the dependencies', and what
-else bears on the choice (a design not settled, an outside team's date) is the person's. The one
+No argument → read `spry.py backlog --section "in progress" --section ready --rows 4 --plain`. An
+*In progress* row that *needs a builder* is planned already: offer `/spry:slice-build` for it first.
+Then ask which to open, from the first four rows, none recommended: the order is the owner's
+(`order:`), the plan's and the dependencies', and what else bears on it is the person's — the one
 exception to `chat.md`'s single `(recommended)`.
 
-0. **Claim it:** `spry.py claim SL-<n>` — before anything else, so nobody spends an hour on a work
-   order someone else is writing. It makes the branch `sl-<n>-<slug>` and switches to it; with
-   `mint: main` (or `claims.branch`) that branch is pushed with a claim commit, and is the claim.
-   Refused when someone holds it → offer the next ready row; a claim it calls stale is taken only on
-   the person's yes (`claim SL-<n> --take-stale`). Not opened after all → `spry.py release SL-<n>`.
+0. **Claim it:** `spry.py claim SL-<n>` — first, so nobody spends an hour on a work order someone
+   else is writing. It switches to `sl-<n>-<slug>`; under `mint: main` (or `claims.branch`) that
+   branch, pushed, is the claim. Refused when someone holds it → offer the next ready row; one it
+   calls stale is taken only on a yes (`--take-stale`). Not opened after all → `release SL-<n>`.
 1. **Read:** `spry.py brief SL-<n> --as <skill>` first (`<skill>` is the one running, `slice-plan`
    or `slice-open`) — one call for the slice, the criteria it covers, its parent and feature, what
    the conflict check starts from, and this procedure. Do not open those again. When it says the
@@ -139,8 +140,7 @@ exception to `chat.md`'s single `(recommended)`.
         unit test, is where a falsify control costs least;
      6. each name the plan would define, searched for in the code, and each step's tests against
         *Test kinds* — a re-implemented helper, or a test of one of those kinds, is a Should.
-   - It reports **Blocker** (hard to undo, and not asked), **Should** or **Nit**, each with the
-     line of the work order it rests on.
+   - It reports **Blocker** (hard to undo, not asked), **Should** or **Nit**, each with its line.
    - **Verify each finding** against the plan and the code; drop what does not hold. A Blocker that
      stands becomes an ask in step 5, before any code. An accepted Should changes the work order now.
    - Record it as the work order's last section, `### Design review`: `- <n> Blocker, <n> Should —
