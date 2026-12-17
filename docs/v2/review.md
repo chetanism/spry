@@ -2086,6 +2086,38 @@ assertions word for word).
 - **For the pilots:** nothing to set. pulse-v2 replaces its own equivalence check in its testing.md
   with the plugin's *Test review*.
 
+### 6, part one (0.134.0): claims and the daily index, as built
+
+Merged on 2026-12-17, #149. Release 6 ships in three parts: this one, then the backlog (`order:`,
+`absorbs:`, questions to the linked issue) as 0.135.0, then its falsify part once connect has about 15
+slices on 0.133.0 and `pace --compare` has been read on both pilots.
+
+| Entry | What |
+|---|---|
+| CH-210 | offered: under `mint: main`, or `claims.branch` with `mint: local`, `claim` pushes the slice's branch with one commit of its own (`branch:`, `planned_by:`, `owner:`, a `Claim:` trailer) under `--force-with-lease=refs/heads/<b>:`, so it lands only while the branch does not exist, and nothing is written to main. `release` deletes a branch that holds only claim commits and refuses one with work, or one it cannot read. A claim with no work order, idle past `claims.stale_after` (72 h), is marked stale in `backlog` and `serve`, never in BACKLOG.md; `claim --take-stale` takes it. `claim --migrate` moves old claims off main. Every reader of "held" counts a branch named for the slice |
+| CH-211 | offered: the templates run `spry index` and `issues --sync` once a day and on a manual run, on the main branch alone; `issues --sync` stays on push too. With `ci.index: daily` merge-finish leaves the tables to CI; unset (`merge`) or under `ci.mode: off` it refreshes them as before |
+
+- **Settled before building:** `claims.stale_after` 72 hours, so a slice outlasts a weekend; the
+  daily index under `ci.mode: full` as under light; `order:` a number an item, with `spry order` to
+  renumber (built in 0.135.0).
+- **Changed from the plan:**
+  - **Stale only before the work order.** Once a work order is published the builder pushes at
+    close, so an idle branch is not a dropped one; taking a build stays `take --force`.
+  - **`ci.index` defaults to `merge`,** and only the template writes `daily`: a project with no
+    daily job (connect today) keeps fresh tables after updating.
+  - **What counts as a claim commit:** the `Claim:` trailer and a change to the slice file alone.
+- **Checked:**
+  - the claim race between two clones on a bare remote;
+  - `check` over both pilots, read-only, against main's tool: the same result. In progress: connect 2,
+    pulse-v2 5, none stale; neither has an old claim on main, so `claim --migrate` does nothing today;
+  - the suite (697 tests), CI on Linux and Windows.
+- **Review at close:** 2 Blockers, 4 Shoulds, several Nits, all fixed with tests. The Blockers, both in
+  `release`: a failed fetch could let it delete a branch with work on it, and `release` right after
+  `claim` (slicing's "not opened after all") read the claim from the tree, deleted the branch and
+  failed.
+- **For the pilots:** pulse-v2 moves its index job from push to a daily schedule, keeping its bypass
+  push, then sets `ci.index: daily`. connect needs nothing until it adds a daily job.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:` were decided on 2026-12-07 (*Decided*). Open since
