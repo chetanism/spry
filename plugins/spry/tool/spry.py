@@ -2130,14 +2130,16 @@ class Project:
 
     def absorbed(self) -> dict:
         """CH-213: {absorbed item's ID: the live task whose `absorbs:` names it} — the first, in plan
-        order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs."""
+        order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs; a task
+        that is a draft, dropped, or under one absorbs nothing."""
         found = getattr(self, "_absorbed", None)
         if found is None:
             found = {}
             for item in self.items.values():
                 refs = item.fm.get("absorbs")
-                if item.type != "task" or item.state in ("dropped", "draft") or not isinstance(refs, list):
-                    continue
+                if item.type != "task" or not isinstance(refs, list) or \
+                        any(a.state in ("dropped", "draft") for a in [item] + item.ancestors()):
+                    continue   # a task that will not be built absorbs nothing: the items stand alone
                 for ref in refs:
                     kept = self.items.get(ref)
                     if kept is not None and kept is not item and kept.type in ("task", "bug"):
@@ -2811,6 +2813,9 @@ def blocked_cycles(project: Project) -> list:
     def edges(item):
         kind = project.child_level(item.type)
         out = [(c.id, None) for c in (project.counted(item, kind) if kind else []) if c.id in live]
+        task = project.absorber(item) if item.type in ("task", "bug") else None
+        if task is not None and task.id in live:
+            out.append((task.id, None))   # CH-213: done only when the task that absorbs it is
         for node in [item] + item.ancestors():
             refs = node.fm.get("blocked_by") if isinstance(node.fm.get("blocked_by"), list) else []
             out += [(r, node) for r in refs if r in live]
@@ -2896,6 +2901,9 @@ def absorbs_problems(project: Project, item: Item) -> list:
         elif project.counted(kept, "slice"):
             out.append((1, f"`absorbs` names {ref}, which has slices of its own — drop them, or take {ref} "
                            f"out of `absorbs`"))
+        elif isinstance(kept.fm.get("absorbs"), list) and kept.fm["absorbs"]:
+            out.append((1, f"`absorbs` names {ref}, which absorbs work itself — name what it absorbs here "
+                           f"instead, so one task holds it all"))
     return out
 
 
@@ -3083,7 +3091,8 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         elif any(a.state == "draft" for a in [item] + item.ancestors()):
             label = "needs planning"
         else:
-            labels = [where[n.id] for n in under(item) if n.id in where]
+            task = project.absorber(item) if item.type in ("task", "bug") else None
+            labels = [where[n.id] for n in under(task or item) if n.id in where]
             label = min(labels, key=rank.index) if labels else "built, not yet proven"
         who = owner_of(item)
         return f"{link(doc, item)} · {label}" + (f" ({who})" if who else "")
@@ -3095,7 +3104,8 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         """What waits on this slice, or on something it is part of."""
         out = []
         for node in [item] + [a for a in item.ancestors() if not project.done(a)]:
-            out += [w for w in waiters.get(node.id, []) if w not in out]
+            for ident in [node.id] + [ref for ref, task in project.absorbed().items() if task is node]:
+                out += [w for w in waiters.get(ident, []) if w not in out]
         return ", ".join(link(doc, w) for w in sorted(out, key=lambda w: natural_key(w.id))) or "—"
 
     def trail(item):
@@ -3168,6 +3178,7 @@ def finished(project: Project) -> list:
             if n.type in ("story", "task", "bug") and not gone(n) and project.done(n):
                 task = project.absorber(n) if n.type in ("task", "bug") else None
                 dates = [closed_on(s) for s in project.counted(task if task and not project.counted(n, "slice") else n, "slice")]
+                dates = dates if dates else [""]
                 out.append((n, max(dates) if all(dates) else ""))
     return sorted(out, key=lambda row: row[1], reverse=True)
 
@@ -5453,7 +5464,8 @@ def migrate_claims(project: Project) -> list:
         raise SystemExit("--migrate moves `mint: main`'s claims off the main branch; under `mint: local` there are none")
     tip, names = fetch_main(project, remote_url(project))
     plan = project.rel(project.plan_dir)
-    found = git(project.root, "grep", "-l", "-E", r"^branch: *[^<[:space:]]", tip, "--", f"./{plan}").stdout.split()
+    found = git(project.root, "-c", "grep.fullName=false", "grep", "-l", "-E", r"^branch: *[^<[:space:]]", tip, "--",
+                f"./{plan}").stdout.split()
     ids = sorted({m.group(1) for path in found if (m := re.match(r"([A-Z]+-\d+)", os.path.basename(path.split(":", 1)[-1])))},
                  key=natural_key)
     out = []
@@ -5499,9 +5511,12 @@ def renumbered(names: Names, ids: list, with_order: list) -> tuple:
             continue
         value = str((parse_front_matter(names.read(rel) or "")[0] or {}).get("order") or "")
         if value.isdigit() and int(value) > 0:
-            others.append((int(value), natural_key(ident), ident, rel))
+            others.append((int(value), ident, rel))
+    # Items that shared an order still share one, so the plan order still decides between them.
+    after = {old: len(named) + k for k, old in enumerate(sorted({o for o, _, _ in others}), 1)}
     files, rows = {}, []
-    for n, (ident, rel) in enumerate(named + [(i, r) for _, _, i, r in sorted(others)], 1):
+    for n, ident, rel in [(k, i, r) for k, (i, r) in enumerate(named, 1)] + \
+            [(after[o], i, r) for o, i, r in sorted(others, key=lambda row: (row[0], natural_key(row[1])))]:
         text = names.read(rel) or ""
         fm = parse_front_matter(text)[0] or {}
         if str(fm.get("order") or "") != str(n):
@@ -5525,7 +5540,8 @@ def order_items(project: Project, ids: list) -> list:
     plan = project.rel(project.plan_dir)
 
     def step(names: Names):
-        found = git(project.root, "grep", "-l", "-E", r"^order:", names.commit, "--", f"./{plan}").stdout.split()
+        found = git(project.root, "-c", "grep.fullName=false", "grep", "-l", "-E", r"^order:", names.commit, "--",
+                    f"./{plan}").stdout.split()
         with_order = [os.path.normpath(path.split(":", 1)[1]).replace(os.sep, "/") for path in found]
         files, rows = renumbered(names, ids, with_order)
         if not files:
@@ -5544,7 +5560,7 @@ def args_order(p):
 def cmd_order(project, args) -> int:
     if not args.items:
         rows = sorted((int(i.fm["order"]), natural_key(i.id), i) for i in project.items.values()
-                      if str(i.fm.get("order") or "").isdigit())
+                      if str(i.fm.get("order") or "").isdigit() and int(i.fm["order"]) > 0)
         for n, _, i in rows:
             print(f"{n}. {i.id} {i.title} — {project.progress(i)}")
         if not rows:
@@ -6255,7 +6271,8 @@ def item_stage(project: Project, item: Item) -> str:
         return "declined"
     if project.done(item):
         return "done"
-    slices = project.descendants(item, "slice")
+    task = project.absorber(item) if item.type in ("task", "bug") else None
+    slices = project.descendants(task or item, "slice")   # CH-213: an absorbed item is built by its task's slices
     if any((s.state in ("open", "closed") or held(project, s)) and not gone(s) for s in slices):
         return "in-progress"
     return "ready" if item.state == "ready" else "accepted"
@@ -14761,6 +14778,8 @@ def unblocked_by(project: Project, slice_id: str) -> list:
     if item is None:
         return []
     named = {slice_id} | ({item.parent.id} if item.parent and project.done(item.parent) else set())
+    if item.parent and project.done(item.parent):   # CH-213: what the parent absorbs is done with it
+        named |= {ref for ref, task in project.absorbed().items() if task is item.parent}
     out = []
     for other in project.items.values():
         refs = other.fm.get("blocked_by") if isinstance(other.fm.get("blocked_by"), list) else []

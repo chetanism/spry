@@ -1091,11 +1091,12 @@ Format:
 - **Why:** the backlog was in plan order alone, with no priority field (DESIGN.md §22, 2026-10-09),
   so both pilots kept a hand-made order outside spry — connect's `catch-up-sort.md`. This reverses
   §22 on that evidence.
-- **What the tool does:** `order: <n>` on any plan item, 1 first. The backlog sorts each table by the
+- **What the tool does:** `order: <n>` on any plan item, 1 first. Within each backlog table's own
+  grouping (*In progress* by stage; what can be sliced now before what waits), rows go by the
   nearest `order:` on the item or above it, then the rest in plan order. `spry.py order S-3 T-9 B-2`
-  gives those 1, 2, 3 and renumbers every other item that has an `order:` after them, keeping their
-  places — under `mint: main` one commit on the main branch, brought here; under `mint: local` in
-  this tree, to commit. `spry.py order` alone lists the order. `check` refuses an `order:` that is
+  gives those 1, 2, 3 and renumbers every other item that has an `order:` after them, in the same
+  order — items that shared a number still share one — under `mint: main` one commit on the main
+  branch, brought here; under `mint: local` in this tree, to commit. `spry.py order` alone lists the order. `check` refuses an `order:` that is
   not a positive whole number; `serve` shows it.
 - **Adapt:** nothing; with no `order:` the backlog is as before. A project with a hand-kept order
   may give its first items theirs with one `spry.py order …`; connect's `catch-up-sort.md` stays,
@@ -1110,9 +1111,10 @@ Format:
 - **What the tool does:** `absorbs: [B-7, T-9]` on a task. An absorbed item keeps its folder and
   parent, is done when the task is (so what waits on it is freed then, and the done page dates it by
   the task's last slice), and is listed in the backlog under the task, not as work of its own;
-  `serve` shows *Absorbed by*. `check` refuses `absorbs:` on anything but a task, naming anything
-  but a task or bug, an item absorbed twice, an absorbed item with slices of its own, and a circle.
-  A dropped task absorbs nothing.
+  `serve` shows *Absorbed by*; its issue moves as the task's slices do. `check` refuses `absorbs:` on
+  anything but a task, naming anything but a task or bug, an item absorbed twice, one with slices of
+  its own, one that absorbs work itself, and a task blocked by what it absorbs. A task that is a
+  draft, dropped, or under one absorbs nothing.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
 

@@ -558,6 +558,12 @@ class OrderLocal(Base):
             spry.cmd_order(project, argparse.Namespace(items=[]))
         self.assertTrue(out.getvalue().startswith("1. S-1 Title of S-1"), out.getvalue())
 
+    def test_items_that_shared_an_order_still_share_one(self):
+        t = self.tree(**{f"{S}/README.md".replace("/", "__"): story("S-1").replace("owner: A\n", "owner: A\norder: 2\n"),
+                         f"{F}/tasks/T-1-t/README.md".replace("/", "__"): item("T-1", extra="order: 2\n"),
+                         f"{F}/bugs/B-1-b/README.md".replace("/", "__"): item("B-1", check=False)})
+        self.assertEqual(sorted(spry.order_items(t.project(), ["B-1"])), [("B-1", 1), ("S-1", 2), ("T-1", 2)])
+
 
 class Shared(unittest.TestCase):
     """`mint: main` — two clones of one remote: IDs taken and slices claimed on the remote main branch."""

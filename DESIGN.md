@@ -149,11 +149,12 @@ spry/
   Filled by the conflict check (`Dependency`) and by `slice` (a slice that needs an earlier one).
 - `order: <n>` (CH-212), on any plan item, 1 first: the backlog's order, read from the item or the
   nearest above it. `spry order S-3 T-9` writes it — one commit on the main branch under `mint: main` —
-  renumbering the other ordered items after, in their places. `check` refuses anything but a positive
+  renumbering the other ordered items after, in the same order; ties stay ties. `check` refuses anything but a positive
   whole number.
 - `absorbs: [B-7, T-9]` (CH-213), on a task alone: small tasks and bugs its slices fix. An absorbed
   item keeps its folder and parent, has no slices of its own, and is done when the task is (§6).
-  `check` refuses one absorbed twice, one with slices, a circle, and anything but tasks and bugs.
+  `check` refuses one absorbed twice, one with slices, one that absorbs in turn, a task blocked by what
+  it absorbs, and anything but tasks and bugs. A task that is a draft, dropped or under one absorbs nothing.
 - A story shaped by `/spry:new` (CH-207) also carries `areas: [<page>]`, the convention pages of
   the module boundaries it is expected to touch, by file name, and `critical: [AC-n]`, the criteria
   whose break loses data, money or access, or breaks the core flow the idea names. `check` refuses
@@ -359,7 +360,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 - `spry/BACKLOG.md` holds a `<!-- spry:backlog -->` block: slices in progress (open, or a branch
   named `sl-<n>-…` exists), each with its *Stage* and who holds it (§27), those that *need a builder* first; one table of planned *Slices* — ready to build first, then blocked, each
   with a *Blocked by* column — items that need slicing (no slice, or criteria no slice covers; those
-  that wait last, with *Blocked by*), and what needs planning (drafts, items with no children, save a feature holding a live task or bug). **Ordered by `order:`, then the plan:** the nearest `order:` on an item or above it comes first (CH-212, reversing
+  that wait last, with *Blocked by*), and what needs planning (drafts, items with no children, save a feature holding a live task or bug). **Ordered by `order:`, then the plan,** within each table's grouping (stage; what can be sliced now first): the nearest `order:` on an item or above it comes first (CH-212, reversing
   the earlier "no priority field" on the evidence that both pilots kept an order outside spry); the rest by top-level
   item, inside one bugs, tasks, then stories, in tree order; slices by ID. An item a task absorbs (CH-213) is listed under the task. Every row has a *Part of* column: everything above it, top level
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
