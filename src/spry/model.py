@@ -523,6 +523,8 @@ class Project:
             acs = [a for a, v in item.acs.items() if not v["dropped"]]
             result = bool(slices) and all(self.done(s) for s in slices) and bool(acs) \
                 and all(self.proof(item, a)[0] for a in acs)
+        elif item.type in ("task", "bug") and self.absorber(item) is not None:
+            result = self.done(self.absorber(item))   # CH-213: done when the task that absorbs it is
         elif item.type in ("task", "bug"):
             slices = self.counted(item, "slice")
             result = bool(slices) and all(self.done(s) for s in slices)
@@ -532,6 +534,33 @@ class Project:
             result = bool(kids) and all(self.done(k) for k in kids)
         self._memo[item.id] = result
         return result
+
+    def absorbed(self) -> dict:
+        """CH-213: {absorbed item's ID: the live task whose `absorbs:` names it} — the first, in plan
+        order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs."""
+        found = getattr(self, "_absorbed", None)
+        if found is None:
+            found = {}
+            for item in self.items.values():
+                refs = item.fm.get("absorbs")
+                if item.type != "task" or item.state in ("dropped", "draft") or not isinstance(refs, list):
+                    continue
+                for ref in refs:
+                    kept = self.items.get(ref)
+                    if kept is not None and kept is not item and kept.type in ("task", "bug"):
+                        found.setdefault(ref, item)
+            self._absorbed = found
+        return found
+
+    def absorber(self, item: Item):
+        """The task that absorbs this item, or None (`absorbed`); never one it absorbs in turn."""
+        task = self.absorbed().get(item.id)
+        seen = {item.id}
+        node = task
+        while node is not None and node.id not in seen:   # a cycle absorbs nothing: `check` names it
+            seen.add(node.id)
+            node = self.absorbed().get(node.id)
+        return None if node is not None else task
 
     def child_level(self, kind: str):
         if kind in self.levels and self.levels.index(kind) + 1 < len(self.levels):
@@ -610,6 +639,9 @@ class Project:
                     f"{proven} of {len(acs)} criteria proven{bug_note}")
         kind = self.child_level(item.type)
         kids = self.counted(item, kind) if kind else []
+        task = self.absorber(item) if item.type in ("task", "bug") else None
+        if task is not None and not kids:
+            return f"{'done' if self.done(item) else 'not done'} · absorbed by {task.id}{bug_note}"
         if not kids:
             return f"no {PLURAL[kind]} yet{self.work_note(item)}{bug_note}"
         if item.type in ("task", "bug") and self.done(item):

@@ -1,6 +1,6 @@
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
 COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
-                 "statusline", "hooks", "index", "related", "link", "claim", "release", "next",
+                 "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "patch", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "run", "step", "gate", "pace", "memory-check",

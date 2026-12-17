@@ -1408,6 +1408,89 @@ def migrate_claims(project: Project) -> list:
     return out
 
 
+# ---------------------------------------------------------------- order (CH-212)
+
+def renumbered(names: Names, ids: list, with_order: list) -> tuple:
+    """({path: text} of what changes, [(ID, order)]): the items named take 1, 2, 3…; every other item
+    that has an `order:` keeps its place among them, renumbered after. `with_order` lists the files
+    that have one."""
+    located = names.located()
+    by_path = {doc: ident for ident, rows in located.items() for _, doc, _ in rows}
+    named = []
+    for ident in ids:
+        rows = located.get(ident, [])
+        if len(rows) != 1:
+            raise SystemExit(f"no item {ident} in the plan" if not rows else
+                             f"{ident} is {' and '.join(r[1] for r in rows)} — `check` names the one to rename; fix that first")
+        named.append((ident, rows[0][1]))
+    others = []
+    for rel in with_order:
+        ident = by_path.get(rel)
+        if ident is None or ident in ids:
+            continue
+        value = str((parse_front_matter(names.read(rel) or "")[0] or {}).get("order") or "")
+        if value.isdigit() and int(value) > 0:
+            others.append((int(value), natural_key(ident), ident, rel))
+    files, rows = {}, []
+    for n, (ident, rel) in enumerate(named + [(i, r) for _, _, i, r in sorted(others)], 1):
+        text = names.read(rel) or ""
+        fm = parse_front_matter(text)[0] or {}
+        if str(fm.get("order") or "") != str(n):
+            files[rel] = set_fields(text, {"order": n})
+        rows.append((ident, n))
+    return files, rows
+
+
+def order_items(project: Project, ids: list) -> list:
+    """`spry order S-3 T-9 B-2`: those first, in that order, written as one commit on the main branch
+    under `mint: main` (then brought here), in this tree under `mint: local`. Returns [(ID, order)]."""
+    if len(set(ids)) != len(ids):
+        raise SystemExit("an item is named twice — each takes one place")
+    if mint_mode(project) == "local":
+        names = Names(project)
+        with_order = [project.rel(i.doc) for i in project.items.values() if "order" in i.fm]
+        files, rows = renumbered(names, ids, with_order)
+        for rel, text in files.items():
+            write(os.path.join(project.root, rel), text)
+        return rows
+    plan = project.rel(project.plan_dir)
+
+    def step(names: Names):
+        found = git(project.root, "grep", "-l", "-E", r"^order:", names.commit, "--", f"./{plan}").stdout.split()
+        with_order = [os.path.normpath(path.split(":", 1)[1]).replace(os.sep, "/") for path in found]
+        files, rows = renumbered(names, ids, with_order)
+        if not files:
+            raise SystemExit("already in that order — nothing written")
+        return rows, f"docs(plan): order {', '.join(ids)}", files
+
+    rows, commit, _ = on_main(project, step, can_bring_in(project))
+    bring_in(project, commit, f"the order of {', '.join(ids)}")
+    return rows
+
+
+def args_order(p):
+    p.add_argument("items", nargs="*", help="plan items, first first; none lists the order")
+
+
+def cmd_order(project, args) -> int:
+    if not args.items:
+        rows = sorted((int(i.fm["order"]), natural_key(i.id), i) for i in project.items.values()
+                      if str(i.fm.get("order") or "").isdigit())
+        for n, _, i in rows:
+            print(f"{n}. {i.id} {i.title} — {project.progress(i)}")
+        if not rows:
+            print("no item has an `order:` — the backlog is in plan order")
+        return 0
+    for ident, n in order_items(project, args.items):
+        print(f"{n}. {ident}")
+    print("written" + ("; commit it" if mint_mode(project) == "local" else f" on {main_branch(project)} and brought here"))
+    return 0
+
+
+command("order", "put plan items first in the backlog, in the order named; the rest keep theirs",
+        args_order, cmd_order)
+
+
 # ---------------------------------------------------------------- pr-body
 
 PR_BODY_MAX = 60_000    # bytes; past this nobody reads the rows, and GitHub refused a body of 633 KB (it kept one of 119 KB)
