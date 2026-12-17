@@ -1363,7 +1363,8 @@ of every session. Line counts after release 8 are estimates.
 | 5c | **Written once** | `knowledge/patterns/`, its offer a line of its own in the merge ask; the lean work order with tests shaped at the plan, `### Covers` and `### Follow-ups` gone from new slices; the test-file ceiling; `init`'s shared-code line, its migration writing one a package; conventions and patterns loaded by `applies_to`, after a migration that checks each glob matches the files it means; the size cap counting code only, with an *Adapt* line telling each project what to set in place of its raised cap (connect 2,500, pulse-v2 1,500), and pace's light/full split dated | document lines per 100 code lines; test lines per source line; patterns cited; knowledge lines a brief reads |
 | 5q | **Quick: shape** | `/spry:new "<idea>"`: one interview (`interview.md`'s protocol) that compresses `init`, `milestone`, `feature` and `story` for a new app — the idea, `v1` as done-when, features with rules, stories with criteria and `needs:`, `areas:` and `critical:` front-matter, conventions with `applies_to`, out of scope; one conflict check and one `/spry:review` of the whole spec; one approval taking every story `ready`; the tool vendored and the stack's checks set up as `init` does, with `init`'s skipped questions listed after. No `preset` key: the result is a full spry project, built with the normal slice skills. `check` validates the three new keys. One entry, offered | time from idea to an approved spec; asks in the interview; spec-review findings; stories reshaped when sliced |
 | M | **Against plain Claude Code** — a measure, not a release | about 10 pulse-v2 tickets built twice in a clone pinned to one version, plan mode plus one review and spry, gotchas written first (§2); once, after 5c | cost, time, gotchas missed, defects a blind judge finds, per arm |
-| 6 | **Claims and backlog** | the remote branch as the claim (from the spike), with its going stale and open items off the claimed state, migrated — not declinable under `mint: main`; daily index, saying what happens under `ci.mode: full` or with `ci.mode` declined, and keeping pulse-v2's index push path or naming its replacement; `order:`, taken from connect's `catch-up-sort.md`, which stays; `absorbs:`; questions routed to the linked issue; the branch claim as an option under `mint: local`; the falsify lexer removed where coverage exists, and a stack naming a native mutation tool | bookkeeping commits per PR; claim races (none); stale claims taken; active time per 100 lines on tasks and bugs; falsify hours |
+| 6 | **Claims and backlog** — shipped as 0.134.0 and 0.135.0 | the remote branch as the claim (from the spike), with its going stale and open items off the claimed state, migrated — not declinable under `mint: main`; daily index, saying what happens under `ci.mode: full` or with `ci.mode` declined, and keeping pulse-v2's index push path or naming its replacement; `order:`, taken from connect's `catch-up-sort.md`, which stays; `absorbs:`; questions routed to the linked issue; the branch claim as an option under `mint: local` | bookkeeping commits per PR; claim races (none); stale claims taken; active time per 100 lines on tasks and bugs |
+| 6f | **Falsify by the stack** — split from 6 on 2026-12-17; its own release, built once connect has about 15 slices on 0.133.0 and `pace --compare` has been read on both pilots (connect from 47cd51e25, pulse-v2 from f6628bc93); other proposals may ship before it | the falsify lexer removed where coverage exists, and a stack naming a native mutation tool | falsify hours |
 | 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
 | 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays and `proc --file` for readers outside spry — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
@@ -2088,9 +2089,9 @@ assertions word for word).
 
 ### 6, part one (0.134.0): claims and the daily index, as built
 
-Merged on 2026-12-17, #149. Release 6 ships in three parts: this one, then the backlog (`order:`,
-`absorbs:`, questions to the linked issue) as 0.135.0, then its falsify part once connect has about 15
-slices on 0.133.0 and `pace --compare` has been read on both pilots.
+Merged on 2026-12-17, #149. Release 6 shipped in two parts: this one, then the backlog (`order:`,
+`absorbs:`, questions to the linked issue) as 0.135.0. Its falsify part is now a release of its own,
+6f.
 
 | Entry | What |
 |---|---|
@@ -2120,8 +2121,9 @@ slices on 0.133.0 and `pace --compare` has been read on both pilots.
 
 ### 6, part two (0.135.0): the backlog, as built
 
-Merged on 2026-12-17, #151. 6's falsify part ships last, once connect has about 15 slices on 0.133.0
-and `pace --compare` has been read on both pilots.
+Merged on 2026-12-17, #151. This completes release 6. Its falsify part is release 6f in the table,
+built once connect has about 15 slices on 0.133.0 and `pace --compare` has been read on both pilots;
+other proposals may ship before it.
 
 | Entry | What |
 |---|---|
