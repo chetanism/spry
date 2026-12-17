@@ -101,7 +101,14 @@ def hook_session(project: Project, payload: dict) -> dict | None:
         lines.append(f"The person set their tone to {read(tone).strip()} (spry/process/chat.md *Audience*).")
     on = hooks_on(project.config)
     lines.append("spry hooks on: " + ", ".join(on) + " (`hooks` in the config; SPRY_HOOKS=off turns them off).")
-    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
+    out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
+    try:   # once a day a person, as a line to them, not the model (CH-218)
+        offer = daily_offer(Project(project.root)) if payload.get("source") in (None, "startup") else None
+    except Exception:  # noqa: BLE001 — a hook never stands between the person and their session
+        offer = None
+    if offer:
+        out["systemMessage"] = offer
+    return out
 
 
 def branch_slices(names: "Names", branch: str) -> list:

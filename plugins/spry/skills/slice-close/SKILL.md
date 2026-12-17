@@ -12,5 +12,5 @@ argument-hint: "[slice ID]"
    `!` → stop and do what it says.
 3. **Follow the procedure it printed** — `slicing.md` → *Close* — every step, in order. It is the
    only copy of the rules: nothing here repeats them.
-4. **Never merge** here — only `/spry:merge` merges; on the review's answer *a*, the close ends by
-   running it.
+4. **Never merge** here — only `/spry:merge` merges; on the review's answer *a* (or *a* taken under
+   `merge.ask: "full"`, which *Close* step 5 allows), the close ends by running it.

@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.136.0"
+VERSION = "0.137.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -210,6 +210,8 @@ CONFIG = [
     ("ci", "object", None, "what CI runs"),
     ("ci.mode", "text", "full", "light: check alone, the tests in the local gate · off: no workflow · full: the tests in CI too"),
     ("ci.index", "text", "merge", "who refreshes the progress tables: daily (CI, once a day; the template's) or merge (merge-finish, after each merge); off always merges"),
+    ("merge", "object", None, "how a slice's pull request merges"),
+    ("merge.ask", "text", "always", "always: every merge is asked · full: a light slice whose close review found nothing for a person merges without the ask"),
     ("gate", "object", None, "the gate"),
     ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),
     ("stack", "object", None, "the local services the tests need"),
@@ -285,7 +287,7 @@ CONFIG = [
 ]
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
-CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge")}
+CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
@@ -5984,9 +5986,14 @@ def args_status(p):
     p.add_argument("id", nargs="?", help="only this item's branch")
     p.add_argument("--level", help="stop at this level, e.g. feature")
     p.add_argument("--all", action="store_true", help="every level, however long")
+    p.add_argument("--daily", action="store_true", help="since your last list: what merged, asked or not, every choice "
+                   "taken alone, any `!` after an unasked merge, and the PRs waiting for a yes")
 
 
 def cmd_status(project, args) -> int:
+    if args.daily:
+        print(daily_list(project), end="")
+        return 0
     if not args.id:
         print(upkeep_line(project) + "\n")
         patched = patch_status(project)
@@ -14420,7 +14427,7 @@ def criteria_and_code(project: Project, item: Item, base: str) -> list:
                       f"after reading it, they add `criteria_approved_by: <name>` to {item.id}")]
 
 
-def merge_message(project: Project, slice_id: str, ci_local: str | None = None) -> str:
+def merge_message(project: Project, slice_id: str, ci_local: str | None = None, unasked: bool = False) -> str:
     """Subject, blank line, body: the slice summary, then the trailers. For `gh pr merge --squash`.
     `ci_local`: why CI never ran — the trailer says the gate stood in for it, at which commit. Under
     `ci.mode` light or off the gate is the proof, and the trailer says so without a reason."""
@@ -14440,6 +14447,8 @@ def merge_message(project: Project, slice_id: str, ci_local: str | None = None) 
         head = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip() or "?"
         trailers.append(f"CI: did not run ({' '.join(ci_local.split())}); gate green locally at {head}" if ci_local
                         else f"CI: ci.mode {mode}; gate green locally at {head}")
+    if unasked:   # the tool decided the slice was covered by `merge.ask: full`, so it knows (CH-217)
+        trailers.append(MERGED_BY)
     steps = [f"{s['n']}. {s['title']}" for s in slice_steps(item.text) if s["n"]]
     steps = ["Steps:"] + steps if len(steps) > 1 else []
     return (f"{item.id} {item.title}{pr}\n\n" + ("\n".join(summary) + "\n\n" if summary else "") +
@@ -14698,6 +14707,16 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
     if blocks:
         say(f"{len(blocks)} thing{'s block' if len(blocks) != 1 else ' blocks'} the merge")
         return 1
+    if merge_ask(project) == "full" and on_branch:
+        why = coverage(project, item, base, "HEAD", lines, view)
+        ready_save(project, pr, item, lines, not why)
+        if not why:
+            say("✓ covered by merge.ask full — no ask")
+            say(f"then: spry.py merge-finish {pr} --unasked")
+            return 0
+        say(f"merge.ask full does not cover it: {'; '.join(why)} — ask as always")
+    elif on_branch:
+        ready_save(project, pr, item, lines, False)
     accept = [t for level, t in lines if level == "warn"]
     choices = choices_listed(item.text) or []
     if choices:  # the third decision the person owns: what the agent chose alone, shown so it can be vetoed
@@ -14839,7 +14858,7 @@ def unblocked_by(project: Project, slice_id: str) -> list:
     return out
 
 
-def merge_finish(project: Project, given: str | None, ci_local: str | None, say=print) -> int:
+def merge_finish(project: Project, given: str | None, ci_local: str | None, say=print, unasked: bool = False) -> int:
     """merging.md → Merge, steps 7–8, on the person's yes: squash with the slice's commit, bring this tree
     to the main branch, wait for CI there when the main branch moved under the PR, the progress tables,
     the request issues, and what is unblocked. Refuses what `merge-ready` would."""
@@ -14848,7 +14867,7 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
         return 1
     item, pr = merge_slice_pr(project, given)
     main = main_branch(project)
-    view = gh_json(project, "pr", "view", pr, "--json", "state,isDraft,headRefName,headRefOid")
+    view = gh_json(project, "pr", "view", pr, "--json", "state,isDraft,headRefName,headRefOid,reviewDecision,author")
     if not isinstance(view, dict) or view.get("state") != "OPEN":
         say(f"✗ PR #{pr} is not open" if isinstance(view, dict) else f"✗ gh could not read PR #{pr}")
         return 1
@@ -14881,7 +14900,12 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
     if blocks:
         say("\n".join("✗ merge-check: " + t for t in blocks))
         return 1
-    message = merge_message(project, item.id, ci_local)
+    if unasked:   # nobody was asked: coverage again, here, on what is about to merge
+        why = coverage(project, item, f"{REMOTE}/{main}", "HEAD", checked + ([("warn", "CI did not run")] if ci_local else []), view)
+        if why:
+            say(f"✗ merge.ask full no longer covers it: {'; '.join(why)} — ask the person, then `merge-finish {pr}`")
+            return 1
+    message = merge_message(project, item.id, ci_local, unasked)
     subject, _, body = message.partition("\n\n")
     done = gh_run(project, "pr", "merge", pr, "--squash", "--subject", subject.strip(), "--body", body.strip(),
                   "--match-head-commit", head)
@@ -14889,6 +14913,16 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
         say(f"✗ gh pr merge failed: {last_line(done)} — nothing merged")
         return 1
     say(f"✓ merged PR #{pr} — {subject.strip()}")
+    waiting = daily_read(project, "waiting.json", {})
+    if waiting.pop(pr, None) is not None:
+        daily_write(project, "waiting.json", waiting)
+    if unasked:   # every `!` or `✗` from here on is kept, and stops the next unasked merge until a person sees it
+        after, plain_say = [], say
+
+        def say(text, _say=plain_say):
+            if text.startswith(("!", "✗")):
+                after.append(text)
+            _say(text)
     claim_touch(project)
     git(project.root, "push", "-q", REMOTE, "--delete", branch)  # gone already when GitHub deletes head branches
 
@@ -14939,7 +14973,208 @@ def merge_finish(project: Project, given: str | None, ci_local: str | None, say=
     for level, text in checked:
         if level == "warn":
             say("[Test] " + text)
+    if unasked:
+        kept = daily_read(project, "unasked.json", [])
+        kept.append({"pr": pr, "slice": item.id, "at": time.strftime("%Y-%m-%d %H:%M"), "lines": after, "seen": not after})
+        daily_write(project, "unasked.json", kept[-200:])
     return code
+
+
+# ---------------------------------------------------------------- merge.ask full (CH-217) and the daily list (CH-218)
+
+MERGED_BY = "Merged-by: merge.ask full"
+# The close summary's line saying what the reviewer recommended and how it read the choices taken alone:
+# `- Recommended a · choices taken: all easy to undo` (or `none`). Written by the close, from the report.
+RECOMMENDED = re.compile(r"^[-*]\s+Recommended\s+(\w)\b(?:.*?\bchoices\s+taken:\s*(all easy to undo|none)\b)?", re.I)
+
+
+def merge_ask(project: Project) -> str:
+    value = (project.config.get("merge") or {}).get("ask")
+    return value if value in ("always", "full") else default("merge.ask")
+
+
+def review_recommended(text: str) -> tuple:
+    """(the letter the close reviewer recommended, whether it read every choice as easy to undo) — from
+    the `Recommended` line under `### Review`; (None, False) when there is none."""
+    for _i, line in section_lines(text, "Review") or []:
+        m = RECOMMENDED.match(line.strip())
+        if m:
+            return m.group(1).lower(), bool(m.group(2))
+    return None, False
+
+
+def daily_home(project: Project) -> str:
+    return os.path.join(pace_home(project), "daily")
+
+
+def daily_read(project: Project, name: str, empty):
+    try:
+        found = json.loads(read(os.path.join(daily_home(project), name)))
+        return found if isinstance(found, type(empty)) else empty
+    except (OSError, ValueError):
+        return empty
+
+
+def daily_write(project: Project, name: str, data) -> None:
+    os.makedirs(native(daily_home(project)), exist_ok=True)
+    write(os.path.join(daily_home(project), name), json.dumps(data, indent=1) + "\n")
+
+
+def unasked_unseen(project: Project) -> list:
+    """Unasked merges after which `merge-finish` printed a `!` or `✗` that no person has seen yet."""
+    return [u for u in daily_read(project, "unasked.json", []) if isinstance(u, dict) and u.get("lines") and not u.get("seen")]
+
+
+def coverage(project: Project, item: Item, base: str, head: str = "HEAD", lines: list | None = None,
+             view: dict | None = None) -> list:
+    """Why `merge.ask: full` does not cover this slice — [] when it does, so it merges without the ask
+    (CH-217). Every condition is the tool's to read; none is the agent's judgement: light by `light()`,
+    no file deleted or renamed, a close review with no Blocker and nothing turned down or left standing,
+    whose reviewer recommended *a* and read every choice taken alone as easy to undo, no `!` before the
+    ask, the main branch with no code since the branch left it, and no earlier unasked merge's `!`
+    unseen. `spry run` never merges, so never here."""
+    if merge_ask(project) != "full":
+        return ["`merge.ask` is `always`"]
+    if os.environ.get(RUN_ENV):
+        return [RUN_NO_MERGE]
+    why = []
+    fits = light(project, item, base, head)
+    if fits is None:
+        why.append("the slice is not at `rigor: 0`")
+    elif not fits[0]:
+        why.append(f"not light: {fits[1]}")
+    fork = git(project.root, "merge-base", base, head).stdout.strip()
+    if not fork:
+        return why + [f"{base} and {head} share no commit"]
+    gone_files = [row.split("\t", 1)[-1] for row in git(project.root, "diff", "--name-status", "--no-renames", "--relative",
+                                                         f"{fork}..{head}").stdout.split("\n") if row.startswith("D")]
+    if gone_files:
+        why.append(f"it deletes or renames `{gone_files[0]}`" + (f" and {len(gone_files) - 1} more" if len(gone_files) > 1 else ""))
+    found = close_review(item.text)
+    if found is None:
+        why.append("no close review recorded under `### Review`")
+    else:
+        if found["blockers"]:
+            why.append(f"the close review found {found['blockers']} Blocker")
+        if review_rejected(found):
+            why.append(f"{review_rejected(found)} finding{'s' if review_rejected(found) != 1 else ''} not fixed")
+    letter, choices_read = review_recommended(item.text)
+    if letter != "a":
+        why.append("the close reviewer did not recommend *a*" if letter else "no `Recommended` line under `### Review`")
+    elif not choices_read:
+        why.append("the close reviewer did not read every choice taken alone as easy to undo")
+    warned = [t for level, t in (lines or []) if level in ("warn", "block")]
+    if warned:
+        why.append(f"{len(warned)} `!` for the person: {warned[0]}")
+    if view is not None and members(project) and approval_line(project, view)[0] != "ok":
+        why.append("no approval")
+    moved = git(project.root, "diff", "--relative", "--name-only", "--no-renames", fork, base, "--", ".")
+    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+    code = [p for p in moved.stdout.split("\n") if p and not any(g.match(p) for g in docs)]
+    if moved.returncode != 0 or code:
+        why.append(f"{base} gained code since the branch left it — rebase and gate first")
+    unseen = unasked_unseen(project)
+    if unseen:
+        why.append(f"an unasked merge (PR #{unseen[0].get('pr')}) printed a `!` nobody has seen — `spry.py status --daily`")
+    return why
+
+
+def ready_save(project: Project, pr: str, item: Item, lines: list, covered: bool) -> None:
+    """What `merge-ready` found for a PR waiting on a yes, for the daily list: its `!` lines."""
+    waiting = daily_read(project, "waiting.json", {})
+    if covered:
+        waiting.pop(pr, None)
+    else:
+        waiting[pr] = {"slice": item.id, "title": item.title, "at": time.strftime("%Y-%m-%d %H:%M"),
+                       "warns": [t for level, t in lines if level == "warn"]}
+    daily_write(project, "waiting.json", waiting)
+
+
+def merged_since(project: Project, since: float) -> list:
+    """[(slice ID, subject, unasked)] of squash commits on the main branch since a moment, newest first."""
+    main = main_branch(project)
+    ref = f"{REMOTE}/{main}" if git(project.root, "rev-parse", "--verify", "--quiet", f"{REMOTE}/{main}^{{commit}}").returncode == 0 else main
+    done = git(project.root, "log", ref, f"--since=@{int(since)}", "--grep=^Slice:", "--format=%x1e%s%n%B", "--", ".")
+    out = []
+    for chunk in done.stdout.split("\x1e") if done.returncode == 0 else []:
+        named = re.search(r"^Slice:\s*(\S+)\s*$", chunk, re.M)
+        if named:
+            out.append((named.group(1), chunk.split("\n", 1)[0].strip(), MERGED_BY in chunk))
+    return out
+
+
+def daily_mark_name(project: Project) -> str:
+    return "seen-" + (slugify(whoami(project) or "you") or "you") + ".json"
+
+
+def daily_counts(project: Project) -> tuple:
+    """(merged, choices taken, PRs waiting, unseen `!` after unasked merges) since this person's last list."""
+    since = float(daily_read(project, daily_mark_name(project), {}).get("at") or time.time() - 86400)
+    merged = merged_since(project, since)
+    choices = sum(len(choices_listed(project.items[i].text) or []) for i, _, _ in merged if i in project.items)
+    landed = {i for i, _, _ in merged_since(project, time.time() - 60 * 86400)}
+    waiting = {pr: w for pr, w in daily_read(project, "waiting.json", {}).items() if w.get("slice") not in landed}
+    return merged, choices, waiting, unasked_unseen(project), since
+
+
+def daily_list(project: Project, move: bool = True) -> str:
+    """`status --daily` (CH-218): since this person's last list, what merged — asked or covered by
+    `merge.ask: full` —, every choice taken alone, any `!` after an unasked merge first, and the PRs
+    waiting for a yes with their `!` lines. It stores no yes: each merge is still `/spry:merge <n>`."""
+    merged, _, waiting, unseen, since = daily_counts(project)
+    rows = [f"# Since {time.strftime('%Y-%m-%d %H:%M', time.localtime(since))}", ""]
+    if unseen:
+        rows += ["## Seen after an unasked merge — read first", ""]
+        for u in unseen:
+            rows += [f"- PR #{u.get('pr')} {u.get('slice')}:"] + [f"  - {line}" for line in u["lines"]]
+        rows += ["", "Unasked merges stop until a person has seen these; this list marks them seen.", ""]
+    rows += ["## Merged", ""]
+    rows += [f"- {subject} — " + ("merged without the ask (`merge.ask: full`)" if unasked else "asked")
+             for _i, subject, unasked in merged] or ["- nothing"]
+    rows += ["", "## Choices taken alone, for a veto", ""]
+    listed = []
+    for ident, _subject, _u in merged:
+        item = project.items.get(ident)
+        for choice in (choices_listed(item.text) or []) if item else []:
+            listed.append(f"- {ident}: {choice}")
+    rows += listed or ["- none"]
+    if listed:
+        rows += ["", "A veto is a bug under the slice's story (a task or bug: under its parent), titled `Veto: …`, "
+                     "`related: [SL-n]`."]
+    rows += ["", "## Waiting for a yes — each merges with `/spry:merge <n>`", ""]
+    for pr, w in sorted(waiting.items(), key=lambda kv: kv[0]):
+        rows.append(f"- PR #{pr} {w.get('slice')} {w.get('title', '')} (merge-ready {w.get('at')})")
+        rows += [f"  - ! {t}" for t in w.get("warns") or []]
+    if not waiting:
+        rows.append("- none")
+    if move:
+        daily_write(project, daily_mark_name(project), {"at": time.time()})
+        if unseen:
+            kept = daily_read(project, "unasked.json", [])
+            for u in kept:
+                if isinstance(u, dict):
+                    u["seen"] = True
+            daily_write(project, "unasked.json", kept)
+    return "\n".join(rows) + "\n"
+
+
+def daily_offer(project: Project) -> str | None:
+    """The session-start line, once a day a person: the list's counts. None under `spry run`, on a day it
+    was offered already, and when there is nothing to list."""
+    if os.environ.get(RUN_ENV):
+        return None
+    name = "offered-" + daily_mark_name(project)[len("seen-"):]
+    today = time.strftime("%Y-%m-%d")
+    if daily_read(project, name, {}).get("on") == today:
+        return None
+    merged, choices, waiting, unseen, _since = daily_counts(project)
+    if not (merged or waiting or unseen):
+        return None
+    daily_write(project, name, {"on": today})
+    return (f"daily list: {len(merged)} merged, {choices} choice{'s' if choices != 1 else ''} taken, "
+            f"{len(waiting)} PR{'s' if len(waiting) != 1 else ''} waiting"
+            + (f", {len(unseen)} unasked merge{'s' if len(unseen) != 1 else ''} with a `!` to read" if unseen else "")
+            + " — `python3 spry/tool/spry.py status --daily`")
 
 
 # ---------------------------------------------------------------- commands
@@ -14999,10 +15234,12 @@ command("merge-ready", "merging.md steps 1–5: checks, merge-check, PR body, ap
 def args_merge_finish(p):
     p.add_argument("target", nargs="?", help="PR number or slice ID (default: the current branch's slice)")
     p.add_argument("--ci-local", metavar="REASON", help="CI never ran, for this reason; merge-ready's gate stood in")
+    p.add_argument("--unasked", action="store_true", help="nobody was asked: merge-ready said `merge.ask full` covers "
+                   "it; checked again here, and refused when it no longer does")
 
 
 def cmd_merge_finish(project, args) -> int:
-    return merge_finish(project, args.target, args.ci_local)
+    return merge_finish(project, args.target, args.ci_local, unasked=args.unasked)
 
 
 command("merge-finish", "on the person's yes: squash, the main branch, CI there, tables, issues, unblocked",
@@ -20738,7 +20975,14 @@ def hook_session(project: Project, payload: dict) -> dict | None:
         lines.append(f"The person set their tone to {read(tone).strip()} (spry/process/chat.md *Audience*).")
     on = hooks_on(project.config)
     lines.append("spry hooks on: " + ", ".join(on) + " (`hooks` in the config; SPRY_HOOKS=off turns them off).")
-    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
+    out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
+    try:   # once a day a person, as a line to them, not the model (CH-218)
+        offer = daily_offer(Project(project.root)) if payload.get("source") in (None, "startup") else None
+    except Exception:  # noqa: BLE001 — a hook never stands between the person and their session
+        offer = None
+    if offer:
+        out["systemMessage"] = offer
+    return out
 
 
 def branch_slices(names: "Names", branch: str) -> list:

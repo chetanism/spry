@@ -21,7 +21,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
   machine (up to 30 minutes; `--wait <min>`) and reports once — never `gh pr checks`, `sleep` or a
   wake-up loop, each look of which re-reads the whole session.
   **A `… this session carries` line** → stop before the ask: `[Run] /clear`, then `/spry:merge <n>`.
-- Step 6 is the agent's: the ask, with every `!` line as something the person accepts, and the choices taken alone.
+- Step 6 is the agent's: the ask, with every `!` line as something the person accepts, and the choices taken alone; none when covered (step 6).
 - `python3 spry/tool/spry.py merge-finish <n>` — on the yes, steps 7–8, with `--ci-local "<reason>"`
   exactly as `merge-ready` printed it. It re-checks the checks and `merge-check` first and refuses
   what `merge-ready` would. Report from its output; a `✗` line there is said at once.
@@ -51,8 +51,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    `gh pr view <n> --json body`; refresh it with `gh pr edit <n> --body-file -` when they differ.
 4. **Approval:** with a team configured, `gh pr view <n> --json reviewDecision` is `APPROVED`. Solo
    projects skip this. A PR whose author is in `team.approval.exempt` needs none; with
-   `team.approval.missing: "warn"`, a missing approval is a `!` carried to step 6. Changes requested
-   blocks either way.
+   `team.approval.missing: "warn"`, a missing approval is a `!` carried to step 6. Changes requested blocks either way.
 5. **The base has not moved under it:** `git fetch`; if the main branch gained commits since the
    branch was cut and they touch any file this PR touches (`git diff --name-only`), the PR's green
    checks are against an old base — ask to rebase, push, and start again at step 1.
@@ -67,6 +66,9 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    that `merge-ready` lists, one line each, for the person to veto. A shape the next slice in these
    files should repeat, with this PR's code as its exemplar, is offered on its own line as a pattern
    (`/spry:record pattern`), never written unasked. Merge only on a yes given in this conversation, for this PR.
+   - **`merge.ask: "full"`** covers a light slice whose close review left nothing for a person: `merge-ready`
+     prints `✓ covered by merge.ask full — no ask`; `merge-finish <n> --unasked` checks again and adds
+     `Merged-by: merge.ask full`. A `!` or `✗` after it stops unasked merges until `status --daily` shows it.
    - **Already answered** when the person chose *fix, then merge* in a review of this PR
    (`reviewing.md` §5a) and every `!` here, and every choice taken alone, was in that review's
    report. Anything new — a `!` the report did not name, CI that did not run — is asked, as above.
@@ -110,4 +112,4 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    - Report: what merged; what is unblocked now (items whose `blocked_by` named this slice or its
      parent, and the next `planned` slice); each `!` from step 2 as a `[Test]` for QA.
 9. **Never:** force-push the main branch, merge with `--admin` to skip checks, or merge a PR the
-   person has not named.
+   person has not named — but one `merge.ask: "full"` covers. `spry run` never merges.
