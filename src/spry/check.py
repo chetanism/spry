@@ -174,6 +174,11 @@ def check(project: Project):
                             + ("its `coverage_named`: its `coverage` command" if runner.get("coverage") else
                                "`falsify.coverage.named`: `falsify.coverage.command`") + " with `{names}`, as in its `named`",
                             "warning")
+    for n, runner in enumerate(falsify_conf.get("runners") or [], 1):   # CH-220: a stack's own word on a runner
+        why = next((w for m in STACK_MODULES if m.runner_warning and isinstance(runner, dict)
+                    and (w := m.runner_warning(project, runner))), "")
+        if why:
+            project.problem(os.path.join(project.spry, "spry.config.json"), 1, f"falsify runner {n}: {why}", "warning")
     conf = (project.config.get("team") or {}).get("approval")
     if conf is not None and (not isinstance(conf, dict) or conf.get("missing", "block") not in ("block", "warn")
                              or not isinstance(conf.get("exempt", []), list)):

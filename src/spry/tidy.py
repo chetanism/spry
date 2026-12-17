@@ -652,9 +652,22 @@ def test_file_count(project: Project) -> int:
     return sum(1 for r in listed if r and any(g.match(r) for g in globs) and EXPECT_FILE_NAME.match(r.rsplit("/", 1)[-1]))
 
 
-def test_all_record(project: Project, parts: list) -> str:
-    """`tests --record part=seconds …`: a `test-all` row in the step log — the total, each part, and
-    the number of test files — for the upkeep line (§28). The step log is this checkout's."""
+def test_all_record(project: Project, parts: list, logs: list | None = None) -> str:
+    """`tests --record part=seconds … [--log part=file …]`: a `test-all` row in the step log — the total,
+    each part, the number of test files and, from each part's output, what it spent loading against
+    testing by package (CH-219) — for the upkeep line (§28). The step log is this checkout's."""
+    split: dict = {}
+    for given in logs or []:
+        name, _, path = given.partition("=")
+        if not name.strip() or not path.strip():
+            raise SystemExit(f"--log {given}: a part and its output file, such as unit=.spry/test-all/unit.log")
+        try:
+            text = read(path.strip() if os.path.isabs(path.strip()) else os.path.join(project.root, path.strip()))
+        except OSError:
+            raise SystemExit(f"--log {given}: no such file")
+        for package, (load, tests) in load_split(text).items():
+            cell = split.setdefault(package, [0.0, 0.0])
+            cell[0], cell[1] = round(cell[0] + load, 1), round(cell[1] + tests, 1)
     seconds = {}
     for given in parts:
         name, _, value = given.partition("=")
@@ -665,8 +678,11 @@ def test_all_record(project: Project, parts: list) -> str:
     total = seconds.pop("total", None)
     total = sum(seconds.values()) if total is None else total
     files = test_file_count(project)
-    pace_log(project, "test-all", total, parts={k: round(v, 1) for k, v in seconds.items()}, files=files)
-    return f"recorded · whole suite {duration(total)} · {files} test files"
+    pace_log(project, "test-all", total, parts={k: round(v, 1) for k, v in seconds.items()}, files=files,
+             **({"load": split} if split else {}))
+    load, tests = sum(v[0] for v in split.values()), sum(v[1] for v in split.values())
+    return (f"recorded · whole suite {duration(total)} · {files} test files"
+            + (f" · loading {duration(load)}, testing {duration(tests)}" if split else ""))
 
 
 DAY = 86400
@@ -699,6 +715,10 @@ def upkeep_line(project: Project) -> str:
         ran = "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
         said = (f"whole suite last run {ran}, {duration(last['seconds'])}"
                 + (f", {last['files']} test files" if last.get("files") else ""))
+        split = last.get("load") if isinstance(last.get("load"), dict) else {}
+        if split:   # CH-219: what its tests spent loading code against testing it
+            said += (f" (loading {duration(sum(v[0] for v in split.values()))}, "
+                     f"testing {duration(sum(v[1] for v in split.values()))})")
         older = [r for r in rows[:-1] if r.get("at", 0) <= last.get("at", 0) - 30 * DAY]
         before = older[-1] if older else (rows[0] if len(rows) > 1 else None)
         if before and before.get("seconds"):

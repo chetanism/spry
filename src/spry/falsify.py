@@ -711,6 +711,10 @@ def run_command(command: str, cwd: str, timeout: int, env: dict | None = None):
     return proc.returncode, output or ""
 
 
+COLD_LOAD = [0.0, 0.0]   # seconds loading, seconds testing, over this run's cold test runs (CH-219)
+COLD_LOAD_LOCK = threading.Lock()
+
+
 def run_tests(project: Project, runner: dict, cwd: str, files: list, timeout: int, root: str | None = None,
               env: dict | None = None, names=None):
     """('pass' | 'fail' | 'broken' | 'timeout', last lines of output). `root` is the tree the files
@@ -718,6 +722,11 @@ def run_tests(project: Project, runner: dict, cwd: str, files: list, timeout: in
     code, output = run_command(runner_command(project, runner, cwd, files, root, names), cwd, timeout, env)
     if code is None:
         return "timeout", ""
+    split = load_split(output)
+    if split:   # a cold run's loading against its testing, for falsify's pace row (CH-219)
+        with COLD_LOAD_LOCK:
+            for load, tests in split.values():
+                COLD_LOAD[0], COLD_LOAD[1] = COLD_LOAD[0] + load, COLD_LOAD[1] + tests
     tail = "\n".join(ANSI.sub("", output).strip().split("\n")[-5:])
     if code == 0:
         return "pass", tail
@@ -3179,6 +3188,7 @@ def cmd_falsify(project, args) -> int:
             return 1
         started, cpu = time.time(), children_cpu()
         WARM_MODES.clear()
+        COLD_LOAD[:] = [0.0, 0.0]
         WARM_OFF[0] = bool(args.no_warm)
         WARM_COMPARE[0] = [] if args.compare else None
         if args.compare and args.no_warm:
@@ -3217,7 +3227,9 @@ def cmd_falsify(project, args) -> int:
                      **({"cpu": round(spent - cpu, 1)} if cpu is not None and spent is not None else {}),
                      **({"mode": dict(sorted(WARM_MODES.items()))} if WARM_MODES else {}),
                      **({"trials": sorted(warm_trials(project))} if WARM_MODES and warm_trials(project) else {}),
-                     **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
+                     **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}),
+                     **({"load": [round(COLD_LOAD[0], 1), round(COLD_LOAD[1], 1)]} if COLD_LOAD[0] or COLD_LOAD[1] else {}),
+                     **counts)
             claim_touch(project)
     except PlanError as e:
         print("plan refused: " + str(e), file=sys.stderr)

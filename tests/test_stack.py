@@ -25,7 +25,9 @@ class Tables(unittest.TestCase):
                     self.assertEqual(len(joined), len(set(joined)), "no row is copied into two modules")
         self.assertEqual(spry.LINE_PREFIX, TABLES["LINE_PREFIX"])
         self.assertEqual(spry.WORKTREE_ENV, TABLES["WORKTREE_ENV"])
-        self.assertEqual(spry.STACK_HINTS, TABLES["hints"])
+        self.assertEqual({k: v for k, v in spry.STACK_HINTS.items() if k != "imports"}, TABLES["hints"])
+        self.assertEqual(spry.STACK_HINTS["imports"], ["npx vitest run {file} --experimental.importDurations.print"],
+                         "CH-219, after 0.121.1")
         self.assertEqual([list(s) for s in spry.WARM_IMPORT_STRIP], TABLES["WARM_IMPORT_STRIP"])
 
     def test_pace_sorts_commands_as_0_121_1_did(self):
@@ -217,6 +219,38 @@ class WarmImports(unittest.TestCase):
         # `./a.mjs` strips three characters to the stem `a.`, so it never finds `a.mts`: kept as it is
         self.assertEqual(spry.imported_sources(project, "src/use.test.ts"), ["src/a.ts", "src/b/index.ts", "src/c.js"])
 
+
+
+class IsolateWarning(unittest.TestCase):
+    """CH-220: a falsify runner over a package on `isolate: false` must say `--isolate` in every command."""
+
+    def test_a_shared_object_with_isolate_false_is_followed_one_import(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(rmtree, root)
+        files = {"package.json": '{"name": "root"}',
+                 "vitest.shared.ts": "export const unitConfig = {};\nexport const shareModules = { pool: 'threads', isolate: false } as const;\n",
+                 "apps/api/package.json": '{"name": "@p/api"}',
+                 "apps/api/vitest.config.ts": "import { shareModules, unitConfig } from '../../vitest.shared.ts';\n"
+                                              "export default mergeConfig(unitConfig, { test: shareModules });\n",
+                 "apps/api/vitest.integration.config.ts": "import { unitConfig } from '../../vitest.shared.ts';\nexport default unitConfig;\n"}
+        for rel, text in files.items():
+            os.makedirs(os.path.join(root, os.path.dirname(rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        os.makedirs(os.path.join(root, "spry"))
+        with open(os.path.join(root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
+            json.dump({"spry": "0.1.0"}, handle)
+        subprocess.run(["git", "init", "-q", root], check=True)
+        subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+        project = spry.Project(root)
+        unit = {"command": "pnpm exec vitest run --bail 1 {files}", "named": "pnpm exec vitest run --isolate {files} -t {names}"}
+        said = spry.ts_runner_warning(project, unit)
+        self.assertIn("apps/api/vitest.config.ts (`shareModules`, from vitest.shared.ts) sets isolate: false", said)
+        self.assertIn("its `command` lack `--isolate`", said)
+        self.assertEqual(spry.ts_runner_warning(project, {k: v.replace("run ", "run --isolate ") for k, v in unit.items()}), "")
+        integration = {"command": "pnpm exec vitest run --config vitest.integration.config.ts {files}"}
+        self.assertEqual(spry.ts_runner_warning(project, integration), "", "imports the file, never the object")
+        self.assertEqual(spry.ts_runner_warning(project, {"command": "python3 -m unittest {files}"}), "")
 
 if __name__ == "__main__":
     unittest.main()
