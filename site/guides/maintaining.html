@@ -46,8 +46,13 @@ The agent then makes it <em>complete</em>:</p>
   the CI workflow, your own skill copies — by searching for the words the change alters, not just the
   obvious file.</li>
   <li><strong>Shows the list</strong>, one line per file and what changes. Applies it only on your yes, all in one change.</li>
+  <li><strong>Writes a change to spry's own files as overlays.</strong> A process file or template that spry ships
+  is never edited in place: <code>spry.py overlay new slicing "Close"</code> starts an overlay on that section in
+  <code>spry/process/local/slicing.md</code>, the change is written there, and <code>spry.py overlay apply</code>
+  builds <code>spry/process/slicing.md</code> from spry's copy and your overlays. Every reader opens that built
+  file as before.</li>
   <li><strong>Records it</strong> as a row in <code>spry/knowledge/process-changes.md</code>: date, change, kind
-  <code>local</code>, files, why. That row is what lets an update keep it.</li>
+  <code>local</code>, files, why.</li>
   <li><strong>Commits</strong> <code>chore(process): …</code> — through a pull request on a team — and offers
   <code>/spry:contribute</code> if other projects would want it too.</li>
 </ol>
@@ -81,16 +86,19 @@ release's <em>Taken with the tool</em> and comes with the new tool, without a qu
     <div class="table-wrap"><table>
       <thead><tr><th>Finding</th><th>Means</th></tr></thead>
       <tbody>
-        <tr><td><code>clean</code></td><td>The files differ only by spry's change</td></tr>
-        <tr><td><code>local change</code></td><td>You changed a file it touches — a merge is needed</td></tr>
+        <tr><td><code>clean</code></td><td>It changes no section you have an overlay on — taken without an ask</td></tr>
+        <tr><td><code>local change</code></td><td>An overlay of yours sits on a section it changes — you reread that overlay</td></tr>
         <tr><td><code>already here</code></td><td>You already do this</td></tr>
         <tr><td><code>conflicts</code></td><td>It contradicts a local change — you decide which wins</td></tr>
       </tbody>
     </table></div></li>
   <li><strong>One ask per entry not <code>already here</code>:</strong> take as is, take adapted (it says how), or skip (it says what you lose).
     You can answer for a group: "skip everything about CI".</li>
-  <li><strong>Port what you chose,</strong> in your own paths, commands, IDs and words. Templates update, but
-    existing documents change only if the entry says to migrate them.</li>
+  <li><strong>Port what you chose.</strong> <code>vendor --update</code> takes each process file and template you
+    never edited whole, and builds each one with overlays again on spry's new copy. Only an overlay whose
+    section spry changed needs you: you're shown the change, the overlay is edited to take it or not, and
+    <code>overlay rebase</code> records that it was reread. A file edited in place is kept, never overwritten,
+    and <code>check</code> names it. Existing documents change only if the entry says to migrate them.</li>
   <li><strong>Verify and record:</strong> <code>check</code> and <code>index</code>, baseline moved forward, one row per
     entry — taken, adapted or skipped, with why. Committed after asking.</li>
 </ol>

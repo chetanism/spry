@@ -55,8 +55,20 @@ docs/                             # how to use spry; docs/example/ is a worked p
   `install` ran from.
 - **`process/` and the tool are vendored into the project** (`spry/process/`, `spry/tool/spry.py`)
   so any agent reads the same rules and CI runs without any agent. `/spry:update` keeps them current:
-  the process files entry by entry, keeping the project's own changes; the tool whole, with the
-  project's own patches to it merged back (§19).
+  the tool whole, with the project's own patches to it merged back (§19); the process files and
+  templates whole, with the project's own changes kept as overlays:
+  - **An overlay** changes one section of a file — a heading's, or one top-level step of a list — by
+    replacing it or adding after it, in `spry/process/local/<file>`, with a hash of the plugin's
+    section it was written against.
+  - **The file every reader opens is built:** the plugin's copy, kept in `spry/process/stock/<file>`,
+    with the overlays applied (`overlay apply`). Skills, AGENTS.md and other tools read it as before.
+  - **An update** (`vendor --update`, the plugin's tool) takes a file nobody edited whole and builds an
+    overlaid one again on the new copy. Only an overlay whose section the plugin changed needs a
+    person, shown the change; `overlay rebase` records that it was reread. `.vendored.json` records
+    each file as spry wrote it, so an edit made in place is found by `check` and never overwritten.
+  - **Moving in:** `overlay capture` turns edits made in place into overlays, one a changed section,
+    against the plugin's copy; rewrapped lines are no change. A file with no sections (a CI template)
+    stays the project's own.
 
 ## 4. A project's layout
 
@@ -93,7 +105,9 @@ spry/
   history/writ.md                 # adopted from writ only: old ID → new
   history/writ/slices/            # writ's slice summaries, as written; check skips, find lists last
   history/writ/requirements/      # writ's requirement details, as written; their content is in stories
-  process/                        # vendored from the plugin: rules + templates
+  process/                        # vendored from the plugin: rules + templates, built with the overlays
+  process/local/                  # the project's overlays, one a section (§3)
+  process/stock/                  # the plugin's copy of each file with overlays
   tool/spry.py                    # vendored; the project's own patches applied (§19)
   tool/patches/                   # <n>-<name>.patch: the project's changes to the tool, kept across updates
 .spry/                            # gitignored: search index, personal tone, gate stamp, caches, view/, pace/
@@ -1533,7 +1547,8 @@ set, its value, its default when it differs, and what it means.
 | `publish <slice> open\|review\|ready [--owner] [--build]` | a slice's pull request, filed: `open` — `state: open`, branch, `planned_by`, and `owner` only with `--build` or `--owner` (§27), refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
 | `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (under `ci.mode` light or off the gate on the PR's head is the proof, or a green `spry/gate` status on it; under full, a run that started no step never ran, and the gate stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
 | `merge-finish [<pr>\|<slice>] [--ci-local] [--unasked]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables under `ci.mode: off` or `ci.index: merge`, `issues --sync`, what is unblocked; `--unasked`, when `merge-ready` said `merge.ask full` covers it: coverage checked again, refused when lost, `Merged-by: merge.ask full` in the commit, and any `!` after it kept for the daily list (§14) |
-| `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches" |
+| `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches"; `--update` takes the process files, keeping overlays (§3) |
+| `overlay [new <file> <section> [--after] \| apply \| rebase <file> <section> \| capture [<file>…] [--section] [--dry-run]]` | the project's overlays on spry's process files (§3): list them and what needs a person; start one; build the files; record a reread; turn edits made in place into overlays |
 | `patch list \| save <name> [--why] [--upstream] \| apply [--continue \| --drop \| --abort]` | the project's own patches to the tool (above): list them; save an edit as one, or the last one again; apply them to the plugin's tool, run with the plugin's copy by `/spry:update` |
 | `scrub <file>` | private words (product, people, glossary terms, emails, URLs) left in text about to leave the project |
 | `proc <file> [<section>…] [--list]` | a process file's opening and only the `##` sections named, matched by their first words — what a skill reads instead of the whole file; `--list` the headings and their sizes. `proc --for <skill>` prints all a skill reads before it starts — its sections, then `chat.md`, `writing.md` and `conflicts.md` where it reads them, and *Steps* in a steps project — from one table in the tool (`PROC_FOR`: `slice-open`, `slice-plan`, `slice-build`, `slice-close`, `merge`, and a reviewer's `review-slice`, `review-plan`, `review-other`) |

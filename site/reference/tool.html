@@ -745,12 +745,38 @@ handles, glossary terms, emails and URLs. Used by <code>/spry:contribute</code>.
 <h3 id="vendor">vendor</h3>
 <p>Copies <code>process/</code> and the tool into a project, at <code>spry/process/</code> and
 <code>spry/tool/</code>. Run the plugin's copy.</p>
-<pre><code>spry vendor [--force] [--root VENDOR_ROOT] [--diff]</code></pre>
+<pre><code>spry vendor [--force] [--root VENDOR_ROOT] [--diff] [--update]</code></pre>
 <ul>
   <li><code>--diff</code> — change nothing; list what differs from the plugin. A tool with your own
-  patches shows as <code>changed: tool/spry.py (release +1 local patch)</code>.</li>
-  <li><code>--force</code> — overwrite an existing <code>spry/process/</code>.</li>
+  patches shows as <code>changed: tool/spry.py (release +1 local patch)</code>; a file with overlays is
+  compared by spry's copy of it.</li>
+  <li><code>--update</code> — take the plugin's process files and templates, as <code>/spry:update</code>
+  does: a file nobody edited is taken whole, one with overlays is built again on the new copy, and one
+  edited in place is kept. Exits 1 when an overlay needs you.</li>
+  <li><code>--force</code> — overwrite an existing <code>spry/process/</code>; refused when it holds overlays.</li>
   <li><code>--root</code> — the project to copy into (default: the current folder).</li>
+</ul>
+
+<h3 id="overlay">overlay</h3>
+<p>Your project's own changes to spry's process files and templates, kept across updates. Each overlay
+replaces one section — a heading's, or one top-level step of a list — or adds after it, in
+<code>spry/process/local/&lt;file&gt;</code>. <code>spry/process/&lt;file&gt;</code> is built from spry's copy
+(<code>spry/process/stock/</code>) and the overlays, so everything that reads it sees your process.</p>
+<pre><code>spry overlay
+spry overlay new FILE SECTION [--after]
+spry overlay apply
+spry overlay rebase FILE SECTION
+spry overlay capture [FILE ...] [--section SECTION] [--dry-run]</code></pre>
+<ul>
+  <li>No action — each overlay and its state; an overlay whose section spry changed since it was written,
+  and a file edited in place. Exits 1 when one is not applied.</li>
+  <li><code>new</code> — start an overlay on a section, filled with it as it is; <code>--after</code> to add
+  after it instead. Then write the change, and <code>apply</code>.</li>
+  <li><code>rebase</code> — the plugin changed the section under an overlay and you reread it: record that.</li>
+  <li><code>capture</code> — turn edits made in place into overlays, one a changed section; a file with no
+  sections (a CI or config template) is kept as your own copy instead. Run with the
+  plugin's copy, it moves a project's edits into overlays for the first time; with
+  <code>--section</code>, it keeps your section over a change you skip at an update.</li>
 </ul>
 
 <h3 id="patch">patch</h3>
