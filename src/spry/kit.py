@@ -562,10 +562,12 @@ def load_limits(project: Project) -> tuple:
     return tuple(out)
 
 
-def last_load(project: Project, branch: str | None = None) -> tuple:
+def last_load(project: Project, branch: str | None = None, command: str | None = None) -> tuple:
     """(what, {package: [load, tests]}) of the last gate, on `branch` when given, that recorded a load
-    split — or of the last `/spry:test-all` when `branch` is None and it is later. (None, {}) when none did."""
+    split — or of the last `/spry:test-all` when `branch` is None and it is later; only `command`'s when
+    given. (None, {}) when none did."""
     rows = [r for r in pace_steps(project) if isinstance(r.get("load"), dict) and r.get("load")
+            and (command is None or r.get("command") == command)
             and (r.get("command") == "gate" and (branch is None or r.get("branch") == branch)
                  or r.get("command") == "test-all" and branch is None)]
     if not rows:
@@ -589,13 +591,12 @@ def load_held(project: Project) -> dict:
     return {k: v for k, v in found.items() if isinstance(v, (int, float))} if isinstance(found, dict) else {}
 
 
-def load_lines(project: Project, branch: str | None = None) -> list:
-    """`merge-check`'s warnings for each package that, in this branch's last gate, spent more than
-    `tests.load_ratio` × its testing time on loading, and more than `tests.load_seconds`; `branch`, the
-    slice's, else this checkout's. A warning,
-    never red: run time moves with the machine. A package `tests --hold` listed warns only once its
-    ratio grows by a fifth (CH-219)."""
-    what, split = last_load(project, branch or current_branch(project))
+def load_findings(project: Project, split: dict | None = None) -> list:
+    """Each package that, in `split` — else the last `/spry:test-all`'s —, spent more than `tests.load_ratio`
+    × its testing time on loading, and more than `tests.load_seconds` — not held, or held and its ratio
+    grown by a fifth (CH-219, CH-222)."""
+    if split is None:
+        _what, split = last_load(project, command="test-all")
     over = over_load(project, split)
     if not over:
         return []
@@ -603,16 +604,15 @@ def load_lines(project: Project, branch: str | None = None) -> list:
     held, out = load_held(project), []
     hint = STACK_HINTS["imports"][0] if STACK_HINTS.get("imports") else ""
     for package, now in sorted(over.items(), key=lambda kv: -split[kv[0]][0]):
-        load, tests = split[package]
-        name = f"`{package}`" if package else "the test run"
-        said = f"{name} spent {load:.0f}s loading and {tests:.0f}s testing in {what} ({now:g}×)"
         was = held.get(package)
         if was is not None and now <= was * SLOW_GROWTH:
-            out.append(("ok", f"tests: {said}, over `tests.load_ratio` ({ratio:g}×) — held at {was:g}× in spry/baseline.json"))
             continue
-        out.append(("warn", f"tests: {said}" + (f", up from {was:g}× held" if was is not None else "")
-                    + f", over `tests.load_ratio` ({ratio:g}×) — its tests load more than they test: import narrower "
-                    + "paths than a package's root" + (f"; its heaviest imports: `{hint}`" if hint else "")))
+        load, tests = split[package]
+        name = f"`{package}`" if package else "the test run"
+        out.append(f"{name} spent {load:.0f}s loading and {tests:.0f}s testing ({now:g}×)"
+                   + (f", up from {was:g}× held" if was is not None else "")
+                   + f", over `tests.load_ratio` ({ratio:g}×) — its tests load more than they test: import narrower "
+                   + "paths than a package's root" + (f"; its heaviest imports: `{hint}`" if hint else ""))
     return out
 
 
@@ -625,7 +625,7 @@ def slow_tests_held(project: Project) -> dict:
 
 def hold_slow_tests(project: Project) -> str:
     """`tests --hold`: list in `spry/baseline.json` every test file the last JUnit report has over
-    `tests.file_seconds`, at today's time, so `merge-check` warns only when one grows; a new file meets
+    `tests.file_seconds`, at today's time, so `/spry:test-all` names one only when it grows; a new file meets
     the ceiling itself. The list is written again whole: a file now under the ceiling leaves it."""
     limit, (ratio, _floor) = file_ceiling(project), load_limits(project)
     if not limit and not ratio:
@@ -638,7 +638,7 @@ def hold_slow_tests(project: Project) -> str:
         else:
             data.pop("slow_tests", None)
         said.append(f"held {len(over)} test file{'s' if len(over) != 1 else ''} over {limit:g}s in spry/baseline.json — "
-                    "merge-check warns when one grows by a fifth, or a new one is over" if over else
+                    "/spry:test-all names one when it grows by a fifth, or a new one is over" if over else
                     f"no test file is over {limit:g}s — nothing held")
     if ratio:
         what, split = last_load(project)
@@ -650,45 +650,41 @@ def hold_slow_tests(project: Project) -> str:
         else:
             data.pop("load_share", None)
         said.append(f"held {len(heavy)} package{'s' if len(heavy) != 1 else ''} over {ratio:g}× loading in {what} — "
-                    "merge-check warns when one grows by a fifth, or a new one is over" if heavy else
+                    "/spry:test-all names one when it grows by a fifth, or a new one is over" if heavy else
                     f"no package is over {ratio:g}× loading in {what}" if what else
                     "no gate or whole-suite run has recorded its loading yet — nothing held")
     write_baseline(project, data)
     return "\n".join(said)
 
 
-def slow_test_lines(project: Project, base: str) -> list:
-    """`merge-check`'s warnings for the test files the branch touched that ran longer than
-    `tests.file_seconds` in the last JUnit report. A warning, never red: run time moves with machine
-    load. A file `tests --hold` listed warns only once it grows by a fifth."""
+def slow_file_findings(project: Project) -> list:
+    """Each test file over `tests.file_seconds` in the last JUnit report — not held, or held and grown by a
+    fifth (CH-203, CH-222). None when the ceiling is off or there is no report."""
     limit = file_ceiling(project)
     if not limit:
         return []
     try:
         seconds_of = report_file_seconds(project)
-    except SystemExit as e:   # CI and a fresh checkout have no report: said, never a warning on every merge
-        return [("ok", f"tests.file_seconds: not checked — {e}")]
-    fork = fork_point(project, base)
-    done = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..HEAD")
-    tests = project._test_globs()
-    touched = sorted(p for p in done.stdout.split("\n") if p.strip() and any(g.match(p) for g in tests)
-                     and os.path.exists(native(os.path.join(project.root, p))))
+    except SystemExit:
+        return []
     held, out = slow_tests_held(project), []
-    for rel in touched:
-        seconds = file_seconds(seconds_of, rel)
-        if seconds is None or seconds <= limit:
+    for where, seconds in sorted(seconds_of.items(), key=lambda kv: -kv[1]):
+        if seconds <= limit:
             continue
-        was = file_seconds(held, rel)
+        was = held.get(where)
         if was is not None and seconds <= was * SLOW_GROWTH:
-            out.append(("ok", f"tests: `{rel}` took {seconds:.0f}s, over `tests.file_seconds` ({limit:g}s) — held at "
-                              f"{was:.0f}s in spry/baseline.json"))
-        elif was is not None:
-            out.append(("warn", f"tests: `{rel}` grew from {was:.0f}s to {seconds:.0f}s in the last report, over "
-                                f"`tests.file_seconds` ({limit:g}s) — split it while that is cheap (`tidy: split`)"))
-        else:
-            out.append(("warn", f"tests: `{rel}` took {seconds:.0f}s in the last report, over `tests.file_seconds` "
-                                f"({limit:g}s) — split it while it is small (`tidy: split`)"))
+            continue
+        out.append(f"`{where}` " + (f"grew from {was:.0f}s to {seconds:.0f}s" if was is not None else f"took {seconds:.0f}s")
+                   + f", over `tests.file_seconds` ({limit:g}s) — split it (`tidy: split`)")
     return out
+
+
+def suite_findings(project: Project, split: dict | None = None) -> list:
+    """`/spry:test-all`'s findings on test growth (CH-222): the slow test files and the packages that load
+    more than they test, each against what `tests --hold` keeps. Said in the run's report and in
+    `status --daily`, never as a `!` on a pull request: a gate runs while other sessions load the machine,
+    so its times say load as often as growth, and no one slice can act on them."""
+    return slow_file_findings(project) + load_findings(project, split)
 
 
 def args_tests(p):
@@ -698,7 +694,7 @@ def args_tests(p):
     p.add_argument("--log", nargs="+", metavar="PART=FILE", help="with --record: each part's output, read for what "
                    "it spent loading against testing")
     p.add_argument("--hold", action="store_true", help="list the test files over tests.file_seconds and the packages "
-                   "over tests.load_ratio in spry/baseline.json as they are today, so merge-check warns only when one grows")
+                   "over tests.load_ratio in spry/baseline.json as they are today, so /spry:test-all names one only when it grows")
     p.add_argument("--junit", help="report file, folder or glob (default: tests.junit)")
     p.add_argument("--limit", type=int, default=10)
 

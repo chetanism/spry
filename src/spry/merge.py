@@ -146,8 +146,6 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         out += required_controls(project, item, rows, base)
         out += criteria_and_code(project, item, base)
         out += loosened_lines(project, base)
-        out += slow_test_lines(project, base)
-        out += load_lines(project, branch_of(item) or slice_branch(item))
         if slice_steps(item.text):
             out += step_merge_lines(project, item, base)
     else:
@@ -1079,6 +1077,27 @@ def daily_waiting(project: Project) -> dict:
             if isinstance(w, dict) and w.get("slice") not in landed}
 
 
+def suite_runs_since(project: Project, since: float) -> list:
+    """This checkout's `/spry:test-all` rows since `since`, oldest first."""
+    return [r for r in pace_steps(project) if r.get("command") == "test-all" and isinstance(r.get("at"), (int, float))
+            and r["at"] > since]
+
+
+def suite_since(project: Project, since: float) -> list:
+    """`status --daily`'s lines on test growth (CH-222): what the last `/spry:test-all` since the mark found
+    — slow test files and packages that load more than they test —, or that none ran."""
+    runs = suite_runs_since(project, since)
+    if not runs:
+        return ["- no whole-suite run since — `/spry:test-all`, on a quiet machine, measures them"]
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(runs[-1]["at"]))
+    if "findings" not in runs[-1]:
+        return [f"- the whole suite of {when} ran before its findings were kept — `/spry:test-all` again to see them"]
+    found = [f for f in runs[-1].get("findings") or [] if isinstance(f, str)]
+    return [f"- {f}" for f in found] + [f"  (the whole suite of {when}; `tests --hold` after a quiet run keeps "
+                                        "what is over today, so only growth is named)"] if found else \
+        [f"- nothing over (the whole suite of {when})"]
+
+
 def daily_list(project: Project, seen: bool = False) -> str:
     """`status --daily` (CH-218): since this person's last list, what merged — asked or covered by
     `merge.ask: full` —, every choice taken alone, any `!` after an unasked merge first, and the PRs
@@ -1106,6 +1125,8 @@ def daily_list(project: Project, seen: bool = False) -> str:
     if listed:
         rows += ["", "A veto is a bug under the slice's story (a task or bug: under its parent), titled `Veto: …`, "
                      "`related: [SL-n]`."]
+    rows += ["", "## Tests that grew — from the whole suite, never a `!` on a pull request", ""]
+    rows += suite_since(project, since)
     rows += ["", "## Waiting for a yes — each merges with `/spry:merge <n>`", ""]
     for pr, w in sorted(waiting.items(), key=lambda kv: kv[0]):
         rows.append(f"- PR #{pr} {w.get('slice')} {w.get('title', '')} (merge-ready {w.get('at')})")
@@ -1134,8 +1155,11 @@ def daily_offer(project: Project) -> str | None:
     today = time.strftime("%Y-%m-%d")
     if daily_read(project, name, {}).get("on") == today:
         return None
-    merged, waiting, unseen = merged_since(project, daily_since(project)), daily_waiting(project), unasked_unseen(project)
-    if not (merged or waiting or unseen):
+    since = daily_since(project)
+    merged, waiting, unseen = merged_since(project, since), daily_waiting(project), unasked_unseen(project)
+    runs = suite_runs_since(project, since)
+    grew = len([f for f in (runs[-1].get("findings") or []) if isinstance(f, str)]) if runs else 0
+    if not (merged or waiting or unseen or grew):
         return None
     daily_write(project, name, {"on": today})
     items = Project(project.root).items if merged and not project.items else project.items
@@ -1143,6 +1167,7 @@ def daily_offer(project: Project) -> str | None:
     return (f"daily list: {len(merged)} merged, {choices} choice{'s' if choices != 1 else ''} taken, "
             f"{len(waiting)} PR{'s' if len(waiting) != 1 else ''} waiting"
             + (f", {len(unseen)} unasked merge{'s' if len(unseen) != 1 else ''} with a `!` to read" if unseen else "")
+            + (f", {grew} test finding{'s' if grew != 1 else ''} from the whole suite" if grew else "")
             + " — `python3 spry/tool/spry.py status --daily`")
 
 
