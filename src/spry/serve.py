@@ -457,14 +457,23 @@ def serve_meta(project: Project, item: Item, repo: str | None) -> str:
     if branch:
         badges.append(f'<span class="badge"><code>{html.escape(branch)}</code></span>')
     rows = []
+    task = project.absorber(item) if item.type in ("task", "bug") else None
+    if task is not None:
+        rows_first = [f"<dt>Absorbed by</dt><dd>{ref(task.id)}</dd>"]
+    else:
+        rows_first = []
     for key, label in (("covers", "Covers"), ("blocked_by", "Blocked by"), ("breaks", "Breaks"),
-                       ("introduced_by", "Introduced by"), ("related", "Related")):
+                       ("introduced_by", "Introduced by"), ("related", "Related"), ("absorbs", "Absorbs")):
         values = fm.get(key) or []
         values = [values] if isinstance(values, str) else values
         if isinstance(values, list) and values:
             if key == "covers" and item.parent:
                 values = [f"{item.parent.id}/{v}" if "/" not in v else v for v in values]
             rows.append(f"<dt>{label}</dt><dd>{', '.join(ref(v) for v in values)}</dd>")
+    order = str(fm.get("order") or "")
+    if order.isdigit():
+        rows_first.append(f"<dt>Order</dt><dd>{order}</dd>")
+    rows = rows_first + rows
     links = f"<dl>{''.join(rows)}</dl>" if rows else ""
     return ((f'<nav class="crumbs">{crumbs}</nav>' if crumbs else "") + f'<div class="badges">{"".join(badges)}</div>'
             + serve_bar(project, item) + links)

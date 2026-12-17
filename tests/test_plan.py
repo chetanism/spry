@@ -1,5 +1,6 @@
 """Tests of the plan: status, links, IDs, claims; `python3 tests/test_spry.py` runs every file."""
 from common import *  # noqa: F401,F403
+import argparse
 
 
 class Status(Base):
@@ -543,6 +544,21 @@ class PrBody(Base):
         self.assertIn(pad, spry.pr_body(t2.project(), "SL-1"))
 
 
+class OrderLocal(Base):
+    """CH-212 under `mint: local`: `spry order` writes in this tree, for the person to commit."""
+
+    def test_order_writes_in_the_tree_and_lists(self):
+        t = self.tree(**{f"{S}/SL-2-b.md".replace("/", "__"): slice_("SL-2", state="planned").replace("pr: 1\n", "pr: 1\norder: 1\n")})
+        rows = spry.order_items(t.project(), ["S-1"])
+        self.assertEqual(rows, [("S-1", 1), ("SL-2", 2)])
+        project = t.project()
+        self.assertEqual((project.items["S-1"].fm["order"], project.items["SL-2"].fm["order"]), ("1", "2"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            spry.cmd_order(project, argparse.Namespace(items=[]))
+        self.assertTrue(out.getvalue().startswith("1. S-1 Title of S-1"), out.getvalue())
+
+
 class Shared(unittest.TestCase):
     """`mint: main` — two clones of one remote: IDs taken and slices claimed on the remote main branch."""
 
@@ -581,6 +597,21 @@ class Shared(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught, contextlib.redirect_stderr(io.StringIO()):
             call()
         return str(caught.exception.code)
+
+    def test_order_is_one_commit_on_the_main_branch_and_keeps_the_rest_in_their_places(self):
+        """CH-212: the items named go first; items that already had an `order:` follow in theirs."""
+        spry.order_items(spry.Project(self.a), ["SL-2"])
+        before = self.remote_head()
+        rows = spry.order_items(spry.Project(self.b), ["S-1", "F-1"])
+        self.assertEqual(rows, [("S-1", 1), ("F-1", 2), ("SL-2", 3)])
+        self.assertEqual(self.git(self.remote, "rev-list", "--count", f"{before}..main"), "1")
+        self.assertEqual(self.git(self.remote, "log", "-1", "--format=%s", "main"), "docs(plan): order S-1, F-1")
+        shown = self.git(self.remote, "show", f"main:{S}/SL-2-b.md")
+        self.assertIn("\norder: 3\n", shown)
+        self.assertIn("\norder: 1\n", self.git(self.b, "show", f"HEAD:{S}/README.md"))   # brought here
+        self.assertIn("already in that order", self.refused(lambda: spry.order_items(spry.Project(self.b), ["S-1", "F-1"])))
+        self.assertIn("no item S-9", self.refused(lambda: spry.order_items(spry.Project(self.b), ["S-9"])))
+        self.assertIn("named twice", self.refused(lambda: spry.order_items(spry.Project(self.b), ["S-1", "S-1"])))
 
     def test_a_pattern_is_minted_on_the_main_branch_like_a_decision(self):
         first = spry.mint(spry.Project(self.a), "pattern", None, "Result instead of throw")

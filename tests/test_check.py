@@ -702,6 +702,91 @@ class Backlog(Base):
             self.assertIn("### Slices", handle.read())
 
 
+class OrderAndAbsorbs(Base):
+    """CH-212 `order:` and CH-213 `absorbs:`."""
+    B, T, T2 = f"{F}/bugs/B-1-b", f"{F}/tasks/T-1-t", f"{F}/tasks/T-2-u"
+
+    def key(self, path):
+        return path.replace("/", "__")
+
+    def ids(self, t, section):
+        return [row[0].id for row in spry.backlog(t.project())[section]]
+
+    def test_order_comes_first_then_the_plan_order(self):
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): slice_("SL-3", state="planned", covers="[]"),
+                         self.key(f"{self.T}/README.md"): item("T-1"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="planned", covers="[]")})
+        self.assertEqual(self.ids(t, "ready"), ["SL-3", "SL-2", "SL-1"])
+        # The story's order reaches its slice; what has none keeps the plan order, after.
+        t = self.tree(**{self.key(f"{S}/README.md"): story("S-1").replace("owner: A\n", "owner: A\norder: 2\n"),
+                         self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
+                         self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.B}/SL-3-c.md"): slice_("SL-3", state="planned", covers="[]"),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="order: 5\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="planned", covers="[]")})
+        self.assertEqual(self.ids(t, "ready"), ["SL-1", "SL-2", "SL-3"])
+        self.assertFalse([p for p in t.problems() if "order" in p])
+
+    def test_order_is_a_positive_whole_number(self):
+        for bad in ("0", "-1", "first", "1.5"):
+            t = self.tree(**{self.key(f"{self.T}/README.md"): item("T-1", extra=f"order: {bad}\n")})
+            self.assertProblem(t.problems(), f"`order: {bad}` is not a positive whole number")
+
+    def test_an_absorbed_item_is_done_with_its_task_and_listed_under_it(self):
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.T2}/README.md"): item("T-2"),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="absorbs: [B-1, T-2]\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="planned", covers="[]")})
+        project = t.project()
+        self.assertEqual(t.problems(), [])
+        self.assertEqual(self.ids(t, "slicing"), [])          # neither needs slices of its own
+        self.assertEqual(self.ids(t, "ready"), ["SL-2"])
+        self.assertFalse(project.done(project.items["B-1"]))
+        self.assertEqual(project.progress(project.items["B-1"]), "not done · absorbed by T-1")
+        page = spry.backlog_block(project, os.path.join(t.root, "spry/BACKLOG.md"))
+        row = next(line for line in page.splitlines() if line.startswith("| 1 | [SL-2"))
+        self.assertIn("[T-1 Title of T-1](plan/M-1-m/E-1-e/F-1-f/tasks/T-1-t/README.md) · absorbs [B-1", row)
+        self.assertIn("[T-2 Title of T-2]", row)
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="absorbs: [B-1]\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="closed", covers="[]", closed="2026-12-01"),
+                         self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [B-1]\n")})
+        project = t.project()
+        self.assertTrue(project.done(project.items["B-1"]))
+        self.assertIn(("B-1", "2026-12-01"), [(i.id, d) for i, d in spry.finished(project)])
+        self.assertEqual(self.ids(t, "ready"), ["SL-1"])     # what waited on B-1 is free
+
+    def test_check_refuses_what_absorbs_cannot_mean(self):
+        def problems(**files):
+            return self.tree(**{self.key(k): v for k, v in files.items()}).problems()
+        self.assertProblem(problems(**{f"{self.B}/README.md": item("B-1", extra="absorbs: [T-1]\n", check=False),
+                                       f"{self.T}/README.md": item("T-1")}), "`absorbs` is for tasks alone")
+        self.assertProblem(problems(**{f"{self.T}/README.md": item("T-1", extra="absorbs: [S-1]\n")}),
+                           "`absorbs` names S-1, a story")
+        self.assertProblem(problems(**{f"{self.T}/README.md": item("T-1", extra="absorbs: [B-9]\n")}),
+                           "`absorbs` names B-9, which does not exist")
+        self.assertProblem(problems(**{f"{self.T}/README.md": item("T-1", extra="absorbs: B-1\n"),
+                                       f"{self.B}/README.md": item("B-1", check=False)}), "`absorbs` must be a list")
+        self.assertProblem(problems(**{f"{self.T}/README.md": item("T-1", extra="absorbs: [B-1]\n"),
+                                       f"{self.B}/README.md": item("B-1", check=False),
+                                       f"{self.B}/SL-3-c.md": slice_("SL-3", state="planned", covers="[]")}),
+                           "`absorbs` names B-1, which has slices of its own")
+        self.assertProblem(problems(**{f"{self.T}/README.md": item("T-1", extra="absorbs: [B-1]\n"),
+                                       f"{self.T2}/README.md": item("T-2", extra="absorbs: [B-1]\n"),
+                                       f"{self.B}/README.md": item("B-1", check=False)}),
+                           "B-1 is absorbed by T-1 and T-2")
+        found = problems(**{f"{self.T}/README.md": item("T-1", extra="absorbs: [T-2]\n"),
+                            f"{self.T2}/README.md": item("T-2", extra="absorbs: [T-1]\n")})
+        self.assertProblem(found, "`absorbs` goes in a circle")
+
+    def test_a_dropped_task_absorbs_nothing(self):
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.T}/README.md"): item("T-1", state="dropped", extra="absorbs: [B-1]\n", check=False)})
+        self.assertEqual(self.ids(t, "slicing"), ["B-1"])
+
+
 class Done(Base):
     PAGE = "---\ntitle: Done\naudience: 3\n---\n# Done\n\n<!-- spry:done -->\n<!-- /spry:done -->\n"
     T, B, S2 = f"{F}/tasks/T-1-t", f"{F}/bugs/B-1-b", f"{F}/S-2-x"

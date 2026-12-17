@@ -1375,6 +1375,23 @@
      ],
      "help": "next free ID for a type"
     },
+    "order": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "items",
+       "flags": [],
+       "help": "plan items, first first; none lists the order",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "*",
+       "required": true
+      }
+     ],
+     "help": "put plan items first in the backlog, in the order named; the rest keep theirs"
+    },
     "pace": {
      "args": [
       {

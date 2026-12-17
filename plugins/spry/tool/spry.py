@@ -97,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.134.0"
+VERSION = "0.135.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -2116,6 +2116,8 @@ class Project:
             acs = [a for a, v in item.acs.items() if not v["dropped"]]
             result = bool(slices) and all(self.done(s) for s in slices) and bool(acs) \
                 and all(self.proof(item, a)[0] for a in acs)
+        elif item.type in ("task", "bug") and self.absorber(item) is not None:
+            result = self.done(self.absorber(item))   # CH-213: done when the task that absorbs it is
         elif item.type in ("task", "bug"):
             slices = self.counted(item, "slice")
             result = bool(slices) and all(self.done(s) for s in slices)
@@ -2125,6 +2127,33 @@ class Project:
             result = bool(kids) and all(self.done(k) for k in kids)
         self._memo[item.id] = result
         return result
+
+    def absorbed(self) -> dict:
+        """CH-213: {absorbed item's ID: the live task whose `absorbs:` names it} — the first, in plan
+        order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs."""
+        found = getattr(self, "_absorbed", None)
+        if found is None:
+            found = {}
+            for item in self.items.values():
+                refs = item.fm.get("absorbs")
+                if item.type != "task" or item.state in ("dropped", "draft") or not isinstance(refs, list):
+                    continue
+                for ref in refs:
+                    kept = self.items.get(ref)
+                    if kept is not None and kept is not item and kept.type in ("task", "bug"):
+                        found.setdefault(ref, item)
+            self._absorbed = found
+        return found
+
+    def absorber(self, item: Item):
+        """The task that absorbs this item, or None (`absorbed`); never one it absorbs in turn."""
+        task = self.absorbed().get(item.id)
+        seen = {item.id}
+        node = task
+        while node is not None and node.id not in seen:   # a cycle absorbs nothing: `check` names it
+            seen.add(node.id)
+            node = self.absorbed().get(node.id)
+        return None if node is not None else task
 
     def child_level(self, kind: str):
         if kind in self.levels and self.levels.index(kind) + 1 < len(self.levels):
@@ -2203,6 +2232,9 @@ class Project:
                     f"{proven} of {len(acs)} criteria proven{bug_note}")
         kind = self.child_level(item.type)
         kids = self.counted(item, kind) if kind else []
+        task = self.absorber(item) if item.type in ("task", "bug") else None
+        if task is not None and not kids:
+            return f"{'done' if self.done(item) else 'not done'} · absorbed by {task.id}{bug_note}"
         if not kids:
             return f"no {PLURAL[kind]} yet{self.work_note(item)}{bug_note}"
         if item.type in ("task", "bug") and self.done(item):
@@ -2506,6 +2538,8 @@ def check(project: Project):
                 if getattr(project.items.get(ref), "type", None) != "slice":
                     project.problem(item.doc, 1, f"`introduced_by` names {ref}, which is not a slice — name the slice "
                                                  f"whose change brought the bug in, or leave it empty")
+        for line, message in order_problems(item) + absorbs_problems(project, item):
+            project.problem(item.doc, line, message)
         if not gone(item):
             for ref in item.fm.get("blocked_by") if isinstance(item.fm.get("blocked_by"), list) else []:
                 if ref in project.items and gone(project.items[ref]):
@@ -2516,6 +2550,8 @@ def check(project: Project):
             area_names.append(convention_names(project))
         for message in shaped_keys(project, item, area_names[0] if area_names else set()):
             project.problem(item.doc, 1, message)
+    for item, message in absorbed_twice(project):
+        project.problem(item.doc, 1, message)
     for source, chain in blocked_cycles(project):
         project.problem(source.doc, 1, f"`blocked_by` goes in a circle, so none of it can start: {chain}")
 
@@ -2811,6 +2847,86 @@ def blocked_cycles(project: Project) -> list:
     return found
 
 
+def order_of(item: Item):
+    """CH-212: the nearest `order:` on the item or above it — a positive whole number — or None."""
+    for node in [item] + item.ancestors():
+        value = node.fm.get("order")
+        if isinstance(value, str) and value.isdigit() and int(value) > 0:
+            return int(value)
+    return None
+
+
+def order_key(item: Item) -> tuple:
+    """A sort key: items with an `order:` by it, then the rest. Sorted stably, the plan order stands
+    between equals."""
+    rank = order_of(item)
+    return (rank is None, rank or 0)
+
+
+def order_problems(item: Item) -> list:
+    value = item.fm.get("order")
+    if "order" not in item.fm or value in ("", None):
+        return []
+    if not (isinstance(value, str) and value.isdigit() and int(value) > 0):
+        return [(1, f"`order: {value}` is not a positive whole number — 1 is first; `spry order` renumbers")]
+    return []
+
+
+def absorbs_problems(project: Project, item: Item) -> list:
+    """CH-213: `absorbs:` on a task alone, a list of tasks and bugs that exist, none with slices of its own."""
+    if "absorbs" not in item.fm:
+        return []
+    refs = item.fm.get("absorbs")
+    if not isinstance(refs, list):
+        return [(1, "`absorbs` must be a list — `absorbs: [B-7, T-9]`")]
+    if not refs:
+        return []
+    if item.type != "task":
+        return [(1, f"`absorbs` is for tasks alone — {item.id} is a {item.type}; record a task that absorbs "
+                    f"them (`/spry:task`)")]
+    out = []
+    for ref in refs:
+        kept = project.items.get(ref)
+        if kept is None:
+            out.append((1, f"`absorbs` names {ref}, which does not exist"))
+        elif kept is item:
+            out.append((1, f"`absorbs` names {item.id} itself"))
+        elif kept.type not in ("task", "bug"):
+            out.append((1, f"`absorbs` names {ref}, a {kept.type} — a task absorbs tasks and bugs alone"))
+        elif project.counted(kept, "slice"):
+            out.append((1, f"`absorbs` names {ref}, which has slices of its own — drop them, or take {ref} "
+                           f"out of `absorbs`"))
+    return out
+
+
+def absorbed_twice(project: Project) -> list:
+    """[(item, message)]: an item two live tasks absorb, and tasks that absorb each other."""
+    by = {}
+    for task in project.items.values():
+        refs = task.fm.get("absorbs")
+        if task.type == "task" and not gone(task) and task.state != "draft" and isinstance(refs, list):
+            for ref in refs:
+                if ref in project.items and ref != task.id:
+                    by.setdefault(ref, []).append(task)
+    out = []
+    for ref, tasks in sorted(by.items(), key=lambda kv: natural_key(kv[0])):
+        if len(tasks) > 1:
+            out.append((tasks[-1], f"{ref} is absorbed by {' and '.join(t.id for t in tasks)} — one task absorbs it"))
+    for ref in sorted(by, key=natural_key):
+        item = project.items[ref]
+        if item.type == "task" and project.absorber(item) is None:
+            out.append((item, f"`absorbs` goes in a circle through {ref}, so none of it is ever done — "
+                              f"take one out"))
+    return out
+
+
+def absorbs_note(project: Project, doc: str, item: Item) -> str:
+    """` · absorbs B-7, T-9` after a task that absorbs work, linked — the backlog lists them there."""
+    kept = [i for ref, task in project.absorbed().items() if task is item
+            for i in [project.items[ref]] if not gone(i)]
+    return (" · absorbs " + ", ".join(link(doc, i) for i in sorted(kept, key=lambda i: natural_key(i.id)))) if kept else ""
+
+
 def blockers(project: Project, item: Item) -> list:
     """Unfinished plan items named in `blocked_by` by the item or anything above it."""
     out = []
@@ -2838,8 +2954,9 @@ def closed_on(item: Item) -> str:
 
 
 def backlog(project: Project) -> dict:
-    """What to pick up, in plan order: by top-level item; inside one, bugs, then tasks, then stories,
-    each in tree order; slices by ID. Nothing here is typed — no priority field, no hand-kept queue.
+    """What to pick up: by `order:` (CH-212), the nearest on the item or above it; then in plan order —
+    by top-level item; inside one, bugs, then tasks, then stories, each in tree order; slices by ID.
+    An item a task absorbs (CH-213) is listed under that task, not as work of its own.
     `blocked` holds slices alone; an item to slice carries what it waits on: (item, need, waits)."""
     branches = slice_branches(project)
     rank = {"bug": 0, "task": 1, "story": 2}
@@ -2868,6 +2985,8 @@ def backlog(project: Project) -> dict:
         for unit in units:
             if unit.state != "ready" or any(a.state == "draft" for a in unit.ancestors()) or project.done(unit):
                 continue
+            if project.absorber(unit) is not None and not project.counted(unit, "slice"):
+                continue   # CH-213: listed under the task that absorbs it
             waiting = blockers(project, unit)
             slices = sorted(project.counted(unit, "slice"), key=lambda s: s.num)
             for s in slices:
@@ -2887,8 +3006,11 @@ def backlog(project: Project) -> dict:
                 need = None if slices else "slices"
             if need:
                 out["slicing"].append((unit, need, waiting))
-    out["slicing"].sort(key=lambda row: bool(row[2]))  # stable: what can be sliced now, then what waits
-    out["progress"].sort(key=lambda row: STAGES.index(row[2]))  # stable: finish what is planned before starting more
+    # CH-212: `order:` first, then the plan order, which a stable sort keeps between equals.
+    for key in ("ready", "blocked", "planning"):
+        out[key].sort(key=lambda row: order_key(row[0]))
+    out["slicing"].sort(key=lambda row: (bool(row[2]), order_key(row[0])))  # what can be sliced now, then what waits
+    out["progress"].sort(key=lambda row: (STAGES.index(row[2]), order_key(row[0])))  # finish what is planned first
     return out
 
 
@@ -2977,7 +3099,7 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         return ", ".join(link(doc, w) for w in sorted(out, key=lambda w: natural_key(w.id))) or "—"
 
     def trail(item):
-        return part_of(doc, item)
+        return part_of(doc, item) + (absorbs_note(project, doc, item.parent) if item.type == "slice" and item.parent else "")
 
     def section(title, intro, head, rows):
         """A table whose rows are numbered from 1, so "SL-4, row 2 of Slices" is easy to say."""
@@ -3023,7 +3145,7 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
     out += section("Needs slicing", "Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. "
                    "Those *Blocked by* unfinished work come last.",
                    "| Item | Type | Part of | Missing | Owner | Blocked by |",
-                   [(i, f"| {link(doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} "
+                   [(i, f"| {link(doc, i)}{absorbs_note(project, doc, i)} | {work_type(i)} | {trail(i)} | {'slices' if need == 'slices' else 'a slice for ' + need} "
                     f"| {owner(i)} | {blocked_by(waits)} |") for i, need, waits in items["slicing"] if shown(i)])
     out += section("Needs planning", "Product's next step: finish a draft, or add what an item is still missing.",
                    "| Item | Type | Part of | Needs | Owner |",
@@ -3044,7 +3166,8 @@ def finished(project: Project) -> list:
     for top in project.top:
         for n in walk(top):
             if n.type in ("story", "task", "bug") and not gone(n) and project.done(n):
-                dates = [closed_on(s) for s in project.counted(n, "slice")]
+                task = project.absorber(n) if n.type in ("task", "bug") else None
+                dates = [closed_on(s) for s in project.counted(task if task and not project.counted(n, "slice") else n, "slice")]
                 out.append((n, max(dates) if all(dates) else ""))
     return sorted(out, key=lambda row: row[1], reverse=True)
 
@@ -5352,6 +5475,89 @@ def migrate_claims(project: Project) -> list:
             ok, did = done.returncode == 0 and push_claim(project, done.stdout.strip(), branch), "claim branch pushed"
         out.append((s.id, branch, did if ok else "refused — look at it by hand"))
     return out
+
+
+# ---------------------------------------------------------------- order (CH-212)
+
+def renumbered(names: Names, ids: list, with_order: list) -> tuple:
+    """({path: text} of what changes, [(ID, order)]): the items named take 1, 2, 3…; every other item
+    that has an `order:` keeps its place among them, renumbered after. `with_order` lists the files
+    that have one."""
+    located = names.located()
+    by_path = {doc: ident for ident, rows in located.items() for _, doc, _ in rows}
+    named = []
+    for ident in ids:
+        rows = located.get(ident, [])
+        if len(rows) != 1:
+            raise SystemExit(f"no item {ident} in the plan" if not rows else
+                             f"{ident} is {' and '.join(r[1] for r in rows)} — `check` names the one to rename; fix that first")
+        named.append((ident, rows[0][1]))
+    others = []
+    for rel in with_order:
+        ident = by_path.get(rel)
+        if ident is None or ident in ids:
+            continue
+        value = str((parse_front_matter(names.read(rel) or "")[0] or {}).get("order") or "")
+        if value.isdigit() and int(value) > 0:
+            others.append((int(value), natural_key(ident), ident, rel))
+    files, rows = {}, []
+    for n, (ident, rel) in enumerate(named + [(i, r) for _, _, i, r in sorted(others)], 1):
+        text = names.read(rel) or ""
+        fm = parse_front_matter(text)[0] or {}
+        if str(fm.get("order") or "") != str(n):
+            files[rel] = set_fields(text, {"order": n})
+        rows.append((ident, n))
+    return files, rows
+
+
+def order_items(project: Project, ids: list) -> list:
+    """`spry order S-3 T-9 B-2`: those first, in that order, written as one commit on the main branch
+    under `mint: main` (then brought here), in this tree under `mint: local`. Returns [(ID, order)]."""
+    if len(set(ids)) != len(ids):
+        raise SystemExit("an item is named twice — each takes one place")
+    if mint_mode(project) == "local":
+        names = Names(project)
+        with_order = [project.rel(i.doc) for i in project.items.values() if "order" in i.fm]
+        files, rows = renumbered(names, ids, with_order)
+        for rel, text in files.items():
+            write(os.path.join(project.root, rel), text)
+        return rows
+    plan = project.rel(project.plan_dir)
+
+    def step(names: Names):
+        found = git(project.root, "grep", "-l", "-E", r"^order:", names.commit, "--", f"./{plan}").stdout.split()
+        with_order = [os.path.normpath(path.split(":", 1)[1]).replace(os.sep, "/") for path in found]
+        files, rows = renumbered(names, ids, with_order)
+        if not files:
+            raise SystemExit("already in that order — nothing written")
+        return rows, f"docs(plan): order {', '.join(ids)}", files
+
+    rows, commit, _ = on_main(project, step, can_bring_in(project))
+    bring_in(project, commit, f"the order of {', '.join(ids)}")
+    return rows
+
+
+def args_order(p):
+    p.add_argument("items", nargs="*", help="plan items, first first; none lists the order")
+
+
+def cmd_order(project, args) -> int:
+    if not args.items:
+        rows = sorted((int(i.fm["order"]), natural_key(i.id), i) for i in project.items.values()
+                      if str(i.fm.get("order") or "").isdigit())
+        for n, _, i in rows:
+            print(f"{n}. {i.id} {i.title} — {project.progress(i)}")
+        if not rows:
+            print("no item has an `order:` — the backlog is in plan order")
+        return 0
+    for ident, n in order_items(project, args.items):
+        print(f"{n}. {ident}")
+    print("written" + ("; commit it" if mint_mode(project) == "local" else f" on {main_branch(project)} and brought here"))
+    return 0
+
+
+command("order", "put plan items first in the backlog, in the order named; the rest keep theirs",
+        args_order, cmd_order)
 
 
 # ---------------------------------------------------------------- pr-body
@@ -13109,14 +13315,23 @@ def serve_meta(project: Project, item: Item, repo: str | None) -> str:
     if branch:
         badges.append(f'<span class="badge"><code>{html.escape(branch)}</code></span>')
     rows = []
+    task = project.absorber(item) if item.type in ("task", "bug") else None
+    if task is not None:
+        rows_first = [f"<dt>Absorbed by</dt><dd>{ref(task.id)}</dd>"]
+    else:
+        rows_first = []
     for key, label in (("covers", "Covers"), ("blocked_by", "Blocked by"), ("breaks", "Breaks"),
-                       ("introduced_by", "Introduced by"), ("related", "Related")):
+                       ("introduced_by", "Introduced by"), ("related", "Related"), ("absorbs", "Absorbs")):
         values = fm.get(key) or []
         values = [values] if isinstance(values, str) else values
         if isinstance(values, list) and values:
             if key == "covers" and item.parent:
                 values = [f"{item.parent.id}/{v}" if "/" not in v else v for v in values]
             rows.append(f"<dt>{label}</dt><dd>{', '.join(ref(v) for v in values)}</dd>")
+    order = str(fm.get("order") or "")
+    if order.isdigit():
+        rows_first.append(f"<dt>Order</dt><dd>{order}</dd>")
+    rows = rows_first + rows
     links = f"<dl>{''.join(rows)}</dl>" if rows else ""
     return ((f'<nav class="crumbs">{crumbs}</nav>' if crumbs else "") + f'<div class="badges">{"".join(badges)}</div>'
             + serve_bar(project, item) + links)
@@ -20698,7 +20913,7 @@ command("agent-hook", "for Claude Code's hooks: one hook call, its payload on st
 # module: main.py
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
 COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
-                 "statusline", "hooks", "index", "related", "link", "claim", "release", "next",
+                 "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "patch", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "run", "step", "gate", "pace", "memory-check",
