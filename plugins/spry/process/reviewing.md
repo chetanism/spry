@@ -14,7 +14,7 @@ eyes there is no teammate for. On a team, it reads before a teammate does, or fo
 **It reads and comments.** The reviewing agent never checks a branch out, edits one, pushes,
 approves unless told to, or merges. The one change it makes is a solo plan item's accepted fixes
 (§5). Fixing what it found, and merging, is the session that ran the review — and only on the
-person's answer (§5a).
+person's answer (§5a), or as `merge.ask: "full"` allows (`merging.md` step 6).
 
 ## 1. What is reviewed
 

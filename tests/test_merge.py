@@ -121,9 +121,8 @@ class Merge(Base):
         self.assertRegex(message.rstrip().split("\n")[-1], r"^CI: did not run \(billing lock\); gate green locally at \S+$")
 
 
-class MergeFlow(unittest.TestCase):
-    """`merge-ready` and `merge-finish` (CH-70): merging.md's steps, run by the tool against a real remote,
-    with gh faked."""
+class MergeFlowBase(unittest.TestCase):
+    """A slice's PR against a real remote, with gh faked: what `merge-ready` and `merge-finish` run on."""
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
@@ -192,6 +191,12 @@ class MergeFlow(unittest.TestCase):
         with unittest.mock.patch.object(spry, "gh_run", self.gh), contextlib.redirect_stdout(out):
             code = spry.main(["--root", self.root, *args])
         return code, out.getvalue()
+
+
+
+class MergeFlow(MergeFlowBase):
+    """`merge-ready` and `merge-finish` (CH-70): merging.md's steps, run by the tool against a real remote,
+    with gh faked."""
 
     def test_ready_refreshes_the_body_and_names_the_command_that_merges(self):
         code, out = self.run_tool("merge-ready", "1")
@@ -517,6 +522,116 @@ class MergeFlow(unittest.TestCase):
         self.assertIn("✗ --ci-local, but CI ran", self.run_tool("merge-finish", "1", "--ci-local", "x")[1])
         self.assertFalse([c for c in self.calls if c[:2] == ("pr", "merge")], "nothing merged")
 
+
+
+class MergeAskFull(MergeFlowBase):
+    """CH-217: under `merge.ask: "full"`, a light slice whose close review left nothing for a person merges
+    without the ask — every condition the tool's to read, checked at `merge-ready` and again at
+    `merge-finish --unasked`. CH-218: the daily list shows what merged, asked or not."""
+
+    REVIEW = "\n### Review\n\n- 0 Blocker, 1 Should — 1 fixed · 2 Nit\n- Recommended a · choices taken: none\n"
+
+    def setUp(self):
+        super().setUp()
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({**config, "merge": {"ask": "full"}}, handle)
+        self.edit(f"{S}/SL-1-a.md", "audience: 8\n", "audience: 8\nrigor: 0\n")
+        self.edit(f"{S}/SL-1-a.md", "\n### Design review\n\n- 0 Blocker, 1 Should — 0 asked\n", "")
+        self.edit(f"{S}/SL-1-a.md", "## Close summary\n", "## Close summary\n" + self.REVIEW)
+        self.commit("covered")
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-qm", message)
+        self.git("push", "-q", "origin", "sl-1-a")
+
+    def why(self, lines=None):
+        p = spry.Project(self.root)
+        self.git("fetch", "-q", "origin")
+        return spry.coverage(p, p.items["SL-1"], "origin/main", "HEAD", lines)
+
+    def test_a_covered_slice_merges_without_the_ask_and_says_so_in_its_commit(self):
+        self.assertEqual(self.why(), [])
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ covered by merge.ask full — no ask", out)
+        self.assertNotIn("ready — ask", out)
+        self.assertTrue(out.rstrip().endswith("then: spry.py merge-finish 1 --unasked"), out)
+        code, out = self.run_tool("merge-finish", "1", "--unasked")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Merged-by: merge.ask full", self.git("log", "--format=%B", "--grep=^Slice: SL-1", "origin/main"))
+        daily = self.run_tool("status", "--daily")[1]
+        self.assertIn("SL-1 Slice SL-1 (#1) — merged without the ask (`merge.ask: full`)", daily)
+        self.assertIn("## Waiting for a yes — each merges with `/spry:merge <n>`\n\n- none", daily)
+
+    def test_each_condition_failing_alone_asks_again(self):
+        self.assertEqual(self.why([("warn", "a test may have loosened")]), ["1 `!` for the person: a test may have loosened"])
+        with unittest.mock.patch.dict(os.environ, {spry.RUN_ENV: "1"}):
+            self.assertEqual(self.why(), [spry.RUN_NO_MERGE], "spry run never merges")
+        cases = [
+            ("level 1", lambda: self.edit(f"{S}/SL-1-a.md", "rigor: 0\n", ""), "not at `rigor: 0`"),
+            ("a Should turned down", lambda: self.edit(f"{S}/SL-1-a.md", "1 Should — 1 fixed", "1 Should — 0 fixed"),
+             "1 finding not fixed"),
+            ("a Blocker", lambda: self.edit(f"{S}/SL-1-a.md", "- 0 Blocker, 1 Should — 1 fixed", "- 1 Blocker, 1 Should — 2 fixed"),
+             "found 1 Blocker"),
+            ("a choice hard to undo", lambda: self.edit(f"{S}/SL-1-a.md", "choices taken: none", "choices taken: not all"),
+             "did not read every choice taken alone as easy to undo"),
+            ("b recommended", lambda: self.edit(f"{S}/SL-1-a.md", "Recommended a", "Recommended c"), "did not recommend *a*"),
+            ("a file deleted", lambda: os.remove(os.path.join(self.root, "src", "a.test.ts")), "deletes or renames `src/a.test.ts`"),
+            ("a file renamed", lambda: os.rename(os.path.join(self.root, "src", "a.test.ts"), os.path.join(self.root, "src", "b.test.ts")),
+             "deletes or renames `src/a.test.ts`"),
+        ]
+        start = self.git("rev-parse", "HEAD")
+        for name, change, said in cases:
+            with self.subTest(name):
+                change()
+                self.commit(name)
+                why = self.why()
+                self.assertEqual(len(why), 1, why)
+                self.assertIn(said, why[0])
+                self.git("reset", "-q", "--hard", start)
+                self.git("push", "-qf", "origin", "sl-1-a")
+
+    def test_a_main_branch_with_new_code_asks_and_finish_refuses_what_lost_its_cover(self):
+        work = os.path.join(self.tmp, "other")
+        subprocess.run(["git", "clone", "-q", self.remote, work], check=True)
+        with open(os.path.join(work, "src", "lend.ts"), "w", encoding="utf-8") as handle:
+            handle.write("export const lend = 1\n")
+        self.git("add", "-A", root=work)
+        self.git("-c", "user.email=o@o", "-c", "user.name=o", "commit", "-qm", "code on main", root=work)
+        self.git("push", "-q", "origin", "main", root=work)
+        self.assertIn("origin/main gained code since the branch left it", " ".join(self.why()))
+        code, out = self.run_tool("merge-finish", "1", "--unasked")
+        self.assertEqual(code, 1, out)
+        self.assertIn("✗ merge.ask full no longer covers it", out)
+        self.assertNotIn(("pr", "merge"), [c[:2] for c in self.calls], "nothing merged")
+
+    def test_a_warning_after_an_unasked_merge_stops_the_next_until_the_daily_list_shows_it(self):
+        home = os.path.join(self.root, ".spry", "pace", "daily")
+        os.makedirs(home, exist_ok=True)
+        with open(os.path.join(home, "unasked.json"), "w", encoding="utf-8") as handle:
+            json.dump([{"pr": "9", "slice": "SL-9", "at": "x", "lines": ["! main gained code"], "seen": False}], handle)
+        self.assertIn("an unasked merge (PR #9) printed a `!` nobody has seen", " ".join(self.why()))
+        daily = self.run_tool("status", "--daily")[1]
+        self.assertLess(daily.index("Seen after an unasked merge"), daily.index("## Merged"))
+        self.assertIn("! main gained code", daily)
+        self.assertEqual(self.why(), [], "the list marked it seen")
+
+    def test_the_session_line_is_offered_once_a_day_and_never_under_run(self):
+        self.run_tool("merge-ready", "1")
+        self.edit(f"{S}/SL-1-a.md", "rigor: 0\n", "")   # not covered now: it waits for a yes
+        self.commit("level 1")
+        self.run_tool("merge-ready", "1")
+        p = spry.Project(self.root)
+        with unittest.mock.patch.dict(os.environ, {spry.RUN_ENV: "1"}):
+            self.assertIsNone(spry.daily_offer(p))
+        said = spry.daily_offer(p)
+        self.assertEqual(said, "daily list: 0 merged, 0 choices taken, 1 PR waiting — `python3 spry/tool/spry.py status --daily`")
+        self.assertIsNone(spry.daily_offer(p), "once a day")
+        self.assertIn("- PR #1 SL-1 Slice SL-1", self.run_tool("status", "--daily")[1])
 
 if __name__ == "__main__":
     unittest.main()

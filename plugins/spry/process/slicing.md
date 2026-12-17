@@ -14,7 +14,8 @@ A person decides three things, and the agent works through everything else witho
 
 - **The criteria** — a story goes `ready` only on a yes. They are what "done" means.
 - **The merge** — `/spry:merge`, with what a person must accept (survivors, skipped controls,
-  changed criteria) and the choices the agent took alone (`### Choices taken`) in its one ask.
+  changed criteria) and the choices the agent took alone (`### Choices taken`) in its one ask —
+  unless `merge.ask: "full"` covers the slice (`merging.md`): then `status --daily` lists it after.
 - **Anything hard to undo** — a database migration, a public API or event shape, a new
   dependency, deleting data or files, or breaking a `Must not` rule.
 
@@ -284,7 +285,9 @@ that merges.
      <n> Nit` — the findings that stood once verified, every reviewer counted together, how many
      Blockers and Shoulds were fixed, and the Nits apart. The re-review's own line counts only what
      the fixes broke; a finding it says still stands comes off the first line's `fixed`.
-     `spry pace` reads the counts; `merge-check` shows them.
+     `spry pace` reads the counts; `merge-check` shows them. Then `- Recommended <letter> · choices
+     taken: all easy to undo` (or `none`, `not all`): its Ask 1, and design-review check 1 on them.
+     Under `merge.ask: "full"`, a light slice recommended *a* with no Blocker takes *a* unasked, saying so.
 6. **Falsify** — prove the tests notice each safeguard the slice added. The tool says what each
    other case needs as it meets it — a control to write by hand, one no test names, a wide one,
    `survived`, `unreliable`, a slot left out, a row kept from an earlier run: do what it prints.
@@ -322,7 +325,7 @@ that merges.
    A slice gets no GitHub issue; its parent's follows the plan (`spry.py issues --sync`).
    `merge-check` blocks a step with no commit, one committed twice or out of order, code committed
    without a trailer, and a fixup not folded in.
-9. **Merge only through `/spry:merge`.** The review is done (step 5): on its answer *a*, run
+9. **Merge only through `/spry:merge`.** The review is done (step 5): on its answer *a* (or *a* taken under `merge.ask`), run
    `/spry:merge` now; otherwise tell the person the PR is ready for it. A teammate may still review
    the ready PR.
 
@@ -330,7 +333,7 @@ that merges.
 
 A small slice that is easy to undo does not need three readings. At level 0 a slice has **no
 design review** and **one reviewer at close**, for the whole diff. Everything else holds: *When to
-stop and ask*, the criteria and their tests, falsify, the gate, the person's merge.
+stop and ask*, the criteria and their tests, falsify, the gate, the merge as `merge.ask` says.
 
 - **A person sets it**, never the agent: `rigor: 0` in a plan item's front-matter covers that item
   and everything under it (the nearest value wins, so `rigor: 1` on a risky story keeps it out);

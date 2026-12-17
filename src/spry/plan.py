@@ -1874,9 +1874,14 @@ def args_status(p):
     p.add_argument("id", nargs="?", help="only this item's branch")
     p.add_argument("--level", help="stop at this level, e.g. feature")
     p.add_argument("--all", action="store_true", help="every level, however long")
+    p.add_argument("--daily", action="store_true", help="since your last list: what merged, asked or not, every choice "
+                   "taken alone, any `!` after an unasked merge, and the PRs waiting for a yes")
 
 
 def cmd_status(project, args) -> int:
+    if args.daily:
+        print(daily_list(project), end="")
+        return 0
     if not args.id:
         print(upkeep_line(project) + "\n")
         patched = patch_status(project)

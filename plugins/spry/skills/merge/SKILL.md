@@ -16,4 +16,5 @@ argument-hint: "[PR number or slice ID]"
    runs steps 7–8. By hand only for a PR no slice names.
 4. **Never merge** a red or pending PR, without a yes for this PR in this conversation, or with
    `--admin`. A review's *fix, then merge* answer is that yes, unless the merge finds something
-   the review did not report.
+   the review did not report. The one exception: `merge-ready` prints `✓ covered by merge.ask
+   full — no ask` (`merge.ask: "full"`); then `merge-finish <n> --unasked`, which checks it again.

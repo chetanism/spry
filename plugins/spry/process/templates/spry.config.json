@@ -1,6 +1,6 @@
 {
-  "spry": "0.136.0",
-  "spry_baseline": "CH-216",
+  "spry": "0.137.0",
+  "spry_baseline": "CH-218",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -52,6 +52,7 @@
     ]
   },
   "ci": {"mode": "light", "index": "daily"},
+  "merge": {"ask": "always"},
   "gate": {"keep_going": "fast"},
   "stack": {
     "running": "<command that exits 0 when the local services are up>",
