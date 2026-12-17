@@ -471,8 +471,8 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 - **The daily list** (CH-218): `status --daily`, since this person's last list (the mark under
   the main checkout's `.spry/pace/daily/`, one a person): slices merged, each asked or unasked;
   every choice taken alone, for a veto (a veto is a bug under the slice's story, or under a task's
-  or bug's parent, titled `Veto: …`, `related: [SL-n]`); any `!` after an unasked merge, first; and
-  the PRs waiting for a yes, with the `!` lines `merge-ready` printed when it last ran on each. It
+  or bug's parent, titled `Veto: …`, `related: [SL-n]`); any `!` after an unasked merge, first; the
+  last `/spry:test-all`'s findings on test growth since the mark (CH-222); and the PRs waiting for a yes, with the `!` lines `merge-ready` printed when it last ran on each. It
   stores no yes: each waiting PR still merges with `/spry:merge <n>`. Reading it moves nothing:
   `status --daily --seen`, on the person's word, moves their mark and marks the `!` lines read — an
   agent told to run the list cannot clear the guard by doing so. The session-start hook offers
@@ -545,12 +545,19 @@ first so a slow one never runs only to be thrown away by a lint error.
   phases and 5's shares alike, as the run's wall time split by each share, and skips a task turbo
   replayed from its cache). The gate's affected and related steps record their first run's split
   in the step-log line (`load`); each cold falsify run adds to its run's (`load`); `/spry:test-all`
-  passes each part's kept output (`tests --record … --log <part>=<file>`). `merge-check` warns on
-  each package in the branch's last gate whose loading is over `tests.load_ratio` × its testing
-  (2; 0 is off) and over `tests.load_seconds` (20), naming the stack's command for its heaviest
-  imports; `tests --hold` keeps those already over in `spry/baseline.json` (`load_share`), each
-  warning only once its ratio grows by a fifth. A warning, never red. The upkeep line and `pace`
-  say the loading beside the testing. Setup and environment count as neither, so it errs low.
+  passes each part's kept output (`tests --record … --log <part>=<file>`). The last whole-suite run
+  names each package whose loading is over `tests.load_ratio` × its testing (2; 0 is off) and over
+  `tests.load_seconds` (20), with the stack's command for its heaviest imports; `tests --hold` keeps
+  those already over in `spry/baseline.json` (`load_share`), each named only once its ratio grows by
+  a fifth. The upkeep line and `pace` say the loading beside the testing. Setup and environment count
+  as neither, so it errs low.
+- **Test growth is the whole suite's to name, never a PR's** (CH-222). A gate runs while other
+  sessions load the machine, so a slice's own times say load as often as growth, and no one slice
+  can act on them; a `!` there would also stop `merge.ask: full`. So `merge-check` says nothing of
+  test times: `tests --record`, after `/spry:test-all`, prints each test file over
+  `tests.file_seconds` and each package over `tests.load_ratio` as a `!` finding and keeps them on
+  its step-log row, and `status --daily` lists the last run's since the person's mark. Gates still
+  record their timings and loading, for `pace`. `tests --hold` belongs right after a quiet run.
 - **A gate says where it is**. Before its steps it prints the time they usually take
   together, and before each step its name and its usual time: the median of that step's last five
   green runs in the step log (§17). A step never timed green, or one that runs given files, gets no
@@ -1521,7 +1528,7 @@ set, its value, its default when it differs, and what it means.
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
 | `brief <slice\|story\|task\|bug> [--diff] [--as <skill>]` | for a story, task or bug, at /spry:slice's *Split*: the caps, and how far estimates here miss (CH-215, §15). For a slice, in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (CH-206; `--guides` prints that list alone, once the steps name their files); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file (CH-170) |
-| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). A touched test file over `tests.file_seconds` in the last JUnit report is a warning (CH-203), and so is a package past `tests.load_ratio` in the slice's last gate (CH-219). |
+| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). Test times are not its to say: `/spry:test-all` names them (CH-222). |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
 | `run <slice> [--answer] [--dry-run]` | a slice across fresh sessions (§26): plan, build and close, each a headless session of its own, the next chosen from the slice file and its commits; stops when a session asks, is refused a call or changes nothing; never merges |
 | `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25), and one *one reviewer reads the whole diff* line, then each step's commit, for a slice of up to `slices.steps.one_reviewer` steps. |
@@ -1538,7 +1545,7 @@ set, its value, its default when it differs, and what it means.
 | `find <query>` | full-text search, best sections first (§11) |
 | `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
 | `tidy-signals [scope…] [--since]` · `tidy-split <slice>` · `tidy-merge <slice> [--also …]` | §28 |
-| `tests --slowest`, `--hold`, `--record … [--log …]` | §15; `--hold` lists the test files over `tests.file_seconds` (CH-203) and the packages over `tests.load_ratio` (CH-219) in `spry/baseline.json`; `--record` is `/spry:test-all`'s times, `--log` each part's output, read for its loading |
+| `tests --slowest`, `--hold`, `--record … [--log …]` | §15; `--hold` lists the test files over `tests.file_seconds` (CH-203) and the packages over `tests.load_ratio` (CH-219) in `spry/baseline.json`; `--record` is `/spry:test-all`'s times, `--log` each part's output, read for its loading; it prints the run's findings on test growth as `!` (CH-222) |
 | `install` | §3 |
 | `codeowners` | §14 |
 | `draw` | seeded, replayable choices for `/spry:explore` |
@@ -1995,10 +2002,10 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
   slice-plan` includes. The design review refuses them from each step's test bullets, before the
   test exists, and searches the code for each name the plan would define (a re-implemented helper is
   a Should there, not at close). `test-review` reads them from there: moved, not copied.
-- **A run-time ceiling a test file** (CH-203): `tests.file_seconds`, off by default. `merge-check`
-  warns on a test file the branch touched that took longer in the last JUnit report — a warning,
-  since run time moves with machine load. `tests --hold` lists the files already over in
-  `spry/baseline.json` (`slow_tests`), each warning only once it runs a fifth longer.
+- **A run-time ceiling a test file** (CH-203): `tests.file_seconds`, off by default. `/spry:test-all`
+  names each test file that took longer in the last JUnit report (CH-222; until then `merge-check`
+  warned on the files a branch touched). `tests --hold` lists the files already over in
+  `spry/baseline.json` (`slow_tests`), each named only once it runs a fifth longer.
 - **A test imports narrowly** (CH-221). The review at close flags a new or changed test that imports
   a package's root for what one module of it exports, where that module can be imported by itself — a Should
   naming the narrower path. App code's imports are the project's design, held by its lint rule.
