@@ -471,8 +471,35 @@ Added 2026-12-09, from the other tools (§0 *Other tools*):
   plus one review, and spry — with the gotchas written before either run, as LogicStar did. Cost,
   time, gotchas missed, and defects a judge finds without knowing the arm — only one arm's code
   merges, so "found later" cannot be counted.
-  - **Run once, after 5c and before 7,** in a clone pinned to one spry version: 5 changes review's
-    cost, and 7's opening needs its figures (§3 *What spry is for*).
+  - **Run once, after 8b and before 7,** pinned to 8b, the spry 7's opening describes; 7's opening
+    needs its figures (§3 *What spry is for*). Moved from "after 5c" by the course check of
+    2026-12-17 (§6 *Order*).
+  - **The protocol** (agreed with the product owner 2026-12-15, written here 2026-12-17):
+    - **spry arm:** a copy of pulse-v2 through its worktree script, for its own database; `origin` a
+      local bare repository; the agent's `gh` replaced on `PATH` by a stub that records each call
+      and answers as GitHub would, so `publish`, the draft PR and the review's posting run and cost
+      what they cost, and nothing leaves the machine. Driven by `claude -p` through `/spry:slice`
+      → `/spry:slice-open` → `/spry:slice-close`; `/spry:merge` is not run.
+    - **Plain arm:** a fresh repository holding the code without `spry/`, `AGENTS.md`, `CLAUDE.md`
+      or history, at its own path, the spry plugin off; plan mode, build, one review agent, fix.
+    - **Both:** take the recommended option and log it; a stop is recorded and the run moves on;
+      every ticket stops at ready-to-merge.
+    - **Judge:** a fresh agent per diff, blind to the arm (`S-n/AC-n` names and `spry/` files
+      stripped), given the ticket and its gotchas; the product owner spot-checks verdicts.
+    - **Recorded, per arm:** cost, time, gotchas missed, defects found, choices taken alone.
+  - **The tickets are closed pulse-v2 ones** (the product owner, 2026-12-17): about 10 closed in
+    the three weeks before the run, each with a bug or fix found after its merge — which brings what
+    "found later" could not count above. The agent proposes them with their gotchas, the product
+    owner confirms. Each needs:
+    - **a pin,** the commit before its first slice, so neither arm sees the answer;
+    - **today's spry** laid over the pin — pulse-v2's current `spry/tool`, process files and config;
+      the tool reads old plan shapes;
+    - **the same input:** the story or task with its criteria, ready, as it stood at the pin; the
+      spry arm starts at `/spry:slice`, the plain arm gets the same text; writing the story is left
+      out of both arms;
+    - **gotchas only from evidence outside spry's own review** — later bugs, fix commits, QA and
+      production findings — never the original close review's findings.
+  - **A cost estimate** from pace's pulse-v2 figures comes before the run.
   - **The plain arm runs on a clean checkout** with no `AGENTS.md`, `CLAUDE.md` or `spry/`, so it
     reads nothing of spry's.
   - **It measures full spry, not trial.** The trial preset is measured on its own, on a cold
@@ -1366,15 +1393,15 @@ of every session. Line counts after release 8 are estimates.
 | 5b | **Proof** | one baseline file for every ratchet, its migration moving today's `checks.fast` ceilings and `.jscpd-baseline.json` in; falsify by coverage with unreached guards reported; noise excluded; falsify sidecar; `What must keep working` in bugs with pin before change in slices, and design review asking where each new guard lives | falsify hours; survivors → tests; falsify seconds a control; tests lost |
 | 5c | **Written once** | `knowledge/patterns/`, its offer a line of its own in the merge ask; the lean work order with tests shaped at the plan, `### Covers` and `### Follow-ups` gone from new slices; the test-file ceiling; `init`'s shared-code line, its migration writing one a package; conventions and patterns loaded by `applies_to`, after a migration that checks each glob matches the files it means; the size cap counting code only, with an *Adapt* line telling each project what to set in place of its raised cap (connect 2,500, pulse-v2 1,500), and pace's light/full split dated | document lines per 100 code lines; test lines per source line; patterns cited; knowledge lines a brief reads |
 | 5q | **Quick: shape** | `/spry:new "<idea>"`: one interview (`interview.md`'s protocol) that compresses `init`, `milestone`, `feature` and `story` for a new app — the idea, `v1` as done-when, features with rules, stories with criteria and `needs:`, `areas:` and `critical:` front-matter, conventions with `applies_to`, out of scope; one conflict check and one `/spry:review` of the whole spec; one approval taking every story `ready`; the tool vendored and the stack's checks set up as `init` does, with `init`'s skipped questions listed after. No `preset` key: the result is a full spry project, built with the normal slice skills. `check` validates the three new keys. One entry, offered | time from idea to an approved spec; asks in the interview; spec-review findings; stories reshaped when sliced |
-| M | **Against plain Claude Code** — a measure, not a release | about 10 pulse-v2 tickets built twice in a clone pinned to one version, plan mode plus one review and spry, gotchas written first (§2); once, after 5c | cost, time, gotchas missed, defects a blind judge finds, per arm |
 | 6 | **Claims and backlog** — shipped as 0.134.0 and 0.135.0 | the remote branch as the claim (from the spike), with its going stale and open items off the claimed state, migrated — not declinable under `mint: main`; daily index, saying what happens under `ci.mode: full` or with `ci.mode` declined, and keeping pulse-v2's index push path or naming its replacement; `order:`, taken from connect's `catch-up-sort.md`, which stays; `absorbs:`; questions routed to the linked issue; the branch claim as an option under `mint: local` | bookkeeping commits per PR; claim races (none); stale claims taken; active time per 100 lines on tasks and bugs |
-| 6f | **Falsify by the stack** — split from 6 on 2026-12-17; its own release, built once connect has about 15 slices on 0.133.0 and `pace --compare` has been read on both pilots (connect from 47cd51e25, pulse-v2 from f6628bc93); other proposals may ship before it | the falsify lexer removed where coverage exists, and a stack naming a native mutation tool | falsify hours |
-| 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
-| 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
+| 6f | **Falsify by the stack** — closed 2026-12-17, not built (*6f closed* below): the hours it was to cut are gone; removing the falsify lexer where coverage exists moves to 8c | — | — |
 | 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays and `proc --file` for readers outside spry — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
 | 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` ; commands grouped, every old name an alias (§3 *The tool*) | requests a slice; description tokens (from ~640) |
+| M | **Against plain Claude Code** — a measure, not a release | about 10 closed pulse-v2 tickets built twice, each at its own pin with today's spry laid over it, plan mode plus one review and spry, gotchas from evidence found after the merge (§2); once, pinned to 8b, before 7 | cost, time, gotchas missed, defects a blind judge finds, per arm |
+| 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
+| 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
 | 8q | **Quick: build** — after 8b, before or after 8c | `"preset": "quick"` (`falsify.enabled: false`, `run.review: b`, `run.defaults: safe`, the `quick.*` budgets) and `quick.md`; `run --quick` (or `next`, if 8b drops `run`) building one feature at a time; a slice's `base:` read by `claim`, `publish`, `step_base`, `merge-check` and `merge-finish`, a quick slice based on `quick/<feature>` and merged into it on its own when safe; *safe* from `light.never`, 4b's content checks and no deleted file, a migration that only adds counted safe; choices taken logged; the feature checkpoint with demo, decision log and one merge ask, rebase-merged; `critical` criteria needing a test at `merge-check`; `/spry:adopt --graduate`. Parallel building is a later stage | time from idea to a running app; stops during the build; cost against plain Claude Code on the same spec; bugs in the first week; one graduation's cost |
-| 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
+| 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the falsify lexer removed where coverage exists (about 480 lines of `falsify.py` from `skip_code` on, decided on maintenance — its patches since 0.133.0 counted first); the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
 
 The riskiest is 8c, which changes every project's files. It comes last, after the measured releases
 have shown what to keep. Release 7 adds a way in. For projects already on spry it changes the vendored `interview.md` and
@@ -1387,6 +1414,65 @@ committed; `remove` never takes an unmarked line.
   1,975 closed slices keep their template and their falsify table, and the tool reads both
   shapes. It removes the riskiest release, keeps `pace`'s history as it was written, and follows
   BMAD, which never reshapes a closed ticket.
+
+### Order: the course check of 2026-12-17
+
+The table's order after 6 changed on 2026-12-17, from an outside audit checked against `main` at
+0.139.0: **8a, 8b, M, 7**,
+then 7x, then 8q or 8c by their own rule.
+
+- **8a first:** both pilots merge every vendored change by hand at each update; 8a stops that and
+  needs nothing else.
+- **8b before 7,** on 7's per-file process budgets (`tests/test_kit.py`):
+
+  | File | 7 adds | Room today | Without 8b | With 8b first |
+  |---|---|---|---|---|
+  | `setup.md` | +6 | 0 (115/115) | step 5's hooks to one line saves 2: 4 short | 8b folds `hooks`, and step 4's offer goes: about 1 short |
+  | `reviewing.md` | +3 | 2 (293/295) | 1 short | 1 short |
+  | `interview.md` | +1 | 4 | fits | fits |
+  | `trial.md` | new, ≤ 60 | — | total 2,060 → about 2,120 | the QA add-on takes *Explore* out of `testing.md` (about −110): total about 2,010 |
+
+  Either way 7 cuts a line in `setup.md` and one in `reviewing.md`, or raises each with the reason
+  in the commit. 7's `trial.md`, the site's opening and README then name `next` and the grouped
+  commands once, and M measures the spry 7 describes. The cost: 7, the newcomer's way in, waits a
+  release.
+- **A release for gate failures** goes ahead of the next row only if *6f closed*'s trigger fires.
+
+### 6f closed
+
+6f waited on one read: `pace --compare` on both pilots once connect had about 15 slices on 0.133.0
+(CH-209 took the test-only proofs out of falsify). Read 2026-12-17, just before both took 0.138.0 —
+connect 14 slices from 47cd51e25, pulse-v2 27 from f6628bc93; the hours from this clone's step
+logs, five days either side:
+
+| | connect | pulse-v2 |
+|---|---|---|
+| falsify controls a slice | 24.6 → 12.5 | 50.3 → 15.3 |
+| falsify a branch, median | 8.2 → 0.9 min | 3.0 → 2.8 min |
+| falsify hours (step logs) | 21.1 → 0.5 | 7.9 → 2.2 |
+
+- **Closed, not built:** a stack's native mutation tool would cut hours that are gone. Removing the
+  lexer where coverage exists moves to 8c, decided on maintenance: its patches (CH-115, 117, 118)
+  all came from `suggest --whole` on test merges, the path CH-209 retired.
+- **Worth watching, not yet a regression** — checks run more than once an answer (Principle 3):
+
+  | | connect | pulse-v2 |
+  |---|---|---|
+  | full gates failed a slice | 0.18 → 0.76 (in tests 0.06 → 0.47) | — |
+  | gates repeated on unchanged code a slice | 0.06 → 0.41 | — |
+  | fast checks failed a slice | — | 1.55 → 2.70 |
+
+  The step logs behind it: pulse-v2's share of red fast gates barely moved (24% → 29%) — more fast
+  checks a slice came with bigger slices; connect's reds bunched in two slices (SL-873 and SL-875's
+  affected tests and lint, SL-895's typecheck), with `copies` the most frequent red. 0.138.0 and
+  0.139.0 address the load side.
+- **Trigger, counted per gate:** sized slices (0.136.0, 0.137.0) change a slice's size, so a count
+  a slice does not compare across the update. `pace --compare` again once each pilot has 15 slices
+  on 0.139.0; if connect's share of red full gates stays above 25%, pulse-v2's share of red fast
+  gates above 35%, or either's gates repeated on unchanged code above 15% of its gates, a release
+  for them goes ahead of the next row. The figures are guesses the product owner may reset.
+- **Not a regression:** test lines a source line fell (connect 1.14 → 0.83, pulse-v2 1.93 → 0.68),
+  a *Written once* measure 5c meant to fall.
 
 ### Bringing the projects over
 
@@ -2304,8 +2390,8 @@ run while other sessions load the machine, so `merge-check`'s slow-test (CH-203)
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
 2026-12-09, each settled by the release that needs it:
 
-- **The measure against plain Claude Code (M):** which tickets, who writes the gotchas, and who
-  judges the defects without knowing the arm.
+- **The measure against plain Claude Code (M):** which tickets — the agent proposes about 10
+  closed pulse-v2 ones with their gotchas, the product owner confirms (§2 has the protocol).
 - **Trial's four toggles:** tried on someone who has never seen spry before release 7 ships.
 - **The code map's worth:** shipped only on a gain in helpers written again, files read or tokens.
 - **A conventions budget an area,** so the page costs less than it saves.
