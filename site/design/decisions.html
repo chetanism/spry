@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Where a person decides · spry</title>
-<meta name="description" content="The three things a person decides in spry — the criteria, the merge, and anything hard to undo — why the agent runs everything else without stopping, and the log of settled design decisions.">
+<meta name="description" content="The three things a person decides in spry — the criteria, the merge (or the rule that lets some through), and anything hard to undo — why the agent runs everything else without stopping, and the log of settled design decisions.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,7 +32,9 @@ three things, and the agent works through everything else without stopping.</p>
   <div class="card">
     <p class="card-title">2 · The merge</p>
     <p><code>/spry:merge</code> asks once, listing everything a person must accept: a test that didn't
-    catch its safeguard, a skipped check, a changed criterion, CI that didn't run.</p>
+    catch its safeguard, a skipped check, a changed criterion, CI that didn't run. Or a person sets
+    the rule instead: with <code>merge.ask: "full"</code>, a light slice its review left nothing on merges without asking,
+    and shows in <code>status --daily</code> — <a href="../guides/closing.html">how</a>.</p>
   </div>
   <div class="card">
     <p class="card-title">3 · Anything hard to undo</p>

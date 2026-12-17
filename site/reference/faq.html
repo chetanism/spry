@@ -101,12 +101,14 @@ pass, the safeguard <em>survived</em>, and the slice cannot merge until there is
 reason you accept. <a href="../design/falsify.html">Falsify</a>.</p>
 
 <h3>Will the agent stop and ask me things all day?</h3>
-<p>No. A person decides three things: the acceptance criteria, the merge, and anything hard to undo
+<p>No. A person decides three things: the acceptance criteria, the merge — or the rule for which merges need no ask — and anything hard to undo
 (a database migration, a public API, a new dependency, deleting data). Everything between runs without
 stopping, because the checks stand in for a person watching. <a href="../design/decisions.html">Where a person decides</a>.</p>
 
 <h3>Can the agent merge on its own?</h3>
-<p>No. <code>/spry:merge</code> merges only on a yes given in that conversation, for that pull request,
+<p>Only if you set <code>merge.ask: "full"</code>, and then only a <a href="../guides/building.html#light-slices">light</a> slice its review
+left nothing on (<a href="../guides/closing.html">Close and merge</a> says exactly what). Otherwise no:
+<code>/spry:merge</code> merges only on a yes given in that conversation, for that pull request,
 and never a red or pending one. On your own PR, a review's answer can be "post, fix, then merge" — that
 is the yes, unless the merge finds something the review did not report.</p>
 
