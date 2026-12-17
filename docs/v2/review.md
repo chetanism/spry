@@ -1279,7 +1279,8 @@ of every session. Line counts after release 8 are estimates.
 
 ### Documents
 
-- **`DESIGN.md`:** the current spec, under a budget of about 800 lines.
+- **`DESIGN.md`:** the current spec, under its budget in `tests/test_kit.py`, lowered as content
+  leaves; 8c's rewrite aims at about 800 lines.
 - **`docs/decisions/`:** settled and rejected options, each with its evidence.
 - **The changelog:** history.
 - **The site:** updated in the release that changes what it describes, as AGENTS.md requires.
