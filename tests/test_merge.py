@@ -614,11 +614,16 @@ class MergeAskFull(MergeFlowBase):
         os.makedirs(home, exist_ok=True)
         with open(os.path.join(home, "unasked.json"), "w", encoding="utf-8") as handle:
             json.dump([{"pr": "9", "slice": "SL-9", "at": "x", "lines": ["! main gained code"], "seen": False}], handle)
-        self.assertIn("an unasked merge (PR #9) printed a `!` nobody has seen", " ".join(self.why()))
+        self.assertIn("an unasked merge (PR #9) printed a `!` the person has not read", " ".join(self.why()))
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertIn("! after the unasked merge of PR #9 (SL-9): ! main gained code", out, "shown in the ask, for the person")
+        self.assertIn("ready — ask", out)
         daily = self.run_tool("status", "--daily")[1]
         self.assertLess(daily.index("Seen after an unasked merge"), daily.index("## Merged"))
         self.assertIn("! main gained code", daily)
-        self.assertEqual(self.why(), [], "the list marked it seen")
+        self.assertNotEqual(self.why(), [], "reading the list is not marking it read: an agent may run it")
+        self.assertIn("Marked read", self.run_tool("status", "--daily", "--seen")[1])
+        self.assertEqual(self.why(), [], "the person's --seen clears it")
 
     def test_the_session_line_is_offered_once_a_day_and_never_under_run(self):
         self.run_tool("merge-ready", "1")
@@ -632,6 +637,68 @@ class MergeAskFull(MergeFlowBase):
         self.assertEqual(said, "daily list: 0 merged, 0 choices taken, 1 PR waiting — `python3 spry/tool/spry.py status --daily`")
         self.assertIsNone(spry.daily_offer(p), "once a day")
         self.assertIn("- PR #1 SL-1 Slice SL-1", self.run_tool("status", "--daily")[1])
+
+    def test_coverage_reads_the_prs_head_not_this_tree(self):
+        """A push to the PR's branch from elsewhere is what GitHub merges: coverage read on an older tree
+        would let it in unasked."""
+        work = os.path.join(self.tmp, "elsewhere")
+        subprocess.run(["git", "clone", "-q", "-b", "sl-1-a", self.remote, work], check=True)
+        with open(os.path.join(work, "src", "big.ts"), "w", encoding="utf-8") as handle:
+            handle.write("export const x = 1\n" * 600)
+        self.git("add", "-A", root=work)
+        self.git("-c", "user.email=o@o", "-c", "user.name=o", "commit", "-qm", "more", root=work)
+        self.git("push", "-q", "origin", "sl-1-a", root=work)
+        self.git("fetch", "-q", "origin")   # GitHub now names the new head; this tree is still at the old one
+        code, out = self.run_tool("merge-ready", "1")
+        self.assertNotIn("✓ covered by merge.ask full", out)
+        self.assertIn("this tree is not at the PR's head", out)
+        code, out = self.run_tool("merge-finish", "1", "--unasked")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn(("pr", "merge"), [c[:2] for c in self.calls], "nothing merged")
+
+    def test_the_recommended_line_says_a_and_passes_every_choice_or_there_is_no_cover(self):
+        read = lambda line: spry.review_recommended("### Review\n\n- 0 Blocker, 0 Should — 0 fixed\n" + line)  # noqa: E731
+        self.assertEqual(read("- Recommended a · choices taken: all easy to undo\n"), ("a", "all easy to undo"))
+        for line in ("- Recommended a · choices taken: none easy to undo\n", "- Recommended a · choices taken: all easy to undo except one\n",
+                     "- Recommended a · choices taken: not all\n", "- Recommended a\n"):
+            self.assertNotIn(read(line)[1], ("none", "all easy to undo"), line)
+        self.assertEqual(read("- Recommended a · choices taken: none\n- Recommended c · choices taken: none\n")[0], "c",
+                         "a later review that did not say a is read")
+        self.edit(f"{S}/SL-1-a.md", "## Close summary", "### Choices taken\n\n- Dropped the loans index\n\n## Close summary")
+        self.commit("a choice")
+        self.assertIn("the review says no choices were taken, but `### Choices taken` lists 1", " ".join(self.why()))
+
+    def test_a_failure_after_an_unasked_merge_is_recorded_and_stops_the_next(self):
+        self.run_tool("merge-ready", "1")
+        with unittest.mock.patch.object(spry, "merge_update_main", lambda *_a: False):
+            code, out = self.run_tool("merge-finish", "1", "--unasked")
+        self.assertEqual(code, 1, out)
+        self.assertIn(("pr", "merge"), [c[:2] for c in self.calls], "it merged, then failed")
+        unseen = spry.unasked_unseen(spry.Project(self.root))
+        self.assertEqual([u["pr"] for u in unseen], ["1"])
+        self.assertIn("this tree is not on main", unseen[0]["lines"][0])
+
+    def test_the_daily_list_starts_at_the_persons_mark(self):
+        p = spry.Project(self.root)
+        self.run_tool("merge-ready", "1")
+        self.run_tool("merge-finish", "1", "--unasked")
+        self.assertIn("SL-1 Slice SL-1", self.run_tool("status", "--daily")[1])
+        self.run_tool("status", "--daily", "--seen")
+        self.assertIn("## Merged\n\n- nothing", self.run_tool("status", "--daily")[1], "a merge before the mark is left out")
+        self.assertIsNone(spry.daily_offer(p), "nothing since the mark: no line")
+
+    def test_the_session_start_hook_offers_the_line_once_and_never_under_run(self):
+        self.run_tool("merge-ready", "1")
+        self.edit(f"{S}/SL-1-a.md", "rigor: 0\n", "")
+        self.commit("level 1")
+        self.run_tool("merge-ready", "1")
+        light = spry.Project(self.root, load=False)
+        with unittest.mock.patch.dict(os.environ, {spry.RUN_ENV: "1"}):
+            self.assertNotIn("systemMessage", spry.hook_session(light, {"source": "startup"}))
+        self.assertNotIn("systemMessage", spry.hook_session(light, {"source": "compact"}), "a compaction is no new day")
+        said = spry.hook_session(light, {"source": "startup"})
+        self.assertIn("daily list: 0 merged, 0 choices taken, 1 PR waiting", said["systemMessage"])
+        self.assertNotIn("systemMessage", spry.hook_session(light, {"source": "startup"}), "once a day")
 
 if __name__ == "__main__":
     unittest.main()

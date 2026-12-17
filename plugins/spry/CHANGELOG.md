@@ -1172,7 +1172,8 @@ Format:
   line is there, `merge-ready` has no `!`, the approval is there on a team, and the main branch gained
   no code since the branch left it. `merge-ready` then prints `✓ covered by merge.ask full — no ask`;
   `merge-finish <n> --unasked` checks it again and adds `Merged-by: merge.ask full`. A `!` or `✗`
-  after an unasked merge stops the next until `status --daily` shows it. `spry run` never merges.
+  after an unasked merge stops the next, and shows in every ask, until the person marks the daily
+  list read. `spry run` never merges.
 - **Adapt:** `merge.ask` — `always` (the default: nothing changes) or `full`. `rigor: 1` on a risky
   story keeps its slices asked.
 - **Migrate:** nothing. A project leaving catch-up mode: its light lane is this, narrower — slices
@@ -1185,7 +1186,8 @@ Format:
   nobody was asked about, the person needs one place to see them.
 - **What changes:** `spry.py status --daily` lists, since your last list: slices merged, asked or
   unasked; every choice taken alone, for a veto (a bug under the story titled `Veto: …`); any `!`
-  after an unasked merge, first; and PRs waiting for a yes with their `!` lines. It stores no yes.
+  after an unasked merge, first; and PRs waiting for a yes with their `!` lines. It stores no yes,
+  and reading it moves nothing: `--daily --seen`, on your word, marks it read.
   The session-start hook offers it once a day as a line to you, never under `spry run`.
 - **Adapt:** nothing.
 - **Migrate:** nothing.

@@ -68,7 +68,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    (`/spry:record pattern`), never written unasked. Merge only on a yes given in this conversation, for this PR.
    - **`merge.ask: "full"`** covers a light slice whose close review left nothing for a person: `merge-ready`
      prints `✓ covered by merge.ask full — no ask`; `merge-finish <n> --unasked` checks again and adds
-     `Merged-by: merge.ask full`. A `!` or `✗` after it stops unasked merges until `status --daily` shows it.
+     `Merged-by: merge.ask full`. A `!` or `✗` after it stops unasked merges, and shows in every ask, until the person reads `status --daily` and marks it `--seen` — never the agent.
    - **Already answered** when the person chose *fix, then merge* in a review of this PR
    (`reviewing.md` §5a) and every `!` here, and every choice taken alone, was in that review's
    report. Anything new — a `!` the report did not name, CI that did not run — is asked, as above.

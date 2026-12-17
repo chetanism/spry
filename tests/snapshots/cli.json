@@ -1981,6 +1981,20 @@
        "metavar": null,
        "nargs": 0,
        "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "seen",
+       "flags": [
+        "--seen"
+       ],
+       "help": "with --daily: mark the list read, on the person's word — the next starts from now, and unasked merges may go on",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
       }
      ],
      "help": "done vs total at every level"
