@@ -112,8 +112,9 @@ not read from the plugin each time.</p>
   identical text, because it is in the repository they both cloned.</li>
   <li><strong>CI runs without an agent.</strong> GitHub Actions runs <code>python3 spry/tool/spry.py check</code>
   with nothing installed but Python.</li>
-  <li><strong>Your project can change its own process.</strong> <code>/spry:process-change</code> edits your
-  copy and records why, so <code>/spry:update</code> keeps your change when it brings in spry's newer ones.
+  <li><strong>Your project can change its own process.</strong> <code>/spry:process-change</code> writes the
+  change as an overlay on the section it changes and records why, so <code>/spry:update</code> keeps it when it
+  brings in spry's newer ones, and asks you only where spry changed that same section.
   The tool is replaced whole on update, with your own saved patches to it merged back; a change your
   project needs in it is best offered back to spry with <code>/spry:contribute</code>.</li>
 </ul>

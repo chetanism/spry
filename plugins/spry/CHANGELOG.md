@@ -1254,3 +1254,35 @@ Format:
   `tests --hold` holds loading from the whole suite only.
 - **Adapt:** nothing. Run `tests --hold` right after a quiet `/spry:test-all`.
 - **Migrate:** a project that moved these checks itself drops its local change.
+
+## 0.140.0 · 2026-12-17
+
+### CH-223 · A project's process changes are overlays, kept by section across updates
+
+- **Touches:** `process/updating.md` (§0 to §6), `process/changing.md` (opening, steps 5 to 7),
+  `process/contributing.md` (§1, §2), `skills/process-change`, `tool/spry.py` (`overlay`, `vendor --update`,
+  `check`)
+- **Why:** each update was a merge by hand in every process file the project had edited, and edits were
+  lost doing it.
+- **What changes:**
+  - A change to a process file or template spry ships is an overlay in `spry/process/local/<file>`:
+    it replaces one section — a heading's, or one top-level step of a list — or adds after it, and
+    records a hash of the plugin's section it was written against.
+  - `spry/process/<file>` is built from the plugin's copy, kept in `spry/process/stock/<file>`, and its
+    overlays (`overlay apply`), so every reader — skills, `AGENTS.md`, another tool — reads it as before.
+  - `vendor --update`, which `/spry:update` runs with the plugin's tool, takes a file nobody edited whole
+    and builds an overlaid one again on the new copy. Only an overlay on a section the plugin changed
+    needs the person, shown the change; `overlay rebase` records that it was reread.
+  - `spry/process/.vendored.json` records each file as spry wrote it: `check` names an edit made in place,
+    and an update never overwrites one.
+  - `overlay new <file> <section>` starts an overlay; `overlay` lists them and what needs a person;
+    `overlay capture` turns edits made in place into overlays.
+- **Adapt:** nothing.
+- **Migrate:** after every other entry of this update is ported, with the plugin's tool:
+  1. `python3 <plugin>/tool/spry.py --root . overlay capture --dry-run` — each overlay it would write, one
+     a section that differs from the plugin's copy. Show them to the person; a section that differs only
+     because an earlier entry was skipped is kept that way, as the project's.
+  2. On a yes, the same without `--dry-run`. Each built file reads as the project's did; rewrapped lines
+     take the plugin's wrapping. A file with no sections that differs (a CI or config template) stays
+     the project's own copy.
+  3. `python3 spry/tool/spry.py overlay` and `check`: nothing stale, nothing edited in place.
