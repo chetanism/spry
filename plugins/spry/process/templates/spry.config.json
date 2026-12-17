@@ -1,6 +1,6 @@
 {
-  "spry": "0.137.0",
-  "spry_baseline": "CH-218",
+  "spry": "0.138.0",
+  "spry_baseline": "CH-221",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -45,6 +45,8 @@
     "all": "<command that runs every test, in parallel>",
     "junit": "<path the runner writes JUnit XML to>",
     "file_seconds": 0,
+    "load_ratio": 2,
+    "load_seconds": 20,
     "list": "",
     "parts": [
       {"name": "unit", "run": "<command>", "stack": false},

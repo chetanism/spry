@@ -18,7 +18,7 @@ of a slice or a merge: CI runs the full suite on the main branch and nightly.
    working tree has uncommitted changes, say so — the result is for the tree, not the last commit.
 2. **Parts** come from `tests.parts` in config — `[{"name", "run", "stack"}]` — or, when absent,
    one part `all` running `tests.all`. A name given to the skill runs only that part.
-3. **Cheapest first, timed each** (`time`), then:
+3. **Cheapest first, timed each** (`time`), each part's output kept in `.spry/test-all/<part>.log`, then:
    - `python3 spry/tool/spry.py check` first — a broken tree fails CI as surely as a red test;
    - before the first part with `"stack": true`: run `stack.running`. Already up → use it and
      leave it up. Not up → `stack.up`, and note that this run started it;

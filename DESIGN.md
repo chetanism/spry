@@ -538,6 +538,19 @@ first so a slow one never runs only to be thrown away by a lint error.
   its line adds `rerun` and, when green, `rescued`. A stack module supplies the summaries, the
   markers, its task runner's account and where a pass may hide; pytest's summary counts tests, not
   files, so a pytest red always takes the path above.
+- **The load share** (CH-219). A test run's time can go on loading code — a package's root
+  imported by every test file, its whole graph loaded again per file — which no test case's time
+  holds, so `tests.file_seconds` never sees it. A stack reads its runner's summary into seconds
+  loading and seconds testing, by package (`load_split`; the ts stack reads vitest 4's summed
+  phases and 5's shares alike, as the run's wall time split by each share, and skips a task turbo
+  replayed from its cache). The gate's affected and related steps record their first run's split
+  in the step-log line (`load`); each cold falsify run adds to its run's (`load`); `/spry:test-all`
+  passes each part's kept output (`tests --record … --log <part>=<file>`). `merge-check` warns on
+  each package in the branch's last gate whose loading is over `tests.load_ratio` × its testing
+  (2; 0 is off) and over `tests.load_seconds` (20), naming the stack's command for its heaviest
+  imports; `tests --hold` keeps those already over in `spry/baseline.json` (`load_share`), each
+  warning only once its ratio grows by a fifth. A warning, never red. The upkeep line and `pace`
+  say the loading beside the testing. Setup and environment count as neither, so it errs low.
 - **A gate says where it is**. Before its steps it prints the time they usually take
   together, and before each step its name and its usual time: the median of that step's last five
   green runs in the step log (§17). A step never timed green, or one that runs given files, gets no
@@ -957,7 +970,11 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     how many modules it `matched`; `fresh` → the files a run never reloads; `quit`. spry ships a
     driver for vitest 4 and later: `{driver}` in `warm` is its path, written into
     `.spry/falsify/driver.mjs` from the tool, and the arguments after it are the runner's own flags.
-    It refuses `isolate: false`, browser mode and unknown pools. Any other runner's driver is a
+    It sets `isolate: true` at the root, which overrides every project's own (CH-220), so a package
+    on `isolate: false` stays warm; it refuses what is unisolated still (the vm pools), browser mode
+    and unknown pools. A cold run of such a package shares modules across its files: `check` warns
+    on a runner whose package config sets `isolate: false`, in its text or through an object it uses
+    from a file it imports, while a command lacks `--isolate`. Any other runner's driver is a
     project's own program, and every check below applies to it.
   - **Drivers start only between controls,** every file as committed: after the slot's set-up, each
     driver runs a warm baseline that must be green, then the **self-check** — break a file a test loads with a line no language parses, and that test
@@ -1520,7 +1537,7 @@ set, its value, its default when it differs, and what it means.
 | `find <query>` | full-text search, best sections first (§11) |
 | `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
 | `tidy-signals [scope…] [--since]` · `tidy-split <slice>` · `tidy-merge <slice> [--also …]` | §28 |
-| `tests --slowest`, `--hold` | §15; `--hold` lists the test files over `tests.file_seconds` in `spry/baseline.json` (CH-203) |
+| `tests --slowest`, `--hold`, `--record … [--log …]` | §15; `--hold` lists the test files over `tests.file_seconds` (CH-203) and the packages over `tests.load_ratio` (CH-219) in `spry/baseline.json`; `--record` is `/spry:test-all`'s times, `--log` each part's output, read for its loading |
 | `install` | §3 |
 | `codeowners` | §14 |
 | `draw` | seeded, replayable choices for `/spry:explore` |
@@ -1981,6 +1998,9 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
   warns on a test file the branch touched that took longer in the last JUnit report — a warning,
   since run time moves with machine load. `tests --hold` lists the files already over in
   `spry/baseline.json` (`slow_tests`), each warning only once it runs a fifth longer.
+- **A test imports narrowly** (CH-221). The review at close flags a new or changed test that imports
+  a package's root for what one module of it exports, where that module imports alone — a Should
+  naming the narrower path. App code's imports are the project's design, held by its lint rule.
 - **Readable on its own (DAMP, from *Software Engineering at Google*).** Sharing setup is a good
   tidy (`buildServer`, `cookieFor`). Pulling assertions into helpers is not: a test should say what
   it checks without opening another file.
