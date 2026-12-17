@@ -265,5 +265,33 @@ class IsolateWarning(unittest.TestCase):
         self.assertIn("falsify runner 1: apps/api/vitest.config.ts (`shareModules`, from vitest.shared.ts) sets isolate: false",
                       out.getvalue(), "check says it")
 
+class StackTable(unittest.TestCase):
+    """site/start/fit.html's table says what each stack module gives, cell by cell (course check F)."""
+
+    # Each column, in the reader's words, and what makes it true of a module.
+    COLUMNS = (
+        ("Setup profile", lambda m: os.path.exists(os.path.join(REPO, "plugins", "spry", "stacks", f"{m.name}.md"))),
+        ("Test failures read", lambda m: bool(m.failed)),
+        ("Test files known", lambda m: bool(m.test_files)),
+        ("Warm falsify driver", lambda m: bool(m.drivers) and bool(m.warm)),
+        ("Lint suppressions guarded", lambda m: bool(m.suppressions)),
+        ("Dependencies read", lambda m: m.dependencies is not None),
+        ("Time split in pace", lambda m: bool(m.pace)),
+        ("Test load split", lambda m: m.load_split is not None),
+    )
+
+    def test_every_module_has_a_row_that_agrees(self):
+        html = open(os.path.join(REPO, "site", "start", "fit.html")).read()
+        table = re.search(r'<table id="stack-capabilities">(.*?)</table>', html, re.S).group(1)
+        heads = [re.sub(r"<[^>]+>", "", h) for h in re.findall(r"<th>(.*?)</th>", table.split("</thead>")[0])]
+        self.assertEqual(heads[1:], [c for c, _ in self.COLUMNS])
+        rows = {k: re.findall(r"<td>(.*?)</td>", r) for k, r in re.findall(r'<tr data-stack="(\w+)">(.*?)</tr>', table)}
+        self.assertEqual(sorted(rows), sorted(m.name for m in spry.STACK_MODULES))
+        for m in spry.STACK_MODULES:
+            for (col, has), cell in zip(self.COLUMNS, rows[m.name]):
+                with self.subTest(stack=m.name, column=col):
+                    self.assertEqual(cell == "yes", has(m))
+
+
 if __name__ == "__main__":
     unittest.main()

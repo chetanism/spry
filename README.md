@@ -15,6 +15,8 @@ agents too — that runs a project the way an agile team already thinks about it
   plan is browsable on GitHub by anyone.
 
 > **Status: in use.** Two products are built with it day to day — over 2,100 slices so far.
+> Used daily on TypeScript; Python has its own setup profile; Go, Rust and Ruby get the generic
+> one and less from their stack — [what each stack gets](https://chetanism.github.io/spry/start/fit.html#your-stack-your-agent).
 > Inspired by [writ](https://github.com/chetanism/writ).
 
 **Documentation:** [chetanism.github.io/spry](https://chetanism.github.io/spry/) — guides, the design,
