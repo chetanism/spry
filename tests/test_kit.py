@@ -341,38 +341,43 @@ class Slowest(Base):
 
 
 class FileCeiling(Base):
-    """CH-203: `tests.file_seconds` — merge-check warns on a touched test file over it; `tests --hold` lists
-    the files already over, which warn only once they grow."""
+    """CH-203: `tests.file_seconds` — `/spry:test-all` names a test file over it (CH-222); `tests --hold` lists
+    the files already over, which are named only once they grow."""
 
     def report(self, t, **seconds):
         cases = "".join(f'<testcase file="{f}" name="x" time="{s}"/>' for f, s in seconds.items())
         with open(os.path.join(t.root, "reports", "junit.xml"), "w", encoding="utf-8") as handle:
             handle.write(f"<testsuite>{cases}</testsuite>")
 
-    def test_a_touched_test_file_over_the_ceiling_warns_and_a_held_one_only_when_it_grows(self):
+    def test_the_whole_suite_names_a_file_over_the_ceiling_and_a_held_one_only_when_it_grows(self):
+        """CH-222: named by `/spry:test-all`, never by merge-check."""
         config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 60}}
-        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "src__a.test.ts": "a\n", "src__b.test.ts": "b\n",
-                         "src__c.test.ts": "c\n", "src__d.ts": "d\n", "reports__junit.xml": "<testsuite/>", ".gitignore": "reports/\n"})
-        run = git_repo(t.root)
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "reports__junit.xml": "<testsuite/>"})
         self.report(t, **{"src/a.test.ts": 90, "src/b.test.ts": 70, "src/c.test.ts": 10})
-        self.assertEqual(spry.slow_test_lines(t.project(), "main"), [], "nothing touched")
+        self.assertEqual(len(spry.slow_file_findings(t.project())), 2)
         self.assertIn("held 2 test files over 60s", spry.hold_slow_tests(t.project()))
         self.assertEqual(spry.slow_tests_held(t.project()), {"src/a.test.ts": 90, "src/b.test.ts": 70})
-        run("checkout", "-qb", "sl-1")
-        for rel in ("src/a.test.ts", "src/b.test.ts", "src/c.test.ts", "src/d.ts"):
-            with open(os.path.join(t.root, rel), "a", encoding="utf-8") as handle:
-                handle.write("more\n")
-        run("commit", "-qam", "touch")
+        self.assertEqual(spry.slow_file_findings(t.project()), [], "all held")
         self.report(t, **{"src/a.test.ts": 100, "src/b.test.ts": 95, "src/c.test.ts": 61})
-        lines = spry.slow_test_lines(t.project(), "main")
-        self.assertEqual([s for s, _x in lines], ["ok", "warn", "warn"], lines)
-        self.assertIn("`src/a.test.ts` took 100s, over `tests.file_seconds` (60s) — held at 90s", lines[0][1])
-        self.assertIn("`src/b.test.ts` grew from 70s to 95s", lines[1][1])
-        self.assertIn("`src/c.test.ts` took 61s in the last report, over `tests.file_seconds` (60s) — split it", lines[2][1])
+        found = spry.slow_file_findings(t.project())
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("`src/b.test.ts` grew from 70s to 95s, over `tests.file_seconds` (60s)", found[0])
+        self.assertIn("`src/c.test.ts` took 61s, over `tests.file_seconds` (60s) — split it", found[1])
         config["tests"]["file_seconds"] = 0
         with open(os.path.join(t.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
             json.dump(config, handle)
-        self.assertEqual(spry.slow_test_lines(t.project(), "main"), [], "off by default")
+        self.assertEqual(spry.slow_file_findings(t.project()), [], "off by default")
+
+    def test_merge_check_says_nothing_of_test_times(self):
+        """CH-222: a gate runs while other sessions load the machine; its `!` would stop `merge.ask: full`."""
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 1}}
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "reports__junit.xml": "<testsuite/>"})
+        self.report(t, **{"src/a.test.ts": 90})
+        self.assertFalse(hasattr(spry, "slow_test_lines") or hasattr(spry, "load_lines"))
+        with open(os.path.join(REPO, "src", "spry", "merge.py"), encoding="utf-8") as handle:
+            merge = handle.read()
+        self.assertNotIn("slow_file_findings", merge)
+        self.assertNotIn("load_findings", merge)
 
     def test_a_report_without_file_names_matches_by_module_and_by_either_slash(self):
         """pytest's JUnit names a case by its dotted class; a Windows report writes `\\`."""
@@ -383,13 +388,10 @@ class FileCeiling(Base):
         self.assertIsNone(spry.file_seconds(usual, "tests/test_other.py"))
         self.assertEqual(spry.file_seconds(usual, "pkg/b.test.ts"), 1.5)
 
-    def test_no_report_is_said_and_never_a_warning(self):
+    def test_no_report_names_nothing(self):
         config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 60}}
-        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "src__a.test.ts": "a\n"})
-        git_repo(t.root)
-        lines = spry.slow_test_lines(t.project(), "main")
-        self.assertEqual([s for s, _x in lines], ["ok"], lines)
-        self.assertIn("tests.file_seconds: not checked", lines[0][1])
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config)})
+        self.assertEqual(spry.slow_file_findings(t.project()), [])
 
     def test_an_unreadable_baseline_is_never_written_over(self):
         config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 5}}
@@ -419,8 +421,8 @@ class FileCeiling(Base):
 
 
 class LoadShare(Base):
-    """CH-219: what a test run spent loading against testing, by package — merge-check warns past
-    `tests.load_ratio` and `tests.load_seconds`; `tests --hold` holds the packages already over."""
+    """CH-219: what a test run spent loading against testing, by package — `/spry:test-all` names those past
+    `tests.load_ratio` and `tests.load_seconds` (CH-222); `tests --hold` holds the packages already over."""
 
     V4 = "@p/cli:test:    Duration  10.00s (transform 9.00s, setup 0ms, import 80.00s, tests 20.00s, environment 0ms)"
     V5 = "  @p/api:test:    Duration  165.54s (tests 65%, transform 21%, import 14%)"
@@ -450,32 +452,52 @@ class LoadShare(Base):
         with open(os.path.join(spry.pace_home(t.project()), "steps.jsonl"), "a", encoding="utf-8") as handle:
             handle.write(json.dumps({"at": time.time(), "branch": branch, "command": "gate", "seconds": 60, "load": load}) + "\n")
 
-    def test_merge_check_warns_on_a_heavy_package_and_a_held_one_only_when_it_grows(self):
+    def suite(self, t, load):
+        os.makedirs(spry.pace_home(t.project()), exist_ok=True)
+        with open(os.path.join(spry.pace_home(t.project()), "steps.jsonl"), "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"at": time.time(), "branch": "main", "command": "test-all", "seconds": 60, "load": load}) + "\n")
+
+    def test_the_whole_suite_names_a_heavy_package_and_a_held_one_only_when_it_grows(self):
+        """CH-222: from the last `/spry:test-all`, never a gate's: a gate runs under other sessions' load."""
         t = self.tree(**{"spry__spry.config.json": json.dumps(CONFIG), "src__a.ts": "a\n"})
-        run = git_repo(t.root)
-        run("checkout", "-qb", "sl-1")
-        self.gate(t, {"@p/cli": [70.0, 1.0], "@p/web": [60.0, 150.0], "@p/log": [15.0, 1.0]}, branch="other")
-        self.assertEqual(spry.load_lines(t.project()), [], "another branch's gate")
-        self.assertIn("held 1 package over 2× loading in the last gate", spry.hold_slow_tests(t.project()))
+        git_repo(t.root)
+        self.gate(t, {"@p/x": [90.0, 1.0]}, branch="main")
+        self.assertEqual(spry.load_findings(t.project()), [], "a gate's loading is never a finding")
+        self.suite(t, {"@p/cli": [70.0, 1.0], "@p/web": [60.0, 150.0], "@p/log": [15.0, 1.0]})
+        self.assertEqual(len(spry.load_findings(t.project())), 1)
+        self.assertIn("held 1 package over 2× loading in the last whole-suite run", spry.hold_slow_tests(t.project()))
         self.assertEqual(spry.load_held(t.project()), {"@p/cli": 70.0})
-        self.gate(t, {"@p/cli": [80.0, 1.0], "@p/domain": [90.0, 30.0], "@p/web": [60.0, 150.0], "@p/log": [15.0, 1.0]})
-        lines = spry.load_lines(t.project())
-        self.assertEqual([s for s, _x in lines], ["warn", "ok"], lines)
-        self.assertIn("`@p/domain` spent 90s loading and 30s testing in the last gate (3×), over `tests.load_ratio` (2×)",
-                      lines[0][1])
-        self.assertIn("--experimental.importDurations.print", lines[0][1], "how to find the heaviest imports")
-        self.assertIn("`@p/cli` spent 80s loading and 1s testing in the last gate (80×), over `tests.load_ratio` (2×) — "
-                      "held at 70× in spry/baseline.json", lines[1][1])
-        self.gate(t, {"@p/cli": [90.0, 1.0]})
-        self.assertIn("up from 70× held", spry.load_lines(t.project())[0][1], "grown by more than a fifth")
-        self.assertEqual(spry.load_lines(t.project(), "sl-2"), [], "the slice's branch, not the checkout's")
-        self.gate(t, {"@p/domain": [90.0, 30.0]}, branch="other")
+        self.suite(t, {"@p/cli": [80.0, 1.0], "@p/domain": [90.0, 30.0], "@p/web": [60.0, 150.0], "@p/log": [15.0, 1.0]})
+        found = spry.load_findings(t.project())
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("`@p/domain` spent 90s loading and 30s testing (3×), over `tests.load_ratio` (2×)", found[0])
+        self.assertIn("--experimental.importDurations.print", found[0], "how to find the heaviest imports")
+        self.suite(t, {"@p/cli": [90.0, 1.0]})
+        self.assertIn("up from 70× held", spry.load_findings(t.project())[0], "grown by more than a fifth")
+        self.suite(t, {"@p/domain": [90.0, 30.0]})
         spry.hold_slow_tests(t.project())
         self.assertEqual(spry.load_held(t.project()), {"@p/cli": 70.0, "@p/domain": 3.0}, "a run that missed cli keeps it held")
         config = {**CONFIG, "tests": {**CONFIG["tests"], "load_ratio": 0}}
         with open(os.path.join(t.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
             json.dump(config, handle)
-        self.assertEqual(spry.load_lines(t.project()), [], "0 is off")
+        self.assertEqual(spry.load_findings(t.project()), [], "0 is off")
+
+    def test_the_record_says_its_findings_and_the_daily_list_shows_them(self):
+        heavy = "@p/cli:test:    Duration  90.00s (transform 0ms, setup 0ms, import 80.00s, tests 2.00s, environment 0ms)"
+        t = self.tree(**{"spry__spry.config.json": json.dumps(CONFIG), ".spry__test-all__unit.log": heavy + "\n"})
+        git_repo(t.root)
+        self.assertIn("no whole-suite run since", "\n".join(spry.suite_since(t.project(), 0)))
+        said = spry.test_all_record(t.project(), ["unit=120"], ["unit=.spry/test-all/unit.log"])
+        self.assertIn("\n! tests: `@p/cli` spent 88s loading and 2s testing (39.9×)", said)
+        lines = spry.suite_since(t.project(), 0)
+        self.assertTrue(lines[0].startswith("- `@p/cli` spent 88s loading"), lines)
+        self.assertEqual(spry.suite_since(t.project(), time.time() + 1)[0][:20], "- no whole-suite run")
+        spry.hold_slow_tests(t.project())
+        spry.test_all_record(t.project(), ["unit=120"], ["unit=.spry/test-all/unit.log"])
+        self.assertTrue(spry.suite_since(t.project(), 0)[0].startswith("- nothing over"), "held: no finding")
+        with open(os.path.join(spry.pace_home(t.project()), "steps.jsonl"), "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"at": time.time() + 1, "command": "test-all", "seconds": 9}) + "\n")
+        self.assertIn("ran before its findings were kept", spry.suite_since(t.project(), 0)[0], "an older run's row")
 
     def test_hold_needs_one_of_the_two_and_says_when_nothing_ran(self):
         config = {**CONFIG, "tests": {**CONFIG["tests"], "load_ratio": 0}}

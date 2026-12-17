@@ -14,4 +14,5 @@ argument-hint: "[part name, optional]"
 - **Stop only a stack this run started** — and always stop it, even after a failure.
 - **Record the times** after the report, every part that ran: `python3 spry/tool/spry.py tests --record
   <part>=<seconds> … --log <part>=.spry/test-all/<part>.log …` (`total=<seconds>` too when parts
-  overlap) — the upkeep line compares them, and says what the tests spent loading.
+  overlap) — the upkeep line compares them, and says what the tests spent loading. Its `!` lines are
+  the run's findings on test growth: report them.

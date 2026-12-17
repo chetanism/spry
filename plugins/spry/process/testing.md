@@ -43,6 +43,7 @@ of a slice or a merge: CI runs the full suite on the main branch and nightly.
    - **A failure:** name it and say whether it looks like this branch or something older. Stop.
    - **Slow:** a part over 60s, or one file over a quarter of its part, is a finding.
    - **Flaky:** fails, then passes when that file alone is re-run once — a finding, never a pass.
+   - **Grown:** each `!` from `tests --record` — a slow test file, a package that loads more than it tests.
 
 Never: edit code or tests; skip, retry or quarantine to get green; stop a stack this run did not
 start; leave one it did start running.
