@@ -70,12 +70,8 @@ together. With no argument, the current branch's PR.
 The question is not "is this good code". It is "is this what the work order said, and nothing it
 said not to do".
 
-1. **Read *For the reviewer* first.** It is at the top of the PR body and holds:
-   - the criteria in words, and any that changed;
-   - what falsify could not show;
-   - what QA checks by hand.
-
-   Then read the work order, then the diff.
+1. **Read *For the reviewer* first,** at the top of the PR body: the criteria in words and any that
+   changed, what falsify could not show, what QA checks by hand. Then the work order, then the diff.
 2. **Plan.** Every file the plan named changed as it described. Any other file that changed is
    explained in `What changed`.
 3. **Must not.** Each linked rule still holds in the diff.
@@ -84,6 +80,8 @@ said not to do".
    - No assertion loosened: each one `merge-check` lists as removed or changed is a Blocker unless
      an equal or stronger one replaces it, or the behaviour it asserted is gone with its criterion.
    - Each asserts what the criterion's *Then* says, not something nearby.
+   - A new or changed test imports a package's root for what one module of it exports, where that
+     module imports alone: a **Should**, naming the narrower path. A root loads the whole package.
 5. **Falsify.** Every row reads `caught`. A `survived` or `skipped` row needs a reason you accept.
    A slice PR reviewed at close (`slicing.md` *Close* step 5) has no rows yet — falsify runs after the review, and
    `merge-check` and the merge's ask cover its rows: skip this check, and say so.
