@@ -257,8 +257,9 @@ it over?" It takes over only on a yes, and the commit records who took over from
 
 <h2>Keeping everyone's view current</h2>
 
-<p>The backlog, coverage and done pages on the main branch are written by CI after each merge. On a branch
-they show the main branch as of CI's last run. For pages that match your own working tree:</p>
+<p>The backlog, coverage and done pages on the main branch are refreshed by CI once a day, or by
+<code>/spry:merge</code> after each merge where CI does not do it. On a branch they show the main branch as of
+the last refresh. For pages that match your own working tree:</p>
 
 <pre data-label="Terminal"><code><span class="p">$ </span>python3 spry/tool/spry.py view    <span class="c"># writes them to .spry/view/</span>
 <span class="p">$ </span>python3 spry/tool/spry.py hooks   <span class="c"># once per clone: refresh after each checkout or pull</span>

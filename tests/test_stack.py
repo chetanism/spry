@@ -272,11 +272,11 @@ class StackTable(unittest.TestCase):
     COLUMNS = (
         ("Setup profile", lambda m: os.path.exists(os.path.join(REPO, "plugins", "spry", "stacks", f"{m.name}.md"))),
         ("Test failures read", lambda m: bool(m.failed)),
-        ("Test files known", lambda m: bool(m.test_files)),
+        ("A test-only change runs just its files", lambda m: bool(m.test_files)),
         ("Warm falsify driver", lambda m: bool(m.drivers) and bool(m.warm)),
         ("Lint suppressions guarded", lambda m: bool(m.suppressions)),
         ("Dependencies read", lambda m: m.dependencies is not None),
-        ("Time split in pace", lambda m: bool(m.pace)),
+        ("Its test runs named in pace", lambda m: bool(m.pace)),
         ("Test load split", lambda m: m.load_split is not None),
     )
 
@@ -288,6 +288,7 @@ class StackTable(unittest.TestCase):
         rows = {k: re.findall(r"<td>(.*?)</td>", r) for k, r in re.findall(r'<tr data-stack="(\w+)">(.*?)</tr>', table)}
         self.assertEqual(sorted(rows), sorted(m.name for m in spry.STACK_MODULES))
         for m in spry.STACK_MODULES:
+            self.assertEqual(len(rows[m.name]), len(self.COLUMNS), m.name)
             for (col, has), cell in zip(self.COLUMNS, rows[m.name]):
                 with self.subTest(stack=m.name, column=col):
                     self.assertEqual(cell == "yes", has(m))

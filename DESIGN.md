@@ -1840,8 +1840,8 @@ planned slice that waits for a builder, is the one state nobody can see.
 - **Step progress (*building · 2 of 4*) stays off the page.** It needs the branch's commits, so it is
   shown where they exist: `worktree list`, `brief`, `step` and `run`'s `run_phase`. `run_phase` keeps reading
   commits, and its *build* phase covers *needs a builder* and *building*.
-- **The page is as fresh as the main branch's last index** — CI's daily run, or `/spry:merge`'s under
-  `ci.mode: off` (§13). On any branch, `backlog`, `view` and `serve` show it live after a `git fetch`.
+- **The page is as fresh as the main branch's last index** — CI's daily run under `ci.index: daily`, or
+  `/spry:merge`'s after each merge under `ci.mode: off` or `ci.index: merge` (§13). On any branch, `backlog`, `view` and `serve` show it live after a `git fetch`.
 - **Older slices:** an `open` slice with an `owner` and no `planned_by` reads *building*, as it
   does today. `check` accepts `planned_by` and `closed_by` only on slices, and only as `team.members`
   names when the project has a team.
