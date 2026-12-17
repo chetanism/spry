@@ -94,7 +94,7 @@ Open items are in §8.
 | Skills | 13 | 34 |
 | Config | — | 135 keys, defaults in 9 separate dicts |
 | Tests | — | 460 tests, 7,028 lines, 213 s |
-| Concepts a newcomer meets | — | ~150: 15 item types, 12 ID families, 4 ways to build a slice, 5 locks/claims, 9 hooks, 24 front-matter fields |
+| Concepts a newcomer meets | — | ~150: 15 item types, 12 ID families, 4 ways to build a slice, 5 locks/claims, 9 hooks, 24 front-matter fields (counted by list on 2026-12-17, `docs/v2/concepts.md`: 144 at 0.139.0, with 36 front-matter fields, 34 skills and 29 config keys) |
 
 The process budgets held, so the growth went into the tool (11×), the config and DESIGN.
 
@@ -624,6 +624,11 @@ where another tool suits another way of working, the site says so.
      `claims.stale_after`, `tests.file_seconds`, the baseline file, the test map, the falsify
      sidecar, the floor guard, `What must keep working`, `hosting`); each names the ones it removes
      beside them, and the count may not rise across v2. Every release's measure includes it.
+   - **Counted by `tests/counts.py`** (from 2026-12-17): every as-built record carries a *Counts*
+     line — skills and model-invoked skills, their descriptions' characters and estimated tokens,
+     process and DESIGN lines against budget, config keys, commands, `spry.py` lines, and concepts
+     from `docs/v2/concepts.md` — each with its change since the release before (`--against`). A
+     release whose counts rise says why there.
 7. **Tried before adopted, removable at every stage** (new, release 7). A trial commits nothing:
    it commits none of spry's files — it writes only its own folder, which ignores itself, and an `AGENTS.md` block only on a yes,
    left for the person to commit or not. Leaving is one command at any stage, after adoption too.
