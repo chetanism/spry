@@ -481,7 +481,7 @@ Added 2026-12-09, from the other tools (§0 *Other tools*):
       what they cost, and nothing leaves the machine. Driven by `claude -p` through `/spry:slice`
       → `/spry:slice-open` → `/spry:slice-close`; `/spry:merge` is not run.
     - **Plain arm:** a fresh repository holding the code without `spry/`, `AGENTS.md`, `CLAUDE.md`
-      or history, at its own path, the spry plugin off; plan mode, build, one review agent, fix.
+      or history, at its own path, the spry plugin off, so it reads nothing of spry's; plan mode, build, one review agent, fix.
     - **Both:** take the recommended option and log it; a stop is recorded and the run moves on;
       every ticket stops at ready-to-merge.
     - **Judge:** a fresh agent per diff, blind to the arm (`S-n/AC-n` names and `spry/` files
@@ -492,16 +492,14 @@ Added 2026-12-09, from the other tools (§0 *Other tools*):
     "found later" could not count above. The agent proposes them with their gotchas, the product
     owner confirms. Each needs:
     - **a pin,** the commit before its first slice, so neither arm sees the answer;
-    - **today's spry** laid over the pin — pulse-v2's current `spry/tool`, process files and config;
-      the tool reads old plan shapes;
+    - **the spry M is pinned to (8b)** laid over the pin, as pulse-v2 carries it — `spry/tool`,
+      process files and config; the tool reads old plan shapes;
     - **the same input:** the story or task with its criteria, ready, as it stood at the pin; the
       spry arm starts at `/spry:slice`, the plain arm gets the same text; writing the story is left
       out of both arms;
     - **gotchas only from evidence outside spry's own review** — later bugs, fix commits, QA and
       production findings — never the original close review's findings.
   - **A cost estimate** from pace's pulse-v2 figures comes before the run.
-  - **The plain arm runs on a clean checkout** with no `AGENTS.md`, `CLAUDE.md` or `spry/`, so it
-    reads nothing of spry's.
   - **It measures full spry, not trial.** The trial preset is measured on its own, on a cold
     repository, in release 7; trial's bar shows that figure, and says "estimate" until it exists.
 - **Trial mode** and `/spry:remove` (§3 *Trying and adopting*).
@@ -855,7 +853,7 @@ Expected on new slices — estimates, to be replaced by the pace columns:
     out.
   - Without coverage, drafting is as today. Coverage is the recommended setup, not required,
     because a stack may have no lcov. Both projects have it by 2026-12-08, connect on each runner.
-- **The lexer goes where coverage exists, once coverage drafting is proven** on both projects. A
+- **The lexer goes where coverage exists (8c), once coverage drafting is proven** on both projects. A
   stack with no lcov keeps it, so falsify still runs on every slice (Chetan, 2026-12-08).
 - **Noise is excluded before drafting:** test doubles, demo data, dev CLIs, and guards that already
   survive on the main branch. Today they are accepted one by one afterwards. **A guard that
@@ -863,7 +861,7 @@ Expected on new slices — estimates, to be replaced by the pace columns:
   `test-review` find it: 746 rows in connect and 1,017 in pulse-v2 name untested guards, and
   pulse-v2 treats each as a follow-up test's.
 - **A stack may name a native mutation tool** in its profile (Stryker incremental, mutmut), as
-  CH-112 did for upkeep tools.
+  CH-112 did for upkeep tools — closed with 6f on 2026-12-17, not built (§6 *6f closed*).
 - **A survivor ends as `test added` or `accepted: <reason>`, recorded** (§2), so pace can show what
   falsify returns.
 - **The Falsify table moves to `SL-n.falsify.md`** beside the slice, with one summary line in the
@@ -1212,7 +1210,7 @@ of every session. Line counts after release 8 are estimates.
   the rest (`brief --as`, `proc --for`, `next`). `pace`, `memory-check`, `status` and `worktree`
   hold procedures in the skill and are trimmed toward it.
 
-| Process file | Lines / budget now | Out | In | After 8 |
+| Process file | Lines / budget when planned (today's in §6 *Order*) | Out | In | After 8 |
 |---|---|---|---|---|
 | `slicing.md` | 395 / 400 | 5b: the falsify drafting detail coverage moves into the tool; 5c: `Tests` guidance (about −14 in all); 8c: the command recitals `next` replaces (about −45) | 4b: the floor guard's exception form (+1, paid by 4b's −1 in the same file); 5b: pin before change, where each guard lives; 5c: the five test kinds, `P-n`, design review's helper search — design review lives in *Plan* 4 (about +14 in all) | about 395 after 5c, about 350 after 8c |
 | `reviewing.md` | 295 / 295 | per-step reviewers up to N; Nit posting (about −12) | one fix wave (+2); *a local diff*, the trial's review kind (+3) | about 288 |
@@ -1289,7 +1287,7 @@ of every session. Line counts after release 8 are estimates.
 ### What v2 is not
 
 - Not a rewrite. Every part above exists in 0.x or in a project's local process today.
-- Not automatic merging, and not merging without a person's rule: `merge.ask: "full"` is opt-in and
+- Not automatic merging by default, and not merging without a person's rule: `merge.ask: "full"` is opt-in and
   covers only a light slice its review left nothing on.
 - Not a multi-agent product. It is Claude Code first; other agents can follow `next`.
 - Not for every host. Full spry runs on GitHub; trial runs with none.
@@ -1430,7 +1428,7 @@ then 7x, then 8q or 8c by their own rule.
   | `setup.md` | +6 | 0 (115/115) | step 5's hooks to one line saves 2: 4 short | 8b folds `hooks`, and step 4's offer goes: about 1 short |
   | `reviewing.md` | +3 | 2 (293/295) | 1 short | 1 short |
   | `interview.md` | +1 | 4 | fits | fits |
-  | `trial.md` | new, ≤ 60 | — | total 2,060 → about 2,120 | the QA add-on takes *Explore* out of `testing.md` (about −110): total about 2,010 |
+  | `trial.md` | new, ≤ 60 | — | budgets total 2,060 → about 2,120 | the QA add-on takes *Explore* out of `testing.md` (about −110): budgets total about 2,010 |
 
   Either way 7 cuts a line in `setup.md` and one in `reviewing.md`, or raises each with the reason
   in the commit. 7's `trial.md`, the site's opening and README then name `next` and the grouped
@@ -1468,7 +1466,7 @@ logs, five days either side:
   0.139.0 address the load side.
 - **Trigger, counted per gate:** sized slices (0.136.0, 0.137.0) change a slice's size, so a count
   a slice does not compare across the update. `pace --compare` again once each pilot has 15 slices
-  on 0.139.0; if connect's share of red full gates stays above 25%, pulse-v2's share of red fast
+  on 0.139.0; if connect's share of red full gates is above 25%, pulse-v2's share of red fast
   gates above 35%, or either's gates repeated on unchanged code above 15% of its gates, a release
   for them goes ahead of the next row. The figures are guesses the product owner may reset.
 - **Not a regression:** test lines a source line fell (connect 1.14 → 0.83, pulse-v2 1.93 → 0.68),

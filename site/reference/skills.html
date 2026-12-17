@@ -280,7 +280,8 @@ on your yes, each is posted as an inline comment, with a suggested change wherev
 <h3 id="sprymerge">/spry:merge</h3>
 <p>Merges a slice's PR safely. Every step, every time: checks green, <code>merge-check</code>
 passes, PR body current, approval (on a team), base not moved under it, no ID taken twice. Then one
-ask listing anything a person must accept, a squash merge with the slice's trailers, and a look at the
+ask listing anything a person must accept — none for a light slice <code>merge.ask: "full"</code> covers
+(<a href="../guides/closing.html">how</a>) — a squash merge with the slice's trailers, and a look at the
 main branch afterwards.</p>
 <ul>
   <li><strong>Arguments:</strong> a PR number or slice ID; without one, the current branch's PR. It never guesses between two.</li>
