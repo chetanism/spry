@@ -166,7 +166,7 @@
        "required": false
       }
      ],
-     "help": "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer"
+     "help": "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer; a story, task or bug: the caps and how far estimates here miss"
     },
     "changed": {
      "args": [

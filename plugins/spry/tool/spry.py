@@ -3465,7 +3465,8 @@ def criteria_edits(project: Project, base: str) -> list:
 
 def estimate_changes(project: Project, base: str) -> None:
     """`check --base` (CH-215): an error for each slice past `planned` whose `estimate_lines` the branch
-    changed — it is set once, at /spry:slice, so the record compares the guess with what was built."""
+    changed, an empty one given a value included — it is set once, at /spry:slice, so the record
+    compares the guess with what was built. A slice file new on the branch is not compared."""
     fork = fork_point(project, base)
     changed = git(project.root, "diff", "--relative", "--name-only", fork, "--", f"./{project.rel(project.plan_dir)}")
     paths = set(changed.stdout.split("\n")) if changed.returncode == 0 else set()
@@ -3479,8 +3480,8 @@ def estimate_changes(project: Project, base: str) -> None:
         fm, _, _ = parse_front_matter(before.stdout)
         then = str((fm or {}).get("estimate_lines") if (fm or {}).get("estimate_lines") is not None else "").strip()
         now = str(item.fm.get("estimate_lines") if item.fm.get("estimate_lines") is not None else "").strip()
-        if then and now != then:
-            project.problem(item.doc, 1, f"`estimate_lines` changed from {then} to {now or 'nothing'} since {base} — it is "
+        if now != then:
+            project.problem(item.doc, 1, f"`estimate_lines` changed from {then or 'nothing'} to {now or 'nothing'} since {base} — it is "
                                          "set once, at /spry:slice; put it back (a slice over the cap is a `!` at the merge)")
 
 
@@ -6250,7 +6251,8 @@ def cmd_brief(project, args) -> int:
     return 0
 
 
-command("brief", "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer",
+command("brief", "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer; "
+                 "a story, task or bug: the caps and how far estimates here miss",
         args_brief, cmd_brief)
 
 
@@ -19240,7 +19242,7 @@ def estimate_of(item) -> int | None:
     if isinstance(value, int):
         return value
     text = str(value if value is not None else "").strip()
-    return int(text) if text.isdigit() else None
+    return int(text) if text.isdecimal() else None
 
 
 def estimate_correction(project: Project) -> dict:
@@ -19251,7 +19253,9 @@ def estimate_correction(project: Project) -> dict:
     estimates = {k: v for k, v in estimates.items() if v and v >= ESTIMATE_SMALLEST}
     ratios = []
     if estimates:   # the squash commits' messages first, cheap; their numstat only for slices with an estimate
-        done = git(project.root, "log", main_branch(project), "--grep=^Slice:", "--format=%x1e%H%n%B")
+        main = main_branch(project)   # the remote's, where it is known: every clone then reads the same commits
+        ref = f"{REMOTE}/{main}" if git(project.root, "rev-parse", "--verify", "--quiet", f"{REMOTE}/{main}^{{commit}}").returncode == 0 else main
+        done = git(project.root, "log", ref, "--grep=^Slice:", "--format=%x1e%H%n%B", "--", ".")
         wanted, seen = [], set()
         for chunk in done.stdout.split("\x1e") if done.returncode == 0 else []:
             named = re.search(r"^Slice:\s*(\S+)\s*$", chunk, re.M)
@@ -19307,7 +19311,7 @@ def pace_person(s: dict) -> float:
 def pace_break_even(project: Project, slices: dict, now: float | None = None) -> list:
     """`pace --summary`'s break-even line (CH-216): the size where a slice's fixed cost equals what its
     lines cost — a Theil–Sen line of active time, the person's left out, against code lines, over the
-    last 60 days; its middle half from 200 seeded resamples. Advice: the cap is the project's to set."""
+    60 days before the newest slice; its middle half from 200 seeded resamples. Advice: the cap is the project's to set."""
     cap = steps_config(project)["max_lines"]
     cap_said = f" — the cap is {cap}" if cap else " — no cap"
     coded = sorted((s for s in slices.values() if s.get("last") and (s.get("split") or {}).get("source")), key=lambda s: s["last"])
@@ -19325,16 +19329,18 @@ def pace_break_even(project: Project, slices: dict, now: float | None = None) ->
         if again:
             found.append(again)
     slopes = pace_quartiles([m for _, m in found])
+    if len({x for x, _ in points}) == 1:
+        return [f"- no break-even: every slice here is one size ({len(coded)} slices){cap_said}"]
     if not fit or fit[1] <= 0 or not slopes or slopes[0] <= 0:
         return [f"- no break-even: time does not grow with size here ({len(coded)} slices, your time left out){cap_said}"]
     intercept, slope = fit
     if intercept <= 0:
         return [f"- no break-even: a slice here has no fixed cost to spread ({len(coded)} slices, your time left out){cap_said}"]
-    low, _, high = pace_quartiles([b / m for b, m in found if m > 0 and b > 0]) or (None, None, None)
+    low, _, high = pace_quartiles([max(b, 0) / m for b, m in found if m > 0]) or (None, None, None)
     tens = lambda v: int(round(v / 10.0)) * 10   # noqa: E731
     middle = f"middle half {tens(low)}–{tens(high)}; " if low is not None else ""
     rows = [f"- break-even: about {tens(intercept / slope)} code lines ({middle}fixed {intercept / 60:.0f} min a slice, "
-            f"{slope * 100 / 60:.1f} a 100 lines, {len(coded)} slices, your time left out){cap_said}"]
+            f"{slope * 100 / 60:.1f} min a 100 lines, {len(coded)} slices, your time left out){cap_said}"]
     now = time.time() if now is None else now
     aged = [s for s in coded if s.get("bugs") is not None and s["last"] <= now - BUGS_AGED_DAYS * 86400]
     line = intercept / slope

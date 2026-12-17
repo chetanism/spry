@@ -1243,9 +1243,6 @@ class ShapedKeys(Base):
                          "spry__knowledge__conventions__catalog.md": self.PAGE})
         self.assertEqual([p for p in t.problems() if "S-2" in p or "catalog" in p], [])
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class EstimateLines(Base):
     """CH-215: a slice's `estimate_lines` is a whole number, set once at /spry:slice."""
@@ -1268,6 +1265,7 @@ class EstimateLines(Base):
         t = self.tree(**{key: self.with_estimate(400, "open"), f"{S}/SL-2-b.md".replace("/", "__"): slice_("SL-2", state="open"),
                          f"{S}/SL-3-c.md".replace("/", "__"): slice_("SL-3", state="planned")
                          .replace("covers: [AC-1]\n", "covers: [AC-1]\nestimate_lines: 300\n")})
+        new_here = os.path.join(t.root, S, "SL-4-d.md")
         run = git_repo(t.root)
         run("checkout", "-qb", "sl-1")
         edits = {"SL-1-a.md": ("estimate_lines: 400", "estimate_lines: 900"),
@@ -1279,9 +1277,18 @@ class EstimateLines(Base):
                 text = handle.read()
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text.replace(old, new))
-        run("commit", "-qam", "edit")
+        with open(new_here, "w", encoding="utf-8") as handle:   # a slice file made on the branch has no fork to compare
+            handle.write(slice_("SL-4", state="open").replace("covers: [AC-1]\n", "covers: [AC-1]\nestimate_lines: 500\n"))
+        run("add", "-A")
+        run("commit", "-qm", "edit")
         p = t.project()
         spry.estimate_changes(p, "main")
-        said = [str(x) for x in p.problems if "estimate_lines" in str(x)]
-        self.assertEqual(len(said), 1, said)
+        said = sorted(str(x) for x in p.problems if "estimate_lines" in str(x))
+        self.assertEqual(len(said), 2, said)
         self.assertIn("SL-1-a.md:1: error: `estimate_lines` changed from 400 to 900 since main — it is set once", said[0])
+        self.assertIn("SL-2-b.md:1: error: `estimate_lines` changed from nothing to 200 since main", said[1],
+                      "an estimate first written once the slice is being built is a change too")
+
+
+if __name__ == "__main__":
+    unittest.main()

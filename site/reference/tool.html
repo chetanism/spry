@@ -467,7 +467,8 @@ and for a slice, every open slice and the files its plan touches.</p>
 order), then the files the branch changed. A session reads it instead of opening the slice, the story and
 <code>git diff</code> one by one. Every request to the model reads the whole session again, so one call in
 place of ten saves nine readings of it.</p>
-<pre><code>spry brief [--diff] [--as skill] slice</code></pre>
+<pre><code>spry brief [--diff] [--as skill] slice
+spry brief story|task|bug</code></pre>
 <p>Given a story, task or bug instead — what <code>/spry:slice</code> runs before it proposes steps — it
 prints the caps and how far this project's estimates usually miss, with the multiplier to apply (see
 <a href="../guides/slicing.html#estimates">estimates</a>).</p>
