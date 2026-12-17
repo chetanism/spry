@@ -81,7 +81,7 @@ said not to do".
      an equal or stronger one replaces it, or the behaviour it asserted is gone with its criterion.
    - Each asserts what the criterion's *Then* says, not something nearby.
    - A new or changed test imports a package's root for what one module of it exports, where that
-     module imports alone: a **Should**, naming the narrower path. A root loads the whole package.
+     module can be imported by itself: a **Should**, naming the narrower path. A root loads it all.
 5. **Falsify.** Every row reads `caught`. A `survived` or `skipped` row needs a reason you accept.
    A slice PR reviewed at close (`slicing.md` *Close* step 5) has no rows yet — falsify runs after the review, and
    `merge-check` and the merge's ask cover its rows: skip this check, and say so.

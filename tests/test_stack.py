@@ -246,11 +246,24 @@ class IsolateWarning(unittest.TestCase):
         unit = {"command": "pnpm exec vitest run --bail 1 {files}", "named": "pnpm exec vitest run --isolate {files} -t {names}"}
         said = spry.ts_runner_warning(project, unit)
         self.assertIn("apps/api/vitest.config.ts (`shareModules`, from vitest.shared.ts) sets isolate: false", said)
-        self.assertIn("its `command` lack `--isolate`", said)
+        self.assertIn("its `command` lacks `--isolate`", said)
+        self.assertIn("lack `--isolate`", spry.ts_runner_warning(project, {"command": unit["command"], "named": unit["command"]}))
+        self.assertIn("sets isolate: false", spry.ts_runner_warning(project, {"command": "pnpm exec vitest run --isolate=false {files}"}),
+                      "--isolate=false shares modules")
+        self.assertEqual(spry.ts_runner_warning(project, {**unit, "match": ["packages/web/**/*.test.ts"]}), "",
+                         "its match never reaches apps/api")
+        self.assertIn("apps/api", spry.ts_runner_warning(project, {**unit, "match": ["apps/**/*.test.ts"]}))
         self.assertEqual(spry.ts_runner_warning(project, {k: v.replace("run ", "run --isolate ") for k, v in unit.items()}), "")
         integration = {"command": "pnpm exec vitest run --config vitest.integration.config.ts {files}"}
         self.assertEqual(spry.ts_runner_warning(project, integration), "", "imports the file, never the object")
         self.assertEqual(spry.ts_runner_warning(project, {"command": "python3 -m unittest {files}"}), "")
+        with open(os.path.join(root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
+            json.dump({"spry": "0.1.0", "falsify": {"runners": [{"match": ["**/*.test.ts"], **unit}]}}, handle)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            spry.main(["--root", root, "check"])
+        self.assertIn("falsify runner 1: apps/api/vitest.config.ts (`shareModules`, from vitest.shared.ts) sets isolate: false",
+                      out.getvalue(), "check says it")
 
 if __name__ == "__main__":
     unittest.main()

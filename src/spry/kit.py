@@ -589,12 +589,13 @@ def load_held(project: Project) -> dict:
     return {k: v for k, v in found.items() if isinstance(v, (int, float))} if isinstance(found, dict) else {}
 
 
-def load_lines(project: Project) -> list:
+def load_lines(project: Project, branch: str | None = None) -> list:
     """`merge-check`'s warnings for each package that, in this branch's last gate, spent more than
-    `tests.load_ratio` × its testing time on loading, and more than `tests.load_seconds`. A warning,
+    `tests.load_ratio` × its testing time on loading, and more than `tests.load_seconds`; `branch`, the
+    slice's, else this checkout's. A warning,
     never red: run time moves with the machine. A package `tests --hold` listed warns only once its
     ratio grows by a fifth (CH-219)."""
-    what, split = last_load(project, current_branch(project))
+    what, split = last_load(project, branch or current_branch(project))
     over = over_load(project, split)
     if not over:
         return []
@@ -642,8 +643,10 @@ def hold_slow_tests(project: Project) -> str:
     if ratio:
         what, split = last_load(project)
         heavy = over_load(project, split)
-        if heavy:
-            data["load_share"] = heavy
+        # a run that did not run a package says nothing of it: what is held for it stays
+        kept = {p: v for p, v in load_held(project).items() if p not in split}
+        if heavy or kept:
+            data["load_share"] = dict(sorted({**kept, **heavy}.items()))
         else:
             data.pop("load_share", None)
         said.append(f"held {len(heavy)} package{'s' if len(heavy) != 1 else ''} over {ratio:g}× loading in {what} — "

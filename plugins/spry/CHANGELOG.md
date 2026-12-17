@@ -1205,8 +1205,8 @@ Format:
   package (vitest 4 and 5, through the ts stack; turbo's cache replays left out). `merge-check` warns
   on each package in the branch's last gate past `tests.load_ratio` × its testing and over
   `tests.load_seconds` of loading, naming the command that prints its heaviest imports. `tests --hold`
-  holds the packages already over, which then warn only once they grow by a fifth. The upkeep line and
-  `pace --summary` say the loading beside the testing. A warning, never red.
+  holds the packages already over, which then warn only once they grow by a fifth; a package the run
+  did not reach keeps what was held. The upkeep line and `pace --summary` say the loading beside the testing. A warning, never red.
 - **Adapt:** `tests.load_ratio` (2; 0 is off) and `tests.load_seconds` (20). Run `tests --hold` once
   after a gate to hold what is over today, or fix it: import narrower paths than a package's root.
 - **Migrate:** nothing. `/spry:test-all` keeps each part's output in `.spry/test-all/<part>.log` and
@@ -1232,7 +1232,7 @@ Format:
 - **Why:** each slice added a few root imports in its tests; each was cheap, and the sum reached
   1,194 files in connect with no one deciding it.
 - **What changes:** a new or changed test that imports a package's root for what one module of it
-  exports, where that module imports alone, is a **Should** naming the narrower path. App code is the
+  exports, where that module can be imported by itself, is a **Should** naming the narrower path. App code is the
   project's design, left to its lint rule.
 - **Adapt:** nothing.
 - **Migrate:** nothing.

@@ -436,6 +436,14 @@ class LoadShare(Base):
         self.assertEqual(split[""], [1.5, 0.5], "no task runner: the run's own")
         self.assertNotIn("@p/ui", split, "a replayed log is an old run's")
         self.assertEqual(spry.load_split("Tests  3 passed (3)"), {})
+        v3 = " Duration  10.00s (transform 1.00s, setup 0ms, collect 8.00s, tests 2.00s, environment 0ms, prepare 0ms)"
+        self.assertEqual(spry.load_split(v3), {"": [8.0, 2.0]}, "vitest 3 calls import collect")
+        self.assertEqual(spry.load_split(" Duration  2.00s (transform 1.00s, tests 1.00s)"), {}, "no loading phase: nothing")
+        self.assertEqual(spry.load_split("packages/cli test:  Duration  10.00s (transform 0ms, setup 0ms, import 8.00s, "
+                                         "tests 2.00s, environment 0ms)"), {"packages/cli": [8.0, 2.0]}, "pnpm -r")
+        again = "\n".join(["@p/ui:test: cache hit, replaying logs a", "@p/ui:test:    Duration  1.00s (import 1.00s, tests 1.00s)",
+                           "@p/ui:test: cache miss, executing b", "@p/ui:test:    Duration  4.00s (import 3.00s, tests 1.00s)"])
+        self.assertEqual(spry.load_split(again), {"@p/ui": [3.0, 1.0]}, "run again after a replay: counted")
 
     def gate(self, t, load, branch="sl-1"):
         os.makedirs(spry.pace_home(t.project()), exist_ok=True)
@@ -460,6 +468,10 @@ class LoadShare(Base):
                       "held at 70× in spry/baseline.json", lines[1][1])
         self.gate(t, {"@p/cli": [90.0, 1.0]})
         self.assertIn("up from 70× held", spry.load_lines(t.project())[0][1], "grown by more than a fifth")
+        self.assertEqual(spry.load_lines(t.project(), "sl-2"), [], "the slice's branch, not the checkout's")
+        self.gate(t, {"@p/domain": [90.0, 30.0]}, branch="other")
+        spry.hold_slow_tests(t.project())
+        self.assertEqual(spry.load_held(t.project()), {"@p/cli": 70.0, "@p/domain": 3.0}, "a run that missed cli keeps it held")
         config = {**CONFIG, "tests": {**CONFIG["tests"], "load_ratio": 0}}
         with open(os.path.join(t.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
             json.dump(config, handle)
@@ -477,7 +489,9 @@ class LoadShare(Base):
         chosen = [{"gates": [{"load": {"a": [30.0, 10.0], "b": [0.0, 0.0]}}, {"load": {"a": [10.0, 10.0]}}, {}],
                    "falsify": [{"load": [20.0, 10.0]}, {"controls": 3}]}]
         said = spry.pace_loading(chosen)
-        self.assertIn("gate 2.0× over 2 runs · falsify 2.0× over 1 run", said[1])
+        self.assertEqual(said[1], "## Loading")
+        self.assertIn("gate 2.0× over 2 runs · falsify 2.0× over 1 run", said[3])
+        self.assertIn("Loading", spry.PACE_SUMMARY, "pace --summary keeps it")
         self.assertEqual(spry.pace_loading([{"gates": [{}], "falsify": []}]), [], "nothing recorded, nothing said")
 
     def test_record_reads_each_part_s_log_and_the_upkeep_line_says_it(self):

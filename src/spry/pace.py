@@ -1763,15 +1763,16 @@ PACE_LOAD_RUNS = 30   # the newest gates and falsify runs whose loading pace set
 def pace_loading(chosen: list) -> list:
     """CH-219: the median of loading over testing in the newest gates and falsify runs that recorded both."""
     said = []
-    for kind, runs in (("gate", [g.get("load") for s in chosen for g in s["gates"]]),
-                       ("falsify", [f.get("load") for s in chosen for f in s.get("falsify", [])])):
+    for kind, runs in (("gate", [g for s in chosen for g in s["gates"]]),
+                       ("falsify", [f for s in chosen for f in s.get("falsify", [])])):
+        runs = [r.get("load") for r in sorted((r for r in runs if r.get("load")), key=lambda r: r.get("at") or 0)]
         sums = [[sum(v[0] for v in r.values()), sum(v[1] for v in r.values())] if isinstance(r, dict) else r
-                for r in runs if r]
+                for r in runs]
         ratios = [load / max(tests, 0.1) for load, tests in sums[-PACE_LOAD_RUNS:]]
         if ratios:
             said.append(f"{kind} {pace_median(ratios):.1f}× over {len(ratios)} run{'s' if len(ratios) != 1 else ''}")
-    return ["", "Loading against testing, the median: " + " · ".join(said) + " — `merge-check` warns on a package past "
-            "`tests.load_ratio`."] if said else []
+    return ["", "## Loading", "", "Loading code against testing it, the median of the newest runs: " + " · ".join(said)
+            + " — `merge-check` warns on a package past `tests.load_ratio`."] if said else []
 
 
 def pace_picked(chosen: list, top: int = 15) -> list:
@@ -1827,7 +1828,7 @@ def pace_rescued(chosen: list) -> list:
 
 
 PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "Floor guard", "By size", "By level",
-                "Before and after each change")
+                "Before and after each change", "Loading")
 
 
 def pace_floor(project: Project, chosen: list) -> list:
