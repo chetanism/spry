@@ -2266,6 +2266,36 @@ package roots, which `tests.file_seconds` (CH-203) never sees.
   and after T-391 and T-302; whether `merge-check`'s warning is acted on or held.
 - **Next:** release 6f, once connect has about 15 slices on 0.133.0 and `pace --compare` is read.
 
+### Test growth in the whole suite (0.139.0), as built
+
+Merged on 2026-12-17, #159. Not in the plan: found the day connect and pulse-v2 took 0.138.0. Gates
+run while other sessions load the machine, so `merge-check`'s slow-test (CH-203) and load-share
+(CH-219) lines fired on load, not growth; each was a `!` no one slice could act on, and it stopped
+`merge.ask: "full"` (CH-217). Both pilots had begun the same change locally.
+
+| Entry | What |
+|---|---|
+| CH-222 | offered: `merge-check` says nothing of test times; gates still record timings and loading. `tests --record`, after `/spry:test-all`, prints as `!` each test file over `tests.file_seconds` in the JUnit report and each package over `tests.load_ratio` in that run — over and not held, or held and grown by a fifth — and keeps them on the run's step-log row (`findings`). `status --daily` lists the last run's since the mark (*Tests that grew*); the session line counts them. `tests --hold` holds loading from the whole suite only. testing.md *Full suite* step 6 (*Grown*), in budget; the test-all skill records before it reports |
+
+- **Changed from the pilots' local change:** a JUnit report older than the run is said ("not
+  checked"), never read — a part that crashed before writing its own would leave a gate's; pytest's
+  dotted classes are summed into their file, as `file_seconds` already did for merge-check; a run
+  from before 0.139.0, with no `findings` kept, is said so in the daily list, not read as "nothing
+  over".
+- **Checked:** the suite (739 tests), CI on Linux and Windows (one Windows timeout in the warm
+  driver's source-map test, on a slow runner, passed on rerun); `check` on both pilots matches their
+  own tool's.
+- **Review at close:** 0 Blockers, 5 Shoulds, 3 Nits; fixed with tests: pytest classes measured one
+  by one; a stale report read as the run's; `--hold` taking a gate's loading; `config --explain` and
+  `pace` text still naming merge-check; the skill reporting before it recorded; a missing report
+  said nothing; the merge-check test only grepped names; the daily line untested.
+- **For the pilots:** drop the local change; run `/spry:test-all` on a quiet machine, then
+  `tests --hold`, so only growth is named.
+- **Measures** (a month on): how often `merge.ask: "full"` merges unasked, against 0.138.0; whether
+  the daily list's test findings become tasks.
+- **Next:** 8a (overlays), so updates stop being hand-merges; 6f behind it or dropped, after the
+  `pace --compare` read.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
