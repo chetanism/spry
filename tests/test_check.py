@@ -781,6 +781,46 @@ class OrderAndAbsorbs(Base):
                             f"{self.T2}/README.md": item("T-2", extra="absorbs: [T-1]\n")})
         self.assertProblem(found, "`absorbs` goes in a circle")
 
+    def test_a_chain_of_absorbs_is_refused_and_the_done_page_still_renders(self):
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="absorbs: [B-1]\n"),
+                         self.key(f"{self.T2}/README.md"): item("T-2", extra="absorbs: [T-1]\n"),
+                         self.key(f"{self.T2}/SL-2-b.md"): slice_("SL-2", state="closed", covers="[]")})
+        self.assertProblem(t.problems(), "`absorbs` names T-1, which absorbs work itself")
+        project = t.project()
+        self.assertIn("B-1", [i.id for i, _ in spry.finished(project)])   # no crash on an empty date list
+        spry.done_block(project, os.path.join(t.root, "spry/DONE.md"))
+
+    def test_a_task_blocked_by_what_it_absorbs_is_a_circle(self):
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="absorbs: [B-1]\nblocked_by: [B-1]\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="planned", covers="[]")})
+        self.assertProblem(t.problems(), "`blocked_by` goes in a circle")
+
+    def test_what_waits_on_an_absorbed_item_follows_its_task(self):
+        waits = slice_("SL-3", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [B-1]\n")
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", extra="issues: [5]\n", check=False),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="absorbs: [B-1]\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="open", covers="[]"),
+                         self.key(f"{S}/SL-3-c.md"): waits})
+        project = t.project()
+        page = spry.backlog_block(project, os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertIn("· in progress", next(line for line in page.splitlines() if line.startswith("| 1 | [SL-3")))
+        self.assertIn("[SL-3", next(line for line in page.splitlines() if line.startswith("| 1 | [SL-2")))
+        self.assertEqual(spry.item_stage(project, project.items["B-1"]), "in-progress")
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{self.T}/README.md"): item("T-1", extra="absorbs: [B-1]\n"),
+                         self.key(f"{self.T}/SL-2-b.md"): slice_("SL-2", state="closed", covers="[]"),
+                         self.key(f"{S}/SL-3-c.md"): waits})
+        self.assertIn("SL-3 Slice SL-3 — nothing blocks it now", spry.unblocked_by(t.project(), "SL-2"))
+
+    def test_a_task_under_a_draft_absorbs_nothing(self):
+        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                         self.key(f"{M}/E-2-x/F-2-y/README.md"): item("F-2", state="draft", check=False),
+                         self.key(f"{M}/E-2-x/README.md"): item("E-2"),
+                         self.key(f"{M}/E-2-x/F-2-y/tasks/T-1-t/README.md"): item("T-1", extra="absorbs: [B-1]\n")})
+        self.assertEqual(self.ids(t, "slicing"), ["B-1"])
+
     def test_a_dropped_task_absorbs_nothing(self):
         t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
                          self.key(f"{self.T}/README.md"): item("T-1", state="dropped", extra="absorbs: [B-1]\n", check=False)})

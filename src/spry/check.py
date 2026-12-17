@@ -566,6 +566,9 @@ def blocked_cycles(project: Project) -> list:
     def edges(item):
         kind = project.child_level(item.type)
         out = [(c.id, None) for c in (project.counted(item, kind) if kind else []) if c.id in live]
+        task = project.absorber(item) if item.type in ("task", "bug") else None
+        if task is not None and task.id in live:
+            out.append((task.id, None))   # CH-213: done only when the task that absorbs it is
         for node in [item] + item.ancestors():
             refs = node.fm.get("blocked_by") if isinstance(node.fm.get("blocked_by"), list) else []
             out += [(r, node) for r in refs if r in live]
@@ -651,6 +654,9 @@ def absorbs_problems(project: Project, item: Item) -> list:
         elif project.counted(kept, "slice"):
             out.append((1, f"`absorbs` names {ref}, which has slices of its own — drop them, or take {ref} "
                            f"out of `absorbs`"))
+        elif isinstance(kept.fm.get("absorbs"), list) and kept.fm["absorbs"]:
+            out.append((1, f"`absorbs` names {ref}, which absorbs work itself — name what it absorbs here "
+                           f"instead, so one task holds it all"))
     return out
 
 
@@ -838,7 +844,8 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         elif any(a.state == "draft" for a in [item] + item.ancestors()):
             label = "needs planning"
         else:
-            labels = [where[n.id] for n in under(item) if n.id in where]
+            task = project.absorber(item) if item.type in ("task", "bug") else None
+            labels = [where[n.id] for n in under(task or item) if n.id in where]
             label = min(labels, key=rank.index) if labels else "built, not yet proven"
         who = owner_of(item)
         return f"{link(doc, item)} · {label}" + (f" ({who})" if who else "")
@@ -850,7 +857,8 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         """What waits on this slice, or on something it is part of."""
         out = []
         for node in [item] + [a for a in item.ancestors() if not project.done(a)]:
-            out += [w for w in waiters.get(node.id, []) if w not in out]
+            for ident in [node.id] + [ref for ref, task in project.absorbed().items() if task is node]:
+                out += [w for w in waiters.get(ident, []) if w not in out]
         return ", ".join(link(doc, w) for w in sorted(out, key=lambda w: natural_key(w.id))) or "—"
 
     def trail(item):
@@ -923,6 +931,7 @@ def finished(project: Project) -> list:
             if n.type in ("story", "task", "bug") and not gone(n) and project.done(n):
                 task = project.absorber(n) if n.type in ("task", "bug") else None
                 dates = [closed_on(s) for s in project.counted(task if task and not project.counted(n, "slice") else n, "slice")]
+                dates = dates if dates else [""]
                 out.append((n, max(dates) if all(dates) else ""))
     return sorted(out, key=lambda row: row[1], reverse=True)
 

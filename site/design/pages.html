@@ -53,7 +53,7 @@ from the plan itself.</p>
 <tr><td>Needs planning</td><td>Drafts to finish, and items with no children yet — save a feature holding a live task or bug.</td></tr>
 </tbody></table></div>
 <ul>
-  <li><strong>The owner's order, then the plan's.</strong> Items with an <code>order:</code> come first,
+  <li><strong>The owner's order, then the plan's.</strong> Within each table's grouping (<em>In progress</em> by stage; what can be sliced now before what waits), items with an <code>order:</code> come first,
   1 first — read from the item or the nearest item above it; <code>spry order S-3 T-9 B-2</code> sets it.
   The rest follow in plan order: by top-level item; inside one, bugs first, then tasks, then stories, in
   tree order; slices by ID. A bug or task a task <em>absorbs</em> is listed under that task.

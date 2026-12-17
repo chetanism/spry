@@ -537,14 +537,16 @@ class Project:
 
     def absorbed(self) -> dict:
         """CH-213: {absorbed item's ID: the live task whose `absorbs:` names it} — the first, in plan
-        order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs."""
+        order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs; a task
+        that is a draft, dropped, or under one absorbs nothing."""
         found = getattr(self, "_absorbed", None)
         if found is None:
             found = {}
             for item in self.items.values():
                 refs = item.fm.get("absorbs")
-                if item.type != "task" or item.state in ("dropped", "draft") or not isinstance(refs, list):
-                    continue
+                if item.type != "task" or not isinstance(refs, list) or \
+                        any(a.state in ("dropped", "draft") for a in [item] + item.ancestors()):
+                    continue   # a task that will not be built absorbs nothing: the items stand alone
                 for ref in refs:
                     kept = self.items.get(ref)
                     if kept is not None and kept is not item and kept.type in ("task", "bug"):

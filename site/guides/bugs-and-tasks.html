@@ -151,8 +151,8 @@ instead — <code>"expect": ["tests/ci/gate.test.ts"]</code>. See
 <em>absorb</em> them, so one set of slices fixes them all: <code>absorbs: [B-7, T-9]</code> in the task's
 front-matter. Each absorbed item keeps its folder and parent and has no slices of its own; it is done
 when the task is, and the backlog lists it under the task. <code>spry check</code> refuses an item
-absorbed twice, one that has slices of its own, a circle, and <code>absorbs:</code> on anything but a
-task.</p>
+absorbed twice, one that has slices of its own, one that absorbs work itself, a task blocked by what it
+absorbs, and <code>absorbs:</code> on anything but a task.</p>
 
 <h2>Why they don't count toward done</h2>
 

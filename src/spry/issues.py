@@ -46,7 +46,8 @@ def item_stage(project: Project, item: Item) -> str:
         return "declined"
     if project.done(item):
         return "done"
-    slices = project.descendants(item, "slice")
+    task = project.absorber(item) if item.type in ("task", "bug") else None
+    slices = project.descendants(task or item, "slice")   # CH-213: an absorbed item is built by its task's slices
     if any((s.state in ("open", "closed") or held(project, s)) and not gone(s) for s in slices):
         return "in-progress"
     return "ready" if item.state == "ready" else "accepted"

@@ -742,6 +742,8 @@ def unblocked_by(project: Project, slice_id: str) -> list:
     if item is None:
         return []
     named = {slice_id} | ({item.parent.id} if item.parent and project.done(item.parent) else set())
+    if item.parent and project.done(item.parent):   # CH-213: what the parent absorbs is done with it
+        named |= {ref for ref, task in project.absorbed().items() if task is item.parent}
     out = []
     for other in project.items.values():
         refs = other.fm.get("blocked_by") if isinstance(other.fm.get("blocked_by"), list) else []
