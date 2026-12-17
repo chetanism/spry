@@ -47,23 +47,26 @@ missing. So open, build, test and close run as one piece of work.
 ## Split — `/spry:slice <story, task or bug>`
 
 1. The parent must be `ready`. Unfinished `blocked_by` → say which, and ask whether to plan anyway.
-2. Read the parent, its feature's rules, `spry/knowledge/conventions/INDEX.md`, decisions, and the
-   code the change will touch.
+2. `spry.py brief <ID>` (the caps; how far estimates here miss). Read the parent, its feature's
+   rules, `spry/knowledge/conventions/INDEX.md`, decisions, and the code the change will touch.
 3. Propose the **steps** in one reply — a title, the criteria each covers, one line on the visible
-   change, in build order; `—` for a step that only prepares. Then the slices that hold them:
-   consecutive steps packed into the **fewest slices** within `slices.steps.max` (5 steps) and, by
-   your estimate, `slices.steps.max_lines` (800 lines of code; tests, documents and `checks.generated`
-   files not counted; `0` is no cap). With `slices.steps.step_lines` set, split a step you expect
-   to be over it. Steps two people could build at the same time go into different slices; say
-   which slices **need** an earlier one — its code, its data, its screen. A story that fits is one
-   slice; with `slices.steps.max: 1` every step is a slice.
+   change, in build order; `—` for a step that only prepares; its files, each with a rough size
+   (`new ~120`, `~40`), and for anything it removes or renames a **ripple** line: its references
+   counted (`rg -c`) and the tests that name it, at the lines they change. Then the slices that hold
+   them: consecutive steps packed into the **fewest slices** within `slices.steps.max` (5 steps) and
+   `slices.steps.max_lines` (800 lines of code; tests, documents and `checks.generated` files not
+   counted; `0` is no cap; over it at the merge, a `!`) by the **corrected estimate**: the sizes
+   summed, times the multiplier `brief` printed. With `slices.steps.step_lines` set, split a step
+   you expect to be over it. Steps two people could build at the same time go into different slices;
+   say which slices **need** an earlier one — its code, its data, its screen. A story that fits is
+   one slice; with `slices.steps.max: 1` every step is a slice.
 4. On approval, all at once: `spry.py new slice --parent <ID> --title "…" --title "…"` — numbered in
    the order given; with `mint: main` it takes the numbers on the main branch in one push (*IDs and
-   claims*), so the parent must be there. In each, fill only `Summary`, `covers`, and `blocked_by`
-   with the earlier slices it needs — none when it only comes after one — and, under `### Steps`,
-   each step's `#### Step <k> · <title>` with its `Covers:` line.
-   The backlog lists a slice as ready only when those are closed, so two people never pick up a
-   pair that cannot be built side by side. Everything else waits for `slice-plan` or `slice-open`.
+   claims*), so the parent must be there. In each, fill only `Summary`, `covers`, `estimate_lines`
+   (its steps' sizes summed, uncorrected; set once), `blocked_by` with the earlier slices it needs
+   (none when it only comes after one; the backlog lists a slice ready once those are closed, so
+   nobody picks up a pair that cannot be built side by side), and under `### Steps` each step's
+   `#### Step <k> · <title>` with its `Covers:` line. The rest waits for `slice-plan` or `slice-open`.
 5. `spry.py check`; commit `docs(plan): slices for <ID>`.
 
 ## Open — `/spry:slice-open [SL-n]`
@@ -275,9 +278,8 @@ that merges.
    steps, or a light one; above that, one a step and one for the seams (`reviewing.md` §3a) —
    `spry.py step SL-<n> --ranges` says which and gives each its diff, from any branch. **Each fix, and
    each test falsify adds, is `git commit --fixup=<its step's commit>`** — the step the code belongs
-   to; never `--squash`, whose message would bury the step's trailer. The review reads no Falsify
-   rows yet; `merge-check` and the merge's ask cover them. The close waits for the review's Ask 1; on
-   *c* or *d* it goes on to *Falsify* with nothing fixed.
+   to; never `--squash`. The review reads no Falsify rows yet; `merge-check` and the merge's ask
+   cover them. The close waits for the review's Ask 1; on *c* or *d* it goes on to *Falsify* with nothing fixed.
    - **Record it** under `### Review` in the close summary: `- <n> Blocker, <n> Should — <n> fixed ·
      <n> Nit` — the findings that stood once verified, every reviewer counted together, how many
      Blockers and Shoulds were fixed, and the Nits apart. The re-review's own line counts only what
@@ -319,8 +321,7 @@ that merges.
    with `pr-body --base origin/<main>`; and marks the PR ready for review.
    A slice gets no GitHub issue; its parent's follows the plan (`spry.py issues --sync`).
    `merge-check` blocks a step with no commit, one committed twice or out of order, code committed
-   without a trailer, and a fixup not folded in. A slice over `slices.steps.max_lines`, or a step
-   over `slices.steps.step_lines`, is a `!` the person accepts at the merge.
+   without a trailer, and a fixup not folded in.
 9. **Merge only through `/spry:merge`.** The review is done (step 5): on its answer *a*, run
    `/spry:merge` now; otherwise tell the person the PR is ready for it. A teammate may still review
    the ready PR.
@@ -336,9 +337,8 @@ stop and ask*, the criteria and their tests, falsify, the gate, the person's mer
   `"rigor": 0` in the config covers the project.
 - **The tool decides whether a slice fits:** at most `slices.light.max_lines` lines of code
   changed (300, tests not counted), and no file — named in its plan or changed on its branch — under
-  `slices.light.never` (migrations, SQL). The brief's *Rigor* section and `merge-check` say which.
-- **A slice that outgrows it** is reviewed in full at close, and `merge-check` warns that nobody
-  read its design before the code.
+  `slices.light.never` (migrations, SQL). The brief's *Rigor* section and `merge-check` say which;
+  one that outgrows it is reviewed in full at close, and `merge-check` warns nobody read its design.
 
 ## Slices side by side
 

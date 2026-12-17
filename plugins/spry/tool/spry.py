@@ -83,6 +83,7 @@ import math
 import ntpath
 import os
 import posixpath
+import random
 import re
 import shlex
 import shutil
@@ -97,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.135.0"
+VERSION = "0.136.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -2490,6 +2491,12 @@ def check(project: Project):
             for ref in value:
                 if ref not in known:
                     project.problem(item.doc, 1, f"`{key}` names {ref}, which does not exist")
+        if "estimate_lines" in item.fm and (item.type != "slice" or (item.fm["estimate_lines"] not in (None, "")
+                                                                     and not str(item.fm["estimate_lines"]).startswith("<")
+                                                                     and estimate_of(item) is None)):
+            project.problem(item.doc, 1, "`estimate_lines` is for slices only (§15)" if item.type != "slice" else
+                            f"`estimate_lines: {item.fm['estimate_lines']}` is not a whole number — the code lines "
+                            "its steps summed to at /spry:slice, or empty")
         if item.type == "slice" and item.fm.get("closed") and not closed_on(item):
             project.problem(item.doc, 1, f"`closed: {item.fm['closed']}` is not a date — YYYY-MM-DD, the day the slice closed")
         if item.type == "slice" and item.state == "open" and not owner_of(item) \
@@ -3456,6 +3463,27 @@ def criteria_edits(project: Project, base: str) -> list:
     return out
 
 
+def estimate_changes(project: Project, base: str) -> None:
+    """`check --base` (CH-215): an error for each slice past `planned` whose `estimate_lines` the branch
+    changed — it is set once, at /spry:slice, so the record compares the guess with what was built."""
+    fork = fork_point(project, base)
+    changed = git(project.root, "diff", "--relative", "--name-only", fork, "--", f"./{project.rel(project.plan_dir)}")
+    paths = set(changed.stdout.split("\n")) if changed.returncode == 0 else set()
+    for item in project.of_type("slice"):
+        rel = project.rel(item.doc)
+        if rel not in paths or item.state == "planned":
+            continue
+        before = git(project.root, "show", f"{fork}:./{rel}")
+        if before.returncode != 0:
+            continue
+        fm, _, _ = parse_front_matter(before.stdout)
+        then = str((fm or {}).get("estimate_lines") if (fm or {}).get("estimate_lines") is not None else "").strip()
+        now = str(item.fm.get("estimate_lines") if item.fm.get("estimate_lines") is not None else "").strip()
+        if then and now != then:
+            project.problem(item.doc, 1, f"`estimate_lines` changed from {then} to {now or 'nothing'} since {base} — it is "
+                                         "set once, at /spry:slice; put it back (a slice over the cap is a `!` at the merge)")
+
+
 def code_changed(project: Project, base: str) -> list:
     """Files outside spry/ that this branch changed since `base` — code, tests and configuration."""
     done = git(project.root, "diff", "--relative", "--name-only", f"{base}...HEAD", "--", ".", ":(exclude)spry")
@@ -3905,6 +3933,7 @@ def cmd_check(project, args) -> int:
         changed_blocks(project, args.base)
         id_collisions(project, args.base)
         step_warnings(project, args.base)
+        estimate_changes(project, args.base)
         loosened_warnings(project, args.base)
         tidy_warnings(project, args.base)
         floor_guard(project, args.base, log=True)
@@ -4531,7 +4560,8 @@ def fill_template(template: str, kind: str, ident: str, title: str, owner: str |
                 break
             key = lines[i].split(":", 1)[0]
             value = {"id": ident, "title": title, "state": "planned" if kind == "slice" else "draft",
-                     "covers": "[]", "breaks": "[]", "introduced_by": "", "branch": "", "pr": "", "closed": "", "date": today}.get(key)
+                     "covers": "[]", "breaks": "[]", "introduced_by": "", "branch": "", "pr": "", "closed": "", "estimate_lines": "",
+                     "date": today}.get(key)
             if key == "owner" and owner:
                 value = owner
             if value is not None:
@@ -5793,6 +5823,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
     `skill` is told when its context is better left behind (`slices.fresh_context`); with no skill named,
     the one the slice's state calls for."""
     item = project.items.get(slice_id)
+    if item is not None and item.type in ("story", "task", "bug") and not diff:
+        return brief_parent(project, item)
     if item is None or item.type != "slice":
         raise SystemExit(f"no slice {slice_id}")
     base = f"{REMOTE}/{main_branch(project)}"
@@ -5835,6 +5867,16 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
             out.append(brief_red_rules(project))
         out.append("## Procedure\n\n" + proc_for(project, named, item))
     return "\n".join(out)
+
+
+def brief_parent(project: Project, item: Item) -> str:
+    """`brief <story|task|bug>`, for /spry:slice's *Split* (CH-215): the caps the slices are packed
+    under, and how far this project's estimates usually miss, so the steps are summed and corrected."""
+    steps = steps_config(project)
+    caps = (f"`slices.steps.max_lines` {steps['max_lines']} code lines" if steps["max_lines"] else "no line cap") + \
+           f", `slices.steps.max` {steps['max']} steps"
+    return (f"**{item.label}** — `{project.rel(item.doc)}`\n\n- {estimate_line(project)}\n- caps: {caps}; pack by the "
+            f"corrected estimate, and record each slice's uncorrected sum as `estimate_lines`\n")
 
 
 def brief_plan(project: Project, item: Item) -> str:
@@ -6188,7 +6230,8 @@ command("new", "create items from their templates, with the next IDs, in the rig
 
 
 def args_brief(p):
-    p.add_argument("slice")
+    p.add_argument("slice", help="a slice; or the story, task or bug /spry:slice is splitting — its caps and how far "
+                                 "estimates here usually miss")
     p.add_argument("--diff", action="store_true", help="for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)")
     p.add_argument("--as", dest="skill", choices=BRIEF_SKILLS, help="the skill this session runs: the context check names it, and the brief ends with what it reads "
                    "before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure")
@@ -18722,6 +18765,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                             f"{spread('spend per 100 lines', [t.get('per100') for t in tokens])} | "
                             f"{pace_tokens(pace_median([t.get('peak') for t in tokens]))} | "
                             + (f"{sum(later)} ({sum(later) / len(later):.2f} a slice)" if later else "–") + " |")
+        rows += [""] + pace_break_even(project, slices)
     rows += pace_by_level(chosen, numbers, pace_code_only_since(project))
     if counted or any(s.get("falsify") or pace_reruns(s)["retries"] for s in chosen):
         rows += ["", "## Tokens, falsify and reruns, newest first", "",
@@ -19173,6 +19217,138 @@ def pace_estimates_held(project: Project, chosen: list) -> list:
     within = sum(1 for e, real in pairs if e["about"] / 2 <= real <= e["about"] * 2)
     return [f"- time estimates, recorded when a work order was first published: {len(pairs)} slices; the real time inside "
             f"the range in {pace_share(inside, len(pairs))}, within 2× of the estimate in {pace_share(within, len(pairs))}"]
+
+
+# ---------------------------------------------------------------- sized slices (CH-215, CH-216)
+
+ESTIMATE_WINDOW = 30      # the closed slices whose estimates set the correction
+ESTIMATE_LEAST = 10       # fewer than this, no correction
+ESTIMATE_SMALLEST = 100   # an estimate under this many lines says little about a miss
+BREAK_EVEN_LEAST = 80     # slices with code, fewer than this and the break-even is not read
+BREAK_EVEN_DAYS = 60
+BREAK_EVEN_MOST = 200     # the newest this many: the fit is over every pair
+BREAK_EVEN_RESAMPLES = 200
+BUGS_AGED_DAYS = 14
+BUGS_A_SIDE = 20
+
+
+def estimate_of(item) -> int | None:
+    """A slice's `estimate_lines:` — the code lines its steps summed to at /spry:slice; None when unset."""
+    value = item.fm.get("estimate_lines")
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    text = str(value if value is not None else "").strip()
+    return int(text) if text.isdigit() else None
+
+
+def estimate_correction(project: Project) -> dict:
+    """{"n", and once there are enough: "median", "low", "high"} — code lines built (the squash commit's
+    source lines) over `estimate_lines`, for the newest closed slices with an estimate of 100 or more and
+    code built. Read from git and the committed slice files, so every clone gets the same number."""
+    estimates = {i.id: estimate_of(i) for i in project.of_type("slice")}
+    estimates = {k: v for k, v in estimates.items() if v and v >= ESTIMATE_SMALLEST}
+    ratios = []
+    if estimates:   # the squash commits' messages first, cheap; their numstat only for slices with an estimate
+        done = git(project.root, "log", main_branch(project), "--grep=^Slice:", "--format=%x1e%H%n%B")
+        wanted, seen = [], set()
+        for chunk in done.stdout.split("\x1e") if done.returncode == 0 else []:
+            named = re.search(r"^Slice:\s*(\S+)\s*$", chunk, re.M)
+            if named and named.group(1) in estimates and named.group(1) not in seen:
+                seen.add(named.group(1))
+                wanted.append((chunk.split("\n", 1)[0].strip(), named.group(1)))
+        wanted, kind = wanted[:2 * ESTIMATE_WINDOW], file_kinds(project)
+        shown = git(project.root, "show", "--format=%x1e%H", "--numstat", "--no-renames", "--relative",
+                    *[sha for sha, _ in wanted]) if wanted else None
+        built = {}
+        for chunk in shown.stdout.split("\x1e") if shown is not None and shown.returncode == 0 else []:
+            sha, _, rest = chunk.partition("\n")
+            built[sha.strip()] = numstat_kinds(rest, kind).get("source", 0)
+        for sha, slice_id in wanted:   # newest first, as `git log` gives them
+            if built.get(sha):
+                ratios.append(built[sha] / estimates[slice_id])
+                if len(ratios) == ESTIMATE_WINDOW:
+                    break
+    if len(ratios) < ESTIMATE_LEAST:
+        return {"n": len(ratios)}
+    low, median, high = pace_quartiles(ratios)
+    return {"n": len(ratios), "median": median, "low": low, "high": high}
+
+
+def estimate_line(project: Project) -> str:
+    """The line `brief <parent>` prints for /spry:slice: how far this project's estimates usually miss."""
+    c = estimate_correction(project)
+    if "median" not in c:
+        return f"estimates: not enough slices yet ({c['n']} of {ESTIMATE_LEAST} closed with `estimate_lines` of " \
+               f"{ESTIMATE_SMALLEST} or more) — no multiplier"
+    m = c["median"]
+    how = f"run {m:.1f}× low" if m >= 1.05 else f"run high: {m:.1f}× of the estimate was built" if m <= 0.95 else "hold"
+    return (f"estimates here {how} (median, middle half {c['low']:.1f}–{c['high']:.1f}×, {c['n']} slices): "
+            f"multiply each step's estimate by {m:.1f}")
+
+
+def theil_sen(points: list) -> tuple | None:
+    """(intercept, slope) — the median of every pair's slope, then the median intercept: one slice far
+    off the line moves it little, where least squares swings."""
+    slopes = sorted((y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(points) for x2, y2 in points[i + 1:] if x2 != x1)
+    if not slopes:
+        return None
+    n = len(slopes)
+    slope = slopes[n // 2] if n % 2 else (slopes[n // 2 - 1] + slopes[n // 2]) / 2
+    return pace_median([y - slope * x for x, y in points]), slope
+
+
+def pace_person(s: dict) -> float:
+    """The person's own time in a slice: waiting on them, a question to them, them busy elsewhere."""
+    return sum(s["kinds"].get(k, 0) for k in ("you", "question", "elsewhere"))
+
+
+def pace_break_even(project: Project, slices: dict, now: float | None = None) -> list:
+    """`pace --summary`'s break-even line (CH-216): the size where a slice's fixed cost equals what its
+    lines cost — a Theil–Sen line of active time, the person's left out, against code lines, over the
+    last 60 days; its middle half from 200 seeded resamples. Advice: the cap is the project's to set."""
+    cap = steps_config(project)["max_lines"]
+    cap_said = f" — the cap is {cap}" if cap else " — no cap"
+    coded = sorted((s for s in slices.values() if s.get("last") and (s.get("split") or {}).get("source")), key=lambda s: s["last"])
+    if coded:
+        coded = [s for s in coded if s["last"] >= coded[-1]["last"] - BREAK_EVEN_DAYS * 86400]
+    if len(coded) < BREAK_EVEN_LEAST:
+        return [f"- break-even: not enough slices yet ({len(coded)} with code in {BREAK_EVEN_DAYS} days, "
+                f"{BREAK_EVEN_LEAST} needed){cap_said}"]
+    coded = coded[-BREAK_EVEN_MOST:]
+    points = [(s["split"]["source"], max(pace_active(s) - pace_person(s), 0)) for s in coded]
+    fit = theil_sen(points)
+    rng, found = random.Random(0), []
+    for _ in range(BREAK_EVEN_RESAMPLES):
+        again = theil_sen([points[rng.randrange(len(points))] for _ in points])
+        if again:
+            found.append(again)
+    slopes = pace_quartiles([m for _, m in found])
+    if not fit or fit[1] <= 0 or not slopes or slopes[0] <= 0:
+        return [f"- no break-even: time does not grow with size here ({len(coded)} slices, your time left out){cap_said}"]
+    intercept, slope = fit
+    if intercept <= 0:
+        return [f"- no break-even: a slice here has no fixed cost to spread ({len(coded)} slices, your time left out){cap_said}"]
+    low, _, high = pace_quartiles([b / m for b, m in found if m > 0 and b > 0]) or (None, None, None)
+    tens = lambda v: int(round(v / 10.0)) * 10   # noqa: E731
+    middle = f"middle half {tens(low)}–{tens(high)}; " if low is not None else ""
+    rows = [f"- break-even: about {tens(intercept / slope)} code lines ({middle}fixed {intercept / 60:.0f} min a slice, "
+            f"{slope * 100 / 60:.1f} a 100 lines, {len(coded)} slices, your time left out){cap_said}"]
+    now = time.time() if now is None else now
+    aged = [s for s in coded if s.get("bugs") is not None and s["last"] <= now - BUGS_AGED_DAYS * 86400]
+    line = intercept / slope
+    below = [s for s in aged if s["split"]["source"] <= line]
+    above = [s for s in aged if s["split"]["source"] > line]
+    if len(below) < BUGS_A_SIDE or len(above) < BUGS_A_SIDE:
+        rows.append(f"- bugs: not enough slices yet ({len(below)} below, {len(above)} above, {BUGS_A_SIDE} a side, "
+                    f"merged {BUGS_AGED_DAYS} days ago or more)")
+    else:
+        def rate(group):
+            return sum(len(s["bugs"]) for s in group) * 100 / sum(s["split"]["source"] for s in group)
+        rows.append(f"- bugs filed later a 100 code lines: {rate(below):.2f} below the break-even ({len(below)} slices), "
+                    f"{rate(above):.2f} above ({len(above)})")
+    return rows
 
 
 def pace_on_merge_check(project: Project, slice_id: str) -> None:

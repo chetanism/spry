@@ -890,3 +890,76 @@ class PaceFloor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SizedSlices(Base):
+    """CH-215 and CH-216: estimates recorded at /spry:slice and corrected by how far this project's miss;
+    the size where a slice's fixed cost stops dominating, read from pace."""
+
+    def project_with_squashes(self, ratios):
+        """A repository whose main branch holds one squash commit for each ratio: a slice estimated at
+        100 lines (or less, for those under it) that built `100 × ratio` lines of source."""
+        files = {}
+        for n, (estimate, _) in enumerate(ratios, start=2):
+            files[f"{S}/SL-{n}-x.md"] = slice_(f"SL-{n}").replace("covers: [AC-1]\n", f"covers: [AC-1]\nestimate_lines: {estimate}\n")
+        t = self.tree(**{k.replace("/", "__"): v for k, v in files.items()})
+        run = git_repo(t.root)
+        for n, (estimate, ratio) in enumerate(ratios, start=2):
+            with open(os.path.join(t.root, "src", f"f{n}.ts"), "w", encoding="utf-8") as handle:
+                handle.write("x\n" * int(100 * ratio))
+            run("add", "-A")
+            run("commit", "-qm", f"SL-{n} built\n\nSlice: SL-{n}")
+        return t
+
+    def test_the_correction_waits_for_ten_estimated_slices_and_takes_the_median(self):
+        nine = self.project_with_squashes([(100, 1.5)] * 9 + [(90, 9.0)])
+        self.assertEqual(spry.estimate_correction(nine.project()), {"n": 9}, "an estimate under 100 lines is left out")
+        self.assertIn("estimates: not enough slices yet (9 of 10", spry.estimate_line(nine.project()))
+        ten = self.project_with_squashes([(100, 1.2)] * 3 + [(100, 1.6)] * 4 + [(200, 4.0)] * 3)
+        c = spry.estimate_correction(ten.project())
+        self.assertEqual((c["n"], c["median"], c["low"], c["high"]), (10, 1.6, 1.2, 2.0))
+        self.assertEqual(spry.estimate_line(ten.project()),
+                         "estimates here run 1.6× low (median, middle half 1.2–2.0×, 10 slices): multiply each step's estimate by 1.6")
+
+    def test_brief_on_a_story_gives_the_caps_and_the_correction(self):
+        t = self.tree()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(spry.main(["--root", t.root, "brief", "S-1"]), 0)
+        self.assertIn("estimates: not enough slices yet (0 of 10", out.getvalue())
+        self.assertIn("`slices.steps.max_lines` 800 code lines, `slices.steps.max` 5 steps", out.getvalue())
+
+    @staticmethod
+    def coded(n, lines, seconds, last, bugs=None, you=0):
+        return {"id": f"SL-{n}", "kinds": {"agent": seconds, "you": you}, "last": last, "split": {"source": lines, "test": 50},
+                "bugs": bugs}
+
+    def test_the_break_even_needs_eighty_slices_and_leaves_the_person_out(self):
+        t = self.tree()
+        p = t.project()
+        sizes = [100 + 37 * (k % 40) for k in range(80)]
+        noise = [((k * 7919) % 13 - 6) * 20 for k in range(80)]
+        slices = {f"SL-{k}": self.coded(k, x, 2520 + 5.1 * x + e, T0 + k * 3600, you=900 * (k % 3))
+                  for k, (x, e) in enumerate(zip(sizes, noise))}
+        few = dict(list(slices.items())[:79])
+        self.assertEqual(spry.pace_break_even(p, few, now=T0),
+                         ["- break-even: not enough slices yet (79 with code in 60 days, 80 needed) — the cap is 800"])
+        rows = spry.pace_break_even(p, slices, now=T0)
+        self.assertRegex(rows[0], r"^- break-even: about 4[89]0 code lines \(middle half 4\d0–[45]\d0; fixed 42 min a slice, "
+                                  r"8\.5 a 100 lines, 80 slices, your time left out\) — the cap is 800$")
+        self.assertEqual(rows[1], "- bugs: not enough slices yet (0 below, 0 above, 20 a side, merged 14 days ago or more)")
+        flat = {k: {**s, "kinds": {"agent": 3000}} for k, s in slices.items()}
+        self.assertEqual(spry.pace_break_even(p, flat, now=T0),
+                         ["- no break-even: time does not grow with size here (80 slices, your time left out) — the cap is 800"])
+
+    def test_bugs_show_beside_the_break_even_once_twenty_aged_slices_sit_on_each_side(self):
+        p = self.tree().project()
+        slices = {f"SL-{k}": self.coded(k, 200 if k < 40 else 1000, 2520 + 5.1 * (200 if k < 40 else 1000) + k,
+                                        T0 + k * 60, bugs=[["B-1", "major"]] if k % 10 == 0 else [])
+                  for k in range(80)}
+        rows = spry.pace_break_even(p, slices, now=T0 + 30 * 86400)
+        self.assertEqual(rows[1], "- bugs filed later a 100 code lines: 0.05 below the break-even (40 slices), 0.01 above (40)")
+        page = spry.pace_page(p, {k: {**s, "phases": {}, "first": s["last"] - 10, "sessions": 1, "prompts": 1, "questions": 0,
+                                       "compactions": 0, "reviews": [], "limit": 0, "slowest": [], "suite": 0, "gates": [],
+                                       "lines": s["split"]["source"]} for k, s in slices.items()})
+        self.assertIn("\n- break-even: about ", page.split("## By size")[1])

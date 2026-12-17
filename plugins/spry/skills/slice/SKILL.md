@@ -12,8 +12,10 @@ argument-hint: "<story, task or bug ID>"
   (`python3 spry/tool/spry.py status`) and ask.
 - Every criterion of a story must be covered by its slices between them; say which slice covers each.
 - A slice that needs an earlier one names it in `blocked_by`; one that merely comes after it does not.
-- Plan the story as steps and pack them into the fewest slices within `slices.steps`; each slice's
-  file gets its `### Steps` headings and `Covers:` lines.
+- Plan the story as steps, each with its files' rough sizes and a ripple line for anything removed or
+  renamed; pack them into the fewest slices within `slices.steps` by the estimate times the
+  multiplier `spry.py brief <ID>` prints. Each slice's file gets `estimate_lines` (the uncorrected
+  sum), its `### Steps` headings and `Covers:` lines.
 - Creates `planned` slices only, all in one `spry.py new slice` with a `--title` each — no branch,
   no code. `/spry:slice-open` comes next — or `/spry:slice-plan`, then `/spry:slice-build`, to
   build in a session of its own.
