@@ -112,7 +112,7 @@
        "default": "None",
        "dest": "slice",
        "flags": [],
-       "help": null,
+       "help": "a slice; or the story, task or bug /spry:slice is splitting — its caps and how far estimates here usually miss",
        "kind": "_StoreAction",
        "metavar": null,
        "nargs": null,
