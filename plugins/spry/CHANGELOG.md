@@ -1130,3 +1130,29 @@ Format:
 - **Adapt:** a project that routes questions its own way (pulse-v2's step 6) keeps its wording or
   takes this one.
 - **Migrate:** nothing.
+
+## 0.136.0 · 2026-12-17
+
+### CH-215 · A slice's size is estimated per step, recorded, and corrected by this project's misses
+
+- **Touches:** `process/slicing.md` (*Split* steps 2–4; *Close* step 8 and *Light* shortened),
+  `templates/slice.md`, `tool/spry.py`
+- **Why:** slices were packed "by your estimate" — one number, never written down, never compared
+  with what was built. pulse-v2's ran 1.2–3.1× low in code lines, most when a step removed or
+  renamed something; four of five stories went over the cap.
+- **What changes:** *Split* proposes each step's files with a rough size, and a ripple line for
+  anything removed or renamed (its references and the tests that name it). `estimate_lines:` in the
+  slice's front matter records the steps' sum, uncorrected; `check --base` refuses a branch that
+  changes it on a slice past `planned`. `spry.py brief <story|task|bug>` prints the caps and how far
+  estimates here miss — the median of code built ÷ `estimate_lines` over the last 30 closed slices,
+  read from git — and the slicer packs by the estimate times that.
+- **Adapt:** nothing.
+- **Migrate:** nothing — slices from before keep no estimate; the correction starts after 10.
+
+### Taken with the tool
+
+- CH-216 · Pace reads the break-even size — `pace --summary`'s *By size* gains the code lines at
+  which a slice's fixed cost equals what its lines cost: a robust (Theil–Sen) line of active time,
+  your time left out, over 60 days and at least 80 slices, with its middle half from resampling;
+  beside it, bugs filed later a 100 lines below and above it, once 20 aged slices sit on each side.
+  Advice only: pace never writes the cap.

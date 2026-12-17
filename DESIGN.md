@@ -640,6 +640,16 @@ it grows with the guards a diff adds, not with the number of slices.
   writing tests. With `slices.steps.step_lines` set (default `0`, off), each step
   is also kept under that many lines — the size one reviewer reads. Steps that could be built at
   the same time by different people go into different slices, so the slices can run side by side.
+  - **Sized by a recorded, corrected estimate** (0.136.0, CH-215). Each step is proposed with its
+    files and a rough size each, and a ripple line for anything it removes or renames — its
+    references and the tests that name it; pulse-v2's estimates had run 1.2–3.1× low, most where a
+    step removed something. The steps' sum is `estimate_lines:` in the slice's front matter, set
+    once (`check --base` refuses a branch that changes it on a slice past `planned`), so the record
+    compares the guess with what was built. `brief <story|task|bug>` prints the median of code
+    built ÷ `estimate_lines` over the last 30 closed slices with an estimate of 100 or more —
+    from git and the committed slice files, so every clone reads the same — and the slicer packs
+    by the estimate times it; under 10 such slices there is no multiplier. A slice built over the
+    cap stays a `!` at the merge: no hard cap, since a story can have a step that cannot be cut.
   - **`slices.steps.max: 1` is what `split` was:** every change its own slice and pull request.
     It is a size, not a second procedure — the step is still committed by the tool after its
     checks, and read by one reviewer (`step --ranges` prints one line for a slice of one step, and a
@@ -1213,7 +1223,15 @@ it never changes anything.
   - **By phase:** each category's share.
   - **By size:** per size bucket, the medians of active time, spend, each per 100 lines, and peak
     context; each *per 100 lines* as p25 / median / p75 once a bucket has four slices; the bugs
-    filed later, in all and per slice.
+    filed later, in all and per slice. Under the table, the **break-even** (CH-216): the code lines
+    at which a slice's fixed cost equals what its lines cost — a Theil–Sen line (the median of every
+    pair's slope; one 11,000-line slice moved a least-squares fit by 2,000 lines) of active time
+    without the person's (`you`, `question`, `elsewhere`) against source lines, slices with code
+    in the last 60 days, the newest 200; its middle half from 200 seeded resamples. Under 80
+    slices it says so; a slope at or below zero, or a middle half reaching it, is *no break-even*.
+    Beside it, bugs filed later a 100 code lines below and above it, from slices merged 14 days ago
+    or more, once 20 sit on each side. The cap should sit above it and below where bugs a line
+    climb; pace advises and never writes the config.
   - **Subagents:** per kind, how many, in how many slices, their time, the median, the spend.
   - **What each step returned** (in `--summary`): per reading step — design review, review
     at close, falsify — the slices with a record, its cost (agents, their time and spend; falsify's
@@ -1451,7 +1469,7 @@ set, its value, its default when it differs, and what it means.
 | `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
-| `brief <slice> [--diff] [--as <skill>]` | a slice in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (CH-206; `--guides` prints that list alone, once the steps name their files); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
+| `brief <slice> [--diff] [--as <skill>]` | for a story, task or bug, at /spry:slice's *Split*: the caps, and how far estimates here miss (CH-215, §15). For a slice, in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (CH-206; `--guides` prints that list alone, once the steps name their files); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file (CH-170) |
 | `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). A touched test file over `tests.file_seconds` in the last JUnit report is a warning (CH-203). |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |

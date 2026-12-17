@@ -65,22 +65,45 @@ commit, a closed slice on the main branch always means a merged one.</p>
 
 <ol class="steps">
   <li><strong>The agent reads first.</strong>
-    <p>The story, its feature's rules, the project's coding conventions and decisions, and the code the
+    <p><code>spry.py brief &lt;story&gt;</code> gives the caps and how far this project's estimates usually miss.
+    Then the story, its feature's rules, the project's coding conventions and decisions, and the code the
     change will touch.</p></li>
   <li><strong>It proposes the steps, then the slices that hold them, in one reply.</strong>
-    <p>For each step: a title, the criteria it covers, and one line on the visible change, in the order
-    they build. Then the fewest slices that hold them within the <a href="#built-in-steps">cap</a>. The
+    <p>For each step: a title, the criteria it covers, one line on the visible change, in the order
+    they build, and its files with a rough size for each. For anything a step removes or renames, a
+    <em>ripple</em> line counts its references and the tests that name it — where estimates go most
+    wrong. Then the fewest slices that hold them within the <a href="#built-in-steps">cap</a>, by the
+    <a href="#estimates">corrected estimate</a>. The
     agent says which slices <em>need</em> an earlier one — its code, its data, its screen — and which
     could be built at the same time.</p></li>
   <li><strong>You approve or adjust.</strong>
     <p>Merge two, split one, reorder. This is a developer conversation, so expect paths and code names.</p></li>
   <li><strong>The slice files are created.</strong>
     <p>One <code>spry.py new slice</code> with a <code>--title</code> per slice, which picks the next IDs and the right folder. Only the
-    <em>Summary</em>, <code>covers</code>, <code>blocked_by</code> and each step's heading are filled in now. Everything else waits for
+    <em>Summary</em>, <code>covers</code>, <code>estimate_lines</code>, <code>blocked_by</code> and each step's heading are filled in now. Everything else waits for
     <a href="building.html">opening the slice</a>.</p></li>
   <li><strong>Checked and committed.</strong>
     <p><code>spry check</code> runs, and the commit is <code>docs(plan): slices for S-2</code>.</p></li>
 </ol>
+
+<h2 id="estimates">Estimates, recorded and corrected</h2>
+
+<p>A cap does nothing if the estimate under it is wrong. In one project, slices came out 1.2 to 3.1 times
+bigger than planned, most of all where a step removed something that other code and tests still used.
+So spry writes the estimate down and learns from it:</p>
+
+<ul>
+  <li><strong>Recorded.</strong> Each slice keeps <code>estimate_lines:</code>, the code lines its steps
+  added up to, before any correction. It is set once: <code>check --base</code> refuses a branch that
+  changes it on a slice being built.</li>
+  <li><strong>Compared.</strong> Once ten slices with an estimate of 100 lines or more have closed,
+  <code>brief &lt;story&gt;</code> prints the median of what was built divided by what was estimated,
+  over the last 30. It is read from git, so every clone gets the same number:
+  <em>estimates here run 1.6× low … multiply each step's estimate by 1.6</em>.</li>
+  <li><strong>Packed by the corrected number.</strong> The agent packs steps into a slice while the
+  estimate times that multiplier fits the cap. A slice built over the cap is still allowed: it shows
+  as a <code>!</code> for you at the merge.</li>
+</ul>
 
 <h2>What gets written</h2>
 
