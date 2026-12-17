@@ -272,6 +272,18 @@ class Kit(unittest.TestCase):
                  if re.search(r"CH-\d|(?<![\d.])0\.\d{2,3}\.\d+(?![\d.])", line)]
         self.assertEqual(cited, [], "DESIGN.md cites a CH entry or a version: the changelog holds those")
 
+    def test_the_concept_list_names_every_skill_and_config_key(self):
+        """docs/v2/concepts.md counts what a person meets (Principle 6): a skill or a top-level config
+        key added without its line would leave the count low."""
+        with open(os.path.join(REPO, "docs", "v2", "concepts.md"), encoding="utf-8") as handle:
+            text = handle.read()
+        part = lambda head: re.findall(r"^- `([^`]+)`", text.split(head)[1].split("\n### ")[0], re.M)
+        skills = sorted(os.listdir(os.path.join(REPO, "plugins", "spry", "skills")))
+        self.assertEqual(sorted(s.removeprefix("/spry:") for s in part("### Skills a person starts")), skills)
+        with open(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json"), encoding="utf-8") as handle:
+            keys = sorted(json.load(handle))
+        self.assertEqual(sorted(part("### Config keys a person sets")), keys)
+
     def test_the_reviewer_agent_cannot_edit(self):
         """CH-85: the plugin's reviewer is read-only by its tools, and every command it names exists."""
         path = os.path.join(REPO, "plugins", "spry", "agents", "reviewer.md")
