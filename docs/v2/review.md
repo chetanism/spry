@@ -94,7 +94,7 @@ Open items are in §8.
 | Skills | 13 | 34 |
 | Config | — | 135 keys, defaults in 9 separate dicts |
 | Tests | — | 460 tests, 7,028 lines, 213 s |
-| Concepts a newcomer meets | — | ~150: 15 item types, 12 ID families, 4 ways to build a slice, 5 locks/claims, 9 hooks, 24 front-matter fields (counted by list on 2026-12-17, `docs/v2/concepts.md`: 144 at 0.139.0, with 36 front-matter fields, 34 skills and 29 config keys) |
+| Concepts a newcomer meets | — | ~150: 15 item types, 12 ID families, 4 ways to build a slice, 5 locks/claims, 9 hooks, 24 front-matter fields (counted by list on 2026-12-17, `docs/v2/concepts.md`: 146 at 0.139.0, with 37 front-matter fields, 13 ID families, 34 skills and 29 config keys) |
 
 The process budgets held, so the growth went into the tool (11×), the config and DESIGN.
 

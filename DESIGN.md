@@ -134,8 +134,8 @@ spry/
   it cannot read. A claim with no published work order and no commit for `claims.stale_after` hours
   (72) is stale: `claim --take-stale` takes it with a commit on it; past the work order a takeover is
   `take --force`, the person's call. Every reader of "held" — backlog, `related`, tidy, `serve`,
-  issue stages, `merge-finish`'s next slice — counts a branch named for the slice. A slice whose `branch:` is set on the main branch — a claim from before branch claims — is still
-  held until `claim --migrate` gives it its branch.
+  issue stages, `merge-finish`'s next slice — counts a branch named for the slice. A planned slice whose `branch:` is set on the main branch — a claim from before branch claims — is
+  still held until `claim --migrate` gives it its branch or `release` frees it.
 - **Acceptance criteria live only in stories**, numbered `AC-1…`, cited as `S-1/AC-1`.
 
 ### Front-matter
@@ -564,7 +564,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   green runs in the step log (§17). A step never timed green, or one that runs given files, gets no
   estimate. Output is written line by line even into a pipe, so a gate run in the background shows
   each step as it starts and ends.
-- **Heavy runs queue for a slot** (`checks.lock`, on by default; in turn).
+- **Heavy runs queue for a slot, in turn** (`checks.lock`, on by default).
   Sessions in separate worktrees that start a gate or a falsify run together fill a laptop's
   memory, and the timeouts that follow are retried. The gate's checks and tests and `falsify run`
   hold a slot for as long as they run — each slot a file in the system's temporary folder named
@@ -816,7 +816,8 @@ it grows with the guards a diff adds, not with the number of slices.
 
 ### Design review — the work order read before any code
 
-> Always on; `slices.design_review`, which once turned it on, is read only to warn. From
+> Always on but for a light slice (§25); `slices.design_review`, which once turned it on, is read
+> only to warn. From
 > issue #18. Both pilots had turned it on, and every answered Blocker in connect changed the plan.
 
 Purpose: find a wrong shape while changing it costs a line of the work order. The review at close
@@ -922,8 +923,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   a line that binds two names, a helper with no use (the framework may call it by name: `setup_module`,
   `init`), a test whose name is built or `TestMain` → the whole file;
   any other line outside a test → the whole file, unless no test can notice it: a comment alone, not a
-  pragma, or an ES import line that only adds or drops a name from a module imported on both sides
- ), runs their versions at the fork once
+  pragma, or an ES import line that only adds or drops a name from a module imported on both sides), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.
   Each control carries the changed tests' `names`; a runner with `named` runs them first, and
   the whole files only if they miss it. A runner may carry its own `coverage`, `coverage_named`
@@ -966,7 +966,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   TypeScript): pace measured 13.6 s a control in connect, 59 hours over 10,996 controls. A runner
   with `warm` — a command that starts a driver in the runner's folder and slot, as `command` runs —
   keeps one process per runner, folder and slot, told which files changed before each run. Without `warm` a runner runs exactly as
-  before; a recorded fixture holds that.
+  before warm runners; a fixture recorded then (`tests/test_warm.py`) holds that.
   - **spry depends on a protocol, not on vitest:** JSON requests a line on the driver's stdin, each
     answered by one stdout line `@@spry@@ {…}`; every other line is the tests' own output, and
     stderr is drained. `start` → a hello (its `ops`, the extensions it `instruments`, a `breaker`
@@ -1435,7 +1435,7 @@ close, and a criterion tests cited was edited unseen until `check --base` (pulse
 One file, standard library only, is what a project vendors and every hook runs. Its source is
 modules in `src/spry/` — parts of one namespace, none importing another — that `src/build.py` joins
 in a fixed order, each after a `# module: <path>.py` line, so a line of the built tool says which
-module it is from (what a patch a project carries is matched against, v2 release 3b). The built
+module it is from (what a patch a project carries is matched against). The built
 file is checked in; `build.py --check` fails a hand edit. Each command registers itself beside its
 code — its arguments, its handler, and whether it needs no project, only the files it touches, or
 the plan — and `main` is the table.
@@ -1621,7 +1621,7 @@ and `find` lists last. A project still on writ is adopted like any other codebas
 
 ## 22. Settled
 
-Why each settled choice was made, and what was weighed against it: `docs/decisions/settled.md` (0.x)
+Why each settled choice was made, and what was weighed against it: `docs/decisions/settled.md` (before v2)
 and `docs/decisions/v2.md` (v2: alternatives rejected and the pilot figures behind a rule).
 
 ## 23. Built

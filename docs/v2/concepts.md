@@ -49,6 +49,7 @@ Not built: release 7 writes this list, 10 or fewer.
 - `T-n`
 - `B-n`
 - `AC-n`, cited `S-n/AC-n`
+- `K-n`, cited `B-n/K-n` — what must keep working
 - `D-n`
 - `P-n`
 - `TS-<story>-n`, a QA scenario
@@ -66,7 +67,7 @@ Not built: release 7 writes this list, 10 or fewer.
 - the check lock (`checks.lock`), with its queue
 - the ID mint (`mint`)
 - a slice claimed by its branch (`claims.branch`)
-- a worktree's slot (`spry worktree claim`)
+- a worktree held by a session (`spry worktree claim`)
 - a stage's holder (`spry take`)
 
 ### Hooks
@@ -104,7 +105,8 @@ Not built: release 7 writes this list, 10 or fewer.
 - `areas`
 - `critical`
 - `tidy`
-- `base`
+- `issues`
+- `criteria_approved_by`
 - `applies_to`
 - `exemplar`
 - `kind`

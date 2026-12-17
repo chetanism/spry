@@ -57,9 +57,9 @@ def concepts(root):
     for line in text.split("\n"):
         if line.startswith("## "):
             part = line[3:].strip()
-            counts[part] = 0
+            counts[part] = None
         elif part and line.startswith("- "):
-            counts[part] += 1
+            counts[part] = (counts[part] or 0) + 1
     return counts
 
 
@@ -85,11 +85,12 @@ def count(root):
         "process budget": sum(process.values()) or None,
         "DESIGN lines": lines(read(root, "DESIGN.md")),
         "DESIGN budget": design_budget,
-        "config keys": len(re.findall(r'^\s*\("[^"]+",\s*"\w+"', config.group(1), re.M)) if config else None,
+        "config keys (settable)": len([k for k in re.findall(r'^\s*\("[^"]+",\s*"([\w|]+)"', config.group(1), re.M)
+                                     if k != "object"]) if config else None,
         "commands": len(usage.group(1).split(",")) if usage else None,
         "spry.py lines": lines(tool),
-        "concepts, trial": None if c is None else c.get("Trial", 0),
-        "concepts, full adopter": None if c is None else c.get("Full adopter", 0),
+        "concepts, trial": None if c is None else c.get("Trial"),
+        "concepts, full adopter": None if c is None else c.get("Full adopter"),
     }
 
 

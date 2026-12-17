@@ -26,7 +26,8 @@ is the source of truth for every decision; read the section you are changing fir
 - **Process files and `DESIGN.md` have line budgets** (`Kit.PROCESS_BUDGETS` and `Kit.DESIGN_BUDGET` in
   `tests/test_kit.py`). Over budget, cut or merge a rule before adding one; raise a number only with the
   reason in the commit message. `DESIGN.md` cites no `CH-n` and no version — the changelog says when;
-  alternatives rejected and the pilot figures behind a rule go in `docs/decisions/v2.md`.
+  alternatives rejected, and the pilots' slice and task IDs with the stories told by them, go in
+  `docs/decisions/v2.md`.
 - Replies follow `plugins/spry/process/chat.md`.
 
 ## Before committing
