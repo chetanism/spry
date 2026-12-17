@@ -1249,6 +1249,8 @@ Format:
   `/spry:test-all`, prints as `!` each test file over `tests.file_seconds` in the JUnit report and each
   package over `tests.load_ratio` in that run, by the same rules — over and not held, or held and grown by
   a fifth — and keeps them on the run's step-log row. `status --daily` lists the last run's since the
-  person's mark, and the session-start offer counts them. Gates still record their timings and loading.
-- **Adapt:** nothing. Run `tests --hold` right after a quiet `/spry:test-all`, not after a gate.
+  person's mark, and the session-start offer counts them. A JUnit report older than the run is said, not
+  read; pytest's classes are summed into their file. Gates still record their timings and loading;
+  `tests --hold` holds loading from the whole suite only.
+- **Adapt:** nothing. Run `tests --hold` right after a quiet `/spry:test-all`.
 - **Migrate:** a project that moved these checks itself drops its local change.

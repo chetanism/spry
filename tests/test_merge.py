@@ -687,6 +687,17 @@ class MergeAskFull(MergeFlowBase):
         self.assertIn("## Merged\n\n- nothing", self.run_tool("status", "--daily")[1], "a merge before the mark is left out")
         self.assertIsNone(spry.daily_offer(p), "nothing since the mark: no line")
 
+    def test_a_whole_suite_finding_alone_is_listed_and_offered(self):
+        """CH-222: test growth comes from `/spry:test-all`, into the daily list and its line."""
+        p = spry.Project(self.root)
+        self.run_tool("status", "--daily", "--seen")
+        self.assertIn("no whole-suite run since", self.run_tool("status", "--daily")[1])
+        spry.pace_log(p, "test-all", 300, findings=["`src/a.test.ts` took 90s, over `tests.file_seconds` (60s)"])
+        self.assertIn("## Tests that grew", self.run_tool("status", "--daily")[1])
+        self.assertIn("- `src/a.test.ts` took 90s", self.run_tool("status", "--daily")[1])
+        said = spry.daily_offer(spry.Project(self.root))
+        self.assertIn("1 test finding from the whole suite", said or "")
+
     def test_the_session_start_hook_offers_the_line_once_and_never_under_run(self):
         self.run_tool("merge-ready", "1")
         self.edit(f"{S}/SL-1-a.md", "rigor: 0\n", "")

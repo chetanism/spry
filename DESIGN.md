@@ -556,8 +556,10 @@ first so a slow one never runs only to be thrown away by a lint error.
   can act on them; a `!` there would also stop `merge.ask: full`. So `merge-check` says nothing of
   test times: `tests --record`, after `/spry:test-all`, prints each test file over
   `tests.file_seconds` and each package over `tests.load_ratio` as a `!` finding and keeps them on
-  its step-log row, and `status --daily` lists the last run's since the person's mark. Gates still
-  record their timings and loading, for `pace`. `tests --hold` belongs right after a quiet run.
+  its step-log row, and `status --daily` lists the last run's since the person's mark. A JUnit
+  report older than the run is not its: said, never read. pytest's dotted classes are summed into
+  their file. Gates still record their timings and loading, for `pace`; `tests --hold` holds from the
+  whole suite only, and belongs right after a quiet run.
 - **A gate says where it is**. Before its steps it prints the time they usually take
   together, and before each step its name and its usual time: the median of that step's last five
   green runs in the step log (§17). A step never timed green, or one that runs given files, gets no

@@ -370,14 +370,40 @@ class FileCeiling(Base):
 
     def test_merge_check_says_nothing_of_test_times(self):
         """CH-222: a gate runs while other sessions load the machine; its `!` would stop `merge.ask: full`."""
-        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 1}}
+        import inspect
+        said = inspect.getsource(spry.merge_check)
+        for name in ("file_ceiling", "load_limits", "report_file_seconds", "report_by_file", "last_load",
+                     "slow_file_findings", "load_findings", "suite_findings"):
+            self.assertNotIn(name, said)
+
+    def test_a_pytest_report_is_summed_by_file(self):
+        """pytest names a case by its dotted class: a file's classes add up, and the finding names the file."""
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 60}}
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config), "reports__junit.xml": "<testsuite/>",
+                         "tests__test_lend.py": "x\n"})
+        cases = "".join(f'<testcase classname="{c}" name="x" time="40"/>'
+                        for c in ("tests.test_lend.TestA", "tests.test_lend.TestB", "tests.test_due.TestDue"))
+        with open(os.path.join(t.root, "reports", "junit.xml"), "w", encoding="utf-8") as handle:
+            handle.write(f"<testsuite>{cases}</testsuite>")
+        self.assertEqual(spry.report_by_file(t.project()), {"tests/test_lend.py": 80.0, "tests/test_due.py": 40.0})
+        found = spry.slow_file_findings(t.project())
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("`tests/test_lend.py` took 80s", found[0])
+
+    def test_a_report_older_than_the_run_is_not_its(self):
+        """A part that crashed before writing its report leaves an older one — a gate's, under load."""
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "junit": "reports/junit.xml", "file_seconds": 60}}
         t = self.tree(**{"spry__spry.config.json": json.dumps(config), "reports__junit.xml": "<testsuite/>"})
+        git_repo(t.root)
         self.report(t, **{"src/a.test.ts": 90})
-        self.assertFalse(hasattr(spry, "slow_test_lines") or hasattr(spry, "load_lines"))
-        with open(os.path.join(REPO, "src", "spry", "merge.py"), encoding="utf-8") as handle:
-            merge = handle.read()
-        self.assertNotIn("slow_file_findings", merge)
-        self.assertNotIn("load_findings", merge)
+        old = time.time() - 3600
+        os.utime(os.path.join(t.root, "reports", "junit.xml"), (old, old))
+        self.assertEqual(spry.slow_file_findings(t.project(), time.time() - 600), [])
+        said = spry.test_all_record(t.project(), ["unit=120"])
+        self.assertIn("tests.file_seconds: not checked — the JUnit report at reports/junit.xml is older than this run", said)
+        self.assertNotIn("! tests:", said)
+        os.utime(os.path.join(t.root, "reports", "junit.xml"))
+        self.assertIn("! tests: `src/a.test.ts` took 90s", spry.test_all_record(t.project(), ["unit=120"]))
 
     def test_a_report_without_file_names_matches_by_module_and_by_either_slash(self):
         """pytest's JUnit names a case by its dotted class; a Windows report writes `\\`."""
@@ -463,6 +489,8 @@ class LoadShare(Base):
         git_repo(t.root)
         self.gate(t, {"@p/x": [90.0, 1.0]}, branch="main")
         self.assertEqual(spry.load_findings(t.project()), [], "a gate's loading is never a finding")
+        self.assertIn("no whole-suite run has recorded its loading yet", spry.hold_slow_tests(t.project()),
+                      "nor what is held")
         self.suite(t, {"@p/cli": [70.0, 1.0], "@p/web": [60.0, 150.0], "@p/log": [15.0, 1.0]})
         self.assertEqual(len(spry.load_findings(t.project())), 1)
         self.assertIn("held 1 package over 2× loading in the last whole-suite run", spry.hold_slow_tests(t.project()))
@@ -505,7 +533,7 @@ class LoadShare(Base):
         with self.assertRaises(SystemExit):
             spry.hold_slow_tests(t.project())
         t = self.tree(**{"spry__spry.config.json": json.dumps(CONFIG)})
-        self.assertIn("no gate or whole-suite run has recorded its loading yet", spry.hold_slow_tests(t.project()))
+        self.assertIn("no whole-suite run has recorded its loading yet", spry.hold_slow_tests(t.project()))
 
     def test_pace_says_the_median_beside_the_testing(self):
         chosen = [{"gates": [{"load": {"a": [30.0, 10.0], "b": [0.0, 0.0]}}, {"load": {"a": [10.0, 10.0]}}, {}],
