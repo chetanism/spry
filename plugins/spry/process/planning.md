@@ -69,7 +69,9 @@ instead: read it, then interview only for its empty sections.
 
 `interview.md` → *Finishing*: conflict check, a review by fresh eyes, summary, `ready`, `spry check`, commit. Then offer the
 next step in one line: the level below (`/spry:epic`, `/spry:feature`, `/spry:story`), or for a
-ready story, `/spry:slice`.
+ready story, `/spry:slice`. **What comes first** is the owner's call: `spry.py order S-3 T-9 B-2`
+puts those first in the backlog, in that order, and the rest keep theirs (`order:`, read from the
+item or above it); with none, the backlog is in plan order.
 
 ## Bugs and tasks
 
@@ -86,14 +88,15 @@ Run by `bug` and `task`. Same interview rules; neither counts toward its parent'
   build, add a `fail` row to the story's `checks.md` — that is what un-proves the criterion.
 - **The slice that introduced it** goes in `introduced_by: SL-n`, when a person says which. Ask
   once; offer a candidate only with its evidence — the `Slice:` trailer of the commit that last
-  changed the faulty lines. Never fill it on a guess: empty is allowed, and a wrong slice
-  spoils the count `spry pace` keeps of what got past review.
+  changed the faulty lines. Never guess: empty is allowed; a wrong slice spoils `spry pace`'s count.
 - **Severity:** `blocker` (stops a release), `major` (a criterion or rule fails), `minor` (anything else).
 - **Replayable evidence** skips the review at *Finishing*: the bug's `## Evidence` names a run the
   agent made and saw fail, in a form anyone can run again — an explore seed and its step
   (`.spry/explore/<seed>/`), a failing test by path and name, or a command with the output it gave.
-  Steps a person wrote down, even ones the agent then followed, are not evidence: that bug is
-  reviewed like any other item.
+  Steps a person wrote down, even ones the agent then followed, are not evidence.
+- **Small work batched:** a task may absorb small bugs and tasks — `absorbs: [B-7, T-9]` — and its
+  slices fix them all. Each keeps its folder and parent, has no slices of its own, and is done when
+  the task is; the backlog lists it under the task.
 - **Finish** as `interview.md` → *Finishing*, then offer `/spry:slice <ID>`.
 
 ## From a GitHub issue
@@ -135,11 +138,8 @@ and anyone may discuss it there. Once it is agreed, a planning skill takes it: `
   left alone; reopening it hands it back to spry.
 - **A problem found in testing** → `/spry:bug #42`: a new bug names the same issue, which goes back
   to `spry:in-progress` until the bug is done.
-- **When it runs:** `issues --sync` is safe to run any time — it changes only what is out of step.
-  CI runs it on each push to the main branch and once a day (`templates/ci-light.yml`), `/spry:merge` after each
-  merge (`merging.md` step 8), and this procedure after linking. A project with no CI on push runs it
-  on a schedule instead, so a merge made outside `/spry:merge` still reaches its issue.
-  `spry.py issues` alone shows each issue's stage and which are out of step.
-- **Deploys:** spry knows when work is merged, not when it is deployed. A project whose deploy knows
-  what it shipped may tell the issues itself — `spry.py issues --json` gives each issue's items and
-  stage — recorded as a local process change (`changing.md`).
+- **When it runs:** `issues --sync` changes only what is out of step: CI on each push to the main
+  branch and daily (`templates/ci-light.yml`), `/spry:merge` after each merge (`merging.md` step 8),
+  this procedure after linking. `spry.py issues` alone shows each stage and what is out of step.
+- **Deploys:** spry knows when work is merged, not deployed. A deploy that knows what it shipped may
+  tell the issues itself (`spry.py issues --json`), as a local process change (`changing.md`).
