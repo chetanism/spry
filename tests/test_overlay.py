@@ -326,7 +326,7 @@ class Project(unittest.TestCase):
         repo = os.path.join(self.tmp, "repo")
         os.makedirs(repo)
         shutil.move(self.root, os.path.join(repo, "app"))
-        shutil.rmtree(os.path.join(repo, "app", ".git"))
+        rmtree(os.path.join(repo, "app", ".git"))   # git's objects are read-only on Windows
         self.root = os.path.join(repo, "app")
         subprocess.run(["git", "-C", repo, "init", "-q"], check=True)
         self.commit()
@@ -388,6 +388,10 @@ class Project(unittest.TestCase):
         self.write("local/doc.md", self.text("local/doc.md").replace("Detail text.", "Our detail."))
         self.run_tool("project", "overlay", "apply")
         self.assertEqual(self.run_tool("plugin", "vendor", "--diff"), "same as the plugin\n")
+        with open(os.path.join(self.plugin, "process", "doc.md"), "w", encoding="utf-8", newline="\r\n") as handle:
+            handle.write(DOC)   # a checkout with CRLF line ends is the same copy
+        self.assertEqual(self.run_tool("plugin", "vendor", "--diff"), "same as the plugin\n")
+        self.assertEqual(self.run_tool("plugin", "vendor", "--update"), "same as the plugin\n")
 
 
 if __name__ == "__main__":
