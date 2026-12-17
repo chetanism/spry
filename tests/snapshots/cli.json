@@ -1205,6 +1205,20 @@
        "metavar": "REASON",
        "nargs": null,
        "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "unasked",
+       "flags": [
+        "--unasked"
+       ],
+       "help": "nobody was asked: merge-ready said `merge.ask full` covers it; checked again here, and refused when it no longer does",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
       }
      ],
      "help": "on the person's yes: squash, the main branch, CI there, tables, issues, unblocked"
@@ -1949,6 +1963,20 @@
         "--all"
        ],
        "help": "every level, however long",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "daily",
+       "flags": [
+        "--daily"
+       ],
+       "help": "since your last list: what merged, asked or not, every choice taken alone, any `!` after an unasked merge, and the PRs waiting for a yes",
        "kind": "_StoreTrueAction",
        "metavar": null,
        "nargs": 0,

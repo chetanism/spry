@@ -1156,3 +1156,36 @@ Format:
   your time left out, over the 60 days before the newest slice and at least 80 slices, with its middle half from resampling;
   beside it, bugs filed later a 100 lines below and above it, once 20 aged slices sit on each side.
   Advice only: pace never writes the cap.
+
+## 0.137.0 · 2026-12-17
+
+### CH-217 · `merge.ask: "full"` — a light slice whose review left nothing for a person merges unasked
+
+- **Touches:** `process/slicing.md` (*When to stop and ask*, *Close* steps 5 and 9, *Light*),
+  `process/merging.md` (the summary, step 6, step 9), `process/reviewing.md` (one pointer),
+  `templates/spry.config.json`, `skills/merge`, `skills/slice-close`, `tool/spry.py`
+- **Why:** catch-up's light lane in connect and pulse-v2 merged without asking, by hand. spry takes it
+  as an option, narrowed: the tool reads every condition, and the person sees each merge after.
+- **What changes:** with `"merge": {"ask": "full"}`, a slice is covered when `light()` says it fits,
+  it deletes or renames no file, its close review found no Blocker and nothing was turned down or
+  left standing, the close summary's `- Recommended a · choices taken: all easy to undo` (or `none`)
+  line is there, `merge-ready` has no `!`, the approval is there on a team, and the main branch gained
+  no code since the branch left it. `merge-ready` then prints `✓ covered by merge.ask full — no ask`;
+  `merge-finish <n> --unasked` checks it again and adds `Merged-by: merge.ask full`. A `!` or `✗`
+  after an unasked merge stops the next until `status --daily` shows it. `spry run` never merges.
+- **Adapt:** `merge.ask` — `always` (the default: nothing changes) or `full`. `rigor: 1` on a risky
+  story keeps its slices asked.
+- **Migrate:** nothing. A project leaving catch-up mode: its light lane is this, narrower — slices
+  up to `slices.light.max_lines`, not "who approves, not how big".
+
+### CH-218 · The daily list
+
+- **Touches:** `process/slicing.md` (*When to stop and ask*), `process/merging.md`, `tool/spry.py`
+- **Why:** connect's catch-up listed each day's merges and choices for one read; with merges that
+  nobody was asked about, the person needs one place to see them.
+- **What changes:** `spry.py status --daily` lists, since your last list: slices merged, asked or
+  unasked; every choice taken alone, for a veto (a bug under the story titled `Veto: …`); any `!`
+  after an unasked merge, first; and PRs waiting for a yes with their `!` lines. It stores no yes.
+  The session-start hook offers it once a day as a line to you, never under `spry run`.
+- **Adapt:** nothing.
+- **Migrate:** nothing.

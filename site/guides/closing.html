@@ -100,7 +100,12 @@ replay the branch's commits on top of the latest main branch.
     <code>spry.py publish SL-n ready</code>, which runs the gate first and leaves the slice open if it is red.</p></li>
   <li><strong>Merge — only through <code>/spry:merge</code>.</strong>
     <p>If your answer to the review was <em>a</em> (post, fix, then merge), the close runs it now. Otherwise the PR is
-    ready for it, and a teammate may still review.</p></li>
+    ready for it, and a teammate may still review.</p>
+    <p>With <code>merge.ask: "full"</code> in the config, a <a href="building.html#light-slices">light</a> slice whose
+    reviewer recommended <em>a</em>, found no blocker, had every finding fixed and read every choice as easy to undo
+    merges without asking you — as long as nothing else needs your eye: no <code>!</code>, no deleted file, no new
+    code on the main branch. You see it afterwards in <code>spry.py status --daily</code>, and a vetoed choice
+    becomes a bug.</p></li>
 </ol>
 
 <h2>Falsify</h2>
