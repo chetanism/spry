@@ -1876,11 +1876,13 @@ def args_status(p):
     p.add_argument("--all", action="store_true", help="every level, however long")
     p.add_argument("--daily", action="store_true", help="since your last list: what merged, asked or not, every choice "
                    "taken alone, any `!` after an unasked merge, and the PRs waiting for a yes")
+    p.add_argument("--seen", action="store_true", help="with --daily: mark the list read, on the person's word — "
+                   "the next starts from now, and unasked merges may go on")
 
 
 def cmd_status(project, args) -> int:
     if args.daily:
-        print(daily_list(project), end="")
+        print(daily_list(project, args.seen), end="")
         return 0
     if not args.id:
         print(upkeep_line(project) + "\n")

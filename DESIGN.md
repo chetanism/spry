@@ -458,8 +458,12 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   risky story keeps its slices asked. `merge-ready` prints `✓ covered by merge.ask full — no ask`;
   `merge-finish --unasked` checks it all again on what is about to merge, refuses what lost its
   cover, and adds `Merged-by: merge.ask full` under `Slice:` — the tool decided, so it knows. Any
-  `!` or `✗` after such a merge (code new on the main branch, CI red there) stops the next unasked
-  merge until a person has seen it in the daily list. It saves the person's attention — the wait
+  `!` or `✗` after such a merge (code new on the main branch, CI red there, a step that failed or
+  never finished — recorded before step 8 starts, so nothing loses it) stops the next unasked merge,
+  and is shown as a `!` in every ask, until the person marks the daily list read. Coverage is read
+  on the PR's head as GitHub has it — this tree at `headRefOid`, clean — and `merge-finish` fetches
+  before it checks again; the `Recommended` line must say `a` on every review line and end with
+  `all easy to undo` or `none`, and `none` while `### Choices taken` lists any is no cover. It saves the person's attention — the wait
   at the merge was 4.6–7.6% of slice time — more than the slice's time. Light-lane slices of 301
   code lines up to the cap are asked again: a size key of its own can follow once the record holds.
   This reverses the v2 plan's "catch-up's light lane merges without asking, which v2 keeps out", as
@@ -469,7 +473,9 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   every choice taken alone, for a veto (a veto is a bug under the slice's story, or under a task's
   or bug's parent, titled `Veto: …`, `related: [SL-n]`); any `!` after an unasked merge, first; and
   the PRs waiting for a yes, with the `!` lines `merge-ready` printed when it last ran on each. It
-  stores no yes: each waiting PR still merges with `/spry:merge <n>`. The session-start hook offers
+  stores no yes: each waiting PR still merges with `/spry:merge <n>`. Reading it moves nothing:
+  `status --daily --seen`, on the person's word, moves their mark and marks the `!` lines read — an
+  agent told to run the list cannot clear the guard by doing so. The session-start hook offers
   it once a day, as a line to the person (`systemMessage`), skipped under `SPRY_RUN`.
 - `CODEOWNERS` is generated from `review`. Skills read roles to decide who an item goes to.
 
@@ -1478,7 +1484,7 @@ set, its value, its default when it differs, and what it means.
 |---|---|
 | `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a story's `areas` and `critical` (CH-207), a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
 | `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
-| `status [--level] [--daily]` | roll-up from §6; `--daily`, the daily list (§14) |
+| `status [--level] [--daily [--seen]]` | roll-up from §6; `--daily`, the daily list (§14), `--seen` marking it read |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
 | `coverage` | the coverage page (§13): defined vs done, built but not proven |
 | `backlog [--section]… [--rows] [--plain]` | the backlog page (§13): in progress, slices (ready, then blocked), needs slicing, needs planning — `ready` names the ready slices alone; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads |

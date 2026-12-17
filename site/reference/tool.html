@@ -222,11 +222,12 @@ overlap, none is a no-op, and none is a Nit: Nits go in the body's one collapsed
 Without an <code>id</code>, it starts with the upkeep line: slices merged since the last tidy, tidy tasks
 open, when the whole suite last ran, and its time against 30 days before.</p>
 <pre><code>spry status [--level LEVEL] [--all] [id]
-spry status --daily</code></pre>
+spry status --daily [--seen]</code></pre>
 <p><code>--daily</code> — the daily list, since your last one: slices merged, asked or not; every choice an
 agent took alone, for a veto; anything to read after a merge nobody was asked about, first; and the pull
 requests waiting for your yes, with what <code>merge-ready</code> flagged on each. It stores no yes: each
-still merges with <code>/spry:merge</code>. A new session offers it once a day.</p>
+still merges with <code>/spry:merge</code>. Reading it changes nothing; <code>--seen</code> marks it read, so the next list
+starts from now — yours to run, never an agent's. A new session offers it once a day.</p>
 <ul>
   <li>A plan over 100 lines prints only the levels that fit and says how to go deeper.</li>
   <li><code>id</code> — only this item's branch of the plan.</li>
@@ -558,7 +559,7 @@ names what is unblocked.</p>
 <p><code>--unasked</code> — nobody was asked, because <code>merge-ready</code> said <code>merge.ask: "full"</code> covers the
 slice. Every condition is checked again on what is about to merge, and a slice that lost its cover is refused.
 The commit carries <code>Merged-by: merge.ask full</code>. Any <code>!</code> or <code>✗</code> printed after the merge
-stops the next unasked merge until <code>status --daily</code> has shown it.</p>
+stops the next unasked merge — and shows in every ask — until you have read <code>status --daily</code> and marked it with <code>--seen</code>.</p>
 <p><code>--ci-local REASON</code> — as <code>merge-ready</code> printed it, when CI never ran under <code>ci.mode: full</code>. Under light or off it is not needed: the trailer names the mode.</p>
 
 <h3 id="merge-message">merge-message</h3>

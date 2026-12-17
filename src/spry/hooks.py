@@ -103,7 +103,7 @@ def hook_session(project: Project, payload: dict) -> dict | None:
     lines.append("spry hooks on: " + ", ".join(on) + " (`hooks` in the config; SPRY_HOOKS=off turns them off).")
     out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(lines)}}
     try:   # once a day a person, as a line to them, not the model (CH-218)
-        offer = daily_offer(Project(project.root)) if payload.get("source") in (None, "startup") else None
+        offer = daily_offer(project) if payload.get("source") in (None, "startup") else None
     except Exception:  # noqa: BLE001 — a hook never stands between the person and their session
         offer = None
     if offer:
