@@ -2150,6 +2150,45 @@ other proposals may ship before it.
   and may give its first items an `order:` with one `spry order …`. pulse-v2 keeps or replaces its own
   question routing (its slicing.md step 6) with CH-214's.
 
+### Sized slices, part one (0.136.0): estimates and the break-even, as built
+
+Merged on 2026-12-17, #153. Entries A and B of `proposals/sized-slices.md` (approved 2026-12-17),
+which retires connect's and pulse-v2's `catch-up.md` into spry once C and D follow as 0.137.0. Not a
+row of the release table: a proposal shipped between 6 and 6f.
+
+| Entry | What |
+|---|---|
+| CH-215 | offered: *Split* proposes each step's files with a rough size, and a ripple line for anything removed or renamed (its references and the tests that name it). `estimate_lines:` in the slice's front matter records the steps' sum, uncorrected; `check` refuses a non-whole number and the key on anything but a slice; `check --base` refuses a branch that changes it on a slice past `planned`, an empty one given a value included. `brief <story\|task\|bug>` prints the caps and the median of code built ÷ `estimate_lines` (middle half beside it) over the last 30 closed slices with an estimate of 100 or more — from the squash commits on `origin/<main>` and the committed slice files; under 10, no multiplier. The slicer packs by the estimate times it |
+| CH-216 | taken with the tool: `pace --summary`'s *By size* gains the break-even — a Theil–Sen line of active time, the person's left out, against source lines, over the 60 days before the newest slice (the newest 200); its middle half from 200 seeded resamples; under 80 slices, a flat slope, one size or no fixed cost, it says so. Bugs filed later a 100 lines below and above it, once 20 slices merged 14 days ago or more sit on each side |
+
+- **Changed from the proposal:**
+  - **`slicing.md` stays at 400 lines:** A's +4 were paid by reflowing *Split* step 4 and the squash
+    paragraph and by the proposal's cuts; the rise to 402 is left for C.
+  - **The correction reads `origin/<main>`**, and only this project's folder, so every clone and a
+    second project in the same repository read the same commits.
+  - **Setting an empty estimate on the build branch is refused too,** not only changing one: a value
+    written once the code is visible would teach the correction nothing.
+- **Checked:**
+  - the break-even on both pilots' kept pace records, read-only: pulse-v2 about 500 code lines
+    (middle half 480–560) under a cap of 900; connect about 1,360 (1,240–1,580) under 1,400. The
+    proposal's 1,190 for connect was over every slice with code since 25 November; the newest 200
+    move it up;
+  - `check` over both pilots, against their own tools: the same output;
+  - the suite (715 tests; three falsify lock-timing tests fail locally under a load average near
+    150, as on `main`), CI on Linux and Windows.
+- **Review at close:** no Blocker, 2 Shoulds, 9 Nits. The Shoulds, both fixed with tests: the new
+  test classes sat after `unittest.main()` and never ran when their file ran alone; an estimate first
+  written on a build branch passed the set-once check. Seven Nits taken.
+- **Measures** (read a month after both pilots take it, §8 of the proposal): the estimate's miss,
+  once 10 slices record one; slices over the cap, before and after; time a 100 code lines, the
+  person's left out; bugs a 100 lines either side of the break-even.
+- **For the pilots:** nothing to set. Slices sliced from now record `estimate_lines`; the
+  multiplier appears after 10 of them close. pulse-v2's interim "fewest PRs within the cap" line
+  (b31216221) can go once it takes this.
+- **Next:** 0.137.0, C (`merge.ask: "full"`, which reverses §3's "catch-up's light lane merges
+  without asking, which v2 keeps out" as an option) and D (the daily list); then each pilot deletes
+  its `catch-up.md`.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
