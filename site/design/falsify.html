@@ -203,7 +203,9 @@ every time.</p>
   For vitest 4 or later: <code>"warm": "node {driver} --bail 1"</code>, with any flags its
   <code>command</code> passes (<code>--config vitest.integration.config.ts</code>), inside the same wrapper if
   the command has one. <code>{driver}</code> is spry's vitest driver, written from the tool into
-  <code>.spry/falsify/driver.mjs</code>.</li>
+  <code>.spry/falsify/driver.mjs</code>. It runs every test file isolated, whatever a package sets: a package on
+  <code>isolate: false</code> stays warm. Its cold commands need <code>--isolate</code> too, or a control over
+  several files would share their modules — <code>spry check</code> warns on one that lacks it.</li>
   <li><strong>Try it first:</strong> <code>spry falsify warm-check</code> starts each driver, runs the cold and
   warm baselines on one test file and the self-check below, and prints <code>warm</code> or
   <code>cold (why)</code> for each runner. <code>--try 'COMMAND' --runner N</code> tests a line before it is in

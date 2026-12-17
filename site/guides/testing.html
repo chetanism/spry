@@ -61,6 +61,13 @@ slowest
   <li><strong>Flaky</strong> — fails, then passes when that file alone is re-run once — is a finding, never a pass.</li>
 </ul>
 
+<p><strong>Time spent loading, not testing.</strong> Each part's output is kept, and the times it records
+say what the tests spent loading code against running it. Tests that import a package's root load the
+whole package, again for each test file: a run can spend minutes loading for seconds of tests. The gate
+reads the same from each affected run, and <code>merge-check</code> warns on a package that loads more than
+<code>tests.load_ratio</code> times what it tests (2 by default), with the command that names its heaviest
+imports. The review at close asks a new test to import the narrower path where one exists.</p>
+
 <div class="callout warn">
   <span class="callout-title">Never to get green</span>
   <p>It never edits code or tests, and never skips, retries or quarantines a test to make the run pass.</p>

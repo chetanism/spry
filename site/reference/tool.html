@@ -201,7 +201,8 @@ at the merge — a survivor or skipped control with a reason, a covered criterio
 checks it by hand after the merge), one whose latest manual check failed, a slice over
 <code>slices.steps.max_lines</code> or a step over <code>slices.steps.step_lines</code>, or a work order that is not light with no
 <em>Design review</em> or with a Blocker that was not asked, or a test file the branch touched that took longer
-than <code>tests.file_seconds</code> in the last JUnit report. Tests, and lines in <code>checks.generated</code> files, are
+than <code>tests.file_seconds</code> in the last JUnit report, or a package whose tests spent more than
+<code>tests.load_ratio</code> times their testing on loading code in the branch's last gate. Tests, and lines in <code>checks.generated</code> files, are
 not part of the size; generated lines are printed beside it.</p>
 
 <h3 id="review-check">review-check</h3>
@@ -790,16 +791,18 @@ block of <code>AGENTS.md</code>, which any agent that reads <code>AGENTS.md</cod
 <h3 id="tests">tests</h3>
 <p>Test-suite reports from JUnit XML, and the whole suite's time for the upkeep line.</p>
 <pre><code>spry tests --slowest [--junit JUNIT] [--limit LIMIT]
-spry tests --record PART=SECONDS …
+spry tests --record PART=SECONDS … [--log PART=FILE …]
 spry tests --hold</code></pre>
 <ul>
   <li><code>--slowest</code> — the slowest tests and files.</li>
-  <li><code>--hold</code> — list each test file over <code>tests.file_seconds</code> in the last report in
-  <code>spry/baseline.json</code>, at today's time, so <code>merge-check</code> warns only when one grows by a
-  fifth; a new file meets the ceiling itself.</li>
+  <li><code>--hold</code> — list each test file over <code>tests.file_seconds</code> in the last report, and each
+  package over <code>tests.load_ratio</code> in the last gate or whole-suite run, in <code>spry/baseline.json</code>
+  as they are today, so <code>merge-check</code> warns only when one grows by a fifth; a new one meets the
+  limit itself.</li>
   <li><code>--record PART=SECONDS …</code> — what <code>/spry:test-all</code> runs at its end: a row in the
   step log with each part's seconds, their total (or <code>total=</code> when parts overlap) and the number
-  of test files, so a slower suite and a bigger one read differently.</li>
+  of test files, so a slower suite and a bigger one read differently. <code>--log PART=FILE</code> names each part's
+  output, read for what its tests spent loading code against testing it.</li>
   <li><code>--junit JUNIT</code> — a report file, folder or glob (default: <code>tests.junit</code>).</li>
 </ul>
 

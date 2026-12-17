@@ -1191,3 +1191,48 @@ Format:
   The session-start hook offers it once a day as a line to you, never under `spry run`.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+## 0.138.0 · 2026-12-17
+
+### CH-219 · The load share: what a test run spent loading against testing
+
+- **Touches:** `process/testing.md` (*Full suite* step 3), `skills/test-all`, `templates/spry.config.json`,
+  `tool/spry.py`
+- **Why:** connect and pulse-v2 found, late, that their tests spend most of their time loading code
+  through package roots: `tests.file_seconds` sums test-case times, which never hold the loading.
+- **What changes:** the gate's affected and related tests, each cold falsify run and each
+  `/spry:test-all` part record what their runner's summary says went on loading against testing, by
+  package (vitest 4 and 5, through the ts stack; turbo's cache replays left out). `merge-check` warns
+  on each package in the branch's last gate past `tests.load_ratio` × its testing and over
+  `tests.load_seconds` of loading, naming the command that prints its heaviest imports. `tests --hold`
+  holds the packages already over, which then warn only once they grow by a fifth. The upkeep line and
+  `pace --summary` say the loading beside the testing. A warning, never red.
+- **Adapt:** `tests.load_ratio` (2; 0 is off) and `tests.load_seconds` (20). Run `tests --hold` once
+  after a gate to hold what is over today, or fix it: import narrower paths than a package's root.
+- **Migrate:** nothing. `/spry:test-all` keeps each part's output in `.spry/test-all/<part>.log` and
+  records with `--log <part>=<file>`.
+
+### CH-220 · The warm driver isolates, instead of refusing `isolate: false`
+
+- **Touches:** `tool/spry.py` (the vitest driver, `check`)
+- **Why:** a package moved to `isolate: false` — what connect's and pulse-v2's test speed work does —
+  ran every falsify control cold.
+- **What changes:** the vitest driver sets `isolate: true` at the root, which overrides every
+  project's own, so such a package stays warm; the vm pools, always unisolated, stay refused. `check`
+  warns on a falsify runner whose package config sets `isolate: false` — in its text, or through an
+  object it uses from a file it imports — while a command lacks `--isolate`: a cold control over
+  several files would otherwise share their modules.
+- **Adapt:** add `--isolate` to `command`, `named`, `coverage` and `coverage_named` of such a runner
+  (pulse-v2 did on 2026-12-17); `--isolate` in its `warm` line is no longer needed.
+- **Migrate:** nothing.
+
+### CH-221 · The review at close flags a test that imports a package's root
+
+- **Touches:** `process/reviewing.md` (§3a step 1, step 4)
+- **Why:** each slice added a few root imports in its tests; each was cheap, and the sum reached
+  1,194 files in connect with no one deciding it.
+- **What changes:** a new or changed test that imports a package's root for what one module of it
+  exports, where that module imports alone, is a **Should** naming the narrower path. App code is the
+  project's design, left to its lint rule.
+- **Adapt:** nothing.
+- **Migrate:** nothing.

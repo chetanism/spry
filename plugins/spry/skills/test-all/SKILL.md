@@ -13,4 +13,5 @@ argument-hint: "[part name, optional]"
 - **Never** edit code or tests, or skip, retry or quarantine a test to get green.
 - **Stop only a stack this run started** — and always stop it, even after a failure.
 - **Record the times** after the report, every part that ran: `python3 spry/tool/spry.py tests --record
-  <part>=<seconds> …` (`total=<seconds>` too when parts overlap) — the upkeep line compares them.
+  <part>=<seconds> … --log <part>=.spry/test-all/<part>.log …` (`total=<seconds>` too when parts
+  overlap) — the upkeep line compares them, and says what the tests spent loading.
