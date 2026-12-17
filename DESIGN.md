@@ -16,7 +16,7 @@ why it is worth it. The principles below are the means.
 - **Written for its reader.** Every document type declares an audience level; planning is
   non-technical, slicing is technical — in the files and in the chat.
 - **Incremental.** No up-front BRD. Plan one milestone, then one epic, then one feature, as needed.
-  The one exception is a new app shaped by `/spry:new` (CH-207): its whole v1 in one interview.
+  The one exception is a new app shaped by `/spry:new`: its whole v1 in one interview.
 - **Checked or not written.** A rule that matters is in `spry check`, not in prose.
 - **Small files, indexed.** Anything that grows becomes `INDEX.md` + one file per item.
 - **Agent-neutral.** Logic lives in templates, process files and the tool; skills are thin. State
@@ -84,9 +84,9 @@ spry/
   knowledge/
     glossary.md                   # one term per concept; banned synonyms
     conventions/INDEX.md + <area>.md
-    conventions/test-maps/<package>.md # each layer a package tests at, its fixture (CH-205)
+    conventions/test-maps/<package>.md # each layer a package tests at, its fixture
     decisions/INDEX.md + D-<n>-<slug>.md
-    patterns/INDEX.md + P-<n>-<slug>.md # a shape one kind of code repeats, and its exemplar (CH-204)
+    patterns/INDEX.md + P-<n>-<slug>.md # a shape one kind of code repeats, and its exemplar
     external/<dependency>/INDEX.md + <behaviour>.md
     security.md  performance.md  … # interview outputs, index→item when over budget
     tidy.md                       # /spry:tidy: what was kept on purpose, and each run (§28)
@@ -126,7 +126,7 @@ spry/
   takes the number there and merges it into the current branch, so two sessions never take one
   number. With `mint: local` (no direct commit to the main branch) `check --base` names a number
   the branch and the main branch both took, and the later branch renames.
-- **A slice is claimed by its remote branch** under `mint: main` (or `claims.branch`, CH-210):
+- **A slice is claimed by its remote branch** under `mint: main` (or `claims.branch`):
   `claim` pushes `sl-<n>-…` with one commit of its own — `branch:`, `planned_by:`, `owner:` and a
   `Claim:` nonce — under `--force-with-lease=refs/heads/sl-<n>-…:`, which lands only while the branch
   does not exist; `= [up to date]` is a refusal, so two clones never both win with one commit.
@@ -134,9 +134,8 @@ spry/
   it cannot read. A claim with no published work order and no commit for `claims.stale_after` hours
   (72) is stale: `claim --take-stale` takes it with a commit on it; past the work order a takeover is
   `take --force`, the person's call. Every reader of "held" — backlog, `related`, tidy, `serve`,
-  issue stages, `merge-finish`'s next slice — counts a branch named for the slice. A slice claimed on the main branch before CH-210 is still held until
-  `claim --migrate` gives it its branch. Rejected: a counter ref, which would hide plans in flight
-  from the conflict check; a heartbeat command, when the branch's last commit already is one.
+  issue stages, `merge-finish`'s next slice — counts a branch named for the slice. A slice whose `branch:` is set on the main branch — a claim from before branch claims — is still
+  held until `claim --migrate` gives it its branch.
 - **Acceptance criteria live only in stories**, numbered `AC-1…`, cited as `S-1/AC-1`.
 
 ### Front-matter
@@ -147,15 +146,15 @@ spry/
   `blocked_by`. `check` refuses a dropped blocker (it never finishes) and a circle — counting that
   an item is done only when what it counts is (§6), so a slice naming its own story is one.
   Filled by the conflict check (`Dependency`) and by `slice` (a slice that needs an earlier one).
-- `order: <n>` (CH-212), on any plan item, 1 first: the backlog's order, read from the item or the
+- `order: <n>`, on any plan item, 1 first: the backlog's order, read from the item or the
   nearest above it. `spry order S-3 T-9` writes it — one commit on the main branch under `mint: main` —
   renumbering the other ordered items after, in the same order; ties stay ties. `check` refuses anything but a positive
   whole number.
-- `absorbs: [B-7, T-9]` (CH-213), on a task alone: small tasks and bugs its slices fix. An absorbed
+- `absorbs: [B-7, T-9]`, on a task alone: small tasks and bugs its slices fix. An absorbed
   item keeps its folder and parent, has no slices of its own, and is done when the task is (§6).
   `check` refuses one absorbed twice, one with slices, one that absorbs in turn, a task blocked by what
   it absorbs, and anything but tasks and bugs. A task that is a draft, dropped or under one absorbs nothing.
-- A story shaped by `/spry:new` (CH-207) also carries `areas: [<page>]`, the convention pages of
+- A story shaped by `/spry:new` also carries `areas: [<page>]`, the convention pages of
   the module boundaries it is expected to touch, by file name, and `critical: [AC-n]`, the criteria
   whose break loses data, money or access, or breaks the core flow the idea names. `check` refuses
   an area that is no convention page or folder while the story is not done, and a critical criterion
@@ -176,8 +175,8 @@ spry/
   summary, steps, must-not, demo, conflict check, choices taken) and the **Close summary** (written
   at `slice-close` — what changed with its follow-ups, review, falsify). The file is the source; the
   PR body is copied from it — work order at open, both parts at close — and never edited by hand.
-  Slices from before 0.130.0 (CH-200) also have `### Covers`, `### Tests` and `### Follow-ups`; the
-  tool reads both shapes.
+  An older slice also has `### Covers`, `### Tests` and `### Follow-ups`; the tool reads both
+  shapes.
 - The tool builds the relationship map (hierarchy, blocked-by, related) from these; nobody
   maintains a map by hand.
 
@@ -223,15 +222,15 @@ spry/
   no test cites now. A line added back elsewhere in the diff, every space aside, only moved. No field
   clears it, `criteria_approved_by:` included: a person reads the lines at the merge. In one
   project it marked 29 of 72 merged slices, nearly all restyles changing an expected class name.
-- **A tool's ratchet** (CH-196): `checks.baselines` names the upkeep tools' own baseline files (a
+- **A tool's ratchet**: `checks.baselines` names the upkeep tools' own baseline files (a
   clone tool's fingerprints, an unused-export list). The floor guard refuses a branch whose count of
   entries in one rose — the count, since a clone that moved returns under a new hash key; keys
   would have refused 32 of connect's 37 changes to its clone baseline, counts would have refused only
   the three slices that let a clone through. Nothing migrates: the tools keep their files.
-- **Pin before change** (CH-195): a bug's `## What must keep working`, `K-1` to `K-3`, each pinned by
+- **Pin before change**: a bug's `## What must keep working`, `K-1` to `K-3`, each pinned by
   a test named `B-<n>/K-<k>` before the fix; `merge-check` warns on one no test names. The design
   review's fifth check asks where each new guard lives and which test reaches it.
-- **The floor guard** (CH-183) refuses, in `check --base`, what falsify cannot see: a new blanket
+- **The floor guard** refuses, in `check --base`, what falsify cannot see: a new blanket
   suppression (each stack module names its own — `@ts-ignore`, a file-wide `eslint-disable` with no
   reason, a bare `# noqa` or `//nolint`) and any coverage or mutation ignore (`istanbul ignore`,
   `Stryker disable`, `pragma: no cover`). A narrow one — one line and its rule named, as
@@ -245,7 +244,7 @@ spry/
   `chore(spry): update` branch, except a patch; the tests a tidy or test-review task's slice deletes
   or empties. CI finds the slice from `GITHUB_HEAD_REF`; `merge-ready` runs it too; each run that
   finds something is logged, and `pace` counts them (*Floor guard*).
-- **Migration numbers** (CH-188): `check --base` refuses a migration the branch adds (under
+- **Migration numbers**: `check --base` refuses a migration the branch adds (under
   `migrations/` or `migrate/`) whose number another in its folder has under another name — the
   base's or the branch's. `.up` and `.down` of one name are one; a pair already on the base is never
   refused. Not in every `check`: a git call the gate and the hooks need not pay for.
@@ -324,7 +323,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 - **External dependencies:** `knowledge/external/<dep>/` — one file per behaviour: what was
   observed, when, evidence, source (`documented` | `observed`), confidence, items it affects.
 - **Decisions:** one file each — context, decision, rejected options, consequences.
-- **Patterns** (CH-204): a shape one kind of code repeats here — a repository with its audit row, a
+- **Patterns**: a shape one kind of code repeats here — a repository with its audit row, a
   route with its contract test — in at most 15 lines: when it applies, the `exemplar` file, the test
   shape, the guards. It points at the exemplar and never copies it, so it cannot drift from the code
   the way a pasted snippet does. `P-<n>` is an ID like a decision's, taken by `new pattern` (on the
@@ -335,10 +334,10 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   `ids.pattern` says otherwise, and `check` refuses two types that share a prefix; `pace` counts the patterns each
   slice cites and names those no slice cites. The merge ask may offer a pattern on its own line;
   nothing is written unasked.
-- **Test maps** (CH-205): one page a package, `conventions/test-maps/<package>.md` — each layer it
+- **Test maps**: one page a package, `conventions/test-maps/<package>.md` — each layer it
   tests at, what only that layer proves, its fixture, an example file — so a step names its test's
   layer from what the package does, not from what the session guessed.
-- **Found by the files** (CH-206): a convention page, a pattern and a test map each name the files
+- **Found by the files**: a convention page, a pattern and a test map each name the files
   they govern in `applies_to`. `brief --as slice-plan`, `slice-open` and `slice-build` list the
   pages whose globs match the files the slice's steps name — before the steps exist, the files its
   parent's other slices and `related` items name — and every page that names none. The session
@@ -360,9 +359,9 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 - `spry/BACKLOG.md` holds a `<!-- spry:backlog -->` block: slices in progress (open, or a branch
   named `sl-<n>-…` exists), each with its *Stage* and who holds it (§27), those that *need a builder* first; one table of planned *Slices* — ready to build first, then blocked, each
   with a *Blocked by* column — items that need slicing (no slice, or criteria no slice covers; those
-  that wait last, with *Blocked by*), and what needs planning (drafts, items with no children, save a feature holding a live task or bug). **Ordered by `order:`, then the plan,** within each table's grouping (stage; what can be sliced now first): the nearest `order:` on an item or above it comes first (CH-212, reversing
+  that wait last, with *Blocked by*), and what needs planning (drafts, items with no children, save a feature holding a live task or bug). **Ordered by `order:`, then the plan,** within each table's grouping (stage; what can be sliced now first): the nearest `order:` on an item or above it comes first (reversing
   the earlier "no priority field" on the evidence that both pilots kept an order outside spry); the rest by top-level
-  item, inside one bugs, tasks, then stories, in tree order; slices by ID. An item a task absorbs (CH-213) is listed under the task. Every row has a *Part of* column: everything above it, top level
+  item, inside one bugs, tasks, then stories, in tree order; slices by ID. An item a task absorbs is listed under the task. Every row has a *Part of* column: everything above it, top level
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
   the slice or on something it is part of; *Blocked by* names each blocker with where it stands on
   this page (in progress, ready to build, blocked, …) and its owner. `backlog --section ready`
@@ -381,7 +380,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   a branch changed — unless it matches the base now or where the branch forked — and
   `index --restore <base>` puts the base's copy back.
 - **Only the main branch gets these**, written by CI once a day (`spry index`, `[skip ci]`,
-  `ci.index: daily`, the template's, CH-211), or by `/spry:merge` under `ci.mode: off` or with
+  `ci.index: daily`, the template's), or by `/spry:merge` under `ci.mode: off` or with
   `ci.index` unset or `merge`, so a workflow with no daily job never goes without them (`merging.md` step 8). `backlog`, `status` and `serve` read the plan live, so a day-old table
   costs nobody a decision. Branches never touch them, so they never conflict. `spry check` ignores block contents.
 - **`spry serve` browses the plan in a browser** — optional, read-only, on `127.0.0.1` only (any
@@ -395,12 +394,12 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   path to the page open, nor a done item with unfinished work under it;
   the backlog has a box per top-level item, a GET form: unticked, its rows go, a blocker under it still named;
   an item gets its breadcrumbs and front-matter as badges (PR, issue, `covers`, `blocked_by`,
-  `related` as links); search is `find`. **A time range** (CH-161) for the person picking work up —
+  `related` as links); search is `find`. **A time range** for the person picking work up —
   never part of development: a *Time* column on the backlog's slice tables, here and in the local
   `view`, and a line on an unfinished slice's, story's, task's or bug's page — "about 1h30, likely
   1h–2h", from this clone's pace history (§17). Never in the committed block, `backlog` or `status`,
   which the agent reads, nor written into any plan file; `slicing.md` sends the agent to `backlog`
-  and `coverage` for fresh pages, never `view` (CH-162). **When each row was added** (CH-181): the
+  and `coverage` for fresh pages, never `view`. **When each row was added**: the
   backlog here has an *Added* column on every table — the first commit of the row's file, the
   earliest add per ID so a rename keeps it — and *Stage* reads `building · since <time>` on *In
   progress*: the first commit of the run of revisions on the slice's branch at that stage (author
@@ -446,7 +445,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   GitHub logins whose own PRs merge without one — a lead who approves everyone else's has nobody to
   approve theirs. `approval.missing: "warn"` turns a missing approval into a `!` the person accepts
   at the ask. Changes requested blocks under either: it is an objection, not a missing approval.
-- **`merge.ask`** (0.137.0, CH-217): `always` by default, every merge asked. `full` lets a light slice
+- **`merge.ask`**: `always` by default, every merge asked. `full` lets a light slice
   (§25) whose close review left nothing for a person merge without the ask — catch-up's light lane,
   taken from connect and pulse-v2 as an option, narrowed. Every condition is read by the tool:
   `light()` says it fits; no file deleted or renamed (`--no-renames`); the close review found no
@@ -468,11 +467,11 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   code lines up to the cap are asked again: a size key of its own can follow once the record holds.
   This reverses the v2 plan's "catch-up's light lane merges without asking, which v2 keeps out", as
   an option; "the person's yes stays, one slice at a time" holds — nothing stores a yes.
-- **The daily list** (CH-218): `status --daily`, since this person's last list (the mark under
+- **The daily list**: `status --daily`, since this person's last list (the mark under
   the main checkout's `.spry/pace/daily/`, one a person): slices merged, each asked or unasked;
   every choice taken alone, for a veto (a veto is a bug under the slice's story, or under a task's
   or bug's parent, titled `Veto: …`, `related: [SL-n]`); any `!` after an unasked merge, first; the
-  last `/spry:test-all`'s findings on test growth since the mark (CH-222); and the PRs waiting for a yes, with the `!` lines `merge-ready` printed when it last ran on each. It
+  last `/spry:test-all`'s findings on test growth since the mark; and the PRs waiting for a yes, with the `!` lines `merge-ready` printed when it last ran on each. It
   stores no yes: each waiting PR still merges with `/spry:merge <n>`. Reading it moves nothing:
   `status --daily --seen`, on the person's word, moves their mark and marks the `!` lines read — an
   agent told to run the list cannot clear the guard by doing so. The session-start hook offers
@@ -538,7 +537,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   its line adds `rerun` and, when green, `rescued`. A stack module supplies the summaries, the
   markers, its task runner's account and where a pass may hide; pytest's summary counts tests, not
   files, so a pytest red always takes the path above.
-- **The load share** (CH-219). A test run's time can go on loading code — a package's root
+- **The load share**. A test run's time can go on loading code — a package's root
   imported by every test file, its whole graph loaded again per file — which no test case's time
   holds, so `tests.file_seconds` never sees it. A stack reads its runner's summary into seconds
   loading and seconds testing, by package (`load_split`; the ts stack reads vitest 4's summed
@@ -551,7 +550,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   those already over in `spry/baseline.json` (`load_share`), each named only once its ratio grows by
   a fifth. The upkeep line and `pace` say the loading beside the testing. Setup and environment count
   as neither, so it errs low.
-- **Test growth is the whole suite's to name, never a PR's** (CH-222). A gate runs while other
+- **Test growth is the whole suite's to name, never a PR's**. A gate runs while other
   sessions load the machine, so a slice's own times say load as often as growth, and no one slice
   can act on them; a `!` there would also stop `merge.ask: full`. So `merge-check` says nothing of
   test times: `tests --record`, after `/spry:test-all`, prints each test file over
@@ -565,7 +564,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   green runs in the step log (§17). A step never timed green, or one that runs given files, gets no
   estimate. Output is written line by line even into a pipe, so a gate run in the background shows
   each step as it starts and ends.
-- **Heavy runs queue for a slot** (`checks.lock`, on by default since 0.124.0, CH-175; in turn, CH-178).
+- **Heavy runs queue for a slot** (`checks.lock`, on by default; in turn).
   Sessions in separate worktrees that start a gate or a falsify run together fill a laptop's
   memory, and the timeouts that follow are retried. The gate's checks and tests and `falsify run`
   hold a slot for as long as they run — each slot a file in the system's temporary folder named
@@ -614,7 +613,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   `*.spec.*` — a conftest or a Go `_test.go` helper feeds tests that never name it), when any other
   file mentions one (a shared helper's importers), or when no runner takes one; `gate --full`
   always does. The changed tests get no quiet retry.
-- **The main branch first** (CH-176). A full `gate` and `falsify run` fetch the main branch before
+- **The main branch first**. A full `gate` and `falsify run` fetch the main branch before
   they start and, when it changed a file the branch changes, rebase onto it — merging.md step 5's
   own rule, applied before the run instead of sending the slice back after it. Main moves during the
   review, its fixes and falsify; pulse-v2 ran 0.45 full gates a slice after a rebase. A fetch that
@@ -636,7 +635,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   checkout. A full pass forgets the red; a fast pass forgets only the steps it ran. The first red
   since the last full pass on this branch is kept in `.spry/gate/first.log` too, and the last line
   names it once a later run failed another way: a rerun or a flaky test never loses the output that
-  started it (CH-177). A checkout outlives a slice, so a red on another branch starts its own. **`gate --failed`**
+  started it. A checkout outlives a slice, so a red on another branch starts its own. **`gate --failed`**
   reruns just the test files the red gate named, found in the project by their printed path and run
   through the falsify runners; it stamps nothing, so the full gate stays the proof. When every file
   passes it marks the test steps `cleared` — the full gate then runs on the same code — but a check
@@ -650,7 +649,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   building, and for review fixes at close. It runs each `fix` in `checks.fast` on the files changed
   since `HEAD` first, as `step --commit` does, and names the files it changed. The full gate never
   changes a file: it is the record that the code as committed passes. The full gate runs once per slice, at close.
-- **CI** follows `ci.mode` (CH-182). **`light`**, the template's: one job, no install, about one
+- **CI** follows `ci.mode`. **`light`**, the template's: one job, no install, about one
   billed minute — `check --base` on a PR; `issues --sync` on a push to the main branch; `index` once a day.
   The tests run in the local gate, and **the gate on the PR's head is the proof** `merge-ready` asks
   for: no `!`, no reason, no `--ci-local`; the squash's trailer says `CI: ci.mode light; gate green
@@ -658,9 +657,9 @@ first so a slow one never runs only to be thrown away by a lint error.
   workflow; `merge-finish` refreshes the tables and syncs issues itself. **`full`** (no `ci` key reads
   as this): the gate's order in CI — `check` (which also prints `changed --base` → `code=true|false`),
   then fast checks, then tests, the last two only when `code` is true — and a run that never started
-  is stood in for by the gate, accepted at the ask (CH-15). An adopted project's workflow is merged
+  is stood in for by the gate, accepted at the ask. An adopted project's workflow is merged
   into, never replaced. Slice close pushes twice: once for the review, once at its end.
-- **`spry/gate`** (CH-185): a full gate on a clean tree whose commit is on GitHub posts its result
+- **`spry/gate`**: a full gate on a clean tree whose commit is on GitHub posts its result
   as that commit status through `gh api` — no minutes, shown on the PR. `merge-ready` takes a green
   one on the PR's head as the gate, so a closer on another machine does not run it again; `publish
   ready` posts it after the close's push, and `merge-finish` under light or off refuses without it or
@@ -688,12 +687,12 @@ it grows with the guards a diff adds, not with the number of slices.
   criteria each covers, one visible change each, in build order). Then consecutive steps are
   packed into the fewest slices that fit `slices.steps.max` (default 5) and
   `slices.steps.max_lines` (default 800 lines of code; tests, documents and `checks.generated`
-  files left out; `0` turns it off). Tests are left out since 0.130.0 (CH-202): with 0.76–0.95 test
+  files left out; `0` turns it off). Tests are left out: with 0.76–0.95 test
   lines a source line, a cap on every line halved the code a slice could hold and pushed against
   writing tests. With `slices.steps.step_lines` set (default `0`, off), each step
   is also kept under that many lines — the size one reviewer reads. Steps that could be built at
   the same time by different people go into different slices, so the slices can run side by side.
-  - **Sized by a recorded, corrected estimate** (0.136.0, CH-215). Each step is proposed with its
+  - **Sized by a recorded, corrected estimate**. Each step is proposed with its
     files and a rough size each, and a ripple line for anything it removes or renames — its
     references and the tests that name it; pulse-v2's estimates had run 1.2–3.1× low, most where a
     step removed something. The steps' sum is `estimate_lines:` in the slice's front matter, set
@@ -717,7 +716,7 @@ it grows with the guards a diff adds, not with the number of slices.
     hand and read by one reviewer; `check` and `merge-check` take it as they did. A config that
     still says `slices.mode: split` is read as `steps.max: 1` unless it sets `steps.max`, and
     `check` warns until the key is removed.
-- **The work order holds what the diff cannot show** (CH-200). `### Steps` holds the plan. Each
+- **The work order holds what the diff cannot show**. `### Steps` holds the plan. Each
   `#### Step <k> · <title>` has a `Covers:` line (the slice's criteria it covers, or `—` for a
   step that only prepares) and one bullet per file: its contract — the names and shapes it adds, an
   invariant of that file, the existing code it builds on — not its implementation in English. A
@@ -780,7 +779,7 @@ it grows with the guards a diff adds, not with the number of slices.
   than twice per step.
 - **Review, step by step — above three steps.** A slice of up to `slices.steps.one_reviewer` steps
   (3) has one reviewer for the whole diff: with that few, one reader sees each seam from both sides,
-  and a two-step slice cost three agents for it (CH-192). `step --ranges` then prints one
+  and a two-step slice cost three agents for it. `step --ranges` then prints one
   *one reviewer* line and each step's commit, for a fix's `--fixup`. Above the number, `/spry:review` starts one fresh agent per
   step, all in parallel. Each agent gets only its step's diff (its step's own commit), the step's plan, its criteria and the slice's `Must not`. One
   more agent reads the whole diff for the **seams** only: what one step relies on from another
@@ -789,10 +788,10 @@ it grows with the guards a diff adds, not with the number of slices.
   branch is not checked out, since a reviewer never switches branch. Findings are verified and merged
   into the usual single ask (`reviewing.md`). Nits are not posted inline: one collapsed list in the
   review's body, applied or left by the author without an ask, and kept apart in the count line —
-  `<n> Blocker, <n> Should — <n> fixed · <n> Nit` — so a Nit left is never a rejection (CH-191;
-  `review-check` refuses an inline one). There is one fix wave: the accepted findings fixed once,
+  `<n> Blocker, <n> Should — <n> fixed · <n> Nit` — so a Nit left is never a rejection
+  (`review-check` refuses an inline one). There is one fix wave: the accepted findings fixed once,
   then one re-review of the fixes' diff alone; what still stands goes to the merge ask or a
-  follow-up item, and a finding outside the slice's criteria is a follow-up at once (CH-193).
+  follow-up item, and a finding outside the slice's criteria is a follow-up at once.
   Accepted fixes are `git commit --fixup=<step commit>`.
   So are tests added for falsify survivors. Never `--squash`: its message lands after the step's and
   buries the `Step:` trailer. `spry.py step SL-<n> --squash` folds the fixups in (an autosquash
@@ -817,7 +816,7 @@ it grows with the guards a diff adds, not with the number of slices.
 
 ### Design review — the work order read before any code
 
-> Always on since 0.127.0 (CH-190); until then behind `slices.design_review`, off by default. From
+> Always on; `slices.design_review`, which once turned it on, is read only to warn. From
 > issue #18. Both pilots had turned it on, and every answered Blocker in connect changed the plan.
 
 Purpose: find a wrong shape while changing it costs a line of the work order. The review at close
@@ -833,7 +832,7 @@ three decisions): nothing checked that a choice it took without asking really wa
 - **What it checks:** each choice the plan takes without asking, against *When to stop and ask*;
   what the plan assumes that no story, feature or decision says; for each choice, an option harder
   to build and better for the product; what each step needs from an earlier one; where each new
-  guard lives and which test reaches it (CH-195); and, since 0.130.0 (CH-200), each name the plan
+  guard lives and which test reaches it; each name the plan
   would define, searched for in the code, and each step's tests against slicing.md's *Test kinds* —
   a re-implemented helper or a test of one of those kinds is a Should. It is given *Test kinds*.
 - **What comes of it:** Blocker / Should / Nit, each resting on a line. The opening agent verifies
@@ -845,7 +844,7 @@ three decisions): nothing checked that a choice it took without asking really wa
   added at open, like `### Steps`; the slice template does not carry it.
 - **Choices taken, shown at the merge.** The work order closes with `### Choices taken`: each choice
   made without asking because it is easy to undo — what, the option not taken, why. `merge-ready`
-  lists them before its ask, one a line, so the person who owns the merge can veto any (CH-189).
+  lists them before its ask, one a line, so the person who owns the merge can veto any.
   Both pilots wrote it by hand in every slice: 1,391 choices taken alone against 72 asked.
 - **The tool only reads the line.** `merge-check` warns, for a slice that is not light, when there is none
   and when fewer were asked than there were Blockers. It never blocks: the review is a reading,
@@ -887,15 +886,15 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   Plan entries use writ's exact `find` / `with` form. With no such line in the diff, up to five
   lines that compute or store something are offered for deletion instead; `merge-check` never
   requires those. A branch that adds no source line at all (tests, documents) has nothing to falsify
-  — unless it may loosen a test (§6): then `merge-check` asks for `tidy-merge` (§28, CH-209), or
+  — unless it may loosen a test (§6): then `merge-check` asks for `tidy-merge` (§28), or
   a run over what those tests test. `suggest --whole` drafts every guard in the source files its changed test files
   import, by name, expecting those test files; `run --before <ref>` runs each bare survivor again in
   a worktree where the branch left `<ref>`, with the tests as they were there. Caught there →
   `survived — caught at <ref>: this branch lost the test that noticed`, which blocks; survived →
-  `survived at <ref> too`, a gap older than the slice: listed in `spry/baseline.json` (CH-199), never
+  `survived at <ref> too`, a gap older than the slice: listed in `spry/baseline.json`, never
   drafted again, and passed by `merge-check`. A test file new since `<ref>` cannot be compared, so
   a survivor whose tests are all new stays a bare `survived`: a merge goes into a file that existed.
-- **`--before` runs the changed tests at the fork before any whole file** (CH-143). A control with
+- **`--before` runs the changed tests at the fork before any whole file**. A control with
   `names` runs only those tests here; a survivor runs at the fork by the names its changed tests had
   there — a test the branch renamed or deleted among them. Missed there too, the branch lost
   nothing that noticed it, whatever the untouched tests do (they are the same on both sides):
@@ -904,7 +903,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   makes it `caught` — a removed test another covers never blocks — and only when none does is it
   `caught at <ref>: this branch lost…`. A control without names, or none at the fork, runs as
   before. From #101: 301 controls, whole files for most, could not finish in a working day.
-- **Coverage on every slice** (CH-197). With `falsify.coverage` set, `suggest` runs the test files
+- **Coverage on every slice**. With `falsify.coverage` set, `suggest` runs the test files
   that could notice the drafted guards once, with coverage, in a scratch tree at HEAD; a guard none
   of them ran is drafted `unreached` and recorded `survived — no test reaches it` with nothing run —
   the gaps falsify exists to find, for the price of one run. A coverage run that fails marks nothing.
@@ -913,7 +912,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `falsify.coverage` set — a command that runs test files with coverage, `named` the same for
   tests named by a regular expression (`{names}`), and the path of the `lcov` file they write —
   `suggest --whole` finds those tests (the declaration each changed line sits under by
-  indentation — its name may be on the line after a bare `it(`, where a formatter wraps it (CH-147) —
+  indentation — its name may be on the line after a bare `it(`, where a formatter wraps it —
   or the table test — `it.each([…])('name', …)` — whose rows or body hold it;
   a test's closing `});` → the declaration at its own indentation;
   a line in a function or constant at the file's left edge → the tests that call it, through any such
@@ -921,10 +920,10 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   whose value runs no code) inside a named test or such a helper — a use anywhere else, a set-up hook,
   the top level, an `export`, a value passed on, two declarations of one name, `let`, a decorated `def`,
   a line that binds two names, a helper with no use (the framework may call it by name: `setup_module`,
-  `init`), a test whose name is built or `TestMain` → the whole file (CH-160);
+  `init`), a test whose name is built or `TestMain` → the whole file;
   any other line outside a test → the whole file, unless no test can notice it: a comment alone, not a
   pragma, or an ES import line that only adds or drops a name from a module imported on both sides
-  (CH-148)), runs their versions at the fork once
+ ), runs their versions at the fork once
   with coverage, in a worktree of their own, and drafts only the guards on lines they reached.
   Each control carries the changed tests' `names`; a runner with `named` runs them first, and
   the whole files only if they miss it. A runner may carry its own `coverage`, `coverage_named`
@@ -932,17 +931,15 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   runner's tests do — a monorepo's packages each with their own config — and a changed test under
   a runner with no coverage command is refused, never narrowed blind. A runner with `named` but no
   coverage command by name runs the changed tests' files whole, reaching more than they do: the
-  note names those files and `check` warns (CH-149). Coverage chooses what
+  note names those files and `check` warns. Coverage chooses what
   falsify tries; falsify still proves each one, since coverage stays the same when an assertion is dropped. Without the setting,
-  `--whole` drafts as now. From connect's SL-748: one 5,779-line file, about 21 hours drafted,
-  most of it guards no merged test reached. Pulse wrote the same narrowing per test file as a
-  script (`scripts/narrow-falsify.ts`).
+  `--whole` drafts as now.
 - **`falsify estimate` before the work exists** (§28): `--tests <file>[::<name>]…`
   prints `estimate · <controls> · <test-file runs> · about <time>` for a change to those tests,
   from the guards they reach (with `falsify.coverage`) or the code they import, and each file's
   usual seconds (the step log, §17, else JUnit). `tidy` sizes its code tasks by it.
-- **The time a control takes is kept per mode** (CH-146). A `--whole` run logs `whole: true`, and a
-  run in which a runner ran warm logs its `mode` (CH-165); the estimate before the lock, the lock's
+- **The time a control takes is kept per mode**. A `--whole` run logs `whole: true`, and a
+  run in which a runner ran warm logs its `mode`; the estimate before the lock, the lock's
   long-run slot and the status line's time left take the median of the last five runs of the same
   mode. A run with no `mode` ran cold, so a project's history still counts; a first warm run takes
   the cold median, an upper bound. One median for both printed 9 seconds a control for a
@@ -952,7 +949,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   needs; never `--replace`, which would drop the earlier pieces' rows), lets go of the lock and
   stops. The next run with `--for` skips every control that already has a row, matched by its
   `<!-- f:… -->` key, unless `--again`. A survivor the time ran out on before `--before` checked it
-  is recorded `survived — pending: not yet checked at <ref>…` (CH-144): `merge-check` blocks it, and
+  is recorded `survived — pending: not yet checked at <ref>…`: `merge-check` blocks it, and
   the next piece runs it again, the only row it does not skip. Before, it got no row, so each piece
   ran it from the start and was cut the same way (#101: 66 survivors, twice). A run of hours becomes pieces across sessions, and other
   sessions' gates take the lock between them. Each piece pays its own baseline. `merge-check`
@@ -964,13 +961,12 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   test that was there before the task, and names nothing.
 - **Runs only those test files**, through per-runner commands with `{files}`, using the runner's
   fail-fast flag — one failure is enough.
-- **A warm runner, opt-in per runner** (CH-165). Each control used to start at least one fresh test
+- **A warm runner, opt-in per runner**. Each control used to start at least one fresh test
   process, and about 5 s of a vitest process goes before any test runs (pnpm, booting, transforming
   TypeScript): pace measured 13.6 s a control in connect, 59 hours over 10,996 controls. A runner
   with `warm` — a command that starts a driver in the runner's folder and slot, as `command` runs —
-  keeps one process per runner, folder and slot, told which files changed before each run. Spiked on
-  connect's SL-698: 258 s → 99 s, the same 31 results. Without `warm` a runner runs exactly as
-  before; a fixture recorded from 0.120.0 holds that.
+  keeps one process per runner, folder and slot, told which files changed before each run. Without `warm` a runner runs exactly as
+  before; a recorded fixture holds that.
   - **spry depends on a protocol, not on vitest:** JSON requests a line on the driver's stdin, each
     answered by one stdout line `@@spry@@ {…}`; every other line is the tests' own output, and
     stderr is drained. `start` → a hello (its `ops`, the extensions it `instruments`, a `breaker`
@@ -979,7 +975,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     how many modules it `matched`; `fresh` → the files a run never reloads; `quit`. spry ships a
     driver for vitest 4 and later: `{driver}` in `warm` is its path, written into
     `.spry/falsify/driver.mjs` from the tool, and the arguments after it are the runner's own flags.
-    It sets `isolate: true` at the root, which overrides every project's own (CH-220), so a package
+    It sets `isolate: true` at the root, which overrides every project's own, so a package
     on `isolate: false` stays warm; it refuses what is unisolated still (the vm pools), browser mode
     and unknown pools. A cold run of such a package shares modules across its files: `check` warns
     on a runner whose package config sets `isolate: false`, in its text or through an object it uses
@@ -998,13 +994,10 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     control that runs the group saves a start-up (about 2 s), and its setup beyond the baseline it
     stands in for is the self-check (about 4 s), so a group runs warm from 4 controls — under that it
     runs cold, and the run says why. Half of pulse-v2's falsify runs have 6 controls or fewer, many of
-    them a survivor's second run. `--compare` and `warm-check` start every driver. Measured, same
-    results every time: connect SL-633 301 s → 212 s, SL-710 42 s → 37 s; pulse-v2 SL-1278 155 s →
-    138 s, SL-1283 96 s → 87 s. A warm runner saves start-up, never the tests' own time.
+    them a survivor's second run. `--compare` and `warm-check` start every driver. A warm runner saves start-up, never the tests' own time.
   - **On a warm runner, the tests citing the control's criteria run first** — once they are known to
     pass unmutated, or a test that passes only after the ones before it would read `caught` for every
-    control citing it. A failure there is `caught`; a miss runs the whole files. pulse-v2's SL-1205
-    went 86 s → 58 s, the same 10 results. A run by name in which no test ran is a miss, never a pass.
+    control citing it. A failure there is `caught`; a miss runs the whole files. A run by name in which no test ran is a miss, never a pass.
   - **A warm group's cold baseline runs only when the group goes cold** — before the next control,
     every file as committed; with `--compare` it runs first, as today, and the warm one must agree.
     Running both on every run paid for the tests twice before the first control; agreement is
@@ -1031,7 +1024,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
     counts for neither median. `--no-warm` runs everything cold.
   - **Trials, each off unless named in `falsify.experimental`,** and each taken out again by removing
     its name — the run is then as before:
-    - **`map` (CH-167):** a warm runner's baseline runs each test file once, alone, with v8 coverage
+    - **`map`:** a warm runner's baseline runs each test file once, alone, with v8 coverage
       of the plan's sources (named in `start`, since vitest ignores `include` set later), then
       `nocover`. A control runs only the files that ran its lines; one no file ran is a bare
       `survived`, not run, said in the output. A line lcov does not list takes the nearest
@@ -1044,7 +1037,7 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
       pass, all the group's files run together once without coverage: that is the warm baseline, since
       files green alone may not be together. A file red with coverage has no map. Each slot builds its
       own.
-    - **`fresh-by-run` (CH-168):** the driver turns on precise coverage of its own process before
+    - **`fresh-by-run`:** the driver turns on precise coverage of its own process before
       vitest starts; `fresh` then also returns, for each fresh file, the lines that process never ran,
       mapped through the module's inline source map, measured once, after the warm baseline — so code
       that process ran serving the tests (a server `globalSetup` started) counts as run. A control
@@ -1097,14 +1090,14 @@ Purpose: prove a slice's tests notice its safeguards — remove each, expect a f
   `worktree prune` leaves it alone while it lasts.
 - **Refuses** no-op mutations, files with uncommitted changes, and `expect`s with no test.
 - **Always restores**, including on error, Ctrl-C and SIGTERM; checks the files are as committed after.
-  A stopped run records the controls that finished (`--record`) and exits 130 (CH-145); a survivor
+  A stopped run records the controls that finished (`--record`) and exits 130; a survivor
   `--before` had not checked is `pending`. Before, the stop returned before any row was written
   (#101: 18 finished controls lost).
 - **Every write gets a fresh, increasing mtime.** Two same-size mutations written in one second
   otherwise let size-and-mtime build caches (Python's `.pyc`) run the previous mutation's code — a
   false `caught`, found while building this.
 - **`--record SL-n`** writes the results into the slice's Falsify table, kept in `SL-n.falsify.md`
-  beside the slice; the slice's `### Falsify` holds one line counting it (CH-198). A slice whose own
+  beside the slice; the slice's `### Falsify` holds one line counting it. A slice whose own
   table already has rows keeps it there.
 - **The diff decides what is falsified, not the agent.** `merge-check --base` runs `suggest` again
   and blocks when a control it lists has no row. A row is matched by the `<!-- f:… -->` key the
@@ -1139,8 +1132,8 @@ it never changes anything.
     (`picked`), read from vitest, jest and pytest output, each path with its package's folder in front
     when a task runner's prefix names the package; the gate prints none of them. A falsify line holds its controls and how many were caught,
     survived and unreliable, and `cpu`: the seconds of CPU its test processes used, on POSIX. When a
-    runner has `warm`, `mode` says how each ran: `{"1": "warm", "4": "cold"}` (CH-165). A gate line's `load` is
-    its test steps' loading and testing by package, a falsify line's its cold runs' (CH-219). A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
+    runner has `warm`, `mode` says how each ran: `{"1": "warm", "4": "cold"}`. A gate line's `load` is
+    its test steps' loading and testing by package, a falsify line's its cold runs'. A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
     fails the command. The gate figures on the page come from this log, for every agent. A slice
     with no step lines falls back to the gate output in the session log.
   - **The agent's session log**, read after the slice and never copied. Claude Code writes one:
@@ -1225,7 +1218,7 @@ it never changes anything.
     flag names the largest, so a fix can aim at it.
   - **Knowledge read:** the lines of `spry/knowledge/` the slice's sessions read, by `Read` or a
     shell line that only reads — what loading conventions by path is measured against.
-  - **Patterns cited** (CH-204): the patterns each slice's work order cites, and a *Patterns* table
+  - **Patterns cited**: the patterns each slice's work order cites, and a *Patterns* table
     of how many slices cite each — a pattern no slice cites is a pointer nobody follows.
   - **What a slice wrote:** each squash commit's lines split by one reading of a file's kind —
     generated (`checks.generated`), test (`tests.match`), document (`checks.docs`) or source — as
@@ -1241,7 +1234,7 @@ it never changes anything.
   the close review's — `### Review`, `<n> Blocker, <n> Should — <n> fixed · <n> Nit`, a line per
   review, written at `slice-close` step 5, the Blockers and Shoulds not fixed counted as rejected (an
   older line, `<n> Blocker, <n> Should, <n> Nit — <n> fixed`, counted Nits too, and still reads) —
-  and the bullets under `### Choices taken` (CH-189). Questions put to the
+  and the bullets under `### Choices taken`. Questions put to the
   person come from the session log. `merge-check` shows the review line and never asks for it.
   Falsify's own return comes from its table: `record` marks a row that a later run caught
   where an earlier one said `survived` — `caught — once survived; a test now notices it`, the key
@@ -1261,7 +1254,7 @@ it never changes anything.
   `cleanupPeriodDays` (30 by default), but the numbers outlive them. Only logs that are new or
   changed (by size and mtime) are read. The prototype took 1.5–2.5 min to read 750 logs; one
   slice's logs take under a second.
-- **Time estimates** (CH-161), a hint for people only: from the kept summaries, a log-linear fit of a
+- **Time estimates**, a hint for people only: from the kept summaries, a log-linear fit of a
   closed slice's active time on its work order's words, its steps, its rigor and its item's kind;
   the range is the middle half of actual ÷ estimate, each slice estimated from the others only
   (connect and pulse-v2: 0.73–1.42 and 0.68–1.39, about half inside by construction). A slice
@@ -1281,7 +1274,7 @@ it never changes anything.
   - **By phase:** each category's share.
   - **By size:** per size bucket, the medians of active time, spend, each per 100 lines, and peak
     context; each *per 100 lines* as p25 / median / p75 once a bucket has four slices; the bugs
-    filed later, in all and per slice. Under the table, the **break-even** (CH-216): the code lines
+    filed later, in all and per slice. Under the table, the **break-even**: the code lines
     at which a slice's fixed cost equals what its lines cost — a Theil–Sen line (the median of every
     pair's slope; one 11,000-line slice moved a least-squares fit by 2,000 lines) of active time
     without the person's (`you`, `question`, `elsewhere`) against source lines, slices with code
@@ -1354,7 +1347,7 @@ it never changes anything.
   | the agent ran the whole suite | breaks §15 |
 
   **Counted**: *Flags, counted* gives each kind of flag the slices it is on, and what it reads as:
-  a `note` on one slice, a `finding` on several (CH-194). With six slices or more, one on more than
+  a `note` on one slice, a `finding` on several. With six slices or more, one on more than
   a third of them is in bold, *finding: not being read* — a rule broken that often is not being
   read, and the fix is in the tool or the config, not in its wording. The skill judges from there.
   - **Limits loosened or off**: each config value that turns one of spry's limits off or
@@ -1398,9 +1391,9 @@ it never changes anything.
 > authority.
 
 Purpose: say at the moment of the mistake what `check`, `merge-check` or a reviewer would say later.
-Each hook answers something a pilot did: a slice's `pr:` was set with `sed` (SL-162), the
+Each hook answers something a pilot did: a slice's `pr:` was set with `sed`, the
 agent looked for the config at the root three times, problems in documents surfaced only at
-close (SL-195), and a criterion tests cited was edited unseen until `check --base` (pulse #2). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merge-check` before
+close, and a criterion tests cited was edited unseen until `check --base` (pulse #2). Before `merge`, only the agent's memory of `merging.md` step 2 ran `merge-check` before
 `gh pr merge`. `merge` does not check CI; step 1 still does.
 
 | Name in `hooks` | When | Does |
@@ -1412,10 +1405,10 @@ close (SL-195), and a criterion tests cited was edited unseen until `check --bas
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
-| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (CH-179, #91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
+| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
-- **One list**, `hooks` in `spry.config.json`: the names that are on; one left out is off (CH-184).
+- **One list**, `hooks` in `spry.config.json`: the names that are on; one left out is off.
   The object of booleans before it still works, and `check` warns with the list to write.
   `SPRY_HOOKS=off` turns all of them off for one session.
 - **No process for a call it cannot be about.** A settled decision (2026-10-29) rejected hooks for pace because
@@ -1453,9 +1446,9 @@ Windows' `bash` — found beside `git`, never WSL's — since they are written f
 `$(…)`). `SPRY_SHELL` names another shell, or `cmd.exe` for commands written for it; a name that is
 no file stops the command. Without a bash, Windows falls back to `cmd.exe`. The tool reads
 files as UTF-8 with any line ending and writes LF; the whole suite runs on Windows in CI, and a
-failure there blocks a merge (0.121.1).
+failure there blocks a merge.
 
-**Core and stack modules** (0.122.0). Core holds what is true for every stack, and what two stacks
+**Core and stack modules.** Core holds what is true for every stack, and what two stacks
 share. A stack module, `src/spry/stacks/<name>/stack.py`, holds what is true of one ecosystem's
 tools — what its test runners print when a test fails or a file runs, its linters' rules, its
 package managers' folders and worktree rules, pace's command words, its warm driver — and adds a
@@ -1504,12 +1497,12 @@ function a contract and breaks without a word when its meaning changes; a patch 
 kind, its default — the only place a default is written — and what it means; the site's
 configuration page lists the same keys. `check` refuses a key that is not in it, naming the keys
 of its block, and warns on a value of the wrong kind; a key a release retired keeps its own warning
-until it is removed. `spry config --explain [KEY] [--all]` (CH-187) reads the same table: each key
+until it is removed. `spry config --explain [KEY] [--all]` reads the same table: each key
 set, its value, its default when it differs, and what it means.
 
 | Command | Does |
 |---|---|
-| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a story's `areas` and `critical` (CH-207), a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
+| `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a story's `areas` and `critical`, a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
 | `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
 | `status [--level] [--daily [--seen]]` | roll-up from §6; `--daily`, the daily list (§14), `--seen` marking it read |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
@@ -1528,9 +1521,9 @@ set, its value, its default when it differs, and what it means.
 | `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
 | `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
-| `brief <slice\|story\|task\|bug> [--diff] [--as <skill>]` | for a story, task or bug, at /spry:slice's *Split*: the caps, and how far estimates here miss (CH-215, §15). For a slice, in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (CH-206; `--guides` prints that list alone, once the steps name their files); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
-| `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file (CH-170) |
-| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked (CH-190) A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). Test times are not its to say: `/spry:test-all` names them (CH-222). |
+| `brief <slice\|story\|task\|bug> [--diff] [--as <skill>]` | for a story, task or bug, at /spry:slice's *Split*: the caps, and how far estimates here miss (§15). For a slice, in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (`--guides` prints that list alone, once the steps name their files); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
+| `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file |
+| `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). Test times are not its to say: `/spry:test-all` names them. |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
 | `run <slice> [--answer] [--dry-run]` | a slice across fresh sessions (§26): plan, build and close, each a headless session of its own, the next chosen from the slice file and its commits; stops when a session asks, is refused a call or changes nothing; never merges |
 | `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25), and one *one reviewer reads the whole diff* line, then each step's commit, for a slice of up to `slices.steps.one_reviewer` steps. |
@@ -1547,7 +1540,7 @@ set, its value, its default when it differs, and what it means.
 | `find <query>` | full-text search, best sections first (§11) |
 | `falsify suggest <slice>` · `falsify run <plan>` · `falsify estimate --tests …` | §16 |
 | `tidy-signals [scope…] [--since]` · `tidy-split <slice>` · `tidy-merge <slice> [--also …]` | §28 |
-| `tests --slowest`, `--hold`, `--record … [--log …]` | §15; `--hold` lists the test files over `tests.file_seconds` (CH-203) and the packages over `tests.load_ratio` (CH-219) in `spry/baseline.json`; `--record` is `/spry:test-all`'s times, `--log` each part's output, read for its loading; it prints the run's findings on test growth as `!` (CH-222) |
+| `tests --slowest`, `--hold`, `--record … [--log …]` | §15; `--hold` lists the test files over `tests.file_seconds` and the packages over `tests.load_ratio` in `spry/baseline.json`; `--record` is `/spry:test-all`'s times, `--log` each part's output, read for its loading; it prints the run's findings on test growth as `!` |
 | `install` | §3 |
 | `codeowners` | §14 |
 | `draw` | seeded, replayable choices for `/spry:explore` |
@@ -1582,7 +1575,7 @@ set, its value, its default when it differs, and what it means.
 | `security-audit`, `prelaunch` | 8 | Standalone reviews |
 | `pace` | 7 | Where slices' time went (§17): a fresh agent reads the page and proposes a process change, config change, bug or nothing per finding, each with its evidence. Report only |
 | `test-all` | 8 | The whole suite on purpose, the local services managed; failures, slow and flaky tests named. Report only |
-| `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria, proved below (§28) — per package or feature; the chosen groups become a task whose close proves it with `tidy-merge` (§28, CH-209). Report only |
+| `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria, proved below (§28) — per package or feature; the chosen groups become a task whose close proves it with `tidy-merge` (§28). Report only |
 | `tidy` | 8 | Code and tests that can be cleaner with no behaviour changed, since the last run or in one area: signals from the tool, judged by the agent, ranked by payoff; the chosen ones become `tidy:` tasks, each provable in one session, one side moving at a time (§28). Report only |
 | `explore` | 8 | Seeded, replayable exploratory walk over an isolated instance; oracles are the area's ACs. Report only |
 | `compact` | 7 | A file back under budget, or under `budget_warn` before a slice needs the room (§11), by moving sections to their owners; a pointer left, no fact lost |
@@ -1628,7 +1621,8 @@ and `find` lists last. A project still on writ is adopted like any other codebas
 
 ## 22. Settled
 
-Why each settled choice was made, and what was weighed against it: `docs/decisions/settled.md`.
+Why each settled choice was made, and what was weighed against it: `docs/decisions/settled.md` (0.x)
+and `docs/decisions/v2.md` (v2: alternatives rejected and the pilot figures behind a rule).
 
 ## 23. Built
 
@@ -1706,7 +1700,7 @@ small slices the design review left 0.05 Blockers a slice, and the review at clo
   the size the numbers above are for) and no file under `slices.light.never` (migrations and SQL
   by default), named in its plan or changed on its branch — and, whatever the globs, the branch's
   diff adds no dependency to a manifest a stack reads, drops no column, changes no contract file
-  (`.proto`, OpenAPI, GraphQL) and removes or changes no public declaration (CH-186). The agent is never asked to judge
+  (`.proto`, OpenAPI, GraphQL) and removes or changes no public declaration. The agent is never asked to judge
   "small" or "easy to undo": light leaves a reading out, so its limits are measured. Under
   `merge.ask: full`, a light slice whose close review left nothing for a person also merges without
   the ask (§14).
@@ -1718,8 +1712,8 @@ small slices the design review left 0.05 Blockers a slice, and the review at clo
   seams reviewer above `slices.steps.one_reviewer` steps) also runs the design checks, and `merge-check` warns that nobody read the design before the code. The
   reading that was skipped cannot be had back, which is why the limit is small.
 - **Not written into the slice.** Level 0 is recomputed from the limits, and `pace` reads a slice
-  as light when it is at level 0 and within `max_lines` — every line before the project took
-  0.130.0, code without tests since (CH-202), so *By level* shows the two sides as two tables.
+  as light when it is at level 0 and within `max_lines` — every line for a slice before the project took the release whose caps
+  count code alone (read from its config's history), code without tests since, so *By level* shows the two sides as two tables.
 - **`pace`: *By level*** sets the light slices against the level 1 slices no bigger than the
   largest of them: slices, spend, spend per 100 lines, review agents, the close review's Blockers
   and Shoulds, and bugs filed later. Absent until a slice is light. This table decides whether
@@ -1772,16 +1766,7 @@ session of its own, started with nothing but the skill's name.
 - **`.spry/run/SL-n.json`** keeps the last session's id and phase, for `--answer`. Never committed.
 - **Pace** reads these sessions as any others; each also logs a `run` line with its phase and turns.
 
-### Rejected
-
-- **One long headless session for the whole slice.** It is the thing being removed.
-- **The runner answering asks from the recommended option.** The three decisions that are a
-  person's (§15, *When to stop and ask*) are exactly the ones that end in an ask.
-- **Setting a permission mode by default.** What an unattended agent may run is not spry's call.
-- **Running the merge with a flag.** A yes given before the review is read is not a yes.
-- **Parsing the reply for the next step.** The slice file and the commits already say it.
-- **Other agent tools.** Each has its own headless form and result; one is built, with the
-  command and arguments in the config for the next.
+Rejected alternatives: `docs/decisions/v2.md` (§26).
 
 
 ## 27. Stages — where an in-progress slice is, and who holds it
@@ -1821,8 +1806,7 @@ planned slice that waits for a builder, is the one state nobody can see.
   does every stage. Whose stage it is comes from git's `user.name` or the start of `user.email`;
   when neither names a member, `take` refuses and the skill asks who, then passes `--owner <name>`
   as `claim` and `publish` take it (from issue #76: a member named by first name, a full
-  name in git, and `slice-build` stopped at its first step). Rejected: git aliases per member in
-  `team.members` — a new field for what one flag already says.
+  name in git, and `slice-build` stopped at its first step).
 - **Taking over a stage someone else holds is the person's call.** `take` refuses when the stage
   already has a holder who is not you: the build's is its `owner`, and the close's is a `closed_by`
   already written. Closing a build someone else finished is the handover, not a takeover. The skill then stops and asks ("SL-4 is being built by Ravi —
@@ -1846,16 +1830,8 @@ planned slice that waits for a builder, is the one state nobody can see.
   does today. `check` accepts `planned_by` and `closed_by` only on slices, and only as `team.members`
   names when the project has a team.
 
-### Rejected
+Rejected alternatives: `docs/decisions/v2.md` (§27).
 
-- **A typed `stage:` field.** The rule is that status is worked out and never typed (§1). Every stage
-  is already in the slice file.
-- **Counting step commits on CI.** That needs `fetch-depth: 0` on every branch in every index run,
-  and the page would differ between clones.
-- **Keeping `owner` as whoever opened the slice.** That is the problem: the planner is not the
-  builder, and `owner` means the builder.
-- **One `owner` that moves at each stage.** `work-report` would credit the slice to whoever touched
-  it last, and nobody would know who planned or built it.
 
 ## 28. Tidy — code and tests kept clean, a small piece at a time
 
@@ -1883,8 +1859,8 @@ projects, sampled on 2026-12-03:
   backlog of *Deferred* and *Settled* rows. connect ran four passes of 25–48 files each, the last
   +1,851 / −2,329, each one pull request mixing documents, code and tests and ending in the full
   suite. It was not carried over to spry (§21), and no pass has run since.
-- **A test merge that test-review proposed would have taken 21 hours of falsify** (connect's
-  SL-748, one 5,779-line integration file). The code was small. The proof was the cost.
+- **A test merge that test-review proposed would have taken 21 hours of falsify** (one 5,779-line
+  integration file). The code was small. The proof was the cost.
 
 The rules below keep each cleanup small enough to finish in one session, provable without a
 person reading every line, and cheap enough to run often.
@@ -1919,22 +1895,18 @@ person reading every line, and cheap enough to run often.
 - **Each chosen finding is a task with `tidy:` in its front-matter**, saying which side moves:
   `code`, `tests` or `split`. That is how `status`, `serve` and the next run find them.
 - **Under the item whose code it changes; cross-cutting ones under the milestone in progress.**
-  A task never counts toward its parent (§5), so neither holds a milestone open. Rejected: a
-  standing *Upkeep* epic, which would never be done, so the milestone above it never would.
+  A task never counts toward its parent (§5), so neither holds a milestone open.
 - **Sized by what it costs to prove, not by lines.** Before a `code` task is written, `falsify
   estimate` (§16) gives the time its falsify run will take. A task over `tidy.falsify_cap` (default
   30 minutes) is split — one helper, one package — until each part fits. A part that cannot fit is
-  reported, not written: "split `routes.test.tsx` first". A `tests` task needs no estimate since
-  CH-209: `tidy-merge` proves it in two coverage runs of the changed tests.
+  reported, not written: "split `routes.test.tsx` first". A `tests` task needs no estimate:
+  `tidy-merge` proves it in two coverage runs of the changed tests.
 - **When one file's runs are most of the cost, the file is split first**. Each control
-  reruns every test file it expects, so in a big file smaller pieces each pay the same reruns:
-  pulse's T-314 was 37 merge groups in a 7,064-line file run in 2m12s, 42 controls and about
-  1h28m, and one group alone was 33 minutes (merges have needed no falsify since CH-209).
+  reruns every test file it expects, so in a big file smaller pieces each pay the same reruns.
   `falsify estimate` says so when it is over the cap — how much of the time is that file's runs,
   and "split it first". The split is its own `tidy: split` task; the change waits on it and is
   estimated again. Over the
-  cap is never written on a person's approval: the agent that wrote T-314 read "smaller groups,
-  or a split" as two equal choices, ruled out the groups, and asked to go over instead.
+  cap is never written on a person's approval.
 - **A mechanical change can be wide:** merging 53 copies of `isRecord` into one is one task done
   by a script, cheap to review and cheap to prove (its guards only moved, so falsify drafts
   nothing).
@@ -1961,7 +1933,7 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
     paired lines.
   Anything else — an assertion changed, a test added — is refused: that is a behaviour change or a
   test tidy, and goes in a slice of its own.
-- **A test merge is proved by equivalence, not falsify** (CH-209). `tidy-merge SL-<n>` runs the
+- **A test merge is proved by equivalence, not falsify**. `tidy-merge SL-<n>` runs the
   old changed and removed tests where the branch began, and the new changed and added ones now,
   each by name with falsify's coverage commands. On a test-only branch the source is the same on
   both sides, so each line, branch (lcov `BRDA`) and function (`FNDA`) has one id in both runs:
@@ -1974,9 +1946,7 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
   (against `origin/<main>`, as `tidy-merge` reads by default) passes it when nothing was lost, every
   item is ticked and both match. One new assertion stands for one old one, and an assertion is its
   whole statement, to its closing bracket. Why: falsify asks whether each guard has some
-  test that notices it, not whether the new tests keep what the old ones did — and on pulse-v2's
-  SL-1312 (18 tests into 8) it drafted 436 controls and held the lock about 20 hours. Rejected: a
-  `tidy.coverage` key of its own — falsify's commands already run named tests with coverage.
+  test that notices it, not whether the new tests keep what the old ones did.
 - **Deleted tests are proved like a test merge.** A file whose tests were only deleted runs whole
   on the new side: its other tests must run what the deleted ones ran. `tidy-merge SL-<n> --also
   <files>` adds files that test that code now, run on both sides; anything only a deleted test ran
@@ -1999,16 +1969,15 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
   a domain test. A higher layer adds one wiring test a seam, not each rule again. Pulse's 884
   criteria tested in more than one layer built up because nothing said otherwise. Not in
   `testing.md`, which the slice skills do not read.
-- **Tests shaped at the plan** (CH-200). The five kinds `test-review` merges — subsumed, one table,
+- **Tests shaped at the plan**. The five kinds `test-review` merges — subsumed, one table,
   one start, several criteria, proved below — are slicing.md's *Test kinds*, which `brief --as
   slice-plan` includes. The design review refuses them from each step's test bullets, before the
   test exists, and searches the code for each name the plan would define (a re-implemented helper is
   a Should there, not at close). `test-review` reads them from there: moved, not copied.
-- **A run-time ceiling a test file** (CH-203): `tests.file_seconds`, off by default. `/spry:test-all`
-  names each test file that took longer in the last JUnit report (CH-222; until then `merge-check`
-  warned on the files a branch touched). `tests --hold` lists the files already over in
+- **A run-time ceiling a test file**: `tests.file_seconds`, off by default. `/spry:test-all`
+  names each test file that took longer in the last JUnit report, never a branch's gate. `tests --hold` lists the files already over in
   `spry/baseline.json` (`slow_tests`), each named only once it runs a fifth longer.
-- **A test imports narrowly** (CH-221). The review at close flags a new or changed test that imports
+- **A test imports narrowly**. The review at close flags a new or changed test that imports
   a package's root for what one module of it exports, where that module can be imported by itself — a Should
   naming the narrower path. App code's imports are the project's design, held by its lint rule.
 - **Readable on its own (DAMP, from *Software Engineering at Google*).** Sharing setup is a good
@@ -2022,7 +1991,7 @@ and a test tidy keeps the code. `check --base` enforces it on a branch whose sli
 
 - **One line, at the top of the backlog**, in `serve` (and its home page) and in `/spry:status`:
   `Upkeep: 18 slices merged since the last tidy · 4 tidy tasks open · whole suite last run 12 days ago, 14m 20s, +22% in 30 days`
-  — when it last ran since 0.124.0 (CH-180): nothing else runs the whole suite locally.
+  — when it last ran: nothing else runs the whole suite locally.
   It is read from `tidy.md`'s last run, the plan and the step log. No quota: the person decides
   when; the line keeps a backlog from being forgotten, as connect's was for two months. Shown,
   never written into `BACKLOG.md`: the step log is per checkout, so the committed page would
@@ -2051,20 +2020,9 @@ must read come last, and are short.
 - **Copy #2 is cheaper to stop than copy #53 is to merge.** The review at close reports code that
   re-implements a helper the repository has, with both paths, as a Should.
 - **What the agent reads is short.** The project's conventions say where shared code lives — one
-  line per package, asked by `init` and `adopt` since 0.130.0 (CH-201), not at the first tidy — and
+  line per package, asked by `init` and `adopt`, not at the first tidy — and
   `tidy.md` says what is settled. The rest is named, not copied: *Tidy
   First?*, Fowler's catalogue, *Software Engineering at Google*'s testing chapters, Google's code
   review guide. A rule that matters becomes a lint rule, not a line that says "follow the guide".
 
-### Rejected
-
-- **A scheduled agent that tidies and merges on its own.** Manual for now: each run ends in tasks
-  a person chose, built through the usual slice loop.
-- **A quota of tidy slices per feature slice.** The reminder shows the backlog; the person picks
-  the time.
-- **One pull request per pass, as writ's `/cleanup` did.** Documents, code and tests in one
-  diff, proved by the full suite at the end: four passes in connect, and none after the first
-  month.
-- **Documents in tidy.** `/spry:compact` covers them (§11).
-- **Line coverage as the proof.** The reason stands: coverage stays the same when an
-  assertion is dropped. Coverage chooses which guards falsify tries (§16); falsify proves.
+Rejected alternatives: `docs/decisions/v2.md` (§28).

@@ -258,6 +258,20 @@ class Kit(unittest.TestCase):
                                  f"{name} has {lines} lines, over its budget of {self.PROCESS_BUDGETS[name]} — cut or merge a rule "
                                  "before adding one")
 
+    # DESIGN.md's budget: lowered as content leaves, raised only with the reason in the commit (AGENTS.md).
+    DESIGN_BUDGET = 2050
+
+    def test_design_keeps_to_its_budget_and_cites_no_change_or_version(self):
+        """DESIGN.md says what spry is; the changelog says when each part came (course check, 2026-12-17)."""
+        with open(os.path.join(REPO, "DESIGN.md"), encoding="utf-8") as handle:
+            text = handle.read()
+        lines = len(text.split("\n")) - 1
+        self.assertLessEqual(lines, self.DESIGN_BUDGET, f"DESIGN.md has {lines} lines, over its budget of "
+                             f"{self.DESIGN_BUDGET} — cut before adding")
+        cited = [(n, line.strip()[:80]) for n, line in enumerate(text.split("\n"), 1)
+                 if re.search(r"CH-\d|(?<![\d.])0\.\d{2,3}\.\d+(?![\d.])", line)]
+        self.assertEqual(cited, [], "DESIGN.md cites a CH entry or a version: the changelog holds those")
+
     def test_the_reviewer_agent_cannot_edit(self):
         """CH-85: the plugin's reviewer is read-only by its tools, and every command it names exists."""
         path = os.path.join(REPO, "plugins", "spry", "agents", "reviewer.md")
