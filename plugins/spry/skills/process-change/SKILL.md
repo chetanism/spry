@@ -8,5 +8,7 @@ argument-hint: "[the change, in a sentence]"
 
 - **Procedure:** `spry/process/changing.md`. Read `chat.md` beside it.
 - **The change:** `$ARGUMENTS`, or ask for it in one sentence with the problem it answers.
+- **A process file or template spry ships:** never edited in place — an overlay on its section
+  (`changing.md` step 5), which `/spry:update` keeps.
 - **A tool change:** offer `/spry:contribute`; until it ships, an edit to `spry/tool/spry.py` is saved
   with `spry.py patch save` (`changing.md` step 3).

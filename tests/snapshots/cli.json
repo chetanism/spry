@@ -1406,6 +1406,83 @@
      ],
      "help": "put plan items first in the backlog, in the order named; the rest keep theirs"
     },
+    "overlay": {
+     "args": [
+      {
+       "choices": [
+        "list",
+        "new",
+        "apply",
+        "rebase",
+        "capture"
+       ],
+       "const": "None",
+       "default": "'list'",
+       "dest": "action",
+       "flags": [],
+       "help": "list: each overlay and what needs a person · new <file> <section>: start one · apply: build the files from their overlays · rebase <file> <section>: the plugin's section was reread · capture [<file>…]: turn edits made in place into overlays",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "names",
+       "flags": [],
+       "help": "new, rebase: the file (slicing, templates/slice) and its section; capture: files (none: every one edited in place)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "*",
+       "required": true
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "after",
+       "flags": [
+        "--after"
+       ],
+       "help": "new: add after the section instead of replacing it",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "''",
+       "dest": "section",
+       "flags": [
+        "--section"
+       ],
+       "help": "capture: only overlays inside this section",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "dry_run",
+       "flags": [
+        "--dry-run"
+       ],
+       "help": "capture: say what it would write, and write nothing",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "the project's changes to spry's process files, kept by section across updates"
+    },
     "pace": {
      "args": [
       {
@@ -2458,6 +2535,20 @@
         "--diff"
        ],
        "help": "change nothing; list what differs from the plugin",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "update",
+       "flags": [
+        "--update"
+       ],
+       "help": "take the plugin's process files: untouched ones whole, ones with overlays built again, ones edited in place kept (the tool comes with `patch apply`)",
        "kind": "_StoreTrueAction",
        "metavar": null,
        "nargs": 0,

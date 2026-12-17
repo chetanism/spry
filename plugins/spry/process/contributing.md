@@ -12,7 +12,8 @@ Run by `/spry:contribute`. Read this file from the plugin. Replies: `chat.md`.
 The person may name one (`$ARGUMENTS`). Otherwise look at:
 
 - `spry/knowledge/process-changes.md` — rows of kind `local`;
-- `python3 <plugin>/tool/spry.py vendor --diff --root .` — files changed or added in the project;
+- `spry/process/local/` — overlays, each the project's change to one section of a process file;
+  `python3 <plugin>/tool/spry.py vendor --diff --root .` — files the project added or edited in place;
 - `spry/tool/patches/` — a patch whose `Upstream:` is `not yet`: its diff is the change, and
   `Modules:` names the source file in spry (`src/spry/<module>`);
 - the project's own skills and commands (e.g. `.claude/skills/`), and `AGENTS.md` rules about *how
@@ -21,13 +22,12 @@ The person may name one (`$ARGUMENTS`). Otherwise look at:
 
 ## 2. Judge each honestly
 
-- **Would another project use it, unchanged in shape?** Product rules, domain words and this team's
-  habits are not contributions.
+- **Would another project use it, unchanged in shape?** Product rules, domain words and team habits are not.
 - **Is it already in spry?** Check `<plugin>/CHANGELOG.md`, `<plugin>/changelog/0.x.md` and the plugin's files.
 - **Evidence:** how long it has been used here, and what it caught or saved — a slice, a bug, a
   number. No evidence → say so in the issue; it is still worth offering, but labelled untried.
-- Offer the candidates as numbered asks: `a` contribute · `b` skip (why) — one `(recommended)`.
-  Recommend skipping what is specific to this project.
+- Offer them as numbered asks: `a` contribute · `b` skip (why) — one `(recommended)`: skip what is
+  specific to this project.
 
 ## 3. Strip everything private
 
