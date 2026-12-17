@@ -1224,7 +1224,7 @@ def ts_isolate_off(project, path: str) -> str:
         text = read(path)
     except OSError:
         return ""
-    rel = os.path.relpath(path, project.root)
+    rel = os.path.relpath(path, project.root).replace(os.sep, "/")
     if TS_ISOLATE_OFF.search(text):
         return rel
     for imported in TS_IMPORT.findall(text):
@@ -1237,7 +1237,7 @@ def ts_isolate_off(project, path: str) -> str:
                     names = []
                 used = [n for n in names if len(re.findall(rf"\b{re.escape(n)}\b", text)) > 1]   # imported and used
                 if used:
-                    return f"{rel} (`{used[0]}`, from {os.path.relpath(candidate, project.root)})"
+                    return f"{rel} (`{used[0]}`, from {os.path.relpath(candidate, project.root).replace(os.sep, '/')})"
                 break
     return ""
 
