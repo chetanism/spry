@@ -145,6 +145,8 @@ def check(project: Project):
     edited = unsaved_edit(project)
     if edited:
         project.problem(tool_path(project), 1, edited)
+    for rel, level, message in overlay_status(project.root):
+        project.problem(os.path.join(project.spry, "process", rel), 0, message, level)
     for _key, message, level in config_problems(project.config):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1, message, level)
     if "issue" in (project.config.get("slices") or {}):

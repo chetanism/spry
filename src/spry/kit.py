@@ -84,7 +84,9 @@ def searchable_files(project: Project) -> list:
     out = markdown_files(project) + history_files(project)
     process = os.path.join(project.spry, "process")
     if os.path.isdir(native(process)):
-        for dirpath, _dirs, filenames in walk_dir(process):
+        for dirpath, dirs, filenames in walk_dir(process):
+            if os.path.normpath(dirpath) == os.path.normpath(process):
+                dirs[:] = [d for d in dirs if d not in (OVERLAY_LOCAL, OVERLAY_STOCK)]   # the built file holds them
             out += [os.path.join(dirpath, f) for f in filenames if f.endswith(".md")]
     return sorted(set(out))
 
@@ -348,15 +350,20 @@ def vendor(root: str, force: bool = False) -> list:
     if not os.path.isdir(native(source)) or os.path.abspath(os.path.dirname(here)) == target:
         raise SystemExit("run `vendor` with the plugin's spry.py, not a project's copy")
     process_target = os.path.join(target, "process")
+    if os.path.isdir(native(os.path.join(process_target, OVERLAY_LOCAL))):
+        raise SystemExit("spry/process/local/ holds this project's overlays — take a new release with "
+                         "`vendor --update`, which keeps them")
     if os.path.exists(native(process_target)) and not force:
         raise SystemExit("spry/process/ already exists — it may hold local process changes; "
                          "use /spry:update to merge, or --force to overwrite")
     if os.path.exists(native(process_target)):
         shutil.rmtree(process_target)
     shutil.copytree(source, process_target, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
+    overlay_save_manifest(root, {rel: overlay_text_hash(read(os.path.join(process_target, rel)))
+                                 for rel in overlay_rel_files(process_target)})
     os.makedirs(native(os.path.join(target, "tool")), exist_ok=True)
     shutil.copy2(os.path.abspath(__file__), os.path.join(target, "tool", "spry.py"))
-    return ["spry/process/", "spry/tool/spry.py"]
+    return ["spry/process/", "spry/process/" + OVERLAY_MANIFEST, "spry/tool/spry.py"]
 
 
 def vendor_tool_said(plugin: str, target: str) -> str:
@@ -384,19 +391,20 @@ def vendor_diff(root: str) -> list:
         raise SystemExit("run `vendor --diff` with the plugin's spry.py, not a project's copy")
 
     def files(base):
-        out = set()
-        for dirpath, dirnames, filenames in walk_dir(os.path.join(base, "process")):
-            dirnames[:] = [d for d in dirnames if d != "__pycache__" and not d.startswith(".")]
-            out |= {os.path.relpath(os.path.join(dirpath, f), base).replace(os.sep, "/")
-                    for f in filenames if not f.startswith(".")}
+        out = {"process/" + rel for rel in overlay_rel_files(os.path.join(base, "process"),
+                                                              skip=(OVERLAY_LOCAL, OVERLAY_STOCK))}
         if os.path.isfile(native(os.path.join(base, "tool", "spry.py"))):
             out.add("tool/spry.py")
         return out
 
+    def mine(f):   # a file with overlays is compared by its stock copy: the overlays are the project's own
+        stock = os.path.join(target, "process", OVERLAY_STOCK, f[len("process/"):])
+        return stock if f.startswith("process/") and os.path.isfile(native(stock)) else os.path.join(target, f)
+
     ours, theirs = files(plugin), files(target)
     lines = [f"changed: {f}" + (vendor_tool_said(plugin, target) if f == "tool/spry.py" else "")
              for f in sorted(ours & theirs)
-             if not filecmp.cmp(os.path.join(plugin, f), os.path.join(target, f), shallow=False)]
+             if not filecmp.cmp(os.path.join(plugin, f), mine(f), shallow=False)]
     lines += [f"new in spry: {f}" for f in sorted(ours - theirs)]
     lines += [f"only in project: {f}" for f in sorted(theirs - ours)]
     return lines
@@ -435,6 +443,9 @@ def args_vendor(p):
     p.add_argument("--force", action="store_true", help="overwrite an existing spry/process/")
     p.add_argument("--root", dest="vendor_root", help="the project to copy into (default: current folder)")
     p.add_argument("--diff", action="store_true", help="change nothing; list what differs from the plugin")
+    p.add_argument("--update", action="store_true",
+                   help="take the plugin's process files: untouched ones whole, ones with overlays built again, "
+                        "ones edited in place kept (the tool comes with `patch apply`)")
 
 
 def cmd_vendor(project, args) -> int:
@@ -442,6 +453,10 @@ def cmd_vendor(project, args) -> int:
         lines = vendor_diff(args.vendor_root or args.root or os.getcwd())
         print("\n".join(lines) or "same as the plugin")
         return 0
+    if args.update:
+        code, lines = overlay_take(args.vendor_root or args.root or os.getcwd())
+        print("\n".join(lines))
+        return code
     for path in vendor(args.vendor_root or args.root or os.getcwd(), args.force):
         print("wrote: " + path)
     return 0

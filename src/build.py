@@ -23,7 +23,7 @@ SOURCE = os.path.join(HERE, "spry")
 TOOL = os.path.join(os.path.dirname(HERE), "plugins", "spry", "tool", "spry.py")
 STACKS = ["ts", "py", "go", "rust", "ruby"]
 MODULES = (["head", "config", "text", "stack"] + [f"stacks/{s}/stack" for s in STACKS] +
-           ["joined", "model", "check", "plan", "issues", "falsify", "warm", "kit", "patch", "tidy", "serve", "merge",
+           ["joined", "model", "check", "plan", "issues", "falsify", "warm", "kit", "patch", "overlay", "tidy", "serve", "merge",
             "slice", "gate", "pace", "memory", "worktree", "hooks", "main"])
 MARKER = "# module: {}.py\n"
 
