@@ -746,7 +746,8 @@ Expected on new slices — estimates, to be replaced by the pace columns:
     deleted column, a changed public contract — to `light.never` patterns the tool tests on the
     diff.
 - **Catch-up's light lane merges without asking. v2 does not.** So the projects keep the approval
-  part of `catch-up.md` as a local change, or drop it; spry does not take it.
+  part of `catch-up.md` as a local change, or drop it; spry does not take it. **Reversed 2026-12-16,
+  as an option:** `merge.ask: "full"`, narrowed (0.137.0, CH-217; *Sized slices, part two* below).
 
 ### One command conducts
 
@@ -2037,7 +2038,8 @@ it made was checked again before being taken.
 - **The size cap:** bugs per line fall with size in connect and rise in pulse-v2; with 32 bugs, size
   is not shown to cause them. It is a measured default, not a hard cap.
 - **Lanes:** not a new concept. They already exist as `rigor: 0` and `light.never`, and catch-up's
-  light lane merges without asking, which v2 keeps out.
+  light lane merges without asking, which v2 keeps out (reversed as an option by 0.137.0's
+  `merge.ask: "full"`, narrowed).
 - **The batch merge was dropped:** the person's wait at the merge is 4.6–7.6% of slice time.
 - **Skill merges** that reversed settled decisions (plan and build, pace and retro, update and
   contribute, tone) were withdrawn. `order:` is marked as the reversal it is.
@@ -2188,6 +2190,42 @@ row of the release table: a proposal shipped between 6 and 6f.
 - **Next:** 0.137.0, C (`merge.ask: "full"`, which reverses §3's "catch-up's light lane merges
   without asking, which v2 keeps out" as an option) and D (the daily list); then each pilot deletes
   its `catch-up.md`.
+
+### Sized slices, part two (0.137.0): `merge.ask` and the daily list, as built
+
+Merged on 2026-12-17, #155. Entries C and D of `proposals/sized-slices.md`; with part one (0.136.0)
+the proposal is shipped, and connect and pulse-v2 can delete `catch-up.md` (§7 of the proposal).
+
+| Entry | What |
+|---|---|
+| CH-217 | offered: `merge.ask` — `always` (the default) or `full`. Under `full` a slice is covered when `light()` fits, it deletes or renames no file, its close review found no Blocker and nothing turned down or left standing, every `- Recommended a · choices taken: all easy to undo` (or `none`, with none listed) line says `a`, `merge-ready` has no `!`, the approval is there on a team, this tree is at the PR's head and clean, the main branch gained no code since the fork, and no earlier unasked merge's `!` is unread. `merge-ready` prints `✓ covered by merge.ask full — no ask`; `merge-finish --unasked` fetches, checks again, refuses what lost its cover, and adds `Merged-by: merge.ask full`. Anything it prints after the merge is recorded before step 8 runs; it stops the next unasked merge and shows in every ask until read. `spry run` never merges |
+| CH-218 | offered: `status --daily` — since the person's mark, merges asked or not, choices taken alone (a veto is a bug titled `Veto: …`), unread `!` lines first, PRs waiting with their `!` lines. Stores no yes. Reading marks nothing: `--seen`, on the person's word, moves the mark. The session-start hook offers one line a day, never under `SPRY_RUN` |
+
+- **Changed from the proposal:**
+  - **`slicing.md`'s budget is 403, not 402:** the close review's `Recommended` line and the rule
+    that takes *a* unasked needed two lines, the ask's exception one; no line could be folded.
+  - **Reading the list marks nothing; `--seen` does.** The proposal moved the mark when the list
+    printed; the review showed an agent told to run it would clear the guard the person owns.
+  - **Coverage is read on the PR's head as GitHub has it,** and the close summary carries the
+    reviewer's recommendation as a line the tool reads — the proposal left where it lives open.
+  - **Pace does not yet count `Merged-by`:** the daily list and `git log --grep` do; §8's count
+    of unasked merges and their bugs comes with the measures' read.
+- **Checked:** the suite (726 tests; one falsify lock-timing test fails locally under load), CI on
+  Linux and Windows; a merge in the mark's own second, caught by CI on Linux, fixed.
+- **Review at close:** 2 Blockers, 4 Shoulds, 5 Nits, all fixed with tests. The Blockers, both
+  reproduced: coverage read this tree while GitHub merged the PR's head, so a push from elsewhere
+  merged unasked; a failure after an unasked merge was never recorded, so the next went ahead.
+- **For the pilots,** in one `chore(process)` change each when they take 0.137.0:
+  - set `"merge": {"ask": "full"}` to keep a light lane; it is narrower than catch-up's — slices
+    up to `slices.light.max_lines`, not "who approves, not how big";
+  - give risky work `rigor: 1` at *Split* (security, sessions, money, a `Must not`, a live
+    third-party run), one line in their `slicing.md` *Light*;
+  - delete `catch-up.md`, its pointers, the slice template's `### Lane`, and pulse-v2's interim lines
+    from b31216221; keep locally what §7 of the proposal lists (full-suite schedule, spot-checks,
+    session split, connect's Meta sittings and `code=true` rule, pulse-v2's §9).
+- **Measures** (a month after both take it, the proposal's §8): unasked merges and the bugs filed
+  against them beside asked light slices; vetoes (bugs titled `Veto:`).
+- **Next:** release 6f, once connect has about 15 slices on 0.133.0 and `pace --compare` is read.
 
 ## 8. Open
 
