@@ -88,6 +88,19 @@ WARM_IMPORT_STRIP = tuple(tuple(m.warm["strip"]) for m in STACK_MODULES if m.war
 STACK_ROWS["WARM_IMPORT_EXTENSIONS"], STACK_ROWS["WARM_NO_BREAKER"] = list(WARM_IMPORT_EXTENSIONS), list(WARM_NO_BREAKER)
 
 # Example commands a message gives, by kind: `related`, `list`.
-STACK_HINTS = {kind: [h for m in STACK_MODULES for h in m.hints.get(kind, ())] for kind in ("related", "list")}
+STACK_HINTS = {kind: [h for m in STACK_MODULES for h in m.hints.get(kind, ())] for kind in ("related", "list", "imports")}
 # The warm driver `{driver}` names: the one any module marks `default`.
 STACK_DRIVER = next((m.files[d["file"]] for m in STACK_MODULES for d in m.drivers.values() if d.get("default")), "")
+
+
+def load_split(output: str) -> dict:
+    """{package, or "" for a run no task runner prefixed: [load seconds, testing seconds]} — what a test
+    run spent loading code against what it spent testing (CH-219), from each stack's reading of its
+    runners' summaries; empty when no stack reads one. A cache replay of an old run counts for nothing."""
+    out: dict = {}
+    text = ANSI.sub("", output)
+    for m in STACK_MODULES:
+        for package, (load, tests) in (m.load_split(text) if m.load_split else {}).items():
+            cell = out.setdefault(package, [0.0, 0.0])
+            cell[0], cell[1] = round(cell[0] + load, 1), round(cell[1] + tests, 1)
+    return out

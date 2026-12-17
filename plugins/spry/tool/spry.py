@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.137.0"
+VERSION = "0.138.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -205,6 +205,8 @@ CONFIG = [
     ("tests.all", "text", "", "every test, in parallel where the runner allows"),
     ("tests.junit", "text", "", "where the runner writes JUnit XML"),
     ("tests.file_seconds", "number", 0, "the run-time ceiling a test file; merge-check warns on a touched one over it; 0 is off"),
+    ("tests.load_ratio", "number", 2, "a package's loading against its testing, past which merge-check warns (CH-219); 0 is off"),
+    ("tests.load_seconds", "number", 20, "the loading, in seconds of a run, under which a package is never warned on"),
     ("tests.list", "text", "", "lists the tests in {files}, one per line"),
     ("tests.parts", "list", [], "parts of the suite that run differently: {name, run, stack}"),
     ("ci", "object", None, "what CI runs"),
@@ -682,7 +684,7 @@ STACK_FIELDS = {
     "suppressions": (), "reasoned": (), "floor_files": (), "public_lines": (), "dependencies": None,
     "files": {}, "drivers": {}, "warm": {}, "hints": {}, "summaries": (), "incomplete": (), "no_tests": (),
     "borrow": None, "parallel_blocker": None, "package_dirs": None, "task_runs": None, "retry_blocker": None,
-    "summary_short": None,
+    "summary_short": None, "load_split": None, "runner_warning": None,
 }
 STACK_PACE = ("runners", "package_heads", "strip_heads", "test_heads", "package_test", "fast_tools", "package_fast")
 
@@ -768,7 +770,9 @@ async function start(msg) {
   }
   coverDir = covers ? msg.cover_dir : null;
   const options = {
-    ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true,
+    // isolated whatever a project sets (CH-220): a root option overrides every project's own `isolate`, so a
+    // package on `isolate: false` stays warm, and no control sees the last file's modules
+    ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true, isolate: true,
     coverage: covers
       ? { enabled: true, provider: 'v8', reporter: ['lcov'], reportsDirectory: coverDir, reportOnFailure: true,
           allowExternal: true, clean: true, thresholds: {}, include: include.map((f) => path.relative(cwd, f)) }
@@ -782,6 +786,7 @@ async function start(msg) {
   for (const p of projects()) {
     const c = p.config || {};
     const where = p.name ? ` in project ${p.name}` : '';
+    // still false after the override above: the vm pools always are
     if (c.isolate === false) return { refused: `isolate: false${where} — a test file would see the last one's modules` };
     if (c.browser && c.browser.enabled) return { refused: `browser mode${where}` };
     if (c.pool && !POOLS.includes(c.pool)) return { refused: `the ${c.pool} pool${where}` };
@@ -1171,6 +1176,93 @@ def ts_read_imports(project, path: str, budget: set) -> str:
     return ""
 
 
+# vitest's summary: `Duration 87.32s (transform 9.1s, setup 0ms, import 430.2s, tests 4.5s, environment 1ms)` in
+# vitest 4, the phases summed across workers; `Duration 165.54s (tests 65%, transform 21%, import 14%)` in 5,
+# each a share of their sum. turbo puts `@pulse/cli:test:` in front, and replays a cached task's old log.
+TS_DURATION = re.compile(r"^\s*(?:([\w@./-]+):([\w:-]+?):\s+)?Duration\s+(\d+(?:\.\d+)?)(ms|s)\s+\(([^)]*)\)")
+TS_PHASE = re.compile(r"\b(\w+) (\d+(?:\.\d+)?)(ms|s|%)")
+TS_REPLAY = re.compile(r"^\s*([\w@./-]+:[\w:-]+?): cache hit, replaying logs\b")
+
+
+def ts_load_split(text: str) -> dict:
+    """{package: (load seconds, testing seconds)} from each vitest summary: the run's wall time split by
+    each phase's share of the phases' sum, so vitest 4 and 5 read alike. Loading is `import` — in 5,
+    `import` and `transform`, which 4 counts inside `import` and times again on its own; setup and
+    the environment are neither, so the share errs low. A summary turbo replayed from its cache is
+    skipped: it is an old run's."""
+    replayed, out = set(), {}
+    for line in text.split("\n"):
+        m = TS_REPLAY.match(line)
+        if m:
+            replayed.add(m.group(1))
+            continue
+        m = TS_DURATION.match(line)
+        if not m or (m.group(1) and f"{m.group(1)}:{m.group(2)}" in replayed):
+            continue
+        wall = float(m.group(3)) / (1000 if m.group(4) == "ms" else 1)
+        phases = {name: float(n) / (1000 if unit == "ms" else 1) for name, n, unit in TS_PHASE.findall(m.group(5))}
+        shares = "%" in m.group(5)
+        total = sum(v for k, v in phases.items() if shares or k != "transform")
+        if not total or "tests" not in phases:
+            continue
+        load = phases.get("import", 0) + (phases.get("transform", 0) if shares else 0)
+        was = out.get(m.group(1) or "", (0.0, 0.0))
+        out[m.group(1) or ""] = (was[0] + wall * load / total, was[1] + wall * phases["tests"] / total)
+    return out
+
+
+TS_ISOLATE_OFF = re.compile(r"\bisolate\s*:\s*false\b")
+TS_ISOLATE_NAMED = re.compile(r"\b(?:const|let|var)\s+(\w+)\s*=\s*\{[^{}]*\bisolate\s*:\s*false\b")
+
+
+def ts_isolate_off(project, path: str) -> str:
+    """Where a vitest config sets `isolate: false`: in its own text, or through an object it uses from
+    a repository file it imports (`shareModules` in `vitest.shared.ts`, say) — one import deep."""
+    try:
+        text = read(path)
+    except OSError:
+        return ""
+    rel = os.path.relpath(path, project.root)
+    if TS_ISOLATE_OFF.search(text):
+        return rel
+    for imported in TS_IMPORT.findall(text):
+        base = os.path.normpath(os.path.join(os.path.dirname(path), imported))
+        for candidate in (base, base + ".ts", base + ".mts", base + ".js", base + ".mjs"):
+            if candidate.startswith(project.root + os.sep) and os.path.isfile(native(candidate)):
+                try:
+                    names = TS_ISOLATE_NAMED.findall(read(candidate))
+                except OSError:
+                    names = []
+                used = [n for n in names if len(re.findall(rf"\b{re.escape(n)}\b", text)) > 1]   # imported and used
+                if used:
+                    return f"{rel} (`{used[0]}`, from {os.path.relpath(candidate, project.root)})"
+                break
+    return ""
+
+
+def ts_runner_warning(project, runner: dict) -> str:
+    """A falsify runner that runs vitest in a package whose config sets `isolate: false`, with a command
+    lacking `--isolate`: a cold control over several files would share their modules, and could read
+    caught for state another file left missing, not for the change (CH-220)."""
+    keys = ("command", "named", "coverage", "coverage_named")
+    bare = [k for k in keys if isinstance(runner.get(k), str) and "vitest" in runner[k] and "--isolate" not in runner[k]]
+    if not bare:
+        return ""
+    named = sorted({c for k in bare for c in TS_CONFIG_FLAG.findall(runner[k])})
+    for here in sorted({os.path.join(project.root, d) for d in (ts_package_dirs(project) or {}).values()} | {project.root}):
+        try:
+            found = ([os.path.join(here, c) for c in named] if named else
+                     [os.path.join(here, f) for f in sorted(os.listdir(native(here))) if TS_CONFIG.match(f)])
+        except OSError:
+            continue
+        for path in found:
+            off = ts_isolate_off(project, path) if os.path.isfile(native(path)) else ""
+            if off:
+                return (f"{off} sets isolate: false, and its `{'`, `'.join(bare)}` lack `--isolate` — add it to each, "
+                        "so a cold control over several files never reads caught for state another left missing")
+    return ""
+
+
 def ts_folder_blocker(project, folder: str, script: str, where: str) -> str:
     """A package's script and the configs it runs with: its `-c` file, its vitest or jest config,
     and a `jest.bail` in its package.json."""
@@ -1328,7 +1420,8 @@ STACK_MODULES.append(StackModule(
     warm={"extensions": ("", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js"),
           "no_breaker": (".vue", ".svelte", ".mdx", ".astro"),   # a stray line in their outer text may still parse
           "strip": (r"\.[mc]?js$", 3)},                          # `./a.js` names `a.ts` in TS
-    hints={"related": ("npx vitest related --run {files}",), "list": ("vitest list {files}",)},
+    hints={"related": ("npx vitest related --run {files}",), "list": ("vitest list {files}",),
+           "imports": ("npx vitest run {file} --experimental.importDurations.print",)},
     # what a red run prints once per run, with the failed test files it counts: vitest, jest
     summaries=(r"\bTest Files\s+(\d+) failed", r"\bTest Suites:\s+(\d+) failed"),
     # what a run that ran no test file prints, though it may exit 0
@@ -1344,6 +1437,8 @@ STACK_MODULES.append(StackModule(
     task_runs=ts_task_runs,
     retry_blocker=ts_retry_blocker,
     summary_short=ts_summary_short,
+    load_split=ts_load_split,
+    runner_warning=ts_runner_warning,
 ))
 # module: stacks/py/stack.py
 PY_FILES = {
@@ -1590,9 +1685,22 @@ WARM_IMPORT_STRIP = tuple(tuple(m.warm["strip"]) for m in STACK_MODULES if m.war
 STACK_ROWS["WARM_IMPORT_EXTENSIONS"], STACK_ROWS["WARM_NO_BREAKER"] = list(WARM_IMPORT_EXTENSIONS), list(WARM_NO_BREAKER)
 
 # Example commands a message gives, by kind: `related`, `list`.
-STACK_HINTS = {kind: [h for m in STACK_MODULES for h in m.hints.get(kind, ())] for kind in ("related", "list")}
+STACK_HINTS = {kind: [h for m in STACK_MODULES for h in m.hints.get(kind, ())] for kind in ("related", "list", "imports")}
 # The warm driver `{driver}` names: the one any module marks `default`.
 STACK_DRIVER = next((m.files[d["file"]] for m in STACK_MODULES for d in m.drivers.values() if d.get("default")), "")
+
+
+def load_split(output: str) -> dict:
+    """{package, or "" for a run no task runner prefixed: [load seconds, testing seconds]} — what a test
+    run spent loading code against what it spent testing (CH-219), from each stack's reading of its
+    runners' summaries; empty when no stack reads one. A cache replay of an old run counts for nothing."""
+    out: dict = {}
+    text = ANSI.sub("", output)
+    for m in STACK_MODULES:
+        for package, (load, tests) in (m.load_split(text) if m.load_split else {}).items():
+            cell = out.setdefault(package, [0.0, 0.0])
+            cell[0], cell[1] = round(cell[0] + load, 1), round(cell[1] + tests, 1)
+    return out
 # module: model.py
 # ---------------------------------------------------------------- model
 
@@ -2424,6 +2532,11 @@ def check(project: Project):
                             + ("its `coverage_named`: its `coverage` command" if runner.get("coverage") else
                                "`falsify.coverage.named`: `falsify.coverage.command`") + " with `{names}`, as in its `named`",
                             "warning")
+    for n, runner in enumerate(falsify_conf.get("runners") or [], 1):   # CH-220: a stack's own word on a runner
+        why = next((w for m in STACK_MODULES if m.runner_warning and isinstance(runner, dict)
+                    and (w := m.runner_warning(project, runner))), "")
+        if why:
+            project.problem(os.path.join(project.spry, "spry.config.json"), 1, f"falsify runner {n}: {why}", "warning")
     conf = (project.config.get("team") or {}).get("approval")
     if conf is not None and (not isinstance(conf, dict) or conf.get("missing", "block") not in ("block", "warn")
                              or not isinstance(conf.get("exempt", []), list)):
@@ -7326,6 +7439,10 @@ def run_command(command: str, cwd: str, timeout: int, env: dict | None = None):
     return proc.returncode, output or ""
 
 
+COLD_LOAD = [0.0, 0.0]   # seconds loading, seconds testing, over this run's cold test runs (CH-219)
+COLD_LOAD_LOCK = threading.Lock()
+
+
 def run_tests(project: Project, runner: dict, cwd: str, files: list, timeout: int, root: str | None = None,
               env: dict | None = None, names=None):
     """('pass' | 'fail' | 'broken' | 'timeout', last lines of output). `root` is the tree the files
@@ -7333,6 +7450,11 @@ def run_tests(project: Project, runner: dict, cwd: str, files: list, timeout: in
     code, output = run_command(runner_command(project, runner, cwd, files, root, names), cwd, timeout, env)
     if code is None:
         return "timeout", ""
+    split = load_split(output)
+    if split:   # a cold run's loading against its testing, for falsify's pace row (CH-219)
+        with COLD_LOAD_LOCK:
+            for load, tests in split.values():
+                COLD_LOAD[0], COLD_LOAD[1] = COLD_LOAD[0] + load, COLD_LOAD[1] + tests
     tail = "\n".join(ANSI.sub("", output).strip().split("\n")[-5:])
     if code == 0:
         return "pass", tail
@@ -9794,6 +9916,7 @@ def cmd_falsify(project, args) -> int:
             return 1
         started, cpu = time.time(), children_cpu()
         WARM_MODES.clear()
+        COLD_LOAD[:] = [0.0, 0.0]
         WARM_OFF[0] = bool(args.no_warm)
         WARM_COMPARE[0] = [] if args.compare else None
         if args.compare and args.no_warm:
@@ -9832,7 +9955,9 @@ def cmd_falsify(project, args) -> int:
                      **({"cpu": round(spent - cpu, 1)} if cpu is not None and spent is not None else {}),
                      **({"mode": dict(sorted(WARM_MODES.items()))} if WARM_MODES else {}),
                      **({"trials": sorted(warm_trials(project))} if WARM_MODES and warm_trials(project) else {}),
-                     **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}), **counts)
+                     **({"whole": True} if plan_whole([e for e, _, _ in results]) else {}),
+                     **({"load": [round(COLD_LOAD[0], 1), round(COLD_LOAD[1], 1)]} if COLD_LOAD[0] or COLD_LOAD[1] else {}),
+                     **counts)
             claim_touch(project)
     except PlanError as e:
         print("plan refused: " + str(e), file=sys.stderr)
@@ -11349,6 +11474,69 @@ def file_ceiling(project: Project) -> float:
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
+def load_limits(project: Project) -> tuple:
+    """(`tests.load_ratio`, `tests.load_seconds`): 2 and 20 unless set; a ratio of 0 turns the warning off."""
+    conf = project.config.get("tests") if isinstance(project.config.get("tests"), dict) else {}
+    out = []
+    for key, default in (("load_ratio", 2), ("load_seconds", 20)):
+        value = conf.get(key, default)
+        out.append(value if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else default)
+    return tuple(out)
+
+
+def last_load(project: Project, branch: str | None = None) -> tuple:
+    """(what, {package: [load, tests]}) of the last gate, on `branch` when given, that recorded a load
+    split — or of the last `/spry:test-all` when `branch` is None and it is later. (None, {}) when none did."""
+    rows = [r for r in pace_steps(project) if isinstance(r.get("load"), dict) and r.get("load")
+            and (r.get("command") == "gate" and (branch is None or r.get("branch") == branch)
+                 or r.get("command") == "test-all" and branch is None)]
+    if not rows:
+        return None, {}
+    row = rows[-1]
+    return ("the last gate" if row["command"] == "gate" else "the last whole-suite run"), row["load"]
+
+
+def over_load(project: Project, split: dict) -> dict:
+    """{package: ratio} of the packages in `split` past both of `load_limits`."""
+    ratio, floor = load_limits(project)
+    if not ratio:
+        return {}
+    return {p: round(lt[0] / max(lt[1], 0.1), 1) for p, lt in split.items()
+            if isinstance(lt, list) and len(lt) == 2 and lt[0] > floor and lt[0] > ratio * lt[1]}
+
+
+def load_held(project: Project) -> dict:
+    """`spry/baseline.json`'s `load_share` — {package: its loading over its testing when held}."""
+    found = read_baseline(project).get("load_share")
+    return {k: v for k, v in found.items() if isinstance(v, (int, float))} if isinstance(found, dict) else {}
+
+
+def load_lines(project: Project) -> list:
+    """`merge-check`'s warnings for each package that, in this branch's last gate, spent more than
+    `tests.load_ratio` × its testing time on loading, and more than `tests.load_seconds`. A warning,
+    never red: run time moves with the machine. A package `tests --hold` listed warns only once its
+    ratio grows by a fifth (CH-219)."""
+    what, split = last_load(project, current_branch(project))
+    over = over_load(project, split)
+    if not over:
+        return []
+    ratio, _floor = load_limits(project)
+    held, out = load_held(project), []
+    hint = STACK_HINTS["imports"][0] if STACK_HINTS.get("imports") else ""
+    for package, now in sorted(over.items(), key=lambda kv: -split[kv[0]][0]):
+        load, tests = split[package]
+        name = f"`{package}`" if package else "the test run"
+        said = f"{name} spent {load:.0f}s loading and {tests:.0f}s testing in {what} ({now:g}×)"
+        was = held.get(package)
+        if was is not None and now <= was * SLOW_GROWTH:
+            out.append(("ok", f"tests: {said}, over `tests.load_ratio` ({ratio:g}×) — held at {was:g}× in spry/baseline.json"))
+            continue
+        out.append(("warn", f"tests: {said}" + (f", up from {was:g}× held" if was is not None else "")
+                    + f", over `tests.load_ratio` ({ratio:g}×) — its tests load more than they test: import narrower "
+                    + "paths than a package's root" + (f"; its heaviest imports: `{hint}`" if hint else "")))
+    return out
+
+
 def slow_tests_held(project: Project) -> dict:
     """`spry/baseline.json`'s `slow_tests` — {test file, as the report names it: seconds}: the files already over
     `tests.file_seconds` when it was set, each held at its time then."""
@@ -11360,19 +11548,32 @@ def hold_slow_tests(project: Project) -> str:
     """`tests --hold`: list in `spry/baseline.json` every test file the last JUnit report has over
     `tests.file_seconds`, at today's time, so `merge-check` warns only when one grows; a new file meets
     the ceiling itself. The list is written again whole: a file now under the ceiling leaves it."""
-    limit = file_ceiling(project)
-    if not limit:
-        raise SystemExit("set tests.file_seconds first — the run-time ceiling a test file")
-    over = {where: round(seconds, 1) for where, seconds in report_file_seconds(project).items() if seconds > limit}
-    data = read_baseline(project)
-    if over:
-        data["slow_tests"] = over
-    else:
-        data.pop("slow_tests", None)
+    limit, (ratio, _floor) = file_ceiling(project), load_limits(project)
+    if not limit and not ratio:
+        raise SystemExit("set tests.file_seconds or tests.load_ratio first — nothing to hold")
+    data, said = read_baseline(project), []
+    if limit:
+        over = {where: round(seconds, 1) for where, seconds in report_file_seconds(project).items() if seconds > limit}
+        if over:
+            data["slow_tests"] = over
+        else:
+            data.pop("slow_tests", None)
+        said.append(f"held {len(over)} test file{'s' if len(over) != 1 else ''} over {limit:g}s in spry/baseline.json — "
+                    "merge-check warns when one grows by a fifth, or a new one is over" if over else
+                    f"no test file is over {limit:g}s — nothing held")
+    if ratio:
+        what, split = last_load(project)
+        heavy = over_load(project, split)
+        if heavy:
+            data["load_share"] = heavy
+        else:
+            data.pop("load_share", None)
+        said.append(f"held {len(heavy)} package{'s' if len(heavy) != 1 else ''} over {ratio:g}× loading in {what} — "
+                    "merge-check warns when one grows by a fifth, or a new one is over" if heavy else
+                    f"no package is over {ratio:g}× loading in {what}" if what else
+                    "no gate or whole-suite run has recorded its loading yet — nothing held")
     write_baseline(project, data)
-    return (f"held {len(over)} test file{'s' if len(over) != 1 else ''} over {limit:g}s in spry/baseline.json — "
-            "merge-check warns when one grows by a fifth, or a new one is over" if over else
-            f"no test file is over {limit:g}s — nothing held")
+    return "\n".join(said)
 
 
 def slow_test_lines(project: Project, base: str) -> list:
@@ -11413,15 +11614,17 @@ def args_tests(p):
     p.add_argument("--slowest", action="store_true", help="the slowest tests and files")
     p.add_argument("--record", nargs="+", metavar="PART=SECONDS", help="/spry:test-all: the whole suite's time, "
                    "each part's (and total= when the parts overlap), into the step log for the upkeep line")
-    p.add_argument("--hold", action="store_true", help="list the test files over tests.file_seconds in "
-                   "spry/baseline.json at today's time, so merge-check warns only when one grows")
+    p.add_argument("--log", nargs="+", metavar="PART=FILE", help="with --record: each part's output, read for what "
+                   "it spent loading against testing")
+    p.add_argument("--hold", action="store_true", help="list the test files over tests.file_seconds and the packages "
+                   "over tests.load_ratio in spry/baseline.json as they are today, so merge-check warns only when one grows")
     p.add_argument("--junit", help="report file, folder or glob (default: tests.junit)")
     p.add_argument("--limit", type=int, default=10)
 
 
 def cmd_tests(project, args) -> int:
     if args.record:
-        print(test_all_record(project, args.record))
+        print(test_all_record(project, args.record, args.log or []))
         return 0
     if args.hold:
         print(hold_slow_tests(project))
@@ -12804,9 +13007,22 @@ def test_file_count(project: Project) -> int:
     return sum(1 for r in listed if r and any(g.match(r) for g in globs) and EXPECT_FILE_NAME.match(r.rsplit("/", 1)[-1]))
 
 
-def test_all_record(project: Project, parts: list) -> str:
-    """`tests --record part=seconds …`: a `test-all` row in the step log — the total, each part, and
-    the number of test files — for the upkeep line (§28). The step log is this checkout's."""
+def test_all_record(project: Project, parts: list, logs: list | None = None) -> str:
+    """`tests --record part=seconds … [--log part=file …]`: a `test-all` row in the step log — the total,
+    each part, the number of test files and, from each part's output, what it spent loading against
+    testing by package (CH-219) — for the upkeep line (§28). The step log is this checkout's."""
+    split: dict = {}
+    for given in logs or []:
+        name, _, path = given.partition("=")
+        if not name.strip() or not path.strip():
+            raise SystemExit(f"--log {given}: a part and its output file, such as unit=.spry/test-all/unit.log")
+        try:
+            text = read(path.strip() if os.path.isabs(path.strip()) else os.path.join(project.root, path.strip()))
+        except OSError:
+            raise SystemExit(f"--log {given}: no such file")
+        for package, (load, tests) in load_split(text).items():
+            cell = split.setdefault(package, [0.0, 0.0])
+            cell[0], cell[1] = round(cell[0] + load, 1), round(cell[1] + tests, 1)
     seconds = {}
     for given in parts:
         name, _, value = given.partition("=")
@@ -12817,8 +13033,11 @@ def test_all_record(project: Project, parts: list) -> str:
     total = seconds.pop("total", None)
     total = sum(seconds.values()) if total is None else total
     files = test_file_count(project)
-    pace_log(project, "test-all", total, parts={k: round(v, 1) for k, v in seconds.items()}, files=files)
-    return f"recorded · whole suite {duration(total)} · {files} test files"
+    pace_log(project, "test-all", total, parts={k: round(v, 1) for k, v in seconds.items()}, files=files,
+             **({"load": split} if split else {}))
+    load, tests = sum(v[0] for v in split.values()), sum(v[1] for v in split.values())
+    return (f"recorded · whole suite {duration(total)} · {files} test files"
+            + (f" · loading {duration(load)}, testing {duration(tests)}" if split else ""))
 
 
 DAY = 86400
@@ -12851,6 +13070,10 @@ def upkeep_line(project: Project) -> str:
         ran = "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
         said = (f"whole suite last run {ran}, {duration(last['seconds'])}"
                 + (f", {last['files']} test files" if last.get("files") else ""))
+        split = last.get("load") if isinstance(last.get("load"), dict) else {}
+        if split:   # CH-219: what its tests spent loading code against testing it
+            said += (f" (loading {duration(sum(v[0] for v in split.values()))}, "
+                     f"testing {duration(sum(v[1] for v in split.values()))})")
         older = [r for r in rows[:-1] if r.get("at", 0) <= last.get("at", 0) - 30 * DAY]
         before = older[-1] if older else (rows[0] if len(rows) > 1 else None)
         if before and before.get("seconds"):
@@ -14237,6 +14460,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
         out += criteria_and_code(project, item, base)
         out += loosened_lines(project, base)
         out += slow_test_lines(project, base)
+        out += load_lines(project)
         if slice_steps(item.text):
             out += step_merge_lines(project, item, base)
     else:
@@ -17025,6 +17249,10 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 chose = picked(first if files else done.stdout + done.stderr, dirs_for(project, done.stdout + done.stderr))
                 if chose["n"]:
                     seen.setdefault("picked", {})[name] = chose
+                # what the first run spent loading against testing (CH-219): never a retry's, which ran other files
+                for package, (load, tests) in load_split(first).items():
+                    cell = seen.setdefault("load", {}).setdefault(package, [0.0, 0.0])
+                    cell[0], cell[1] = round(cell[0] + load, 1), round(cell[1] + tests, 1)
             if done.returncode != 0:
                 output = done.stdout + done.stderr
                 say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
@@ -18189,7 +18417,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             spot(slice_id)["gates"].append(step)
         elif step.get("command") == "falsify":
             spot(slice_id)["falsify"].append({k: step[k] for k in ("at", "seconds", "controls", "caught", "survived",
-                                                                  "unreliable") if k in step})
+                                                                  "unreliable", "load") if k in step})
     lines = {} if only else pace_lines(project)  # a slice at merge-check has no squash commit yet
     folder = os.path.join(pace_home(project), "slices")
     for slice_id, s in slices.items():
@@ -19139,6 +19367,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
         rows += ["", "## Gate steps", "", "| step | runs | total | median | longest |", "|---|---:|---:|---:|---:|"]
         for name, values in sorted(steps.items(), key=lambda kv: -sum(kv[1])):
             rows.append(f"| {name} | {len(values)} | {pace_time(sum(values))} | {pace_median(values):.1f}s | {max(values):.1f}s |")
+    rows += pace_loading(chosen)
     rows += pace_picked(chosen)
     rows += pace_rescued(chosen)
     calls =sorted(([v, k, h, s["id"]] for s in chosen for v, k, h in s.get("slowest", [])), reverse=True)[:15]
@@ -19147,6 +19376,23 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
         for v, k, h, slice_id in calls:
             rows.append(f"| {pace_time(v)} | {slice_id} | {PACE_LABEL.get(k, k)} | `{h[:80].replace('|', '¦').replace('`', '')}` |")
     return "\n".join(rows) + "\n"
+
+
+PACE_LOAD_RUNS = 30   # the newest gates and falsify runs whose loading pace sets beside their testing
+
+
+def pace_loading(chosen: list) -> list:
+    """CH-219: the median of loading over testing in the newest gates and falsify runs that recorded both."""
+    said = []
+    for kind, runs in (("gate", [g.get("load") for s in chosen for g in s["gates"]]),
+                       ("falsify", [f.get("load") for s in chosen for f in s.get("falsify", [])])):
+        sums = [[sum(v[0] for v in r.values()), sum(v[1] for v in r.values())] if isinstance(r, dict) else r
+                for r in runs if r]
+        ratios = [load / max(tests, 0.1) for load, tests in sums[-PACE_LOAD_RUNS:]]
+        if ratios:
+            said.append(f"{kind} {pace_median(ratios):.1f}× over {len(ratios)} run{'s' if len(ratios) != 1 else ''}")
+    return ["", "Loading against testing, the median: " + " · ".join(said) + " — `merge-check` warns on a package past "
+            "`tests.load_ratio`."] if said else []
 
 
 def pace_picked(chosen: list, top: int = 15) -> list:

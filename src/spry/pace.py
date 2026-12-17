@@ -796,7 +796,7 @@ def pace_slices(project: Project, logs: dict, only: str | None = None) -> dict:
             spot(slice_id)["gates"].append(step)
         elif step.get("command") == "falsify":
             spot(slice_id)["falsify"].append({k: step[k] for k in ("at", "seconds", "controls", "caught", "survived",
-                                                                  "unreliable") if k in step})
+                                                                  "unreliable", "load") if k in step})
     lines = {} if only else pace_lines(project)  # a slice at merge-check has no squash commit yet
     folder = os.path.join(pace_home(project), "slices")
     for slice_id, s in slices.items():
@@ -1746,6 +1746,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
         rows += ["", "## Gate steps", "", "| step | runs | total | median | longest |", "|---|---:|---:|---:|---:|"]
         for name, values in sorted(steps.items(), key=lambda kv: -sum(kv[1])):
             rows.append(f"| {name} | {len(values)} | {pace_time(sum(values))} | {pace_median(values):.1f}s | {max(values):.1f}s |")
+    rows += pace_loading(chosen)
     rows += pace_picked(chosen)
     rows += pace_rescued(chosen)
     calls =sorted(([v, k, h, s["id"]] for s in chosen for v, k, h in s.get("slowest", [])), reverse=True)[:15]
@@ -1754,6 +1755,23 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
         for v, k, h, slice_id in calls:
             rows.append(f"| {pace_time(v)} | {slice_id} | {PACE_LABEL.get(k, k)} | `{h[:80].replace('|', '¦').replace('`', '')}` |")
     return "\n".join(rows) + "\n"
+
+
+PACE_LOAD_RUNS = 30   # the newest gates and falsify runs whose loading pace sets beside their testing
+
+
+def pace_loading(chosen: list) -> list:
+    """CH-219: the median of loading over testing in the newest gates and falsify runs that recorded both."""
+    said = []
+    for kind, runs in (("gate", [g.get("load") for s in chosen for g in s["gates"]]),
+                       ("falsify", [f.get("load") for s in chosen for f in s.get("falsify", [])])):
+        sums = [[sum(v[0] for v in r.values()), sum(v[1] for v in r.values())] if isinstance(r, dict) else r
+                for r in runs if r]
+        ratios = [load / max(tests, 0.1) for load, tests in sums[-PACE_LOAD_RUNS:]]
+        if ratios:
+            said.append(f"{kind} {pace_median(ratios):.1f}× over {len(ratios)} run{'s' if len(ratios) != 1 else ''}")
+    return ["", "Loading against testing, the median: " + " · ".join(said) + " — `merge-check` warns on a package past "
+            "`tests.load_ratio`."] if said else []
 
 
 def pace_picked(chosen: list, top: int = 15) -> list:

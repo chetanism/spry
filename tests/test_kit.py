@@ -418,6 +418,78 @@ class FileCeiling(Base):
             self.assertNotIn("slow_tests", json.load(handle))
 
 
+class LoadShare(Base):
+    """CH-219: what a test run spent loading against testing, by package — merge-check warns past
+    `tests.load_ratio` and `tests.load_seconds`; `tests --hold` holds the packages already over."""
+
+    V4 = "@p/cli:test:    Duration  10.00s (transform 9.00s, setup 0ms, import 80.00s, tests 20.00s, environment 0ms)"
+    V5 = "  @p/api:test:    Duration  165.54s (tests 65%, transform 21%, import 14%)"
+
+    def test_the_ts_stack_reads_vitest_4_and_5_and_skips_a_replay(self):
+        text = "\n".join([self.V4, self.V5, "@p/ui:test: cache hit, replaying logs abc",
+                          "@p/ui:test:    Duration  9.00s (transform 1.00s, setup 0ms, import 8.00s, tests 1.00s, environment 0ms)",
+                          " Duration  783ms (environment 99%, worker 1%)",
+                          " Duration  2.00s (transform 0ms, setup 0ms, import 3.00s, tests 1.00s, environment 0ms)"])
+        split = spry.load_split(text)
+        self.assertEqual(split["@p/cli"], [8.0, 2.0], "4: transform is inside import, and timed again")
+        self.assertEqual(split["@p/api"], [57.9, 107.6], "5: transform and import are loading")
+        self.assertEqual(split[""], [1.5, 0.5], "no task runner: the run's own")
+        self.assertNotIn("@p/ui", split, "a replayed log is an old run's")
+        self.assertEqual(spry.load_split("Tests  3 passed (3)"), {})
+
+    def gate(self, t, load, branch="sl-1"):
+        os.makedirs(spry.pace_home(t.project()), exist_ok=True)
+        with open(os.path.join(spry.pace_home(t.project()), "steps.jsonl"), "a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"at": time.time(), "branch": branch, "command": "gate", "seconds": 60, "load": load}) + "\n")
+
+    def test_merge_check_warns_on_a_heavy_package_and_a_held_one_only_when_it_grows(self):
+        t = self.tree(**{"spry__spry.config.json": json.dumps(CONFIG), "src__a.ts": "a\n"})
+        run = git_repo(t.root)
+        run("checkout", "-qb", "sl-1")
+        self.gate(t, {"@p/cli": [70.0, 1.0], "@p/web": [60.0, 150.0], "@p/log": [15.0, 1.0]}, branch="other")
+        self.assertEqual(spry.load_lines(t.project()), [], "another branch's gate")
+        self.assertIn("held 1 package over 2× loading in the last gate", spry.hold_slow_tests(t.project()))
+        self.assertEqual(spry.load_held(t.project()), {"@p/cli": 70.0})
+        self.gate(t, {"@p/cli": [80.0, 1.0], "@p/domain": [90.0, 30.0], "@p/web": [60.0, 150.0], "@p/log": [15.0, 1.0]})
+        lines = spry.load_lines(t.project())
+        self.assertEqual([s for s, _x in lines], ["warn", "ok"], lines)
+        self.assertIn("`@p/domain` spent 90s loading and 30s testing in the last gate (3×), over `tests.load_ratio` (2×)",
+                      lines[0][1])
+        self.assertIn("--experimental.importDurations.print", lines[0][1], "how to find the heaviest imports")
+        self.assertIn("`@p/cli` spent 80s loading and 1s testing in the last gate (80×), over `tests.load_ratio` (2×) — "
+                      "held at 70× in spry/baseline.json", lines[1][1])
+        self.gate(t, {"@p/cli": [90.0, 1.0]})
+        self.assertIn("up from 70× held", spry.load_lines(t.project())[0][1], "grown by more than a fifth")
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "load_ratio": 0}}
+        with open(os.path.join(t.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        self.assertEqual(spry.load_lines(t.project()), [], "0 is off")
+
+    def test_hold_needs_one_of_the_two_and_says_when_nothing_ran(self):
+        config = {**CONFIG, "tests": {**CONFIG["tests"], "load_ratio": 0}}
+        t = self.tree(**{"spry__spry.config.json": json.dumps(config)})
+        with self.assertRaises(SystemExit):
+            spry.hold_slow_tests(t.project())
+        t = self.tree(**{"spry__spry.config.json": json.dumps(CONFIG)})
+        self.assertIn("no gate or whole-suite run has recorded its loading yet", spry.hold_slow_tests(t.project()))
+
+    def test_pace_says_the_median_beside_the_testing(self):
+        chosen = [{"gates": [{"load": {"a": [30.0, 10.0], "b": [0.0, 0.0]}}, {"load": {"a": [10.0, 10.0]}}, {}],
+                   "falsify": [{"load": [20.0, 10.0]}, {"controls": 3}]}]
+        said = spry.pace_loading(chosen)
+        self.assertIn("gate 2.0× over 2 runs · falsify 2.0× over 1 run", said[1])
+        self.assertEqual(spry.pace_loading([{"gates": [{}], "falsify": []}]), [], "nothing recorded, nothing said")
+
+    def test_record_reads_each_part_s_log_and_the_upkeep_line_says_it(self):
+        t = self.tree(**{"spry__spry.config.json": json.dumps(CONFIG), ".spry__test-all__unit.log": self.V4 + "\n"})
+        git_repo(t.root)
+        said = spry.test_all_record(t.project(), ["unit=120"], ["unit=.spry/test-all/unit.log"])
+        self.assertIn("loading 8s, testing 2s", said)
+        self.assertIn("(loading 8s, testing 2s)", spry.upkeep_line(t.project()))
+        with self.assertRaises(SystemExit):
+            spry.test_all_record(t.project(), ["unit=1"], ["unit=.spry/test-all/none.log"])
+
+
 class Proc(Base):
     """`proc` (CH-72): only the sections of a process file a skill needs."""
 

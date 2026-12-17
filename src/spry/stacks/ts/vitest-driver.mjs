@@ -63,7 +63,9 @@ async function start(msg) {
   }
   coverDir = covers ? msg.cover_dir : null;
   const options = {
-    ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true,
+    // isolated whatever a project sets (CH-220): a root option overrides every project's own `isolate`, so a
+    // package on `isolate: false` stays warm, and no control sees the last file's modules
+    ...parsed, run: true, watch: false, reporters: [], root: cwd, passWithNoTests: true, isolate: true,
     coverage: covers
       ? { enabled: true, provider: 'v8', reporter: ['lcov'], reportsDirectory: coverDir, reportOnFailure: true,
           allowExternal: true, clean: true, thresholds: {}, include: include.map((f) => path.relative(cwd, f)) }
@@ -77,6 +79,7 @@ async function start(msg) {
   for (const p of projects()) {
     const c = p.config || {};
     const where = p.name ? ` in project ${p.name}` : '';
+    // still false after the override above: the vm pools always are
     if (c.isolate === false) return { refused: `isolate: false${where} — a test file would see the last one's modules` };
     if (c.browser && c.browser.enabled) return { refused: `browser mode${where}` };
     if (c.pool && !POOLS.includes(c.pool)) return { refused: `the ${c.pool} pool${where}` };

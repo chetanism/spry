@@ -688,6 +688,10 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 chose = picked(first if files else done.stdout + done.stderr, dirs_for(project, done.stdout + done.stderr))
                 if chose["n"]:
                     seen.setdefault("picked", {})[name] = chose
+                # what the first run spent loading against testing (CH-219): never a retry's, which ran other files
+                for package, (load, tests) in load_split(first).items():
+                    cell = seen.setdefault("load", {}).setdefault(package, [0.0, 0.0])
+                    cell[0], cell[1] = round(cell[0] + load, 1), round(cell[1] + tests, 1)
             if done.returncode != 0:
                 output = done.stdout + done.stderr
                 say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))

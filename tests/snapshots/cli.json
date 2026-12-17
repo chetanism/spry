@@ -2227,13 +2227,27 @@
       },
       {
        "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "log",
+       "flags": [
+        "--log"
+       ],
+       "help": "with --record: each part's output, read for what it spent loading against testing",
+       "kind": "_StoreAction",
+       "metavar": "PART=FILE",
+       "nargs": "+",
+       "required": false
+      },
+      {
+       "choices": null,
        "const": "True",
        "default": "False",
        "dest": "hold",
        "flags": [
         "--hold"
        ],
-       "help": "list the test files over tests.file_seconds in spry/baseline.json at today's time, so merge-check warns only when one grows",
+       "help": "list the test files over tests.file_seconds and the packages over tests.load_ratio in spry/baseline.json as they are today, so merge-check warns only when one grows",
        "kind": "_StoreTrueAction",
        "metavar": null,
        "nargs": 0,

@@ -126,6 +126,93 @@ def ts_read_imports(project, path: str, budget: set) -> str:
     return ""
 
 
+# vitest's summary: `Duration 87.32s (transform 9.1s, setup 0ms, import 430.2s, tests 4.5s, environment 1ms)` in
+# vitest 4, the phases summed across workers; `Duration 165.54s (tests 65%, transform 21%, import 14%)` in 5,
+# each a share of their sum. turbo puts `@pulse/cli:test:` in front, and replays a cached task's old log.
+TS_DURATION = re.compile(r"^\s*(?:([\w@./-]+):([\w:-]+?):\s+)?Duration\s+(\d+(?:\.\d+)?)(ms|s)\s+\(([^)]*)\)")
+TS_PHASE = re.compile(r"\b(\w+) (\d+(?:\.\d+)?)(ms|s|%)")
+TS_REPLAY = re.compile(r"^\s*([\w@./-]+:[\w:-]+?): cache hit, replaying logs\b")
+
+
+def ts_load_split(text: str) -> dict:
+    """{package: (load seconds, testing seconds)} from each vitest summary: the run's wall time split by
+    each phase's share of the phases' sum, so vitest 4 and 5 read alike. Loading is `import` — in 5,
+    `import` and `transform`, which 4 counts inside `import` and times again on its own; setup and
+    the environment are neither, so the share errs low. A summary turbo replayed from its cache is
+    skipped: it is an old run's."""
+    replayed, out = set(), {}
+    for line in text.split("\n"):
+        m = TS_REPLAY.match(line)
+        if m:
+            replayed.add(m.group(1))
+            continue
+        m = TS_DURATION.match(line)
+        if not m or (m.group(1) and f"{m.group(1)}:{m.group(2)}" in replayed):
+            continue
+        wall = float(m.group(3)) / (1000 if m.group(4) == "ms" else 1)
+        phases = {name: float(n) / (1000 if unit == "ms" else 1) for name, n, unit in TS_PHASE.findall(m.group(5))}
+        shares = "%" in m.group(5)
+        total = sum(v for k, v in phases.items() if shares or k != "transform")
+        if not total or "tests" not in phases:
+            continue
+        load = phases.get("import", 0) + (phases.get("transform", 0) if shares else 0)
+        was = out.get(m.group(1) or "", (0.0, 0.0))
+        out[m.group(1) or ""] = (was[0] + wall * load / total, was[1] + wall * phases["tests"] / total)
+    return out
+
+
+TS_ISOLATE_OFF = re.compile(r"\bisolate\s*:\s*false\b")
+TS_ISOLATE_NAMED = re.compile(r"\b(?:const|let|var)\s+(\w+)\s*=\s*\{[^{}]*\bisolate\s*:\s*false\b")
+
+
+def ts_isolate_off(project, path: str) -> str:
+    """Where a vitest config sets `isolate: false`: in its own text, or through an object it uses from
+    a repository file it imports (`shareModules` in `vitest.shared.ts`, say) — one import deep."""
+    try:
+        text = read(path)
+    except OSError:
+        return ""
+    rel = os.path.relpath(path, project.root)
+    if TS_ISOLATE_OFF.search(text):
+        return rel
+    for imported in TS_IMPORT.findall(text):
+        base = os.path.normpath(os.path.join(os.path.dirname(path), imported))
+        for candidate in (base, base + ".ts", base + ".mts", base + ".js", base + ".mjs"):
+            if candidate.startswith(project.root + os.sep) and os.path.isfile(native(candidate)):
+                try:
+                    names = TS_ISOLATE_NAMED.findall(read(candidate))
+                except OSError:
+                    names = []
+                used = [n for n in names if len(re.findall(rf"\b{re.escape(n)}\b", text)) > 1]   # imported and used
+                if used:
+                    return f"{rel} (`{used[0]}`, from {os.path.relpath(candidate, project.root)})"
+                break
+    return ""
+
+
+def ts_runner_warning(project, runner: dict) -> str:
+    """A falsify runner that runs vitest in a package whose config sets `isolate: false`, with a command
+    lacking `--isolate`: a cold control over several files would share their modules, and could read
+    caught for state another file left missing, not for the change (CH-220)."""
+    keys = ("command", "named", "coverage", "coverage_named")
+    bare = [k for k in keys if isinstance(runner.get(k), str) and "vitest" in runner[k] and "--isolate" not in runner[k]]
+    if not bare:
+        return ""
+    named = sorted({c for k in bare for c in TS_CONFIG_FLAG.findall(runner[k])})
+    for here in sorted({os.path.join(project.root, d) for d in (ts_package_dirs(project) or {}).values()} | {project.root}):
+        try:
+            found = ([os.path.join(here, c) for c in named] if named else
+                     [os.path.join(here, f) for f in sorted(os.listdir(native(here))) if TS_CONFIG.match(f)])
+        except OSError:
+            continue
+        for path in found:
+            off = ts_isolate_off(project, path) if os.path.isfile(native(path)) else ""
+            if off:
+                return (f"{off} sets isolate: false, and its `{'`, `'.join(bare)}` lack `--isolate` — add it to each, "
+                        "so a cold control over several files never reads caught for state another left missing")
+    return ""
+
+
 def ts_folder_blocker(project, folder: str, script: str, where: str) -> str:
     """A package's script and the configs it runs with: its `-c` file, its vitest or jest config,
     and a `jest.bail` in its package.json."""
@@ -283,7 +370,8 @@ STACK_MODULES.append(StackModule(
     warm={"extensions": ("", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", "/index.ts", "/index.tsx", "/index.js"),
           "no_breaker": (".vue", ".svelte", ".mdx", ".astro"),   # a stray line in their outer text may still parse
           "strip": (r"\.[mc]?js$", 3)},                          # `./a.js` names `a.ts` in TS
-    hints={"related": ("npx vitest related --run {files}",), "list": ("vitest list {files}",)},
+    hints={"related": ("npx vitest related --run {files}",), "list": ("vitest list {files}",),
+           "imports": ("npx vitest run {file} --experimental.importDurations.print",)},
     # what a red run prints once per run, with the failed test files it counts: vitest, jest
     summaries=(r"\bTest Files\s+(\d+) failed", r"\bTest Suites:\s+(\d+) failed"),
     # what a run that ran no test file prints, though it may exit 0
@@ -299,4 +387,6 @@ STACK_MODULES.append(StackModule(
     task_runs=ts_task_runs,
     retry_blocker=ts_retry_blocker,
     summary_short=ts_summary_short,
+    load_split=ts_load_split,
+    runner_warning=ts_runner_warning,
 ))

@@ -2343,6 +2343,26 @@ class Falsify(unittest.TestCase):
         self.assertEqual(line["picked"], {"affected tests": {"n": 2, "top": [["src/a.test.ts", 1.2], ["src/b.test.js", None]]}})
         self.assertFalse(any("src/a.test.ts" in x for x in said), "the files go to the log, not to the agent")
 
+    def test_gate_logs_what_the_affected_tests_spent_loading(self):
+        """CH-219: the first run's loading against its testing, by package; a run turbo replayed counts for nothing."""
+        self.gate_config("true", affected="printf '"
+                         "@p/cli:test: cache miss, executing 1\\n"
+                         "@p/cli:test:    Duration  10.00s (transform 1.00s, setup 0ms, import 80.00s, tests 20.00s, environment 0ms)\\n"
+                         "@p/ui:test: cache hit, replaying logs 2\\n"
+                         "@p/ui:test:    Duration  9.00s (transform 1.00s, setup 0ms, import 8.00s, tests 1.00s, environment 0ms)\\n"
+                         "'")
+        code, said = self.gate()
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.last_step_line()["load"], {"@p/cli": [8.0, 2.0]})
+
+    def test_a_cold_falsify_run_adds_up_what_it_spent_loading(self):
+        """CH-219: each cold run's summary, for falsify's pace row; vitest 5 prints shares, not seconds."""
+        spry.COLD_LOAD[:] = [0.0, 0.0]
+        runner = {"command": "echo ' Duration  4.00s (tests 25%, transform 25%, import 50%)' {files}"}
+        outcome, _tail = spry.run_tests(spry.Project(self.root), runner, self.root, ["tests/test_limit.py"], 30)
+        self.assertEqual(outcome, "pass")
+        self.assertEqual(spry.COLD_LOAD, [3.0, 1.0])
+
     def test_ran_files_reads_what_vitest_jest_and_pytest_print(self):
         out = ("\x1b[32m ✓\x1b[39m src/a.test.ts (3 tests) 120ms\n ❯ |web| src/b.test.ts (4 tests | 1 failed) 2.5s\n"
                "   ✓ src/a.test.ts > suite > one 5ms\n FAIL  src/b.test.ts > suite > two\n"
