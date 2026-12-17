@@ -237,7 +237,8 @@ bugs — and what is built but not proven. Prints the coverage page on any branc
 <h3 id="backlog">backlog</h3>
 <p>What is being built, what to build next, and what stands in the way: <em>In progress</em>,
 <em>Slices</em> (ready to build first, then blocked, each with what it waits on), <em>Needs slicing</em>
-and <em>Needs planning</em>, in plan order.</p>
+and <em>Needs planning</em> — items with an <code>order:</code> first (<a href="#order">order</a>), then in
+plan order. A bug or task that a task absorbs is listed under the task.</p>
 <pre><code>spry backlog [--section NAME]… [--rows N] [--plain]</code></pre>
 <p><code>--section NAME</code> — only that section, named by its first words (<code>slices</code>,
 <code>needs slicing</code>); repeat it for more. <code>ready</code> prints <em>Ready to build</em>: the
@@ -435,6 +436,14 @@ The push is the claim, and every clone's backlog reads it. <code>/spry:slice-bui
 <p>Gives back a claimed slice nobody is building: <code>planned</code> again, <code>branch:</code> cleared.
 The branch itself is left for its owner to delete.</p>
 <pre><code>spry release slice</code></pre>
+
+<h3 id="order">order</h3>
+<p>Puts plan items first in the backlog, in the order named: they get <code>order: 1</code>,
+<code>2</code>, <code>3</code>…, and every other item that has an <code>order:</code> is renumbered after
+them, keeping its place. With <code>mint: main</code> it is one commit on the main branch, brought into
+this one; with <code>mint: local</code> it writes the files here, to commit. With no items it lists the
+order.</p>
+<pre><code>spry order [ITEM…]</code></pre>
 
 <h3 id="link">link</h3>
 <p>Sets a slice's <code>branch</code>, <code>pr</code> or <code>owner</code> in its front-matter — or, on a plan
