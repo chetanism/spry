@@ -269,7 +269,7 @@ class Kit(unittest.TestCase):
         self.assertLessEqual(lines, self.DESIGN_BUDGET, f"DESIGN.md has {lines} lines, over its budget of "
                              f"{self.DESIGN_BUDGET} — cut before adding")
         cited = [(n, line.strip()[:80]) for n, line in enumerate(text.split("\n"), 1)
-                 if re.search(r"CH-\d|(?<![\d.])0\.\d{2,3}\.\d+(?![\d.])", line)]
+                 if re.search(r"\bCH-\d|(?<![\d.])v?\d+\.\d+\.\d+(?![\d.])|\b(?:v2 )?release \d+[a-z]?\b", line)]
         self.assertEqual(cited, [], "DESIGN.md cites a CH entry or a version: the changelog holds those")
 
     def test_the_concept_list_names_every_skill_and_config_key(self):
