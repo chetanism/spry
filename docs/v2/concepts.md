@@ -187,6 +187,10 @@ Not built: release 7 writes this list, 10 or fewer.
 Met only where a project takes one: each is a plugin beside spry's, taken with `kit addon <name>`,
 and named in the config's `addons`.
 
+### The config key that names them
+
+- `addons`
+
 ### spry-qa
 
 - `/spry-qa:test-scenarios`

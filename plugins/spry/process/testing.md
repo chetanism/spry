@@ -1,6 +1,6 @@
 ---
 title: Testing beyond the slice
-summary: The whole suite on purpose, and fewer tests with nothing lost — both report only, never fix.
+summary: The whole suite on purpose, fewer tests with nothing lost — both report only, never fix — and how a manual check is logged.
 audience: 8
 ---
 # Testing beyond the slice
@@ -73,3 +73,23 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
 
 Never: edit a test here; offer a merge that drops an ID or an assertion; call lines saved coverage
 kept — only `tidy-merge` says that.
+
+## The check log
+
+- One row per scenario run in `## Check log`, appended, never edited:
+  `| date | scenario | build | who | pass / fail | notes |`. `scenario` is its ID, and the run counts
+  for every criterion it covers; `AC-n` there runs the whole criterion; `check` fails on a name no
+  scenario has. A log with an `AC` column, scenarios named by name, still reads. `build` is what was
+  tested: a version, a commit, a deploy.
+- A `fail` names what happened in its notes; a result nobody can act on is no run.
+- **The latest run of each scenario decides.** A criterion fails while the latest run of any
+  scenario covering it failed — a whole-criterion row resets them all — and a `fail` un-proves it
+  even where a test passes; record a bug (`/spry:bug`) and put its ID in the notes.
+- **What to test next** is the QA page of `spry serve` (`/-/qa`): ready to test, failing, run again
+  (built since its last pass), needs scenarios, a test proves it, waiting, then each ready story.
+- **A criterion reworded under its scenarios:** `check --base` names each scenario and check-log row
+  that relied on the old wording, in any story's `checks.md`, and is as it was where the branch
+  started. Re-read them in the same PR: a scenario changed to fit is off the list, and a run logged
+  since the branch started takes them all off. A warning that stays is accepted at merge.
+- `## Runs under writ`, in a project adopted from writ, is a record of runs before spry. It
+  proves nothing and is never appended to.

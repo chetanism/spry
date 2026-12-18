@@ -1609,15 +1609,16 @@ read both forms.
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 | `spry-qa:test-scenarios`, `spry-qa:explore`, `spry-audit:audit` | 4 · 8 · 8 | The add-ons' (§3): scenarios in a story's `checks.md` from its ACs; a seeded, replayable walk over an isolated instance, its oracles the area's ACs; a security or pre-launch audit whose findings a new agent tries to refute and a ledger keeps. Report only |
 
-**Who starts a skill.** Sixteen carry `disable-model-invocation`, so only a person starts them and
-their descriptions stay out of every session: `init`, `new`, `adopt`, `update` and `contribute`,
-which set up, change the whole project or send something out; the reports and settings a person
-wants when they want them — `pace`, `tidy`, `test-review`, `memory-check` and `tone`, and every
-add-on's skill; and the six a process file once started by name, which a procedure now reads with `proc --for` (§26). The
-others the model may start too: a person names them in words, answers an ask with `1a`, or a
-subagent runs a slice; `test-all` stays with them because a project's catch-up mode starts it
-before merging shared code. Counted 2026-12-10 in both projects' transcripts, those were about 340
-wanted starts of the slice and planning skills, against about 50 not asked for.
+**Who starts a skill.** Sixteen of spry's own carry `disable-model-invocation`, so only a person
+starts them and their descriptions stay out of every session: `init`, `new`, `adopt`, `update` and
+`contribute`, which set up, change the whole project or send something out; the reports and settings
+a person wants when they want them — `pace`, `tidy`, `test-review`, `memory-check` and `tone`, and
+every add-on's skill; and the six a process file once started by name, which a procedure now reads
+with `proc --for` (§26). The others the model may start too: a person names them in words, answers
+an ask with `1a`, or a subagent runs a slice; `test-all` stays with them because a project's
+catch-up mode starts it before merging shared code. Counted 2026-12-10 in both projects'
+transcripts, those were about 340 wanted starts of the slice and planning skills, against about 50
+not asked for.
 
 Every review — at close, of a work order, of a plan item — is done by the plugin's `spry:reviewer`
 agent (`agents/reviewer.md`): its tools are Bash, Read, Grep and Glob, so it cannot edit, and

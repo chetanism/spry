@@ -54,7 +54,8 @@ The verdict is `go`, `go with conditions` (listed), or `no-go` (the blockers). *
 ## Ledger
 
 Every finding an audit has raised, a row each, in `spry/knowledge/audits/ledger.md` — from
-`templates/audit-ledger.md` on the first run. Read it, and any other `*ledger.md` beside it:
+`templates/audit-ledger.md` on the first run, its guides dropped. Read it, and any other
+`*ledger.md` beside it:
 
 - A finding that matches a row whose status is not `open` is skipped, never raised again. A
   `rejected` one comes back only when the code at its anchor changed since the row's date
@@ -62,9 +63,9 @@ Every finding an audit has raised, a row each, in `spry/knowledge/audits/ledger.
 - Skip what is already an open bug, task or plan item (`spry.py find "<words>"`).
 
 Before the report, **a new agent tries to refute each finding** — `spry:reviewer`, given the
-finding, its anchor and its rule, and nothing of the audit's reasoning. Refuted: a `rejected` row
-with the refutation, and the finding left out of the report. Each finding left gets an `AU-n` row,
-the next number, `open`.
+finding, its anchor and its rule, and nothing of the audit's reasoning. Every finding gets an `AU-n`
+row, the next number: `rejected — <the refutation>` when refuted, and left out of the report; else
+`open`.
 
 ## Finish
 
