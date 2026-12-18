@@ -2748,7 +2748,7 @@
            "flags": [
             "--json"
            ],
-           "help": "for /spry:work-report: with each file's path",
+           "help": "for /spry:status work: with each file's path",
            "kind": "_StoreTrueAction",
            "metavar": null,
            "nargs": 0,
@@ -4421,7 +4421,7 @@
        "flags": [
         "--json"
        ],
-       "help": "for /spry:work-report: with each file's path",
+       "help": "for /spry:status work: with each file's path",
        "kind": "_StoreTrueAction",
        "metavar": null,
        "nargs": 0,

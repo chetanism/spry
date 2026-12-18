@@ -36,7 +36,7 @@ missing. So open, build, test and close run as one piece of work.
   its slices between them. A task's or bug's slices cover its `Done when` / the behaviour it fixes.
 - **Its `owner` is who builds it**, set by `take` as the build starts: the person at this clone
   (their `team.members` name; solo, git's `user.name`). The planner is `planned_by`, who closes
-  another's build `closed_by`. `merge-check` needs an owner; `/spry:work-report` counts by it.
+  another's build `closed_by`. `merge-check` needs an owner; `/spry:status work` counts by it.
 - **Built in steps:** each one visible change, its own commit and its own review. As much of a
   story as fits `slices.steps` goes in one slice, so the work order, falsify, the full gate, CI and
   the merge are paid once; the tool keeps the agent to one step at a time (DESIGN.md §15).
