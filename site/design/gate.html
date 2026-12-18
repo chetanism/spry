@@ -189,7 +189,8 @@ answer. So:</p>
   take 20 seconds or less (<code>gate.quick</code>) go before the slower ones, whatever order you list
   them in. Once one is red, the slower checks do not run, and the gate names them: a four-second check
   no longer waits for a two-minute lint to say no. <code>gate --force</code> runs them all in the order
-  you list them, for a quick check that needs what a slow one writes; better, put the two in one command. The tests wait for every check. <code>gate.keep_going</code> in the config:
+  you list them, for a quick check that went red without what a slow one writes. The lasting answer is one command for
+  the two: the quick one may also pass on what the last run wrote. The tests wait for every check. <code>gate.keep_going</code> in the config:
   <code>fast</code> (the default), <code>all</code> (the tests run even after a failed check, so one run
   reports everything) or <code>off</code> (stop at the first failure).</li>
   <li><strong><code>gate --failed</code></strong> reruns only the test files the red gate named, through

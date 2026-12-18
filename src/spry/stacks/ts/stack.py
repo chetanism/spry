@@ -66,8 +66,11 @@ TS_SCRIPT_NAMED = re.compile(r"\b(?:pnpm|yarn|npm\s+run|npm)\s+(?:-s\s+|--silent
 TS_PACKAGE_SCRIPT = re.compile(r"\b(?:pnpm\s+(?:-C|--dir|--filter|-F)[\s=]+|yarn\s+workspace\s+|npm\s+(?:run\s+)?(?:-w|--workspace)[\s=]+)"
                                r"(\S+)\s+(?:run\s+)?([\w:.-]+)")
 TS_FILE_RUN = re.compile(r"\b(?:node|tsx|bash|sh)\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*((?:\./)?[\w./-]+\.(?:[mc]?[jt]s|sh))\b")
-# a command that is the test runner itself, so one process and one summary: no script, no package filter
-TS_SINGLE_RUN = re.compile(r"^\s*(?:nice\s+(?:-n\s*\d+\s+)?)?(?:(?:pnpm|yarn)\s+(?:exec\s+)?|npx\s+|bunx\s+)?(?:vitest|jest)\s")
+# a command that is the test runner itself, so one process and one summary: no script, no package filter.
+# The first group holds `pnpm` or `yarn` without `exec`, which runs a root script of the runner's name first.
+TS_SINGLE_RUN = re.compile(r"^\s*(?:[A-Za-z_]\w*=[\w./:,-]*\s+)*(?:nice\s+(?:(?:-n\s*|-)\d+\s+)?)?"
+                           r"(?:(?:pnpm|yarn)\s+(?:-s\s+)?exec\s+|((?:pnpm|yarn)\s+(?:-s\s+)?)|npm\s+exec\s+(?:--\s+)?"
+                           r"|npx\s+(?:(?:--no-install|--yes|-y)\s+)*|bunx\s+|(?:\./)?node_modules/\.bin/)?(vitest|jest)\s")
 TS_STRING = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"|`[^`]*`")
 # a second pass, or a run that stops at its first failure
 TS_MORE_THAN_ONE = re.compile(r"&&|\|\||\n|(?:^|\s)(?:-r|--recursive|--workspaces|--bail|-b)(?:\s|=|$)"
@@ -89,6 +92,11 @@ def ts_scripts(folder: str) -> dict:
     except (OSError, ValueError, AttributeError):
         return {}
     return scripts if isinstance(scripts, dict) else {}
+
+
+def ts_single_run(project, command: str) -> bool:
+    m = TS_SINGLE_RUN.match(command)
+    return bool(m) and not (m.group(1) and m.group(2) in ts_scripts(project.root))
 
 
 def ts_summary_short(line: str) -> str:
@@ -390,7 +398,7 @@ STACK_MODULES.append(StackModule(
     no_tests=(r"\bNo test files found\b", r"\bNo tests found\b"),
     # what says a run did not finish, or failed outside any file: vitest's unhandled errors, a coverage
     # threshold, a config that would not load; pnpm `-r` and npm workspaces stopping at the first failure
-    incomplete=(r"\bUnhandled Errors?\b", r"^\s*Errors\s+\d+ errors?\b", r"\bERROR: Coverage\b",
+    incomplete=(r"\bUnhandled Errors?\b", r"^\s*Errors\s+\d+ errors?\b", r"\bERROR: Coverage\b", r"\bcoverage threshold for\b",
                 r"failed to load config", r"\bStartup Error\b", r"ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL",
                 r"\bnpm (?:ERR!|error) workspace\b"),
     borrow=ts_borrow,
@@ -398,7 +406,7 @@ STACK_MODULES.append(StackModule(
     package_dirs=ts_package_dirs,
     task_runs=ts_task_runs,
     retry_blocker=ts_retry_blocker,
-    single_run=lambda command: bool(TS_SINGLE_RUN.match(command)),
+    single_run=ts_single_run,
     summary_short=ts_summary_short,
     load_split=ts_load_split,
     runner_warning=ts_runner_warning,

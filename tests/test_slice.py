@@ -368,6 +368,9 @@ class Steps(Base):
         self.assertIn("– the tests related to 1 source file (`slices.steps.related`)", out)
         self.assertIn("✗ related tests", out)
         self.assertIn("step 1 not committed: tests related to its code are red", out)
+        code, out = self.say(True, False, False)
+        self.assertIn("– not run again", out)
+        self.assertIn("step 1 not committed: tests related to its code are red", out, "the same reason on the same code")
         self.write("src/lend.ts", "export const limit = 4\n")
         code, out = self.say(True, False, False)
         self.assertEqual(code, 0, out)
@@ -384,8 +387,8 @@ class Steps(Base):
     def test_a_step_rescued_by_its_rerun_is_not_called_red(self):
         said = ["✗ format · 0.1s", "✗ related tests · 300.0s", "  1 test file failed — once more, only that one: a",
                 "✓ related tests, the failed files again · 3.0s"]
-        self.assertEqual(spry.gate_red(said), ["format"], "its fix may run")
-        self.assertIn("related tests", spry.gate_red(said[:2] + ["✗ related tests, the failed files again · 3.0s"]))
+        self.assertEqual(spry.gate_red(self.t.project(), said), ["format"], "its fix may run")
+        self.assertIn("related tests", spry.gate_red(self.t.project(), said[:2] + ["✗ related tests, the failed files again · 3.0s"]))
 
     def fast_checks(self, fix="python3 .spry/fmt.py {files}"):
         """A formatter that minds `UGLY` and can take it out, and a linter that minds `LINT` and cannot."""

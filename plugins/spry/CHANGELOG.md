@@ -1422,8 +1422,9 @@ Format:
   run; the gate names them, and the step log keeps them as `held_back`. A check's usual time is its median
   in this machine's step log; one never timed runs. `keep_going: all` and `off` are as before.
 - **Adapt:** `gate.quick` in seconds; `0` runs every check in the order listed, as before.
-- **Migrate:** a check that needs another to have run first goes in one command with it, or `gate.quick`
-  is `0`: until now the order listed held. Otherwise nothing.
+- **Migrate:** a check that reads what another writes goes in one command with it, or `gate.quick` is
+  `0`: until now the order listed held. Left as it is, it goes red without that output, or passes on the
+  last run's; `gate --force` (CH-235) helps only with the first. Otherwise nothing.
 
 ### Taken with the tool
 
@@ -1447,7 +1448,8 @@ Format:
 - CH-234 · A step's related tests are rescued only when one run stands behind them — CH-232 trusted the
   summaries of any command, so a script that runs the tests once a package (connect's `related.ts`) could
   lose a run that died, see the one flaky file of the others pass, and commit the step.
-  `slices.steps.related` must now be the test runner itself; with a script, a red stays red, as before 0.144.0.
+  `slices.steps.related` must now be one run of vitest or jest itself (`pnpm exec vitest related --run
+  {files}`); with a script, a red stays red, as before 0.144.0.
 - CH-235 · `gate --force` runs every fast check in the order listed — with CH-233 a quick check that needs
   what a slow one writes ran first and went red, the slow one was held back, and no run of the gate could
   pass. The gate names `--force` when it holds a check back. Its time left no longer counts what is held back.

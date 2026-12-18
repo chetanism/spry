@@ -106,13 +106,21 @@ class RetryFiles(unittest.TestCase):
         project = self.tree(files={"related.ts": "for (const dir of dirs) exec('vitest related --run');\n"})
         direct = lambda command: spry.rerun_plan(project, command + " src/a.ts", project.root, one, direct=True)
         for command in ("vitest related --run", "pnpm exec vitest related --run", "npx jest --findRelatedTests",
-                        "nice -n 10 pnpm vitest related --run", "yarn vitest related --run"):
+                        "nice -n 10 pnpm vitest related --run", "yarn vitest related --run", "CI=1 pnpm -s exec vitest related",
+                        "npm exec -- vitest related", "npx --no-install vitest related", "./node_modules/.bin/vitest related"):
             self.assertEqual(direct(command), ([CLOSURE], ""), command)
         for command in ("nice -n 10 node related.ts", "pnpm related", "bash related.sh", "pnpm --filter ./apps/* exec vitest related",
-                        "pnpm -r exec vitest related", "turbo run test", "make related"):
+                        "pnpm -r exec vitest related", "turbo run test", "make related", "CI=$(node per.js) vitest related"):
             files, why = direct(command)
             self.assertEqual(files, [], command)
-            self.assertIn("not the test runner itself", why, command)
+            self.assertIn("one run of the test runner itself", why, command)
+        self.assertIn("more than one command", direct("vitest related --run a & vitest run")[1], "the first may die unseen")
+        self.assertEqual(direct("vitest related --run 'app/a&b.ts' 2>&1")[0], [CLOSURE], "a file name, and a redirect")
+        project = self.tree(files={"package.json": json.dumps({"scripts": {"vitest": "node per.js"}}), "per.js": "each(run)\n"})
+        for command, files in (("pnpm vitest related", []), ("yarn vitest related", []), ("pnpm exec vitest related", [CLOSURE])):
+            self.assertEqual(spry.rerun_plan(project, command + " src/a.ts", project.root, one, direct=True)[0], files, command)
+        bare = one + 'Jest: "global" coverage threshold for lines (90%) not met: 66.66%\n'
+        self.assertEqual(spry.rerun_plan(project, "npx jest src/a.ts", project.root, bare, direct=True)[0], [])
 
     def test_a_name_as_printed_that_two_files_end_takes_today_s_path(self):
         project = self.tree(files={"src/closure.test.tsx": "x"})

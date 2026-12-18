@@ -436,6 +436,8 @@ def run_test_files(project: Project, groups: dict, say, steps: list, label: str 
 
 RETRY_MAX = default("tests.retry_max")
 MORE_THAN_ONE_PASS = re.compile(r"&&|\|\||(?<!\\);|\n")
+IN_BACKGROUND = re.compile(r"(?<![&>])&(?![&>])")   # looked for outside quotes: a file name may hold one
+SHELL_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
 
 def summary_count(lines: list) -> int | None:
@@ -450,8 +452,8 @@ def rerun_plan(project: Project, command: str, cwd: str, output: str, direct: bo
     ([], why not), and the gate takes today's path. Never trusts the exit code: the summaries prove
     the run finished. `direct`, for a step's related tests: the command must be the test runner itself.
     A script that runs it once a package prints nothing for a run that died, and the rest add up."""
-    if direct and not any(m.single_run and m.single_run(command) for m in STACK_MODULES):
-        return [], "`slices.steps.related` is not the test runner itself, so a run it started may have died unseen"
+    if direct and not any(m.single_run and m.single_run(project, command) for m in STACK_MODULES):
+        return [], "spry cannot tell that `slices.steps.related` is one run of the test runner itself, so a run may have died unseen"
     lines = ANSI.sub("", output).split("\n")
     stop = next((line for line in lines if INCOMPLETE.search(TASK_LINE.sub("", line))), None)
     if stop is not None:
@@ -460,7 +462,7 @@ def rerun_plan(project: Project, command: str, cwd: str, output: str, direct: bo
                   and (w := m.summary_short(TASK_LINE.sub("", line)))), "")
     if short:
         return [], short
-    if MORE_THAN_ONE_PASS.search(command):
+    if MORE_THAN_ONE_PASS.search(command) or IN_BACKGROUND.search(SHELL_QUOTED.sub("", command)):
         return [], "it runs more than one command, and a later one may not have run"
     dirs = dirs_for(project, output)
     runs = next((r for m in STACK_MODULES if m.task_runs and (r := m.task_runs(lines, TASK_LINE.match)) is not None), None)
@@ -739,7 +741,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         if held:
             seen["held_back"] = held
             say(f"– {', '.join(held)} did not run: over {quick:g}s each, and a check above is red (`gate.quick`); "
-                "`gate --force` runs them all in the order listed, for a check that needs a slower one first")
+                f"`gate {'--fast ' if fast else ''}--force` runs them all in the order listed, for a check that needs a slower one first")
         if left_out:
             say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
         output = "\n".join(o for _n, _c, o in failed)
