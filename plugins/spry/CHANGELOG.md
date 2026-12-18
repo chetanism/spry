@@ -1409,3 +1409,12 @@ Format:
   `kit addon audit`. A project's `app-review` skill and its ledger stay its own; the audit reads the ledger.
 - **Migrate:** text naming `/spry:security-audit` or `/spry:prelaunch` names `/spry-audit:audit security`
   or `prelaunch`. A project that declines keeps `audits.md` and `templates/audit.md` as they were.
+
+## 0.144.0 · 2026-12-18
+
+### Taken with the tool
+
+- CH-230 · A red gate is reported, not a crash — since 0.138.0 a test step that printed its load split
+  (CH-219) and then failed ended in `AttributeError: 'float' object has no attribute 'search'`: no
+  `last.json`, so `gate --failed` had nothing to rerun, and no step-log line, so `pace` has counted too few
+  red gates since (#166).
