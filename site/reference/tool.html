@@ -147,7 +147,8 @@ a file the branch changes, and stops if that rebase conflicts.</p>
   machine &mdash; a timeout, a worker that would not start, a port in use, a service that refused
   the connection (<code>tests.load_when</code> replaces that list) &mdash; runs again. The record is per
   checkout.</li>
-  <li><code>--force</code> — run everything even if the code is unchanged, or the last gate failed on this code.</li>
+  <li><code>--force</code> — run everything even if the code is unchanged, or the last gate failed on this code. The fast
+  checks then all run, in the order listed, none held back.</li>
   <li><code>--failed</code> — only the test files the last red gate named, through the falsify runners.
   Stamps nothing. When they all pass it marks the test steps cleared so the full gate runs on the same
   code; a check that is still red stays red, and a file it could not find keeps it from counting.</li>

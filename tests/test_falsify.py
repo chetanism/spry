@@ -1832,11 +1832,42 @@ class Falsify(unittest.TestCase):
         log = self.timed_checks()
         code, said = self.gate()
         self.assertEqual((code, self.ran(log)), (1, ["copies", "types", "fresh"]), "every quick check, and one never timed")
-        self.assertIn("– lint did not run: over 20s each, and a check above is red (`gate.quick`)", said)
+        self.assertTrue(any(x.startswith("– lint did not run: over 20s each, and a check above is red (`gate.quick`); "
+                                         "`gate --force` runs them all in the order listed") for x in said), said)
         self.assertEqual((self.gate_state()["steps"], self.last_step_line()["held_back"]), (["copies"], ["lint"]))
         log = self.timed_checks(red=None)
         self.assertEqual((self.gate()[0], self.ran(log)), (0, ["copies", "types", "fresh", "lint", "t"]), "green: all of them")
         self.assertNotIn("held_back", self.last_step_line())
+
+    def test_force_runs_every_check_in_the_order_listed(self):
+        """CH-235: `types` needs what the slow `build` writes; run first it was red, `build` was held back,
+        and no run of the gate could pass."""
+        self.gate_config("true")
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        made = os.path.join(self.root, ".spry", "made").replace(os.sep, "/")
+        config["checks"]["fast"] = [{"name": "build", "run": f"echo x > {made}"}, {"name": "types", "run": f"test -f {made}"}]
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        os.makedirs(os.path.join(self.root, ".spry", "pace"), exist_ok=True)
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"command": "gate", "steps": [["build", 40.0, True], ["types", 5.0, True]]}) + "\n")
+        self.assertEqual(self.gate()[0], 1, "the quick one first, without what it needs")
+        said = []
+        self.assertEqual(spry.gate(spry.Project(self.root), force=True, say=said.append), 0, said)
+        self.assertEqual([x.split(" ·")[0] for x in said if x.startswith("✓")][1:3], ["✓ build", "✓ types"])
+
+    def test_after_a_red_the_time_left_counts_only_what_will_run(self):
+        self.timed_checks()
+        notes = []
+        with unittest.mock.patch.object(spry, "run_note", lambda **f: notes.append(f)):
+            self.gate()
+        left = {f["step"]: f["left"] for f in notes if "step" in f}
+        self.assertEqual(left["types"], None, "`fresh`, never timed, still runs")
+        self.assertIsNone(left["fresh"])
+        after = {f["step"]: f["after"] for f in notes if "step" in f}
+        self.assertEqual(after["fresh"], 0, "lint's 90 s and the tests are held back")
 
     def test_quick_is_off_at_0_and_under_another_keep_going(self):
         for gate, ran in [({"quick": 0}, ["lint", "fresh", "copies", "types"]), ({"keep_going": "off"}, ["lint", "fresh", "copies"]),
@@ -1844,6 +1875,9 @@ class Falsify(unittest.TestCase):
             log = self.timed_checks(**gate)
             rmtree(os.path.join(self.root, ".spry", "gate"), True)
             self.assertEqual((self.gate()[0], self.ran(log)), (1, ran), gate)
+        log = self.timed_checks(quick=None)
+        rmtree(os.path.join(self.root, ".spry", "gate"), True)
+        self.assertEqual((self.gate()[0], self.ran(log)), (1, ["copies", "types", "fresh"]), "null is the default")
         self.timed_checks(quick="soon")
         with self.assertRaises(SystemExit) as raised:
             self.gate()

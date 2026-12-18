@@ -307,7 +307,8 @@ def gate_keep_going(project: Project) -> str:
 
 
 def gate_quick(project: Project) -> float:
-    quick = (project.config.get("gate") or {}).get("quick", default("gate.quick"))
+    quick = (project.config.get("gate") or {}).get("quick")
+    quick = default("gate.quick") if quick is None else quick
     if isinstance(quick, bool) or not isinstance(quick, (int, float)) or quick < 0:
         raise SystemExit(f"spry.config.json: gate.quick is `{quick}` — seconds, or 0 to turn it off")
     return float(quick)
@@ -648,7 +649,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
     fast_count = len(project.config.get("checks", {}).get("fast") or [])
     failed, left_out, held = [], False, []
     usual = step_estimates(project, [name for name, *_ in steps])
-    quick = gate_quick(project) if keep == "fast" else 0
+    # `--force` keeps the order listed and holds nothing back: the way out for a check that needs a slower one first.
+    quick = gate_quick(project) if keep == "fast" and not force else 0
     if quick:
         steps[:fast_count] = quick_first(steps[:fast_count], usual, quick)
     timed = [name for name, *_ in steps if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
@@ -669,7 +671,9 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 held.append(name)   # a red already: this one's minutes would buy a report the fix makes stale
                 continue
             seen["tests"] = seen["tests"] or "test" in name
-            later = [usual.get(s) for s, *_ in steps[n + 1:]]
+            # after a red, what is held back or never reached is no time left
+            later = [usual.get(s) for i, (s, *_) in enumerate(steps[n + 1:], n + 1) if not failed or keep == "all"
+                     or (i < fast_count and not (quick and usual.get(s, 0) > quick))]
             run_note(step=name, k=n + 1, n=len(steps), after=None if None in later else sum(later),
                      left=None if name not in usual or None in later else usual[name] + sum(later))
             say(f"→ {name}" + (f" · usually {duration(usual[name])}" if name in usual else ""))
@@ -734,7 +738,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             seen["red"] = {name: rules for name, rules in red.items() if rules}
         if held:
             seen["held_back"] = held
-            say(f"– {', '.join(held)} did not run: over {quick:g}s each, and a check above is red (`gate.quick`)")
+            say(f"– {', '.join(held)} did not run: over {quick:g}s each, and a check above is red (`gate.quick`); "
+                "`gate --force` runs them all in the order listed, for a check that needs a slower one first")
         if left_out:
             say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
         output = "\n".join(o for _n, _c, o in failed)
