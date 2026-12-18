@@ -256,7 +256,7 @@ def ts_retry_blocker(project, command: str, failed: list, dirs: dict, lines: lis
     and package scripts and repository files it runs, each failed task's package script and config,
     and the root config when no task runner ran. It cannot read every wrapper: setting
     `tests.retry_files` vouches for the rest. Empty when none is found."""
-    root, seen, todo = ts_scripts(project.root), set(), [("tests.affected", command, 0)]
+    root, seen, todo = ts_scripts(project.root), set(), [("the step's command", command, 0)]
     while todo:
         where, text, depth = todo.pop()
         if where.endswith(".sh"):

@@ -44,7 +44,7 @@ CONFIG = [
     ("tests.affected", "text", "", "runs only the tests the working tree affects"),
     ("tests.retry", "text", "", "the affected tests again, once, with no parallelism, after a timeout"),
     ("tests.retry_when", "text", r"timed? ?out|timeout|ETIMEDOUT", "a pattern in the output that marks a timeout"),
-    ("tests.retry_files", "bool", False, "after a red affected run that provably finished, rerun only its failed files"),
+    ("tests.retry_files", "bool", False, "after a red affected or related run that provably finished, rerun only its failed files"),
     ("tests.retry_max", "whole", 8, "the most failed files tests.retry_files reruns"),
     ("tests.load_when", "text", r"Failed to start forks worker|EADDRINUSE|EMFILE|ENOMEM|ECONNREFUSED|ECONNRESET"
                                 r"|ENOTFOUND|EAI_AGAIN|command not found",
