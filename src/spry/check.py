@@ -80,11 +80,11 @@ def check_text(project: Project, path: str, text: str, fm: dict, banned_res: lis
     for regex, limit, pattern in budgets:
         size = f"{counted} lines counted ({', '.join(left_out)} not counted)" if left_out else f"{len(lines)} lines"
         if regex.match(rel) and counted > limit:
-            project.problem(path, len(lines), f"{size}, budget {limit} ({pattern}) — /spry:compact moves sections to the files that own them")
+            project.problem(path, len(lines), f"{size}, budget {limit} ({pattern}) — compact it: `proc --for compact` moves sections to the files that own them")
         elif regex.match(rel) and near and counted >= math.ceil(limit * near):
             # a file reaches its budget mid-slice, when nobody can stop to compact it: room is made first
-            project.problem(path, len(lines), f"near budget: {size} of {limit} ({pattern}) — /spry:compact it before a "
-                            "slice adds to it", level="warning")
+            project.problem(path, len(lines), f"near budget: {size} of {limit} ({pattern}) — compact it before a "
+                            "slice adds to it (`proc --for compact`)", level="warning")
 
     unfinished_ok = fm.get("state") in ("draft", "planned")
     if not unfinished_ok:
@@ -651,7 +651,7 @@ def absorbs_problems(project: Project, item: Item) -> list:
         return []
     if item.type != "task":
         return [(1, f"`absorbs` is for tasks alone — {item.id} is a {item.type}; record a task that absorbs "
-                    f"them (`/spry:task`)")]
+                    f"them (`proc --for task`)")]
     out = []
     for ref in refs:
         kept = project.items.get(ref)

@@ -379,8 +379,8 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
   the slice or on something it is part of; *Blocked by* names each blocker with where it stands on
   this page (in progress, ready to build, blocked, …) and its owner. `backlog --section ready`
-  prints *Ready to build*, the ready slices alone. `slice-open` with no ID lists the first
-  four ready rows and recommends none. Every table numbers its rows from 1, and every row has a *Type*: story, task or bug — for a slice, what it builds;
+  prints *Ready to build*, the ready slices alone. `slice-open` with no ID takes the first
+  ready row (`next --claim`, §26) and says why. Every table numbers its rows from 1, and every row has a *Type*: story, task or bug — for a slice, what it builds;
   above those, the level (`feature`, …).
 - `spry/DONE.md` holds a `<!-- spry:done -->` block: every finished story, task and bug, newest
   first — `#`, item, type, *Part of*, and *Closed*: the latest `closed:` date of the slices it
@@ -1419,7 +1419,7 @@ close, and a criterion tests cited was edited unseen until `check --base` (pulse
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
-| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit`, `next` with a step's code in the tree (it commits the step) or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
+| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit`, `next` with a step's code in the tree (it commits the step) or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session with nobody at the keyboard (`SPRY_RUN`) is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
 - **One list**, `hooks` in `spry.config.json`: the names that are on; one left out is off.

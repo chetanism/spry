@@ -13,6 +13,7 @@
     python3 spry/tool/spry.py serve [--port N] [--no-open]   # browse the plan in a browser, read-only, local only
     python3 spry/tool/spry.py hooks [--remove]   # refresh .spry/view/ after each checkout and pull
     python3 spry/tool/spry.py related <file>     # candidates for a conflict check
+    python3 spry/tool/spry.py next [<slice>] [--as <skill>] [--claim]   # a slice's next action and what to read for it; run again after it — it checks, logs and does the bookkeeping that follows
     python3 spry/tool/spry.py next <type>        # next free ID: milestone, story, slice, decision …
     python3 spry/tool/spry.py new <type> --parent <ID> --title "…" [--owner …]   # mint: main → ID taken on the main branch
     python3 spry/tool/spry.py qa-id <story>      # give each scenario of its checks.md that has none its TS-<story>-<n> ID
@@ -35,7 +36,6 @@
     python3 spry/tool/spry.py merge-check <slice> [--base origin/main]   # ready to merge? exit 1 if not
     python3 spry/tool/spry.py publish <slice> open|review|ready   # a slice's PR: draft opened, body refreshed, marked ready — with the commits and pushes
     python3 spry/tool/spry.py take <slice> [--for build|close] [--force]   # hold a slice's next stage: commits and pushes the claim
-    python3 spry/tool/spry.py run <slice> [--answer TEXT] [--dry-run]   # plan, build and close, each in a fresh headless session; stops when one needs you, and before the merge
     python3 spry/tool/spry.py brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
     python3 spry/tool/spry.py backlog [--section NAME]… [--rows N] [--plain]   # the backlog, or only the rows asked for, links as text
     python3 spry/tool/spry.py merge-ready [<pr>|<slice>] [--wait [MIN]]   # merging.md steps 1–5 in one report, then the ask; --wait waits for pending checks here
@@ -2441,11 +2441,11 @@ def check_text(project: Project, path: str, text: str, fm: dict, banned_res: lis
     for regex, limit, pattern in budgets:
         size = f"{counted} lines counted ({', '.join(left_out)} not counted)" if left_out else f"{len(lines)} lines"
         if regex.match(rel) and counted > limit:
-            project.problem(path, len(lines), f"{size}, budget {limit} ({pattern}) — /spry:compact moves sections to the files that own them")
+            project.problem(path, len(lines), f"{size}, budget {limit} ({pattern}) — compact it: `proc --for compact` moves sections to the files that own them")
         elif regex.match(rel) and near and counted >= math.ceil(limit * near):
             # a file reaches its budget mid-slice, when nobody can stop to compact it: room is made first
-            project.problem(path, len(lines), f"near budget: {size} of {limit} ({pattern}) — /spry:compact it before a "
-                            "slice adds to it", level="warning")
+            project.problem(path, len(lines), f"near budget: {size} of {limit} ({pattern}) — compact it before a "
+                            "slice adds to it (`proc --for compact`)", level="warning")
 
     unfinished_ok = fm.get("state") in ("draft", "planned")
     if not unfinished_ok:
@@ -3012,7 +3012,7 @@ def absorbs_problems(project: Project, item: Item) -> list:
         return []
     if item.type != "task":
         return [(1, f"`absorbs` is for tasks alone — {item.id} is a {item.type}; record a task that absorbs "
-                    f"them (`/spry:task`)")]
+                    f"them (`proc --for task`)")]
     out = []
     for ref in refs:
         kept = project.items.get(ref)
@@ -16239,7 +16239,7 @@ def coverage(project: Project, item: Item, base: str, head: str = "HEAD", lines:
     no file deleted or renamed, a close review with no Blocker and nothing turned down or left standing,
     whose reviewer recommended *a* and read every choice taken alone as easy to undo, no `!` before the
     ask, the main branch with no code since the branch left it, and no earlier unasked merge's `!`
-    unseen. `spry run` never merges, so never here."""
+    unseen. A session with nobody at the keyboard (`SPRY_RUN`) never merges, so never here."""
     if merge_ask(project) != "full":
         return ["`merge.ask` is `always`"]
     if os.environ.get(RUN_ENV):
@@ -16420,7 +16420,7 @@ def daily_list(project: Project, seen: bool = False) -> str:
 
 
 def daily_offer(project: Project) -> str | None:
-    """The session-start line, once a day a person: the list's counts. None under `spry run`, on a day it
+    """The session-start line, once a day a person: the list's counts. None under `SPRY_RUN`, on a day it
     was offered already, and when there is nothing to list. The day is looked at first: the rest reads git."""
     if os.environ.get(RUN_ENV):
         return None
@@ -16621,7 +16621,7 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         commit_docs(project, docs, f"docs(slice): {slice_id} close notes", say)
         push_branch(project, branch, say)
         refresh_body(pr, base)
-        say(f"next: /spry:review {slice_id} — the PR stays a draft")
+        say(f"next: the review (`proc --for review`) — the PR stays a draft")
         return 0
 
     # ready
@@ -20810,9 +20810,10 @@ def work_order_missing(project: Project, item: Item) -> list:
     return out
 
 
-def close_notes_published(project: Project, item: Item) -> bool:
-    """Whether Close step 5's `publish review` has run on this branch: its commit, or a review line after it."""
-    if close_review(item.text):
+def close_notes_published(project: Project, item: Item, rec: dict) -> bool:
+    """Whether Close step 5's `publish review` has run on this branch: `next` ran it (kept across sessions,
+    since the notes may be committed by hand, or need no commit at all), its commit, or a review line after it."""
+    if close_review(item.text) or rec.get("published"):
         return True
     since = fork_point(project, f"{REMOTE}/{main_branch(project)}")
     subjects = git(project.root, "log", "--format=%s", f"{since}..HEAD").stdout.split("\n")
@@ -20860,6 +20861,8 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
     me = next_me(project)
     total = len([s for s in steps if s["n"]])
     if state["next"] <= total:
+        if not me and not owner_of(item):
+            return "who builds", ""
         if me and owner_of(item).lower() != me.lower():
             return "take", ""
         paths = step_paths(project)
@@ -20871,13 +20874,15 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
     builder, closer = owner_of(item), unset_if_template(item.fm.get("closed_by"))
     if me and not (closer.lower() == me.lower() or (not closer and builder.lower() == me.lower())):
         return "take close", ""
-    dirty = [line for line in git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.split("\n") if line.strip()]
+    dirty = tree_changes(project)
     behind = git(project.root, "rev-list", "--count", f"HEAD..{base}").stdout.strip()
-    if behind.isdigit() and int(behind) and not close_notes_published(project, item):
+    code_dirty = [p for p in tree_changes(project) if not p.startswith("spry/")]
+    published = close_notes_published(project, item, rec)
+    if behind.isdigit() and int(behind) and not published:
         return "rebase", behind
-    if not close_notes_published(project, item):
-        if dirty and not all(p.startswith("spry/") for p in tree_changes(project)):
-            return "uncommitted", ""
+    if code_dirty:
+        return "uncommitted", ""
+    if not published:
         return ("publish review" if rec.get("stage") == "close notes" else "close notes"), ""
     if close_review(item.text) is None:
         return "review", ""
@@ -20886,7 +20891,7 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
     if blocks:
         return "falsify", "; ".join(blocks)
     if dirty:
-        return "uncommitted", ""
+        return "commit documents", ""
     if state["fixups"]:
         return "squash", ""
     head = git(project.root, "rev-parse", "HEAD").stdout.strip()
@@ -20905,6 +20910,7 @@ def next_quiet(say, stops: list):
         line = str(line)
         if line.startswith("next: "):
             return
+        line = line.split(" — next, ")[0]
         if line.startswith(CONTEXT_STOP):
             stops.append(line)
         say(line)
@@ -20926,6 +20932,9 @@ def next_act(project: Project, item: Item, stage: str, skill: str | None, owner:
         return step_command(project, item.id, None, True, False, False, say=quiet)
     if stage == "publish review":
         return publish(project, item.id, "review", None, quiet)
+    if stage == "commit documents":
+        commit_docs(project, tree_changes(project), f"docs(slice): {item.id} review and falsify", quiet)
+        return 0
     if stage == "squash":
         return step_command(project, item.id, None, False, False, True, say=quiet)
     if stage == "publish ready":
@@ -20957,8 +20966,11 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                  f"When nothing waits on the person, {again} publishes it: the work order committed and pushed, "
                  "a draft PR."], again)
     if stage == "branch":
-        return ("switch to its branch", [f"Build step 1: `git fetch`, `git switch {detail}` — in another worktree, build "
-                                         "there (the person's `/spry:worktree`); never a new branch."], again)
+        return ("switch to its branch", [f"`git fetch`, `git switch {detail}` — in another worktree, work there (the "
+                                         "person's `/spry:worktree`); never a new branch."], again)
+    if stage == "who builds":
+        return ("who builds it", ["Build step 1: git names no team member at this clone — ask who builds it, then "
+                                  f"`spry.py take {sid} --owner <name>`."], again)
     if stage == "step":
         steps = [s for s in slice_steps(item.text) if s["n"]]
         k = int(detail)
@@ -21059,7 +21071,7 @@ def next_claim(project: Project, slice_id: str | None, say=print) -> str | None:
         try:
             branch = claim(project, item.id, None, switch=True, planner=planner)
         except SystemExit as e:
-            if slice_id:
+            if slice_id or f"{item.id} is taken" not in str(e):
                 raise
             say(f"– {item.id} was claimed first: {e}")
             project = Project(project.root)
@@ -21092,7 +21104,8 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
     fixups folded, the PR made ready — until the next thing is the agent's, or the session stops.
     0 an action or a stop printed · 1 refused or red."""
     if claim_it:
-        slice_id = next_claim(project, slice_id, say)
+        here = None if slice_id else next_pick(project, None)
+        slice_id = next_claim(project, slice_id or (here.id if here else None), say)
         if slice_id is None:
             return 1
         project = Project(project.root)
@@ -21108,7 +21121,9 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
     if wrong:
         say(f"! {wrong}")
         return 1
-    rec = {} if skill else next_record(project, sid)   # `--as` starts a session: nothing it was told before holds
+    rec = next_record(project, sid)
+    if skill:   # `--as` starts a session: nothing it was told before holds, only what the tool did
+        rec = {"skill": skill, **({"published": True} if rec.get("published") else {})}
     if skill:
         told = brief(project, sid, False, skill)
         say(told.rstrip("\n"))
@@ -21119,14 +21134,19 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
     for _ in range(NEXT_LOOPS):
         item = project.items[sid]
         stage, detail = next_stage(project, item, skill or rec.get("skill"), rec)
+        code = next_act(project, item, stage, skill or rec.get("skill"), owner, say, stops)
+        if code:
+            return code   # refused or red: the action stands, and is logged once it is done
         if rec.get("stage") and rec["stage"] != stage and rec.get("at"):
             pace_log(project, "next", time.time() - float(rec["at"]), slice=sid, action=rec["stage"])
-            rec = {"skill": rec.get("skill")}
-        code = next_act(project, item, stage, skill or rec.get("skill"), owner, say, stops)
+            rec = {k: rec[k] for k in ("skill", "published") if k in rec}
+        if stage == "publish review":
+            rec["published"] = True
+            next_save(project, sid, rec)
         if code is None:
             break
-        if code or stops:
-            return code
+        if stops:
+            return 0
         project = Project(project.root)
     else:
         raise SystemExit(f"next: {sid} did not settle after {NEXT_LOOPS} acts — `spry.py next {sid}` again")
@@ -21136,9 +21156,11 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
         say(line)
     if then:
         say(f"then: {then}")
-    if then and stage not in ("wrong",):
+    if stage == "wrong":
+        next_save(project, sid, rec)   # the session's skill and what was told stand, for after the fix
+    elif then:
         same = rec.get("stage") == stage
-        next_save(project, sid, {"stage": stage, "at": rec["at"] if same and rec.get("at") else time.time(),
+        next_save(project, sid, {**rec, "stage": stage, "at": rec["at"] if same and rec.get("at") else time.time(),
                                  "skill": skill or rec.get("skill")})
     else:
         try:
@@ -21152,6 +21174,8 @@ def next_wrong_skill(project: Project, item: Item, skill: str | None) -> str | N
     """A session started for one phase never does another's work: a build never plans, a close never builds."""
     if skill == "slice-build" and item.state == "planned":
         return f"{item.id} is still planned — `/spry:slice-plan {item.id}` comes first"
+    if skill == "slice-build" and item.state in ("closed", "dropped"):
+        return f"{item.id} is {item.state}"
     if skill in ("slice-plan", "slice-open") and item.state != "planned":
         return (f"{item.id}'s work order is published — `/spry:slice-build {item.id}` builds it" if item.state == "open"
                 else f"{item.id} is {item.state}")

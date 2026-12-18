@@ -193,7 +193,7 @@ class Check(Base):
         long = GLOSSARY + "\n".join(f"- line {i}" for i in range(40))
         t = self.tree(**{"spry/knowledge/glossary.md".replace("/", "__"): long})
         self.assertProblem(t.problems(), "budget 40")
-        self.assertProblem(t.problems(), "/spry:compact")
+        self.assertProblem(t.problems(), "compact it: `proc --for compact`")
 
     def test_a_file_near_its_budget_is_a_warning(self):
         """CH-108: at `budget_warn` (0.9) of its budget a file is named, so it is compacted before a
@@ -207,7 +207,7 @@ class Check(Base):
         self.assertEqual(found(34 - size), [], "under 90% of 40 lines")
         near = found(36 - size)
         self.assertEqual([level for level, _ in near], ["warning"])
-        self.assertIn("near budget: 36 lines of 40 (spry/knowledge/**) — /spry:compact it before a slice adds to it", near[0][1])
+        self.assertIn("near budget: 36 lines of 40 (spry/knowledge/**) — compact it before a slice adds to it (`proc --for compact`)", near[0][1])
         self.assertEqual([level for level, _ in found(41 - size)], ["error"], "over budget is an error, not both")
         self.assertEqual(found(36 - size, budget_warn=0), [])
         with self.assertRaises(SystemExit):
