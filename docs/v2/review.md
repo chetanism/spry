@@ -329,10 +329,10 @@ long use. Weigh each as what it is.
   conductor that exists today (§26). Keep it until `next` (§3) shows which form of conducting
   gets used, then keep one.
 
-### Skills (34 → 27 in the core, 3 in add-ons)
+### Skills (34 → 28 in the core, 3 in add-ons)
 
-The full table is §3 *Skills and process files*. The cuts and merges below take 34 to 25; `try` and
-`remove` (release 7, §3 *Trying and adopting*) make 27.
+The full table is §3 *Skills and process files*. The cuts and merges below take 34 to 25; `new` (5q),
+`try` and `remove` (release 7, §3 *Trying and adopting*) make 28.
 
 - **Merge:**
   - `milestone`, `epic`, `feature` and `story` → `plan <level>`: one procedure, one shape. `bug`
@@ -612,9 +612,10 @@ where another tool suits another way of working, the site says so.
 5. **Git history is for the product.** Claims and progress refreshes stay out of the main branch's
    log. IDs stay, because the conflict check needs other sessions' plans (§3 *Bookkeeping*).
 6. **Small enough to hold in your head:**
-   - 27 skills in the core, of which at most 3 load their description into a session once `next`
-     exists; a trial asks for three steps, and an adopted project's loop is six skills (*Trying
-     and adopting*);
+   - 28 skills in the core (27 until 2026-12-18, set before `/spry:new`), of which at most 10 load
+     their description into a session, about 300 tokens in all (at most 3 was the aim until 8b kept
+     those a person starts in plain words); a trial asks for three steps, and an adopted project's
+     loop is six skills (*Trying and adopting*);
    - process under 1,900 lines, with writ out, and a budget lowered when its content leaves;
    - one config schema with every default in one place;
    - DESIGN under a budget;
@@ -733,10 +734,10 @@ Part is built, and moves earlier:
 - **Code a cheap test can reach.** Guards live in pure code where a unit test reaches them; the
   design review asks where each new guard lives and which test reaches it. That is what a falsify
   control costs.
-- **A run-time ceiling a test file:** `tests.file_seconds`, unset by default. `merge-check` warns on
-  a test file the slice touches that is over it in the last JUnit report (`tests.junit`). A
-  warning, not red: run time moves with machine load (§0). A file over it is split when it is
-  small, not at 6,025 lines.
+- **A run-time ceiling a test file:** `tests.file_seconds`, unset by default. `tests --record`, after
+  `/spry:test-all`, names each test file over it in the JUnit report (`tests.junit`), and
+  `status --daily` lists them. A warning, not red: run time moves with machine load (§0). A
+  file over it is split when it is small, not at 6,025 lines.
 - **One baseline file for every ratchet** — "measure and hold", from agent-skills: upkeep tools'
   counts (today set as ceilings in `checks.fast` at setup), clones, and the test files already over
   `tests.file_seconds`. Each starts at today's value and may not rise — `merge-check` refuses a raised
@@ -1402,7 +1403,7 @@ of every session. Line counts after release 8 are estimates.
 | M | **Against plain Claude Code** — a measure, not a release | about 10 closed pulse-v2 tickets built twice, each at its own pin with today's spry laid over it, plan mode plus one review and spry, gotchas from evidence found after the merge (§2); once, pinned to 8b, before 7 | cost, time, gotchas missed, defects a blind judge finds, per arm |
 | 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
-| 8q | **Quick: build** — after 8b, before or after 8c | `"preset": "quick"` (`falsify.enabled: false`, `run.review: b`, `run.defaults: safe`, the `quick.*` budgets) and `quick.md`; `run --quick` (or `next`, if 8b drops `run`) building one feature at a time; a slice's `base:` read by `claim`, `publish`, `step_base`, `merge-check` and `merge-finish`, a quick slice based on `quick/<feature>` and merged into it on its own when safe; *safe* from `light.never`, 4b's content checks and no deleted file, a migration that only adds counted safe; choices taken logged; the feature checkpoint with demo, decision log and one merge ask, rebase-merged; `critical` criteria needing a test at `merge-check`; `/spry:adopt --graduate`. Parallel building is a later stage | time from idea to a running app; stops during the build; cost against plain Claude Code on the same spec; bugs in the first week; one graduation's cost |
+| 8q | **Quick: build** — after 8b, before or after 8c | `"preset": "quick"` (`falsify.enabled: false`, the close review's Blockers and Shoulds fixed without asking, the recommended option taken when *safe*, the `quick.*` budgets; the `run.*` keys the proposal names went with `spry run`, so 8q names its own) and `quick.md`; `next` building one feature at a time; a slice's `base:` read by `claim`, `publish`, `step_base`, `merge-check` and `merge-finish`, a quick slice based on `quick/<feature>` and merged into it on its own when safe; *safe* from `light.never`, 4b's content checks and no deleted file, a migration that only adds counted safe; choices taken logged; the feature checkpoint with demo, decision log and one merge ask, rebase-merged; `critical` criteria needing a test at `merge-check`; `/spry:adopt --graduate`. Parallel building is a later stage | time from idea to a running app; stops during the build; cost against plain Claude Code on the same spec; bugs in the first week; one graduation's cost |
 | 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the falsify lexer removed where coverage exists (about 480 lines of `falsify.py` from `skip_code` on, decided on maintenance — its patches since 0.133.0 counted first); the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
 
 The riskiest is 8c, which changes every project's files. It comes last, after the measured releases
