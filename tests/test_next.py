@@ -53,7 +53,7 @@ class Next(unittest.TestCase):
             self.git("config", key, value)
         self.doc = os.path.join(self.root, S, "SL-2-b.md")
         self.calls = []
-        self.green, self.blocks = False, []
+        self.green, self.blocks, self.red = False, [], 0
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
@@ -66,7 +66,7 @@ class Next(unittest.TestCase):
     def next(self, *args):
         out = io.StringIO()
         with unittest.mock.patch.object(spry, "gh_run", self.gh), \
-                unittest.mock.patch.object(spry, "gate", lambda *a, **k: 0), \
+                unittest.mock.patch.object(spry, "gate", lambda *a, **k: self.red), \
                 unittest.mock.patch.object(spry, "gate_green_on", lambda *a, **k: self.green), \
                 unittest.mock.patch.object(spry, "merge_check", lambda *a, **k: [("block", b) for b in self.blocks]), \
                 contextlib.redirect_stdout(out):
@@ -130,13 +130,15 @@ class Next(unittest.TestCase):
         self.assertIn("one step · one reviewer reads the whole diff", out)
         with open(self.doc, "a", encoding="utf-8") as handle:
             handle.write("\n### Review\n\n- 0 Blocker, 0 Should — 0 fixed · 0 Nit\n")
-        self.git("commit", "-qam", "docs(slice): SL-2 review")
         self.blocks = ["no falsify results — run `falsify run … --record` at close"]
         code, out = self.next("SL-2")
         self.assertIn("SL-2 · falsify", out)
         self.assertIn("! no falsify results", out)
         self.blocks = []
-        self.assertIn("SL-2 · the gate", self.next("SL-2")[1])
+        code, out = self.next("SL-2")
+        self.assertNotIn("commit first", out, "the review's line is a document: committed, never sent back")
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "docs(slice): SL-2 review and falsify")
+        self.assertIn("SL-2 · the gate", out)
         self.green = True
         code, out = self.next("SL-2")
         self.assertEqual(code, 0, out)
@@ -148,6 +150,85 @@ class Next(unittest.TestCase):
         for done in ("claim", "work order", "design review", "summary", "step", "close notes", "review", "falsify", "gate"):
             self.assertIn(done, actions, "each action the agent was given is logged once it is done")
         self.assertFalse(os.path.isfile(spry.next_record_path(spry.Project(self.root), "SL-2")), "nothing left to check")
+
+    def opened(self, *more):
+        """SL-2 claimed, its work order written and published: open, its build taken."""
+        self.next("SL-2", "--claim")
+        self.edit("## Work order\n\n### Plan\n\n\n### Conflict check\n\n- Checked 2026-10-01 against: S-1\n", WORK_ORDER + DESIGN)
+        self.next("SL-2", *more)
+        return self.next("SL-2")
+
+    def build(self):
+        with open(os.path.join(self.root, "src", "lend.ts"), "w", encoding="utf-8") as handle:
+            handle.write("export const limit = 4\n")
+
+    def test_a_phase_never_does_another_s_work(self):
+        code, out = self.next("SL-2", "--as", "slice-build")
+        self.assertEqual(code, 1)
+        self.assertIn("! SL-2 is still planned — `/spry:slice-plan SL-2` comes first", out)
+        self.opened()
+        code, out = self.next("SL-2", "--as", "slice-close")
+        self.assertEqual(code, 1)
+        self.assertIn("step 1 of 1 is not committed — `/spry:slice-build SL-2` first", out)
+        code, out = self.next("SL-2", "--as", "slice-plan")
+        self.assertIn("SL-2's work order is published — `/spry:slice-build SL-2` builds it", out)
+
+    def test_a_build_keeps_its_phase_through_wrong_commits(self):
+        self.opened()
+        self.next("--as", "slice-build")
+        self.build()
+        self.git("add", "-A")
+        self.git("commit", "-qm", "limit")
+        code, out = self.next()
+        self.assertIn("SL-2 · the steps' commits are wrong", out)
+        self.git("reset", "-q", "--soft", "HEAD^")
+        code, out = self.next()
+        self.assertIn("committed step 1 of 1", out)
+        self.assertIn("SL-2 · stop — every step is committed", out, "the build session never goes on to the close")
+        self.assertNotIn("— next, ", out, "the step's own pointer to the old command is left out")
+
+    def test_a_red_step_is_not_logged_done(self):
+        self.opened()
+        self.build()
+        self.red = 1
+        self.assertIn("not committed: the fast checks are red", self.next("SL-2")[1])
+        self.assertIn("not committed", self.next("SL-2")[1])
+        self.assertEqual([r["action"] for r in self.steps_logged()].count("step"), 0)
+        self.red = 0
+        self.next("SL-2")
+        self.assertEqual([r["action"] for r in self.steps_logged()].count("step"), 1)
+
+    def test_close_notes_committed_by_hand_are_published_once(self):
+        self.opened()
+        self.build()
+        self.assertIn("write the close notes", self.next("SL-2")[1])
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n## Close summary\n\n### What changed\n\n- Nothing.\n")
+        self.git("commit", "-qam", "docs: SL-2 close summary")
+        self.assertIn("SL-2 · the review", self.next("SL-2")[1])
+        self.assertIn("SL-2 · the review", self.next("SL-2", "--as", "slice-close")[1], "a new session too")
+        self.assertEqual(sum(1 for c in self.calls if c[:2] == ("pr", "edit")), 1, "the body replaced once, at close")
+
+    def test_claim_with_no_id_on_a_slice_s_branch_keeps_that_slice(self):
+        self.next("--claim", "--as", "slice-plan")
+        self.assertEqual(self.git("branch", "--show-current"), "sl-2-b")
+        code, out = self.next("--claim", "--as", "slice-plan")
+        self.assertIn("✓ SL-2 is claimed already", out)
+        self.assertEqual(self.git("branch", "--show-current"), "sl-2-b")
+
+    def test_a_claim_refused_for_another_reason_is_said(self):
+        def refused(*_a, **_k):
+            raise SystemExit("cannot make the claim commit: no network — nothing written")
+        with unittest.mock.patch.object(spry, "claim", refused), self.assertRaises(SystemExit) as caught:
+            self.next("--claim")
+        self.assertIn("no network", str(caught.exception))
+
+    def test_a_builder_git_cannot_name_is_asked_for(self):
+        with unittest.mock.patch.object(spry, "next_me", lambda _p: ""):
+            code, out = self.opened("--as", "slice-plan")
+            code, out = self.next("SL-2")
+        self.assertIn("SL-2 · who builds it", out)
+        self.assertIn("`spry.py take SL-2 --owner <name>`", out)
 
     def test_each_skill_stops_at_its_phase(self):
         self.next("SL-2", "--claim")

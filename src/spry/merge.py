@@ -966,7 +966,7 @@ def coverage(project: Project, item: Item, base: str, head: str = "HEAD", lines:
     no file deleted or renamed, a close review with no Blocker and nothing turned down or left standing,
     whose reviewer recommended *a* and read every choice taken alone as easy to undo, no `!` before the
     ask, the main branch with no code since the branch left it, and no earlier unasked merge's `!`
-    unseen. `spry run` never merges, so never here."""
+    unseen. A session with nobody at the keyboard (`SPRY_RUN`) never merges, so never here."""
     if merge_ask(project) != "full":
         return ["`merge.ask` is `always`"]
     if os.environ.get(RUN_ENV):
@@ -1147,7 +1147,7 @@ def daily_list(project: Project, seen: bool = False) -> str:
 
 
 def daily_offer(project: Project) -> str | None:
-    """The session-start line, once a day a person: the list's counts. None under `spry run`, on a day it
+    """The session-start line, once a day a person: the list's counts. None under `SPRY_RUN`, on a day it
     was offered already, and when there is nothing to list. The day is looked at first: the rest reads git."""
     if os.environ.get(RUN_ENV):
         return None

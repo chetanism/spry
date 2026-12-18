@@ -53,8 +53,8 @@ Covers: AC-2
 …
 then: `spry.py next SL-2`</code></pre>
 
-<p>Each action it found done goes in pace's step log with how long it took, so <a href="maintaining.html#see-where-the-time-goes-spry-pace">pace</a>
-sees the cost of each step, not only of the commands. Any agent that can run a command and read its
+<p>Each action it found done goes in <a href="maintaining.html#see-where-the-time-goes-spry-pace">pace</a>'s
+step log with how long it took: the cost of each step, not only of the commands. Any agent that can run a command and read its
 output can follow it.</p>
 
 <h2>What happens</h2>
@@ -66,7 +66,7 @@ output can follow it.</p>
     <code>mint: main</code> set, the branch is pushed with a claim commit — that branch is the claim — and it is refused if someone already
     holds the slice. A claim idle past <code>claims.stale_after</code> hours can be taken, on your yes. Not going ahead after all? <code>spry.py release SL-2</code> gives it back.</p></li>
   <li><strong>Read.</strong>
-    <p><code>spry.py brief SL-2 --as slice-open</code> first: one call for the slice, the criteria it
+    <p>The brief <code>spry.py next SL-2 --as slice-open</code> prints first: one call for the slice, the criteria it
     covers, its story and feature, what the conflict check starts from, and the procedure itself. If the
     session is already past <code>slices.fresh_context</code> — it built and merged the last slice, say — it
     stops and asks you to <code>/clear</code> and run <code>/spry:slice-open SL-2</code> again. Then the

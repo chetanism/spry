@@ -85,12 +85,12 @@ bookkeeping a step names (claim, publish, take, a step's commit). No argument �
 the first ready slice by `order:`, then the plan order, and says why; one that *needs a builder* is
 named first (`/spry:slice-build`).
 
-0. **Claim it:** `spry.py claim SL-<n>` — first, so nobody spends an hour on a work order someone
-   else is writing. It switches to `sl-<n>-<slug>`; under `mint: main` (or `claims.branch`) that
-   branch, pushed, is the claim. Refused when someone holds it → offer the next ready row; one it
-   calls stale is taken only on a yes (`--take-stale`). Not opened after all → `release SL-<n>`.
-1. **Read:** `spry.py brief SL-<n> --as <skill>` first (`<skill>` is the one running, `slice-plan`
-   or `slice-open`) — one call for the slice, the criteria it covers, its parent and feature, what
+0. **Claim it** first (`next --claim`, by hand `claim SL-<n>`), so nobody spends an hour on a work
+   order someone else is writing. It switches to `sl-<n>-<slug>`; under `mint: main` (or `claims.branch`)
+   that branch, pushed, is the claim. One someone holds is passed over for the next ready row; one
+   called stale is taken only on a yes (`claim --take-stale`). Not opened after all → `release SL-<n>`.
+1. **Read** the brief `next --as <skill>` printed (by hand `brief SL-<n> --as <skill>`; `<skill>`
+   is the one running, `slice-plan` or `slice-open`) — the slice, the criteria it covers, its parent and feature, what
    the conflict check starts from, and this procedure. Do not open those again. When it says the
    session's context is past `slices.fresh_context`, stop: `[Run] /clear`, then that skill again.
    Then the pages its *Conventions and patterns* lists, the other knowledge the change could touch

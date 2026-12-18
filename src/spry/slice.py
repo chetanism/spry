@@ -107,7 +107,7 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         commit_docs(project, docs, f"docs(slice): {slice_id} close notes", say)
         push_branch(project, branch, say)
         refresh_body(pr, base)
-        say(f"next: /spry:review {slice_id} — the PR stays a draft")
+        say(f"next: the review (`proc --for review`) — the PR stays a draft")
         return 0
 
     # ready
