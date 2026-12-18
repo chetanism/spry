@@ -2470,6 +2470,44 @@ then the add-ons. M runs after all three.
   `plan <level>`; `status` with `work-report`), then part three (the QA, audit and `spry-web`
   add-ons), then M, then 7.
 
+### Commands grouped, one planning skill (0.142.0), 8b part two, as built
+
+Merged on 2026-12-18, #168. Part three, the add-ons, comes next; M runs after it.
+
+| Entry | What |
+|---|---|
+| CH-225 | taken with the tool: `spry --help` lists 18 names — `check`, `status`, `config`, `next`, `gate`, `falsify`, `pace`, `runs`, `worktree`, `serve`, `tests`, `memory-check`, `draw`, and the groups `plan`, `slice`, `tidy`, `hook` and `kit`, each with its own `--help`. `done` is `backlog --section done`, `view` is `backlog --write [--since]`, `hooks` is `hook git`. Every old name parses, unlisted; the `long_checks` hook and the status line read both forms |
+| CH-226 | offered, not declinable: `/spry:plan <level> [#issue] [parent] [title]` replaces `milestone`, `epic`, `feature` and `story`; the process files and templates name it; `install --agent generic` removes the file of a skill its last run listed and the plugin no longer has |
+| CH-227 | offered, not declinable: `/spry:status work <person> [from] [to]` replaces `work-report`; `slicing.md` one line |
+
+- **Changed from the plan:**
+  - **Five groups where §3 named `plan`, `slice` and `hook`:** `tidy` and `kit` too, so the
+    kit and tidy commands leave the top level; `gate`, `falsify`, `pace`, `tests` and `next` stay commands, since a
+    group's subcommands would take their arguments' place.
+  - **`hooks` went to `hook git`, not into `backlog` or `status`:** the `hook` group holds every
+    hook; `done` and `view` fold into `backlog` as §1 says.
+  - **No vendored text or skill names a grouped command:** a project's vendored tool can be older
+    than the plugin, so a skill naming `plan backlog` would fail on it. 2.0 (8c) moves the text and
+    removes the old names, as §3 planned.
+- **Checked:** the suite (790 tests; `test_kit.Grouped` 5, `Install` +1); each of the four commits
+  builds and passes `test_kit` alone; CI on Linux and Windows; `check` on both pilots matches main's
+  tool. Two lock-timing tests fail locally at a load average of 50–78, as on main.
+- **Review at close:** 0 Blockers, 3 Shoulds, 8 Nits; the Shoulds and seven Nits fixed. The Shoulds:
+  the CH commits did not build alone; `/spry:status work Ravi` first ran `status work Ravi`, which
+  fails; `install` left the removed skills' files behind. Left: argparse's error for an unknown
+  command lists the unlisted names, its default.
+- **For the pilots:** `/spry:update` takes the three with the rest. A local overlay or knowledge
+  page naming `/spry:story` or `/spry:work-report` names the new skill; pulse-v2's Antigravity
+  tester reads the built files, which name it.
+- **Counts:** skills 30 (−4); model-invoked 10 (−3); their descriptions about 291 tokens (−74);
+  process lines 2,051 (+0), budget 2,063; DESIGN 2,037 (+4) of 2,050; config keys 94 (+0); commands
+  listed 18 (−34; 52 still parse); spry.py 23,072 lines (+78); concepts, full adopter 142 (−4).
+- **Measures:** model starts of `/spry:plan` against the four before; whether any session types a
+  grouped name, and a `next` slice's requests, once the pilots take 0.142.0.
+- **Next:** 8b part three (the QA add-on: `explore`, `test-scenarios`, `qa.md` and *Explore* out of
+  `testing.md`; the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to
+  `spry-web`), then M, then 7.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
