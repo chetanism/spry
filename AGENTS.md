@@ -1,6 +1,7 @@
 # AGENTS.md — the spry repository
 
-This repository **is** spry: a Claude Code plugin (`plugins/spry/`) and its marketplace. `DESIGN.md`
+This repository **is** spry: a Claude Code plugin (`plugins/spry/`), its add-ons (`plugins/spry-qa/`,
+`plugins/spry-audit/`) and their marketplace. `DESIGN.md`
 is the source of truth for every decision; read the section you are changing first.
 
 ## Rules
@@ -39,4 +40,6 @@ python3 tests/test_site.py
 python3 plugins/spry/tool/spry.py --root docs/example check
 python3 plugins/spry/tool/spry.py --root docs/example index --check
 claude plugin validate plugins/spry
+claude plugin validate plugins/spry-qa
+claude plugin validate plugins/spry-audit
 ```

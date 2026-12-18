@@ -1357,3 +1357,50 @@ Format:
   `hook git`). `done` is `backlog --section done`, `view` is `backlog --write`, `hooks` is `hook git`. Every
   old name still parses, unlisted, so the process files, skills and a project's scripts keep theirs; the
   `long_checks` hook and the status line read both forms.
+
+## 0.143.0 · 2026-12-18
+
+### CH-228 · The QA add-on: `spry-qa`
+
+- **Touches:** `skills/explore` and `skills/test-scenarios` (moved to the `spry-qa` plugin), `process/qa.md`
+  (moved), `process/testing.md` (*Explore* moved out, to `spry-qa`'s `process/explore.md`; opening),
+  `process/updating.md` (§0, §5), `templates/checks.md` (guide), `templates/spry.config.json` (`explore`
+  removed), `stacks/generic.md`, `tool/spry.py` (`kit addon`; `vendor --update` takes add-ons; `install`
+  lists their skills; the `addons` key)
+- **Why:** exploratory testing and QA scenarios are a part of spry only some projects run — one pilot of two
+  set up its explore instance — yet every project vendored their 180 lines and every session saw the two
+  skills. An add-on is a plugin of its own beside spry's in the marketplace, enabled where it is used.
+- **What changes:** the skills are `/spry-qa:explore` and `/spry-qa:test-scenarios`. `kit addon qa` takes
+  the add-on's process files into `spry/process/` as the core's are taken — overlays, edits made in place
+  and the manifest as for any vendored file — adds the `explore` keys if the config has none, and names it
+  in `addons`. `vendor --update` takes each add-on in `addons` again from its plugin, found beside spry's
+  in the marketplace folder or Claude Code's plugin cache. `checks.md`, the check log, `qa-id` and the QA
+  page stay in the core.
+- **Adapt:** a project that runs `explore` or writes scenarios — pulse-v2 — takes it: `claude plugin
+  install spry-qa@<marketplace>`, enabled in `.claude/settings.json` so the team has it, then
+  `python3 <plugin>/tool/spry.py --root . kit addon qa` after `vendor --update`. A project that declines
+  keeps *Explore*: `vendor --update` moves it from `testing.md` into `spry/process/explore.md`, the
+  project's, and leaves `qa.md` as it is; the `explore` keys stay known to `check`.
+- **Migrate:** a project's own text naming `/spry:explore` or `/spry:test-scenarios` — `AGENTS.md`, a
+  knowledge page, an overlay, a tester's notes — names `/spry-qa:explore` and `/spry-qa:test-scenarios`;
+  one reading `spry/process/testing.md` → *Explore* reads `spry/process/explore.md`. An overlay inside
+  `testing.md`'s *Explore* is shown by `overlay` as missing: move it to `explore.md` with
+  `overlay new explore "<section>"`.
+
+### CH-229 · The audit add-on: `spry-audit`, one `audit` with a ledger
+
+- **Touches:** `skills/security-audit` and `skills/prelaunch` (removed; `/spry-audit:audit` in the
+  `spry-audit` plugin), `process/audits.md` (moved; *Start*, *Ledger* new, *Finish*), `templates/audit.md`
+  (moved; an `ID` column), `templates/audit-ledger.md` (new), `tool/spry.py` (`new audit` names the add-on
+  when its template is missing)
+- **Why:** the two skills ran one procedure, an audit is something only some projects run, and both pilots
+  built their own `app-review` around a ledger: one row per finding ever raised, so a second run on unchanged
+  code finds nothing new and a refuted finding stays refuted.
+- **What changes:** `/spry-audit:audit <security | prelaunch> [scope]` runs either. Before its report, a new
+  agent (`spry:reviewer`) tries to refute each finding from its anchor and rule alone; refuted ones become
+  `rejected` rows. Every finding left gets an `AU-n` row in `spry/knowledge/audits/ledger.md`, and a later
+  audit skips any row not `open` — reading any other `*ledger.md` beside it, such as `app-review-ledger.md`.
+- **Adapt:** a project that wants audits takes it: `claude plugin install spry-audit@<marketplace>`, then
+  `kit addon audit`. A project's `app-review` skill and its ledger stay its own; the audit reads the ledger.
+- **Migrate:** text naming `/spry:security-audit` or `/spry:prelaunch` names `/spry-audit:audit security`
+  or `prelaunch`. A project that declines keeps `audits.md` and `templates/audit.md` as they were.

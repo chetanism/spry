@@ -18,16 +18,25 @@
 <article>
 
 <h1>Test beyond the slice</h1>
-<p class="lead">A slice runs only the tests its change affects. Four skills cover the rest: the whole suite,
-an exploratory walk over the real product, a security audit and a pre-launch review. All four
-<strong>report and never fix</strong> — a finding becomes a bug or task that you approve.</p>
+<p class="lead">A slice runs only the tests its change affects. These skills cover the rest: the whole suite
+and fewer tests, in spry; an exploratory walk over the real product, in the QA add-on; a security audit
+and a pre-launch review, in the audit add-on. All of them <strong>report and never fix</strong> — a
+finding becomes a bug or task that you approve.</p>
+
+<div class="callout note">
+  <span class="callout-title">Add-ons</span>
+  <p><code>spry-qa</code> and <code>spry-audit</code> are plugins of their own beside spry's
+  (<a href="../reference/skills.html#add-ons">Add-ons</a>): <code>claude plugin install spry-qa@spry</code>,
+  enabled in the project's <code>.claude/settings.json</code>. The first run offers
+  <code>kit addon qa</code> (or <code>audit</code>), which brings its process files into the project.</p>
+</div>
 
 <div class="cards">
   <a class="card" href="#the-whole-suite-sprytest-all"><p class="card-title">/spry:test-all</p><p>Every test, on purpose, timed part by part.</p></a>
   <a class="card" href="#fewer-tests-sprytest-review"><p class="card-title">/spry:test-review</p><p>Fewer tests, with nothing they notice lost.</p></a>
-  <a class="card" href="#exploratory-testing-spryexplore"><p class="card-title">/spry:explore</p><p>A seeded, replayable walk over a real, isolated instance.</p></a>
-  <a class="card" href="#security-audit-sprysecurity-audit"><p class="card-title">/spry:security-audit</p><p>Access, input, data, secrets — against your rules.</p></a>
-  <a class="card" href="#pre-launch-review-spryprelaunch"><p class="card-title">/spry:prelaunch</p><p>A go / no-go before a release.</p></a>
+  <a class="card" href="#exploratory-testing-spry-qaexplore"><p class="card-title">/spry-qa:explore</p><p>A seeded, replayable walk over a real, isolated instance.</p></a>
+  <a class="card" href="#security-audit-spry-auditaudit-security"><p class="card-title">/spry-audit:audit security</p><p>Access, input, data, secrets — against your rules.</p></a>
+  <a class="card" href="#pre-launch-review-spry-auditaudit-prelaunch"><p class="card-title">/spry-audit:audit prelaunch</p><p>A go / no-go before a release.</p></a>
 </div>
 
 <h2>The whole suite — /spry:test-all</h2>
@@ -108,10 +117,10 @@ new tests do what the old ones did, and it is slow — one merge of 18 tests int
 the check lock for about 20 hours. The same merge, checked this way, took 15 minutes. Falsify is still
 accepted as the proof.</p>
 
-<h2>Exploratory testing — /spry:explore</h2>
+<h2>Exploratory testing — /spry-qa:explore</h2>
 
 <p>A good tester does three things a test suite doesn't: combines steps nobody wrote down together, runs
-them in orders nobody planned, and <em>notices</em>. <code>/spry:explore</code> does that against a real, running
+them in orders nobody planned, and <em>notices</em>. <code>/spry-qa:explore</code> does that against a real, running
 copy of the product — seeded (every random choice comes from one number, the seed), so any run can be
 replayed exactly.</p>
 
@@ -191,15 +200,16 @@ fresh data with the shortest sequence, then classifies:</p>
 </table></div>
 
 <p>Every finding carries <code>seed:counter</code> — that pair is the whole reproduction. A finding worth
-re-checking later is offered as a QA scenario via <a href="qa.html"><code>/spry:test-scenarios</code></a>.</p>
+re-checking later is offered as a QA scenario via <a href="qa.html"><code>/spry-qa:test-scenarios</code></a>.</p>
 
 <div class="callout note">
   <span class="callout-title">First run</span>
   <p>The <code>explore</code> settings — how to start, stop and seed the isolated instance — can stay unfilled
-  at setup. The first <code>/spry:explore</code> stops and fills them in with a developer.</p>
+  until the first run: <code>kit addon qa</code> adds them unfilled, and the first <code>/spry-qa:explore</code>
+  stops and fills them in with a developer.</p>
 </div>
 
-<h2>Security audit — /spry:security-audit</h2>
+<h2>Security audit — /spry-audit:audit security</h2>
 
 <p>Scope: the whole product, a milestone, an area or a branch's diff. The report lives in
 <code>spry/knowledge/audits/</code>, and the previous audit's open findings are re-checked first. It reads
@@ -220,7 +230,7 @@ the code, not only the documents:</p>
 
 <p>Every security rule gets a line: held (where it's enforced) or broken (a finding).</p>
 
-<h2>Pre-launch review — /spry:prelaunch</h2>
+<h2>Pre-launch review — /spry-audit:audit prelaunch</h2>
 
 <p>A go / no-go before the first release, or a major one:</p>
 
@@ -239,9 +249,14 @@ the code, not only the documents:</p>
 <p>The verdict is <span class="badge green">go</span>, <span class="badge amber">go with conditions</span> (listed)
 or <span class="badge">no-go</span> (the blockers). It never deploys.</p>
 
-<h3>After either review</h3>
+<h3>The ledger, and after either review</h3>
+<p>Before the report, a new agent tries to refute each finding from its anchor and rule alone; one it
+refutes is left out. Every finding left gets a row, <code>AU-1</code>, <code>AU-2</code>…, in
+<code>spry/knowledge/audits/ledger.md</code>, and a later audit skips any row that is filed, accepted or
+refuted — a refuted one comes back only when the code at its anchor has changed. It reads any other
+<code>*ledger.md</code> beside it too.</p>
 <p>You're asked which findings become bugs or tasks and which are accepted, and by whom. Each finding's
-action column then holds an ID or <code>accepted — &lt;name&gt;</code>.</p>
+action column and its ledger row then hold an ID or <code>accepted — &lt;name&gt;</code>.</p>
 
 <h2>Next</h2>
 

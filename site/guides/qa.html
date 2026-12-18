@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Checks for QA · spry</title>
-<meta name="description" content="Write the steps QA follows by hand for each acceptance criterion with /spry:test-scenarios, and log manual checks that prove — or un-prove — a criterion.">
+<meta name="description" content="Write the steps QA follows by hand for each acceptance criterion with /spry-qa:test-scenarios, and log manual checks that prove — or un-prove — a criterion.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,7 +19,7 @@
 
 <h1>Checks for QA</h1>
 <p class="lead">Tests prove a lot, but not everything — a printed receipt, a real device, the evening
-shift. <code>/spry:test-scenarios</code> writes the steps a tester follows by hand for each acceptance
+shift. <code>/spry-qa:test-scenarios</code>, from the QA add-on (<a href="../reference/skills.html#add-ons">Add-ons</a>), writes the steps a tester follows by hand for each acceptance
 criterion, and the check log records what they saw. A passing check proves a criterion; a failing
 one un-proves it, test or no test.</p>
 
@@ -28,7 +28,7 @@ one un-proves it, test or no test.</p>
 <p>Once a story is <code>ready</code> — before it is built or while it is being built. Scenarios that
 can't run yet are written now and marked not ready, so they run the week they can.</p>
 
-<pre data-label="Your agent"><code><span class="p">&gt; </span>/spry:test-scenarios S-1</code></pre>
+<pre data-label="Your agent"><code><span class="p">&gt; </span>/spry-qa:test-scenarios S-1</code></pre>
 
 <p>Without an ID, spry lists ready stories with no checks file and asks which one. The conversation
 is pitched at audience 4 on spry's 1–10 scale of how technical to be (<a href="../design/audience.html">Written
