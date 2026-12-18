@@ -535,7 +535,9 @@ first so a slow one never runs only to be thrown away by a lint error.
 - **`gate`** runs `spry check` → `checks.fast` (format, lint, types, cheapest first) → affected
   tests. Every fast check runs even if one fails, and the tests then do not run (`gate.keep_going`:
   `fast`, the default; `all` runs the tests anyway; `off` stops at the first failure); a failing test
-  step stops the gate. A pass is stamped in `.spry/green` with a fingerprint of the
+  step stops the gate. Under `fast`, the checks usually done within `gate.quick` seconds (20; 0 is off)
+  run first, and once one check is red those slower do not run: the fix makes their answer stale. A
+  check's usual time is its median in the step log; one never timed runs, after the quick ones. A pass is stamped in `.spry/green` with a fingerprint of the
   code (every file outside `checks.docs`, default `spry/**` and `**/*.md`); while it matches, the
   gate runs `check` alone. The fingerprint hashes what the files hold, not where they are, so the
   clone also keeps its last 50 green fingerprints in the main checkout's `.spry/greens.json`: a pass
@@ -1148,7 +1150,7 @@ it never changes anything.
     stamp, docs only, tests only, or a quiet retry with the seconds its first attempt took
     (`retry_lost`). For a fast check that failed it holds the rules the check's output named and
     how often (`red`), the twelve most frequent: `.spry/gate/last.log` has the whole output, but
-    only until the next red gate. For the affected tests and a step's related tests — the steps whose
+    only until the next red gate; `held_back` names the slow checks that red kept from running. For the affected tests and a step's related tests — the steps whose
     files the runner chooses — it holds how many test files ran and the 30 slowest with their seconds
     (`picked`), read from vitest, jest and pytest output, each path with its package's folder in front
     when a task runner's prefix names the package; the gate prints none of them. A falsify line holds its controls and how many were caught,

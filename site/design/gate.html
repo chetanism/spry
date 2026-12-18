@@ -184,8 +184,10 @@ answer. So:</p>
   (a service that was down, an install). A failure that looks like the machine (a timeout, a worker
   that would not start, a port in use, a refused connection) is the exception: it runs again. The
   list is <code>tests.load_when</code>.</li>
-  <li><strong>Every fast check runs.</strong> Format, lint and types are seconds each, so all of them
-  report in one go. The tests wait for them. <code>gate.keep_going</code> in the config:
+  <li><strong>The quick checks run first, and all of them report in one go.</strong> Those that usually
+  take 20 seconds or less (<code>gate.quick</code>) go before the slower ones, whatever order you list
+  them in. Once one is red, the slower checks do not run, and the gate names them: a four-second check
+  no longer waits for a two-minute lint to say no. The tests wait for every check. <code>gate.keep_going</code> in the config:
   <code>fast</code> (the default), <code>all</code> (the tests run even after a failed check, so one run
   reports everything) or <code>off</code> (stop at the first failure).</li>
   <li><strong><code>gate --failed</code></strong> reruns only the test files the red gate named, through

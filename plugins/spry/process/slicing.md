@@ -228,8 +228,8 @@ Run on whichever model the person chose; the work order holds what this session 
   tests — run it when a test's answer is what you need, not on every change: it costs minutes on a
   big project, and it runs once more at close, after the review, on the code that merges. Run the
   full gate in the background and tell the person how long it usually takes; it prints that first.
-- **The tool is the proof**, not the test commands by hand. The fast checks all run and the tests
-  wait for them; a failing test step stops the gate. A full pass is stamped against the code; while
+- **The tool is the proof**, not the test commands by hand. The quick checks run first; a red one
+  holds back the slow ones and the tests. A failing test step stops the gate. A full pass is stamped against the code; while
   only documents change it runs `check` alone. So fix lint before tests run, and write documents
   after the gate, never the reverse. With `tests.retry` set, affected tests that fail on a timeout
   run once more, quietly; with `tests.retry_files`, a red run that provably finished reruns only the

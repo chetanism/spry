@@ -64,6 +64,7 @@ CONFIG = [
     ("merge.ask", "text", "always", "always: every merge is asked · full: a light slice whose close review found nothing for a person merges without the ask"),
     ("gate", "object", None, "the gate"),
     ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),
+    ("gate.quick", "number", 20, "fast checks usually done in this many seconds run first; after a red, slower ones do not run; 0 is off"),
     ("stack", "object", None, "the local services the tests need"),
     ("stack.running", "text", None, "exits 0 when they are up"),
     ("stack.up", "text", None, "starts them and waits until they are healthy"),
