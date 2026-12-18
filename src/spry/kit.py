@@ -220,22 +220,29 @@ def install(root: str, agent: str = "generic") -> list:
     if agent not in AGENTS:
         raise SystemExit(f"unknown agent `{agent}` — one of {', '.join(AGENTS)}")
     root = os.path.abspath(root)
-    written, listing = [], []
-    for name in sorted(os.listdir(native(skills)), key=natural_key):
-        source = os.path.join(skills, name, "SKILL.md")
-        if not os.path.isfile(native(source)):
-            continue
-        text = read(source).replace("two folders above this file's folder (`…/plugins/spry`)",
-                                    f"`{plugin}` — a copy of spry's `plugins/spry`")
-        description = (parse_front_matter(text)[0] or {}).get("description", "")
-        path = os.path.join(root, "spry", "skills", f"{name}.md")
-        short = re.split(r" — |\. |, ", description)[0].rstrip(".")
-        if len(short) > 90:
-            short = short[:90].rsplit(" ", 1)[0] + "…"
-        listing.append(f"- `/spry:{name}` — {short} → `spry/skills/{name}.md`")
-        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
-        write(path, text)
-        written.append(os.path.relpath(path, root).replace(os.sep, "/"))
+    written, listing, sources = [], [], [("spry", "", plugin)]
+    for addon in addons_taken(root):   # an add-on's skills too, `/spry-qa:explore` in spry/skills/qa-explore.md
+        try:
+            sources.append((f"spry-{addon}", f"{addon}-", addon_plugin(addon)))
+        except SystemExit as e:
+            written.append(f"skipped spry-{addon}: {e}")
+    for prefix, stem, folder in sources:
+        for name in sorted(os.listdir(native(os.path.join(folder, "skills"))), key=natural_key):
+            source = os.path.join(folder, "skills", name, "SKILL.md")
+            if not os.path.isfile(native(source)):
+                continue
+            text = read(source).replace("two folders above this file's folder (`…/plugins/spry`)",
+                                        f"`{plugin}` — a copy of spry's `plugins/spry`")
+            text = text.replace("<this plugin>` — two folders above this file's\n  folder —", f"{folder}` —")
+            description = (parse_front_matter(text)[0] or {}).get("description", "")
+            path = os.path.join(root, "spry", "skills", f"{stem}{name}.md")
+            short = re.split(r" — |\. |, ", description)[0].rstrip(".")
+            if len(short) > 90:
+                short = short[:90].rsplit(" ", 1)[0] + "…"
+            listing.append(f"- `/{prefix}:{name}` — {short} → `spry/skills/{stem}{name}.md`")
+            os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+            write(path, text)
+            written.append(os.path.relpath(path, root).replace(os.sep, "/"))
     agents_md = os.path.join(root, "AGENTS.md")
     block = ("When the person types `/spry:<name>`, or asks for what a skill below does, read its file "
              "and follow it. `$ARGUMENTS` in a skill means what they wrote after the command.\n\n"
@@ -426,6 +433,160 @@ def vendor_diff(root: str) -> list:
     return lines
 
 
+# ---------------------------------------------------------------- add-ons
+
+# An add-on is a plugin of its own beside spry's in the marketplace, `spry-<name>`: its skills, and the
+# process files it vendors into spry/process/ as the core does, kept with the project's overlays.
+ADDONS = {"qa": "QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore"}
+# A section the core no longer ships, kept for a project that has not taken its add-on:
+# (file, section) → (the add-on's file, the add-on).
+ADDON_MOVED = {("testing.md", "Explore"): ("explore.md", "qa")}
+
+
+def addon_plugin(name: str, given: str | None = None) -> str:
+    """Plugin `spry-<name>`'s folder: `given`, else beside this plugin — in a marketplace folder
+    (`plugins/spry-<name>`) or in Claude Code's plugin cache (`spry-<name>/<version>`, this release's first)."""
+    if name not in ADDONS:
+        raise SystemExit(f"no add-on `{name}` — one of: " + ", ".join(ADDONS))
+    plugin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    found = [given] if given else [os.path.join(os.path.dirname(plugin), f"spry-{name}")]
+    cache = os.path.join(os.path.dirname(os.path.dirname(plugin)), f"spry-{name}")
+    if not given and os.path.isdir(native(cache)):
+        versions = sorted(os.listdir(native(cache)), key=natural_key, reverse=True)
+        found += [os.path.join(cache, v) for v in sorted(versions, key=lambda v: v != VERSION)]
+    for path in found:
+        try:
+            manifest = json.loads(read(os.path.join(path, ".claude-plugin", "plugin.json")))
+        except (OSError, ValueError):
+            continue
+        if manifest.get("name") == f"spry-{name}" and os.path.isdir(native(os.path.join(path, "process"))):
+            return os.path.abspath(path)
+    raise SystemExit(f"no spry-{name} plugin {'at ' + given if given else 'beside this one'} — install it "
+                     f"(`/plugin install spry-{name}@spry`), or name its folder with --from")
+
+
+def addons_taken(root: str) -> list:
+    try:
+        taken = json.loads(read(os.path.join(os.path.abspath(root), "spry", "spry.config.json"))).get("addons")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [a for a in taken if isinstance(a, str)] if isinstance(taken, list) else []
+
+
+def config_put(root: str, key: str, value) -> None:
+    """Set one top-level key of spry.config.json, the rest of the file as it was."""
+    path = os.path.join(os.path.abspath(root), "spry", "spry.config.json")
+    text = read(path)
+    block = f'"{key}": ' + json.dumps(value, indent=2, ensure_ascii=False).replace("\n", "\n  ")
+    m = re.search(r'"' + re.escape(key) + r'"\s*:\s*(\[[^\[\]{}]*\]|\{[^{}]*\})', text)
+    if m:
+        text = text[:m.start()] + block + text[m.end():]
+    else:
+        end = text.rstrip().rfind("}")
+        head = text[:end].rstrip()
+        text = head + ("," if not head.endswith("{") else "") + "\n  " + block + "\n" + text[end:]
+    if json.loads(text).get(key) != value:
+        raise SystemExit(f"spry.config.json: could not write `{key}`")
+    write(path, text)
+
+
+def addon_take(root: str, name: str, given: str | None = None, dry: bool = False) -> tuple:
+    """(code, lines) — add-on `name`'s process files into spry/process/, as `vendor --update` takes the core's;
+    its config keys added where the project has none; its name in `addons`."""
+    source = addon_plugin(name, given)
+    out = []
+    try:
+        theirs = json.loads(read(os.path.join(source, ".claude-plugin", "plugin.json"))).get("version")
+    except (OSError, ValueError):
+        theirs = None
+    if theirs and theirs != VERSION:
+        out.append(f"note: spry-{name} is {theirs} and this tool {VERSION} — update both plugins to one release")
+    code, lines = overlay_take(root, dry, plugin=os.path.join(source, "process"))
+    out += [f"spry-{name}: {line}" for line in lines]
+    if dry:
+        return code, out
+    try:
+        keys = json.loads(read(os.path.join(source, "config.json")))
+        config = json.loads(read(os.path.join(os.path.abspath(root), "spry", "spry.config.json")))
+    except (OSError, ValueError):
+        keys, config = {}, {}
+    for key, value in keys.items():
+        if key not in config:
+            config_put(root, key, value)
+            out.append(f"spry-{name}: `{key}` added to spry.config.json — fill it in before its first run")
+    taken = addons_taken(root)
+    if name not in taken:
+        config_put(root, "addons", taken + [name])
+        out.append(f"spry-{name}: taken — `addons` in spry.config.json names it")
+    return code, out
+
+
+def addon_section(text: str, section: str):
+    """`## <section>` and what is under it as a file of its own, each heading one level up; None without it."""
+    lines = text.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.strip() == f"## {section}"), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    body = [line[1:] if re.match(r"^#{2,6} ", line) else line for line in lines[start:end]]
+    while body and not body[-1].strip():
+        body.pop()
+    return (f"---\ntitle: {section}\nsummary: moved from the core's process files to an add-on; kept here, the "
+            "project's\naudience: 8\n---\n" + "\n".join(body) + "\n")
+
+
+def addon_keep_moved(root: str, dry: bool = False) -> tuple:
+    """Before the core is taken: each section moving to an add-on the project has not taken, read from
+    its file now. Returns a function that, after the take, writes it where the add-on keeps it."""
+    process = overlay_dirs(root)[0]
+    plugin = overlay_plugin_process(root)
+    taken, kept = addons_taken(root), []
+    for (rel, section), (target, name) in ADDON_MOVED.items():
+        path, theirs = os.path.join(process, rel), os.path.join(plugin or "", rel)
+        if name in taken or os.path.isfile(native(os.path.join(process, target))) or not os.path.isfile(native(path)):
+            continue
+        text = addon_section(read(path), section)
+        if text and not (os.path.isfile(native(theirs)) and addon_section(read(theirs), section)):
+            kept.append((rel, section, target, name, text))
+
+    def after() -> list:
+        out = []
+        for rel, section, target, name, text in kept:
+            if addon_section(read(os.path.join(process, rel)), section) and not dry:
+                continue   # the file was kept as it was: its section with it
+            out.append(f"kept: {rel}'s *{section}* is now spry/process/{target}, this project's — the spry-{name} "
+                       f"add-on's file; `kit addon {name}` takes the add-on's copy")
+            if not dry:
+                write(os.path.join(process, target), text)
+                manifest = overlay_manifest(root)
+                manifest[target] = overlay_text_hash(text)
+                overlay_save_manifest(root, manifest)
+        return out
+    return after
+
+
+def args_addon(p):
+    p.add_argument("name", nargs="?", help="the add-on: " + "; ".join(f"{k} — {v}" for k, v in ADDONS.items()))
+    p.add_argument("--from", dest="source", help="the add-on plugin's folder (default: beside this plugin)")
+    p.add_argument("--root", dest="addon_root", help="the project (default: current folder)")
+    p.add_argument("--dry-run", action="store_true", help="say what it would write, and write nothing")
+
+
+def cmd_addon(project, args) -> int:
+    root = args.addon_root or args.root or os.getcwd()
+    if not args.name:
+        taken = addons_taken(root)
+        print("\n".join(f"{'taken' if k in taken else '-    '}  {k}: {v}" for k, v in ADDONS.items()))
+        return 0
+    code, lines = addon_take(root, args.name, args.source, args.dry_run)
+    print("\n".join(lines))
+    return code
+
+
+command("addon", "take an add-on's process files into spry/process/: qa (the QA scenarios and explore)",
+        args_addon, cmd_addon, needs="none")
+
+
 # ---------------------------------------------------------------- scrub
 
 def scrub(project: Project, path: str) -> list:
@@ -470,8 +631,17 @@ def cmd_vendor(project, args) -> int:
         print("\n".join(lines) or "same as the plugin")
         return 0
     if args.update:
-        code, lines = overlay_take(args.vendor_root or args.root or os.getcwd())
-        print("\n".join(lines))
+        root = args.vendor_root or args.root or os.getcwd()
+        moved = addon_keep_moved(root)
+        code, lines = overlay_take(root)
+        lines += moved()
+        for name in addons_taken(root):   # each add-on taken, from its plugin beside this one
+            try:
+                more, said = addon_take(root, name)
+            except SystemExit as e:
+                more, said = 1, [f"spry-{name}: {e}"]
+            code, lines = max(code, more), lines + said
+        print("\n".join(lines or ["same as the plugin"]))
         return code
     for path in vendor(args.vendor_root or args.root or os.getcwd(), args.force):
         print("wrote: " + path)

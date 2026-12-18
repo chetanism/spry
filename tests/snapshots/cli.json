@@ -30,6 +30,65 @@
   },
   {
    "commands": {
+    "addon": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "name",
+       "flags": [],
+       "help": "the add-on: qa — QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "source",
+       "flags": [
+        "--from"
+       ],
+       "help": "the add-on plugin's folder (default: beside this plugin)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "addon_root",
+       "flags": [
+        "--root"
+       ],
+       "help": "the project (default: current folder)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "dry_run",
+       "flags": [
+        "--dry-run"
+       ],
+       "help": "say what it would write, and write nothing",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": null
+    },
     "agent-hook": {
      "args": [
       {
@@ -1163,6 +1222,65 @@
      "args": [
       {
        "commands": {
+        "addon": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "name",
+           "flags": [],
+           "help": "the add-on: qa — QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "source",
+           "flags": [
+            "--from"
+           ],
+           "help": "the add-on plugin's folder (default: beside this plugin)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "addon_root",
+           "flags": [
+            "--root"
+           ],
+           "help": "the project (default: current folder)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "dry_run",
+           "flags": [
+            "--dry-run"
+           ],
+           "help": "say what it would write, and write nothing",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "take an add-on's process files into spry/process/: qa (the QA scenarios and explore)"
+        },
         "changed": {
          "args": [
           {

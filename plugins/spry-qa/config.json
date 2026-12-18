@@ -1,0 +1,8 @@
+{
+  "explore": {
+    "env": "<file sourced in every shell: ports and data apart from the development instance>",
+    "up": "<command that starts the isolated instance; --fresh resets its data>",
+    "down": "<command that stops it>",
+    "fixture": "<command or script that creates the starting data — two of everything with a boundary>"
+  }
+}

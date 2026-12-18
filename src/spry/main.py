@@ -1,7 +1,7 @@
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
 COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
-                 "new", "qa-id", "issues", "brief", "pr-body", "vendor", "patch", "overlay", "scrub", "proc", "find", "install",
+                 "new", "qa-id", "issues", "brief", "pr-body", "vendor", "addon", "patch", "overlay", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "step", "gate", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
@@ -28,7 +28,8 @@ GROUPS = {
     "hook": ("the hooks: Claude Code's agent hooks and status line, and the git hooks that refresh .spry/view/",
              [("agent", "agent-hook"), ("statusline", "statusline"), ("git", "hooks")]),
     "kit": ("spry's own files in a project: the vendored process and tool, its patches and overlays, the skills",
-            [("vendor", "vendor"), ("patch", "patch"), ("overlay", "overlay"), ("install", "install"), ("proc", "proc"),
+            [("vendor", "vendor"), ("addon", "addon"), ("patch", "patch"), ("overlay", "overlay"), ("install", "install"),
+             ("proc", "proc"),
              ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed")]),
 }
 # Old names folded into another command's flags: `backlog --section done`, `backlog --write`.
