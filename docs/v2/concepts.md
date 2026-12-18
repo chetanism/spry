@@ -59,7 +59,6 @@ Not built: release 7 writes this list, 10 or fewer.
 
 - open and build in one session (`/spry:slice-open`)
 - plan, then build in another session (`/spry:slice-plan`, `/spry:slice-build`)
-- across fresh sessions (`spry run`)
 - light (`rigor: 0`): no design review, one reader at close
 
 ### Locks and claims

@@ -395,8 +395,8 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   same tree must give the same page in every clone. `slice-close` sets `closed:` beside
   `state: closed`; `merge-check` blocks without it, and `check` refuses one that is not a date. An
   older slice may have none, so its item shows `—` and sorts last, in plan order.
-- **On a branch the committed pages show the main branch** as of CI's last run. `spry view` writes
-  every page for the working tree to `.spry/view/` (gitignored); `spry hooks` (opt-in, per clone) runs it
+- **On a branch the committed pages show the main branch** as of CI's last run. `backlog --write` writes
+  every page for the working tree to `.spry/view/` (gitignored); `hook git` (opt-in, per clone) runs it
   after a checkout or pull that changed `spry/` or a test. `check --base` refuses a generated block
   a branch changed — unless it matches the base now or where the branch forked — and
   `index --restore <base>` puts the base's copy back.
@@ -417,10 +417,10 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   an item gets its breadcrumbs and front-matter as badges (PR, issue, `covers`, `blocked_by`,
   `related` as links); search is `find`. **A time range** for the person picking work up —
   never part of development: a *Time* column on the backlog's slice tables, here and in the local
-  `view`, and a line on an unfinished slice's, story's, task's or bug's page — "about 1h30, likely
+  `.spry/view/`, and a line on an unfinished slice's, story's, task's or bug's page — "about 1h30, likely
   1h–2h", from this clone's pace history (§17). Never in the committed block, `backlog` or `status`,
   which the agent reads, nor written into any plan file; `slicing.md` sends the agent to `backlog`
-  and `coverage` for fresh pages, never `view`. **When each row was added**: the
+  and `coverage` for fresh pages, never `backlog --write`. **When each row was added**: the
   backlog here has an *Added* column on every table — the first commit of the row's file, the
   earliest add per ID so a rename keeps it — and *Stage* reads `building · since <time>` on *In
   progress*: the first commit of the run of revisions on the slice's branch at that stage (author
@@ -1630,8 +1630,8 @@ its prompt holds the one call that gives it its checks and its target.
 The slice skills hold only `next --as` (§26), `merge` the call that prints its reading (`proc --for`,
 §19); each the argument rule and where to stop. The rules are in the process file alone.
 
-`milestone` / `epic` / `feature` / `story` share one procedure (`process/planning.md`); each skill
-only names its template and level. Every plan item, with `bug` and `task`, finishes with a
+`plan <level>` has one procedure (`process/planning.md`) for a milestone, epic, feature or story; the
+level picks the template. Every plan item, with `bug` and `task`, finishes with a
 review by a new agent before it goes `ready` (a bug with replayable evidence skips it). Each of them, `bug` and `task` take a GitHub issue, `#42`, to plan
 from (§14).
 
@@ -1842,7 +1842,7 @@ planned slice that waits for a builder, is the one state nobody can see.
 - **Step progress (*building · 2 of 4*) stays off the page.** It needs the branch's commits, so it is
   shown where they exist: `worktree list`, `brief`, `step` and `next`.
 - **The page is as fresh as the main branch's last index** — CI's daily run under `ci.index: daily`, or
-  `/spry:merge`'s after each merge under `ci.mode: off` or `ci.index: merge` (§13). On any branch, `backlog`, `view` and `serve` show it live after a `git fetch`.
+  `/spry:merge`'s after each merge under `ci.mode: off` or `ci.index: merge` (§13). On any branch, `backlog` and `serve` show it live after a `git fetch`.
 - **Older slices:** an `open` slice with an `owner` and no `planned_by` reads *building*, as it
   does today. `check` accepts `planned_by` and `closed_by` only on slices, and only as `team.members`
   names when the project has a team.
