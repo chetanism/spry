@@ -41,20 +41,19 @@ your project. This page lists all 34, grouped by when you reach for them.</p>
     <tr><td>Plan</td><td><a href="#spryplan"><code>plan</code></a>, <a href="#sprybug"><code>bug</code></a>, <a href="#sprytask"><code>task</code></a></td></tr>
     <tr><td>Build</td><td><a href="#spryslice"><code>slice</code></a>, <a href="#spryslice-open"><code>slice-open</code></a>, <a href="#spryslice-plan"><code>slice-plan</code></a>, <a href="#spryslice-build"><code>slice-build</code></a>, <a href="#spryslice-close"><code>slice-close</code></a>, <a href="#spryworktree"><code>worktree</code></a></td></tr>
     <tr><td>Review and merge</td><td><a href="#spryreview"><code>review</code></a>, <a href="#sprymerge"><code>merge</code></a></td></tr>
-    <tr><td>QA and testing</td><td><a href="#sprytest-scenarios"><code>test-scenarios</code></a>, <a href="#sprytest-all"><code>test-all</code></a>, <a href="#sprytest-review"><code>test-review</code></a>, <a href="#spryexplore"><code>explore</code></a>, <a href="#sprysecurity-audit"><code>security-audit</code></a>, <a href="#spryprelaunch"><code>prelaunch</code></a></td></tr>
+    <tr><td>Testing</td><td><a href="#sprytest-all"><code>test-all</code></a>, <a href="#sprytest-review"><code>test-review</code></a></td></tr>
     <tr><td>Knowledge</td><td><a href="#spryrecord"><code>record</code></a>, <a href="#sprycompact"><code>compact</code></a>, <a href="#sprytidy"><code>tidy</code></a>, <a href="#sprymemory-check"><code>memory-check</code></a>, <a href="#sprypace"><code>pace</code></a></td></tr>
     <tr><td>Keeping spry current</td><td><a href="#spryprocess-change"><code>process-change</code></a>, <a href="#spryupdate"><code>update</code></a>, <a href="#sprycontribute"><code>contribute</code></a></td></tr>
     <tr><td>Status and tone</td><td><a href="#sprystatus"><code>status</code></a>, <a href="#sprytone"><code>tone</code></a></td></tr>
+    <tr><td><a href="#add-ons">Add-ons</a></td><td><a href="#spry-qatest-scenarios"><code>spry-qa:test-scenarios</code></a>, <a href="#spry-qaexplore"><code>spry-qa:explore</code></a>, <a href="#spry-auditaudit"><code>spry-audit:audit</code></a></td></tr>
   </tbody>
 </table>
 
-<p>Fourteen skills only run when you type them — the agent never starts them on its own:
-<code>init</code>, <code>new</code>, <code>adopt</code>, <code>update</code>, <code>contribute</code> and
-<code>prelaunch</code>, which set up, change the whole project or send something out; and
-<code>pace</code>, <code>tidy</code>, <code>test-review</code>,
-<code>memory-check</code>, <code>explore</code>,
-<code>test-scenarios</code>, <code>security-audit</code> and <code>tone</code>, the reports and
-settings you start when you want them. Their descriptions stay out of every session. The rest the
+<p>These skills only run when you type them — the agent never starts them on its own:
+<code>init</code>, <code>new</code>, <code>adopt</code>, <code>update</code> and <code>contribute</code>,
+which set up, change the whole project or send something out; <code>pace</code>, <code>tidy</code>,
+<code>test-review</code>, <code>memory-check</code> and <code>tone</code>, the reports and settings you
+start when you want them; and every add-on's skill. Their descriptions stay out of every session. The rest the
 agent may also start: when you name one in your own words, when you answer its question with
 <code>1a</code>, or from a subagent it sent to build a slice.</p>
 
@@ -261,19 +260,7 @@ main branch afterwards.</p>
 </ul>
 
 <!-- ============================================================ -->
-<h2>QA and testing</h2>
-
-<h3 id="sprytest-scenarios">/spry:test-scenarios</h3>
-<p>Writes the steps QA follows by hand to check each acceptance criterion of a story — what to set
-up first and who provides it, the exact data, and what you should see at each step. The list is read
-back and cut with QA before any steps are written.</p>
-<ul>
-  <li><strong>When:</strong> once a story is ready, before or while it is built.</li>
-  <li><strong>Arguments:</strong> <code>&lt;story ID&gt;</code>; without one, it lists ready stories with no checks file.</li>
-  <li><strong>Audience:</strong> 4.</li>
-  <li><strong>Writes:</strong> the story's <code>checks.md</code>. An existing one is extended, never rewritten; its check log is never reordered.</li>
-  <li><strong>Guide:</strong> <a href="../guides/qa.html">Checks for QA</a>.</li>
-</ul>
+<h2>Testing</h2>
 
 <h3 id="sprytest-all">/spry:test-all</h3>
 <p>Runs the whole test suite on purpose: <code>spry check</code> first, then each part in order,
@@ -297,40 +284,6 @@ seconds it would save, and asks which become a task.</p>
   <li><strong>Arguments:</strong> a package, folder, feature or test file. It asks when you leave it out.</li>
   <li><strong>Audience:</strong> 8.</li>
   <li><strong>Writes:</strong> nothing. Report only — the merges are built as a task, and its close proves with <a href="tool.html#tidy-merge"><code>tidy-merge</code></a> that the merged tests still run everything the old ones ran and check what they checked.</li>
-  <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
-</ul>
-
-<h3 id="spryexplore">/spry:explore</h3>
-<p>Exploratory testing by an agent: a seeded, replayable random walk over a real, isolated instance
-of the product. It combines actions in orders nobody wrote down, predicts each step's outcome from the
-area's acceptance criteria before running it, and ends with a report of defects and gaps.</p>
-<ul>
-  <li><strong>Arguments:</strong> area, depth (<code>sanity</code> ~15 steps, <code>regular</code> ~50, <code>deep</code> ~150, <code>adversarial</code> ~300) and a seed to replay. It asks for any you leave out.</li>
-  <li><strong>Audience:</strong> 8.</li>
-  <li><strong>Writes:</strong> nothing in the repository — a transcript in <code>.spry/explore/&lt;seed&gt;/</code>. A defect becomes a bug only on your yes.</li>
-  <li><strong>Needs:</strong> the <code>explore</code> section of the config filled in. It never falls back to your development instance.</li>
-  <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
-</ul>
-
-<h3 id="sprysecurity-audit">/spry:security-audit</h3>
-<p>Reviews the product, a milestone, an area or a branch for security problems against the
-project's security rules — access, sign-in and sessions, input, personal data, secrets, dependencies,
-external services — looking at the code, not only the documents.</p>
-<ul>
-  <li><strong>Arguments:</strong> the scope: product, a milestone ID, an area, or a branch.</li>
-  <li><strong>Audience:</strong> 8 while working, 6 in the report.</li>
-  <li><strong>Writes:</strong> a report in <code>spry/knowledge/audits/</code>. Findings become bugs or tasks you approve — it never fixes anything in passing.</li>
-  <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
-</ul>
-
-<h3 id="spryprelaunch">/spry:prelaunch</h3>
-<p>A go / no-go review before a release: every story proven, no open blocker bugs, a recent security
-audit, manual rule checks done, production configuration and secrets, data migrations and backups,
-alerting, and that <code>spry/</code> is not in the build.</p>
-<ul>
-  <li><strong>Arguments:</strong> the milestone ID or release name.</li>
-  <li><strong>Audience:</strong> 8 while working, 6 in the report.</li>
-  <li><strong>Writes:</strong> a report with a verdict — <code>go</code>, <code>go with conditions</code> or <code>no-go</code>. It never deploys and never changes production configuration.</li>
   <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
 </ul>
 
@@ -469,6 +422,58 @@ git. The summaries are written from the slices' close summaries, not from the co
   <li><strong>Arguments:</strong> <code>&lt;1-10 | reset&gt;</code>. Empty → it says your current tone and where it comes from.</li>
   <li><strong>Writes:</strong> <code>.spry/tone</code> — yours alone, never committed.</li>
   <li><strong>Guide:</strong> <a href="../design/audience.html">Written for its reader</a>.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="add-ons">Add-ons</h2>
+
+<p>Plugins of their own beside spry's in the marketplace, for what only some projects run. Install one
+(<code>claude plugin install spry-qa@spry</code>) and enable it in the project's
+<code>.claude/settings.json</code> so the team has it; its first run offers
+<code>kit addon &lt;name&gt;</code>, which brings its process files into <code>spry/process/</code>.
+Every add-on skill runs only when you type it.</p>
+
+<h3>spry-qa</h3>
+
+<h3 id="spry-qatest-scenarios">/spry-qa:test-scenarios</h3>
+<p>Writes the steps QA follows by hand to check each acceptance criterion of a story — what to set
+up first and who provides it, the exact data, and what you should see at each step. The list is read
+back and cut with QA before any steps are written.</p>
+<ul>
+  <li><strong>When:</strong> once a story is ready, before or while it is built.</li>
+  <li><strong>Arguments:</strong> <code>&lt;story ID&gt;</code>; without one, it lists ready stories with no checks file.</li>
+  <li><strong>Audience:</strong> 4.</li>
+  <li><strong>Writes:</strong> the story's <code>checks.md</code>. An existing one is extended, never rewritten; its check log is never reordered.</li>
+  <li><strong>Guide:</strong> <a href="../guides/qa.html">Checks for QA</a>.</li>
+</ul>
+
+<h3 id="spry-qaexplore">/spry-qa:explore</h3>
+<p>Exploratory testing by an agent: a seeded, replayable random walk over a real, isolated instance
+of the product. It combines actions in orders nobody wrote down, predicts each step's outcome from the
+area's acceptance criteria before running it, and ends with a report of defects and gaps.</p>
+<ul>
+  <li><strong>Arguments:</strong> area, depth (<code>sanity</code> ~15 steps, <code>regular</code> ~50, <code>deep</code> ~150, <code>adversarial</code> ~300) and a seed to replay. It asks for any you leave out.</li>
+  <li><strong>Audience:</strong> 8.</li>
+  <li><strong>Writes:</strong> nothing in the repository — a transcript in <code>.spry/explore/&lt;seed&gt;/</code>. A defect becomes a bug only on your yes.</li>
+  <li><strong>Needs:</strong> the <code>explore</code> section of the config filled in. It never falls back to your development instance.</li>
+  <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
+</ul>
+
+<h3>spry-audit</h3>
+
+<h3 id="spry-auditaudit">/spry-audit:audit</h3>
+<p>A security audit or a pre-launch go / no-go, reported and never fixed. <code>security</code> reviews
+the product, a milestone, an area or a branch against the project's security rules — access, sign-in
+and sessions, input, personal data, secrets, dependencies, external services — in the code, not only
+the documents. <code>prelaunch</code> checks a release: every story proven, no open blocker bugs, a
+recent security audit, manual rule checks done, production configuration and secrets, migrations and
+backups, alerting, and that <code>spry/</code> is not in the build. Before the report, a new agent tries
+to refute each finding from its anchor and rule alone.</p>
+<ul>
+  <li><strong>Arguments:</strong> <code>security</code> or <code>prelaunch</code>, then the scope: product, a milestone ID, an area or a branch.</li>
+  <li><strong>Audience:</strong> 8 while working, 6 in the report.</li>
+  <li><strong>Writes:</strong> a report in <code>spry/knowledge/audits/</code>, with a verdict for <code>prelaunch</code> — <code>go</code>, <code>go with conditions</code> or <code>no-go</code> — and a row per finding in <code>ledger.md</code> beside it, so a later audit skips what was filed, accepted or refuted. Findings become bugs or tasks you approve; it never deploys or changes production configuration.</li>
+  <li><strong>Guide:</strong> <a href="../guides/testing.html">Test beyond the slice</a>.</li>
 </ul>
 
 </article>

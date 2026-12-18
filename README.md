@@ -50,18 +50,24 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 | `/spry:slice`, `slice-open`, `slice-plan`, `slice-build`, `slice-close` | Split a story; open a slice with its work order — or plan and build it in separate sessions; close it with falsified tests |
 | `/spry:review`, `/spry:merge` | A fresh pair of eyes on a slice, a plan or any PR, posted line by line with suggested changes; merge only when green, ready and current — then check the main branch |
 | `/spry:bug`, `/spry:task` | Record a bug against what it breaks; plan technical work no story asks for |
-| `/spry:test-scenarios` | The steps QA follows by hand for each acceptance criterion |
 | `/spry:record` | A decision, a convention, or how an external service really behaves |
-| `/spry:test-all`, `/spry:test-review`, `/spry:explore` | The whole suite on purpose; tests merged into fewer with nothing they notice lost; a seeded exploratory walk over a real, isolated instance — all report only |
+| `/spry:test-all`, `/spry:test-review` | The whole suite on purpose; tests merged into fewer with nothing they notice lost — both report only |
 | `/spry:tidy` | The mess agents leave — the same code written again, tests that retest or cost more than they prove — each chosen finding a task; report only |
 | `/spry:worktree` | Move this session into a worktree of its own, so several sessions build side by side |
 | `/spry:compact` | A file back under its line budget, sections moved to where they belong, no fact lost |
 | `/spry:pace` | Where slices' time went, read by a fresh agent that proposes what to change — a rule, a config key, a bug — and starts none until you say |
 | `/spry:memory-check` | Claude Code's memory of the project checked for stale facts: keep, update or delete each, applied only on your yes |
-| `/spry:security-audit`, `/spry:prelaunch` | Reviews that report and turn findings into bugs and tasks — never fix, never deploy |
 | `/spry:process-change` | Change the process in every file it touches, kept through updates |
 | `/spry:status`, `/spry:tone` | Where things stand, at your tone — or what one person built between two dates (`status work <person>`); how technical replies are for you |
 | `/spry:update`, `/spry:contribute` | Take what spry gained since; offer back what your project built |
+
+**Add-ons** — plugins of their own in the same marketplace, for what only some projects run; install one
+and enable it in the project's `.claude/settings.json`, and its first run offers `kit addon <name>`:
+
+| | |
+|---|---|
+| `/spry-qa:test-scenarios`, `/spry-qa:explore` | `spry-qa`: the steps QA follows by hand for each acceptance criterion; a seeded exploratory walk over a real, isolated instance |
+| `/spry-audit:audit security`, `prelaunch` | `spry-audit`: an audit that reports and turns findings into bugs and tasks — never fixes, never deploys — each finding refuted by a new agent first and kept in a ledger |
 
 The design and every decision behind it: [`DESIGN.md`](DESIGN.md).
 

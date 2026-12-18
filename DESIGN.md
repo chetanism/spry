@@ -34,12 +34,13 @@ plugins/spry/                     # the process plugin
   hooks/hooks.json                # Claude Code hooks, each switched on in a project's config (§18)
   process/                        # rules every agent follows; vendored into each project
     chat.md  writing.md  conflicts.md  interview.md  planning.md  slicing.md  setup.md
-    merging.md  reviewing.md  qa.md  testing.md  recording.md  audits.md  changing.md
+    merging.md  reviewing.md  testing.md  recording.md  changing.md  tidying.md  quick.md
     compacting.md  updating.md  contributing.md
     templates/                    # every document type, one file each
   tool/spry.py                    # one file shipped, Python stdlib only, 3.10+ — built, never edited
   stacks/                         # per-stack setup profiles, named for their modules (ts, py, generic)
-plugins/spry-web/                 # later: design-system and other "how to do X" skills
+plugins/spry-qa/  plugins/spry-audit/   # add-ons (§3): skills, process/, a config.json of the keys they add
+plugins/spry-web/                 # later, an add-on: design-system and other "how to do X" skills
 src/build.py  src/spry/*.py       # the tool's source: modules joined in order into tool/spry.py
 src/spry/stacks/<name>/           # a stack module: one ecosystem's tools (§19, Core and stack modules)
 tests/                            # a test file per module, run in parallel by test_spry.py; site checks
@@ -69,6 +70,12 @@ docs/                             # how to use spry; docs/example/ is a worked p
   - **Moving in:** `overlay capture` turns edits made in place into overlays, one a changed section,
     against the plugin's copy; rewrapped lines are no change. A file with no sections (a CI template)
     stays the project's own.
+- **Add-ons** are plugins of their own beside spry's in the marketplace, for what only some projects
+  run: `spry-qa` (QA scenarios and the exploratory walk) and `spry-audit` (security and pre-launch
+  audits with a ledger of findings). A project enables one in `.claude/settings.json`; `kit addon <name>`
+  vendors its process files into `spry/process/` as the core's are, overlays and all, adds the config
+  keys it needs and names it in `addons`; `vendor --update` takes each named one again from its plugin.
+  A section the core hands to an add-on stays, for a project without it, as that project's own file.
 
 ## 4. A project's layout
 
@@ -1565,7 +1572,7 @@ read both forms.
 | `tests --slowest`, `--hold`, `--record … [--log …]` | §15; `--hold` lists the test files over `tests.file_seconds` and the packages over `tests.load_ratio` in `spry/baseline.json`; `--record` is `/spry:test-all`'s times, `--log` each part's output, read for its loading; it prints the run's findings on test growth as `!` |
 | `install` | §3 |
 | `codeowners` | §14 |
-| `draw` | seeded, replayable choices for `/spry:explore` |
+| `draw` | seeded, replayable choices for `/spry-qa:explore` |
 | `pace [<slice>] [--since] [--last] [--compare] [--summary]` | where slices' time went (§17): the page in `.spry/view/pace.md`, or one slice in detail; `--summary` prints the part a reader judges from — limits loosened, flags counted, the size table, light slices against the rest (§25), before and after |
 | `agent-hook <name>` | one Claude Code hook call, its payload on stdin (§18); run by `hooks/hooks.json`, not by hand |
 | `worktree list \| new [name] \| claim <name\|index> \| release [name] [--force] \| home [name] \| prune [--kept]` | the worktrees sessions build in (§24) |
@@ -1588,14 +1595,11 @@ read both forms.
 | `bug` / `task` | 4 / 7 | Record one, attached to its parent |
 | `status` | reader's | Roll-up explained at the asker's tone; `status work <person>`: what one person built between two dates — each story, task and bug with 2–3 lines on their part from the close summaries, its slices by ID and title, what they build now. Report only |
 | `tone` | — | Personal audience override |
-| `test-scenarios` | 4 | Scenarios in a story's `checks.md` from its ACs |
 | `record` | 6–7 | A decision, convention, pattern, test map or external behaviour, into the right index |
-| `security-audit`, `prelaunch` | 8 | Standalone reviews |
 | `pace` | 7 | Where slices' time went (§17): a fresh agent reads the page and proposes a process change, config change, bug or nothing per finding, each with its evidence. Report only |
 | `test-all` | 8 | The whole suite on purpose, the local services managed; failures, slow and flaky tests named. Report only |
 | `test-review` | 8 | Tests that can be fewer with nothing they notice lost — subsumed, one table, one start, one test for several criteria, proved below (§28) — per package or feature; the chosen groups become a task whose close proves it with `tidy-merge` (§28). Report only |
 | `tidy` | 8 | Code and tests that can be cleaner with no behaviour changed, since the last run or in one area: signals from the tool, judged by the agent, ranked by payoff; the chosen ones become `tidy:` tasks, each provable in one session, one side moving at a time (§28). Report only |
-| `explore` | 8 | Seeded, replayable exploratory walk over an isolated instance; oracles are the area's ACs. Report only |
 | `compact` | 7 | A file back under budget, or under `budget_warn` before a slice needs the room (§11), by moving sections to their owners; a pointer left, no fact lost |
 | `memory-check` | 7 | Claude Code's memory checked against the repository, the plan and GitHub: keep, update or delete per memory with its evidence; obvious changes offered together, each tricky one asked alone; changes nothing until approved, commits nothing |
 | `worktree` | 8 | Move the session into a worktree of its own: claim one by name or index, or make one set up by the project's script; never one another session claimed (§24) |
@@ -1603,13 +1607,13 @@ read both forms.
 | `update` | 7 | Offer a project what spry gained since it was set up; port only what is chosen |
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
+| `spry-qa:test-scenarios`, `spry-qa:explore`, `spry-audit:audit` | 4 · 8 · 8 | The add-ons' (§3): scenarios in a story's `checks.md` from its ACs; a seeded, replayable walk over an isolated instance, its oracles the area's ACs; a security or pre-launch audit whose findings a new agent tries to refute and a ledger keeps. Report only |
 
-**Who starts a skill.** Twenty carry `disable-model-invocation`, so only a person starts them and
-their descriptions stay out of every session: `init`, `new`, `adopt`, `update`, `contribute` and
-`prelaunch`, which set up, change the whole project or send something out; and the reports and
-settings a person wants when they want them — `pace`, `tidy`, `test-review`,
-`memory-check`, `explore`, `test-scenarios`, `security-audit` and `tone`; and the
-six a process file once started by name, which a procedure now reads with `proc --for` (§26). The
+**Who starts a skill.** Sixteen carry `disable-model-invocation`, so only a person starts them and
+their descriptions stay out of every session: `init`, `new`, `adopt`, `update` and `contribute`,
+which set up, change the whole project or send something out; the reports and settings a person
+wants when they want them — `pace`, `tidy`, `test-review`, `memory-check` and `tone`, and every
+add-on's skill; and the six a process file once started by name, which a procedure now reads with `proc --for` (§26). The
 others the model may start too: a person names them in words, answers an ask with `1a`, or a
 subagent runs a slice; `test-all` stays with them because a project's catch-up mode starts it
 before merging shared code. Counted 2026-12-10 in both projects' transcripts, those were about 340
@@ -1631,9 +1635,9 @@ from (§14).
 
 | Kept | Changed | Dropped |
 |---|---|---|
-| Skills run the project; slice loop; work order before code; demo; falsify; decisions; chat rules; process-change; security-audit; prelaunch; test-scenarios; test-all; manual-test → `explore`; context-compact → `compact`; update; contribute; adopt | BRD → incremental milestones; registers → item folders; ledger → derived status; CLAUDE.md → AGENTS.md; maintenance/cleanup → `tidy`, one task per cleanup (§28) | many-to-many claims, `requirement-verify`, `coverage-review`, `change-request`, velocity, code graph |
+| Skills run the project; slice loop; work order before code; demo; falsify; decisions; chat rules; process-change; security-audit and prelaunch (now `spry-audit`'s `audit`); test-scenarios; test-all; manual-test → `explore` (both now `spry-qa`'s); context-compact → `compact`; update; contribute; adopt | BRD → incremental milestones; registers → item folders; ledger → derived status; CLAUDE.md → AGENTS.md; maintenance/cleanup → `tidy`, one task per cleanup (§28) | many-to-many claims, `requirement-verify`, `coverage-review`, `change-request`, velocity, code graph |
 
-Later: `product-docs`, `product-guide`, `spry-web` plugin.
+Later: `product-docs` and `product-guide`, in the `spry-web` add-on.
 
 Projects adopted from writ keep `spry/history/writ.md` and `spry/history/writ/`, which `check` skips
 and `find` lists last. A project still on writ is adopted like any other codebase.
