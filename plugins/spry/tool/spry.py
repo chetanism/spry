@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.144.0"
+VERSION = "0.144.1"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -678,7 +678,7 @@ STACK_FIELDS = {
     "not_run": (), "assertions": (), "name_format": (), "share": (), "worktree_env": {}, "pace": {},
     "suppressions": (), "reasoned": (), "floor_files": (), "public_lines": (), "dependencies": None,
     "files": {}, "drivers": {}, "warm": {}, "hints": {}, "summaries": (), "incomplete": (), "no_tests": (),
-    "borrow": None, "parallel_blocker": None, "package_dirs": None, "task_runs": None, "retry_blocker": None,
+    "borrow": None, "parallel_blocker": None, "package_dirs": None, "task_runs": None, "retry_blocker": None, "single_run": None,
     "summary_short": None, "load_split": None, "runner_warning": None,
 }
 STACK_PACE = ("runners", "package_heads", "strip_heads", "test_heads", "package_test", "fast_tools", "package_fast")
@@ -1111,6 +1111,8 @@ TS_SCRIPT_NAMED = re.compile(r"\b(?:pnpm|yarn|npm\s+run|npm)\s+(?:-s\s+|--silent
 TS_PACKAGE_SCRIPT = re.compile(r"\b(?:pnpm\s+(?:-C|--dir|--filter|-F)[\s=]+|yarn\s+workspace\s+|npm\s+(?:run\s+)?(?:-w|--workspace)[\s=]+)"
                                r"(\S+)\s+(?:run\s+)?([\w:.-]+)")
 TS_FILE_RUN = re.compile(r"\b(?:node|tsx|bash|sh)\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*((?:\./)?[\w./-]+\.(?:[mc]?[jt]s|sh))\b")
+# a command that is the test runner itself, so one process and one summary: no script, no package filter
+TS_SINGLE_RUN = re.compile(r"^\s*(?:nice\s+(?:-n\s*\d+\s+)?)?(?:(?:pnpm|yarn)\s+(?:exec\s+)?|npx\s+|bunx\s+)?(?:vitest|jest)\s")
 TS_STRING = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"|`[^`]*`")
 # a second pass, or a run that stops at its first failure
 TS_MORE_THAN_ONE = re.compile(r"&&|\|\||\n|(?:^|\s)(?:-r|--recursive|--workspaces|--bail|-b)(?:\s|=|$)"
@@ -1441,6 +1443,7 @@ STACK_MODULES.append(StackModule(
     package_dirs=ts_package_dirs,
     task_runs=ts_task_runs,
     retry_blocker=ts_retry_blocker,
+    single_run=lambda command: bool(TS_SINGLE_RUN.match(command)),
     summary_short=ts_summary_short,
     load_split=ts_load_split,
     runner_warning=ts_runner_warning,
@@ -17029,11 +17032,17 @@ def file_digest(path: str) -> str | None:
         return None
 
 
+def gate_red(said: list) -> list:
+    """The steps a gate's printed lines say are red, but for one whose failed files then passed."""
+    red = [m.group(1) for m in (re.match(r"✗ (.+) · [\d.]+s$", line) for line in said) if m]
+    return [n for n in red if not any(line.startswith(f"✓ {n}, the failed files again") for line in said)]
+
+
 def step_fix(project: Project, paths: list, said: list, say) -> bool:
     """A step's fast gate went red (`said` is what it printed). When every red check carries a `fix`
     (`checks.fast`), run each on the step's files and name the files it changed. True when one did,
     so the checks are worth running again; a check without a `fix` — lint, types — stops it as before."""
-    red = [m.group(1) for m in (re.match(r"✗ (.+) · [\d.]+s$", line) for line in said) if m]
+    red = gate_red(said)
     if not red and any(line.startswith("– not run again") for line in said):
         red = [n for n, _c in red_steps(gate_failure(project) or {})]   # the same code, the same red
     fixes = fast_fixes(project)
@@ -17527,10 +17536,11 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         said.clear()
         code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related)
     if code:
-        if any(line.startswith("✗ " + STEP_TESTS) for line in said):
+        red = gate_red(said)
+        if any(name.startswith(STEP_TESTS) for name in red):
             named = (gate_failure(project) or {}).get("files") or files
             say(f"step {k} not committed: its tests are red — {', '.join(named)}")
-        elif any(line.startswith("✗ " + STEP_RELATED) for line in said):
+        elif STEP_RELATED in red:
             named = (gate_failure(project) or {}).get("files") or []
             say(f"step {k} not committed: tests related to its code are red"
                 + (f" — {', '.join(named)}" if named else f" — {GATE_LOG}"))
@@ -18051,11 +18061,14 @@ def summary_count(lines: list) -> int | None:
     return sum(counts) if counts else None
 
 
-def rerun_plan(project: Project, command: str, cwd: str, output: str) -> tuple:
+def rerun_plan(project: Project, command: str, cwd: str, output: str, direct: bool = False) -> tuple:
     """`tests.retry_files`: ([test files from the root], "") when a red affected or related run provably finished
     and named every file that failed, so rerunning only those reruns all that failed; else
     ([], why not), and the gate takes today's path. Never trusts the exit code: the summaries prove
-    the run finished."""
+    the run finished. `direct`, for a step's related tests: the command must be the test runner itself.
+    A script that runs it once a package prints nothing for a run that died, and the rest add up."""
+    if direct and not any(m.single_run and m.single_run(command) for m in STACK_MODULES):
+        return [], "`slices.steps.related` is not the test runner itself, so a run it started may have died unseen"
     lines = ANSI.sub("", output).split("\n")
     stop = next((line for line in lines if INCOMPLETE.search(TASK_LINE.sub("", line))), None)
     if stop is not None:
@@ -18283,7 +18296,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                                   encoding="utf-8", errors="replace")
             say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
             first = done.stdout + done.stderr
-            files, why = rerun_plan(project, command, cwd, first) if (
+            files, why = rerun_plan(project, command, cwd, first, direct=name == STEP_RELATED) if (
                 done.returncode != 0 and name in PICKED_STEPS and retry_files) else ([], "")
             if files:
                 # Every other file passed in this run; only these failed. A flaky one passes now, a real

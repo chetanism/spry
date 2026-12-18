@@ -1438,3 +1438,12 @@ Format:
   full gate's affected tests alone, so one flaky file made `step --commit` run every check and related
   test again: in pulse-v2, about 10 of 25 red related runs, 2 h in three days. A file that fails again
   keeps the commit refused; one that passes is logged as `rescued`, which `pace` names as flaky.
+
+## 0.144.1 · 2026-12-18
+
+### Taken with the tool
+
+- CH-234 · A step's related tests are rescued only when one run stands behind them — CH-232 trusted the
+  summaries of any command, so a script that runs the tests once a package (connect's `related.ts`) could
+  lose a run that died, see the one flaky file of the others pass, and commit the step.
+  `slices.steps.related` must now be the test runner itself; with a script, a red stays red, as before 0.144.0.

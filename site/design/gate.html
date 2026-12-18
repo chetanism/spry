@@ -108,7 +108,8 @@ re-runs the gate to get past a timeout.</p>
 
 <h3>Rerunning only the files that failed</h3>
 <p>With <code>tests.retry_files</code> on, a red affected run — and the related tests a step's commit runs
-(<code>slices.steps.related</code>) — reruns only the test files it named, once,
+(<code>slices.steps.related</code>), when that command is vitest or jest itself and not a script — reruns only the
+test files it named, once,
 whatever the failure, so a flaky test costs seconds instead of the whole run again. It does this only
 when the output proves the run finished:</p>
 <ul>

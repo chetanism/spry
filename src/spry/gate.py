@@ -443,11 +443,14 @@ def summary_count(lines: list) -> int | None:
     return sum(counts) if counts else None
 
 
-def rerun_plan(project: Project, command: str, cwd: str, output: str) -> tuple:
+def rerun_plan(project: Project, command: str, cwd: str, output: str, direct: bool = False) -> tuple:
     """`tests.retry_files`: ([test files from the root], "") when a red affected or related run provably finished
     and named every file that failed, so rerunning only those reruns all that failed; else
     ([], why not), and the gate takes today's path. Never trusts the exit code: the summaries prove
-    the run finished."""
+    the run finished. `direct`, for a step's related tests: the command must be the test runner itself.
+    A script that runs it once a package prints nothing for a run that died, and the rest add up."""
+    if direct and not any(m.single_run and m.single_run(command) for m in STACK_MODULES):
+        return [], "`slices.steps.related` is not the test runner itself, so a run it started may have died unseen"
     lines = ANSI.sub("", output).split("\n")
     stop = next((line for line in lines if INCOMPLETE.search(TASK_LINE.sub("", line))), None)
     if stop is not None:
@@ -675,7 +678,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                                   encoding="utf-8", errors="replace")
             say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
             first = done.stdout + done.stderr
-            files, why = rerun_plan(project, command, cwd, first) if (
+            files, why = rerun_plan(project, command, cwd, first, direct=name == STEP_RELATED) if (
                 done.returncode != 0 and name in PICKED_STEPS and retry_files) else ([], "")
             if files:
                 # Every other file passed in this run; only these failed. A flaky one passes now, a real

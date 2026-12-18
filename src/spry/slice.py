@@ -293,11 +293,17 @@ def file_digest(path: str) -> str | None:
         return None
 
 
+def gate_red(said: list) -> list:
+    """The steps a gate's printed lines say are red, but for one whose failed files then passed."""
+    red = [m.group(1) for m in (re.match(r"✗ (.+) · [\d.]+s$", line) for line in said) if m]
+    return [n for n in red if not any(line.startswith(f"✓ {n}, the failed files again") for line in said)]
+
+
 def step_fix(project: Project, paths: list, said: list, say) -> bool:
     """A step's fast gate went red (`said` is what it printed). When every red check carries a `fix`
     (`checks.fast`), run each on the step's files and name the files it changed. True when one did,
     so the checks are worth running again; a check without a `fix` — lint, types — stops it as before."""
-    red = [m.group(1) for m in (re.match(r"✗ (.+) · [\d.]+s$", line) for line in said) if m]
+    red = gate_red(said)
     if not red and any(line.startswith("– not run again") for line in said):
         red = [n for n, _c in red_steps(gate_failure(project) or {})]   # the same code, the same red
     fixes = fast_fixes(project)
@@ -791,10 +797,11 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         said.clear()
         code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related)
     if code:
-        if any(line.startswith("✗ " + STEP_TESTS) for line in said):
+        red = gate_red(said)
+        if any(name.startswith(STEP_TESTS) for name in red):
             named = (gate_failure(project) or {}).get("files") or files
             say(f"step {k} not committed: its tests are red — {', '.join(named)}")
-        elif any(line.startswith("✗ " + STEP_RELATED) for line in said):
+        elif STEP_RELATED in red:
             named = (gate_failure(project) or {}).get("files") or []
             say(f"step {k} not committed: tests related to its code are red"
                 + (f" — {', '.join(named)}" if named else f" — {GATE_LOG}"))

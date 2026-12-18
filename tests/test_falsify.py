@@ -2375,7 +2375,13 @@ class Falsify(unittest.TestCase):
     def test_a_step_s_related_tests_rerun_only_the_failed_file_too(self):
         """CH-232: a step's commit reran its whole related run for one flaky file."""
         log, said = self.retry_files_config(), []
-        related = lambda: spry.gate(spry.Project(self.root), say=said.append, fast=True, related="python3 aff.py")
+        self.write({"bin/vitest": "#!/bin/sh\nexec python3 aff.py\n"})
+        os.chmod(os.path.join(self.root, "bin", "vitest"), 0o755)
+        path = os.path.join(self.root, "bin") + os.pathsep + os.environ["PATH"]
+        on_path = unittest.mock.patch.dict(os.environ, {"PATH": path})
+        on_path.start()
+        self.addCleanup(on_path.stop)
+        related = lambda: spry.gate(spry.Project(self.root), say=said.append, fast=True, related="vitest related --run src/loans.py")
         self.assertEqual(related(), 0, said)
         self.assertEqual(self.ran(log), ["r"], "the related tests ran once; only the failed file ran again")
         self.assertTrue(any(x.startswith("✓ related tests, the failed files again") for x in said), said)
@@ -2387,6 +2393,14 @@ class Falsify(unittest.TestCase):
         self.assertNotIn("rescued", self.last_step_line())
         self.assertEqual(self.gate_state()["files"], ["tests/test_limit.py"])
         self.assertTrue(said[-1].startswith("✗ related tests — failing: tests/test_limit.py"), said)
+
+    def test_a_related_command_that_is_a_script_is_never_rescued(self):
+        """CH-234: one that runs the tests once a package says nothing of a run that died; the rest add up."""
+        log, said = self.retry_files_config(), []
+        code = spry.gate(spry.Project(self.root), say=said.append, fast=True, related="python3 aff.py")
+        self.assertEqual((code, self.ran(log)), (1, ["r"]), said)
+        self.assertTrue(any("`slices.steps.related` is not the test runner itself" in x for x in said), said)
+        self.assertFalse({"rerun", "rescued"} & set(self.last_step_line()))
 
     def test_a_red_run_that_prints_its_load_split_is_reported_and_kept(self):
         """CH-230 (#166): the split's loop took the name of the pattern that tells load from code, and the

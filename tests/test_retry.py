@@ -100,6 +100,20 @@ class RetryFiles(unittest.TestCase):
         self.assertEqual(self.plan(project, command="node scripts/t.ts")[1], "", "a message is not a command")
         self.assertIn("more than one command", self.plan(self.tree(), command="pnpm a\npnpm b")[1])
 
+    def test_a_step_s_related_command_must_be_the_runner_itself(self):
+        """CH-234: connect's `related.ts` runs vitest once a package; `b` died with no summary, `a`'s still added up."""
+        one = " FAIL  apps/platform/src/closure.test.tsx > x\n Test Files  1 failed | 4 passed (5)\n"
+        project = self.tree(files={"related.ts": "for (const dir of dirs) exec('vitest related --run');\n"})
+        direct = lambda command: spry.rerun_plan(project, command + " src/a.ts", project.root, one, direct=True)
+        for command in ("vitest related --run", "pnpm exec vitest related --run", "npx jest --findRelatedTests",
+                        "nice -n 10 pnpm vitest related --run", "yarn vitest related --run"):
+            self.assertEqual(direct(command), ([CLOSURE], ""), command)
+        for command in ("nice -n 10 node related.ts", "pnpm related", "bash related.sh", "pnpm --filter ./apps/* exec vitest related",
+                        "pnpm -r exec vitest related", "turbo run test", "make related"):
+            files, why = direct(command)
+            self.assertEqual(files, [], command)
+            self.assertIn("not the test runner itself", why, command)
+
     def test_a_name_as_printed_that_two_files_end_takes_today_s_path(self):
         project = self.tree(files={"src/closure.test.tsx": "x"})
         bare = " FAIL  src/closure.test.tsx > x\n Test Files  1 failed | 4 passed (5)\n"

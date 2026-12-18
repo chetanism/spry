@@ -66,6 +66,8 @@ TS_SCRIPT_NAMED = re.compile(r"\b(?:pnpm|yarn|npm\s+run|npm)\s+(?:-s\s+|--silent
 TS_PACKAGE_SCRIPT = re.compile(r"\b(?:pnpm\s+(?:-C|--dir|--filter|-F)[\s=]+|yarn\s+workspace\s+|npm\s+(?:run\s+)?(?:-w|--workspace)[\s=]+)"
                                r"(\S+)\s+(?:run\s+)?([\w:.-]+)")
 TS_FILE_RUN = re.compile(r"\b(?:node|tsx|bash|sh)\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*((?:\./)?[\w./-]+\.(?:[mc]?[jt]s|sh))\b")
+# a command that is the test runner itself, so one process and one summary: no script, no package filter
+TS_SINGLE_RUN = re.compile(r"^\s*(?:nice\s+(?:-n\s*\d+\s+)?)?(?:(?:pnpm|yarn)\s+(?:exec\s+)?|npx\s+|bunx\s+)?(?:vitest|jest)\s")
 TS_STRING = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"|`[^`]*`")
 # a second pass, or a run that stops at its first failure
 TS_MORE_THAN_ONE = re.compile(r"&&|\|\||\n|(?:^|\s)(?:-r|--recursive|--workspaces|--bail|-b)(?:\s|=|$)"
@@ -396,6 +398,7 @@ STACK_MODULES.append(StackModule(
     package_dirs=ts_package_dirs,
     task_runs=ts_task_runs,
     retry_blocker=ts_retry_blocker,
+    single_run=lambda command: bool(TS_SINGLE_RUN.match(command)),
     summary_short=ts_summary_short,
     load_split=ts_load_split,
     runner_warning=ts_runner_warning,
