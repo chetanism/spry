@@ -224,6 +224,11 @@ class AgentHooks(Base):
         configure(fast=[{"name": "lint", "run": "true"}])
         self.assertEqual(decide(), "deny", "lint never timed green: the fast gate may take only the held first slot")
         self.assertIsNone(decide(run_in_background=True))
+        os.remove(os.path.join(folder, "3.json"))
+        run("1", what="falsify run", slot=1, lock="/another.lock")
+        self.assertIsNone(decide(), "CH-236: a run under another lock holds nothing of this project's")
+        run("1", what="falsify run", slot=1, lock=os.path.realpath(spry.lock_path(self.t.project())))
+        self.assertEqual(decide(), "deny", "the same lock, named")
         with open(config, "w", encoding="utf-8") as handle:
             json.dump({**self.ON, "checks": {"lock": False}}, handle)
         self.assertIsNone(decide(), "no lock, no wait")

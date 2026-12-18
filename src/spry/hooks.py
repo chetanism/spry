@@ -303,7 +303,8 @@ def lock_busy(project: Project) -> str:
         conf = lock_config(project)
         if conf is None or os.environ.get(LOCK_ENV):
             return ""
-        rows = live_runs(project)
+        here = {"lock": os.path.realpath(lock_path(project))}
+        rows = [r for r in live_runs(project) if same_lock(r, here)]   # a run under another lock is in no one's way
         mine = conf["slots"]
         if conf["long"] is not None and mine > 1:
             steps = [name for name, *_ in gate_steps(project, fast=True)]
