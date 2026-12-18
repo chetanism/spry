@@ -2333,6 +2333,22 @@ class Falsify(unittest.TestCase):
         self.assertEqual(self.gate_state()["files"], ["tests/test_limit.py"], "the file still failing is named")
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "green")))
 
+    def test_a_step_s_related_tests_rerun_only_the_failed_file_too(self):
+        """CH-232: a step's commit reran its whole related run for one flaky file."""
+        log, said = self.retry_files_config(), []
+        related = lambda: spry.gate(spry.Project(self.root), say=said.append, fast=True, related="python3 aff.py")
+        self.assertEqual(related(), 0, said)
+        self.assertEqual(self.ran(log), ["r"], "the related tests ran once; only the failed file ran again")
+        self.assertTrue(any(x.startswith("✓ related tests, the failed files again") for x in said), said)
+        self.assertEqual(self.last_step_line()["rescued"], ["tests/test_limit.py"], "pace names it as flaky")
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "green")), "a fast gate stamps nothing")
+        self.write({"src/loans.py": LOANS_BEFORE})   # now it fails for real
+        said.clear()
+        self.assertEqual(related(), 1, said)
+        self.assertNotIn("rescued", self.last_step_line())
+        self.assertEqual(self.gate_state()["files"], ["tests/test_limit.py"])
+        self.assertTrue(said[-1].startswith("✗ related tests — failing: tests/test_limit.py"), said)
+
     def test_a_red_run_that_prints_its_load_split_is_reported_and_kept(self):
         """CH-230 (#166): the split's loop took the name of the pattern that tells load from code, and the
         red gate crashed — nothing in `last.json`, no step-log line."""

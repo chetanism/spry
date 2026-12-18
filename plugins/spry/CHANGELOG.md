@@ -1422,3 +1422,7 @@ Format:
   every waiting run of the clone, so one with a `checks.lock_path` of its own waited behind another
   session's gate with its lock free: connect's tests of its own lock script timed out in full gates while
   another worktree waited. `runs` counts the same line.
+- CH-232 · A step's related tests rerun only the files that failed — `tests.retry_files` (CH-174) covered the
+  full gate's affected tests alone, so one flaky file made `step --commit` run every check and related
+  test again: in pulse-v2, about 10 of 25 red related runs, 2 h in three days. A file that fails again
+  keeps the commit refused; one that passes is logged as `rescued`, which `pace` names as flaky.

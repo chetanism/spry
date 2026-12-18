@@ -428,7 +428,7 @@ def summary_count(lines: list) -> int | None:
 
 
 def rerun_plan(project: Project, command: str, cwd: str, output: str) -> tuple:
-    """`tests.retry_files`: ([test files from the root], "") when a red affected run provably finished
+    """`tests.retry_files`: ([test files from the root], "") when a red affected or related run provably finished
     and named every file that failed, so rerunning only those reruns all that failed; else
     ([], why not), and the gate takes today's path. Never trusts the exit code: the summaries prove
     the run finished."""
@@ -441,7 +441,7 @@ def rerun_plan(project: Project, command: str, cwd: str, output: str) -> tuple:
     if short:
         return [], short
     if MORE_THAN_ONE_PASS.search(command):
-        return [], "tests.affected runs more than one command, and a later one may not have run"
+        return [], "it runs more than one command, and a later one may not have run"
     dirs = dirs_for(project, output)
     runs = next((r for m in STACK_MODULES if m.task_runs and (r := m.task_runs(lines, TASK_LINE.match)) is not None), None)
     named = []
@@ -653,7 +653,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
             first = done.stdout + done.stderr
             files, why = rerun_plan(project, command, cwd, first) if (
-                done.returncode != 0 and name == "affected tests" and retry_files) else ([], "")
+                done.returncode != 0 and name in PICKED_STEPS and retry_files) else ([], "")
             if files:
                 # Every other file passed in this run; only these failed. A flaky one passes now, a real
                 # failure fails again, so the retry never turns red into green.
@@ -698,7 +698,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 failed.append((name, command, output))
     if failed:
         # after a rerun of only the failed files, the files still failing — and any other red step's
-        others = "\n".join(o for n, _c, o in failed if still is None or n != "affected tests")
+        others = "\n".join(o for n, _c, o in failed if still is None or n not in PICKED_STEPS)
         named = None if still is None else still + [f for f in failing_files(others, dirs_for(project, others))
                                                     if f not in still]
         record_gate_failure(project, failed, fingerprint, fast, load, files=named)
