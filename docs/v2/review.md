@@ -2431,6 +2431,45 @@ Merged on 2026-12-18, #163. Release 8a.
   each pilot's hand-merges of 0.134.0 to 0.139.0 (every changed process file).
 - **Next:** 8b (the conductor: `next`), then M, then 7.
 
+### The conductor (0.141.0), 8b part one, as built
+
+Merged on 2026-12-18, #165. Release 8b ships in three parts (the person's choice): this one, the
+conductor; then the grouped commands, the folds, `plan <level>` and `status` with `work-report`;
+then the add-ons. M runs after all three.
+
+| Entry | What |
+|---|---|
+| CH-224 | offered, not declinable: `spry.py next [SL-n]` prints a slice's next action and what to read for it; run again, it checks the action, logs it in pace's step log with the seconds it took, and does the bookkeeping that follows — the work order committed and pushed with a draft PR, the build taken, each step committed through the fast checks, the close notes published, the review and falsify rows committed, the fixups folded, the PR made ready. `--as <skill>` starts a session (the brief and procedure) and stops at its phase's end; `--claim` takes the slice named, or the first ready by `order:`, then plan order, saying why. The slice skills follow it; `review`, `record`, `compact`, `task`, `process-change` and `worktree` are user-invoked, read mid-procedure with `proc --for <skill>`. `spry run` cut; its keys warn; `SPRY_RUN=1` still refuses merges. `next <type>` keeps the next free ID |
+
+- **Changed from the plan:**
+  - **`spry run` cut, not kept as a loop on `next`** (the person's choice): neither pilot's step log
+    has a session it ran.
+  - **`next` does the bookkeeping itself** — `publish`, `take`, `step --commit`, `step --squash` —
+    and the commands stay for a person and the procedure's text until 2.0. Two steps nothing
+    records (the summary shown, the close notes written) are kept in `.spry/next/SL-n.json`;
+    `--as` clears what a session was told, so nothing is published before its person saw the plan.
+  - **No ask among the ready rows:** `--claim` takes the first and says why; `slicing.md` *Plan*'s
+    pick-of-four paragraph became the `next` paragraph, paying for itself (402 of 403).
+  - **A `next` that would commit a step is a long check** for the `long_checks` hook.
+- **Checked:** the suite (784 tests; `test_next.py` 14, a slice walked from its claim to its merge
+  through `next` alone); CI on Linux and Windows; `check` on both pilots matches main's tool, and
+  neither sets a `run` key.
+- **Review at close:** 0 Blockers, 11 Shoulds, 11 Nits; every Should and most Nits fixed, with tests
+  where code changed. The worst: a commit without its trailer made the record forget the session's
+  skill, so a build went on into the close; close notes committed by hand published again on every
+  `next`; `--claim` with no ID on a slice's own branch claimed a second slice and carried the first
+  one's uncommitted work order with it; any claim error read as a lost race.
+- **For the pilots:** `/spry:update` takes CH-224 with the rest; an overlay on a section it changed
+  is shown by `overlay`. The skills are the plugin's, so the six flip whatever a project chooses.
+- **Counts:** model-invoked skills 13 (−6); their descriptions about 365 tokens (−190, from ~640
+  before 2b); process lines 2,051 (−1), budget 2,063; DESIGN 2,033 (−10) of 2,050; config keys 94
+  (−6, `run.*`); commands 52 (−1, `run`); spry.py 22,994 lines (+291); concepts unchanged (146).
+- **Measures:** requests a slice, before and after the pilots take 0.141.0; how often a session
+  follows `next` to the end of its phase; `next` lines in the step log, each action's seconds.
+- **Next:** 8b part two (grouped commands with aliases; `view`, `hooks` and `done` folded;
+  `plan <level>`; `status` with `work-report`), then part three (the QA, audit and `spry-web`
+  add-ons), then M, then 7.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
