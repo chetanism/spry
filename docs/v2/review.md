@@ -352,8 +352,8 @@ The full table is §3 *Skills and process files*. The cuts and merges below take
   exists to take them (release 8). **The add-on vendors its process files as the core does** —
   `qa.md` and the *Explore* procedure — carries each project's local changes to them, and owns the
   `explore` keys, so `check` knows them. pulse-v2's tester uses them: 245 `checks.md` files,
-  4 explore scripts, and an Antigravity setup that reads the files directly; 8b's entry re-points it
-  at `proc --file qa.md` from the add-on. **A project that declines the add-on keeps *Explore*:**
+  4 explore scripts, and an Antigravity setup that reads the files directly, which still works: since
+  0.140.0 the file it reads is built with the project's overlays. **A project that declines the add-on keeps *Explore*:**
   the update moves it from `testing.md` into a local `spry/process/local/explore.md` instead of
   deleting it, and its `explore` keys stay known to `check`, never warned as retired.
 
@@ -1028,17 +1028,15 @@ the push is the lock. Bookkeeping commits in connect: 1,261 `docs(plan)` (415 of
 
 ### Distribution
 
-- **Process files stay vendored and untouched.**
-  - A project's changes go in `spry/process/local/<file>.md` as overlays: add after `## X`, or
-    replace `## X`.
-  - Each overlay records a hash of the section it changes. `update` and `check` warn when the
-    plugin's section changed underneath it.
-  - Skills read process files only through `proc`, which applies the overlays. `check` refuses a
-    skill or process file that names `spry/process/*.md` for reading.
-  - **Readers outside spry see the overlays too:** `proc --file <name>` prints a process file with
-    its overlays applied. The update rewrites any `AGENTS.md` line or knowledge file that names
-    `spry/process/*.md` for reading to use it — both projects' `AGENTS.md` point at
-    `conflicts.md`, and pulse-v2's Antigravity tester reads `qa.md` and `testing.md`.
+- **Process files are the plugin's, never edited in place** (as built in 0.140.0):
+  - A project's changes go in `spry/process/local/<file>` as overlays: replace a section, or add
+    after it. A section is a heading's, or one top-level step of a list.
+  - Each overlay records a hash of the plugin's section it changes. `update` and `check` say when
+    the plugin's section changed underneath it, with the change.
+  - **The file is built, not read through a command:** `spry/process/<file>` is the plugin's copy
+    (kept in `spry/process/stock/`) with the overlays applied, so every reader — skills,
+    `AGENTS.md`'s pointers at `conflicts.md`, pulse-v2's Antigravity tester — opens it as before.
+    `check` names an edit made in place; an update never overwrites one.
   - **No local edit is lost on the way in.** Both projects edit inside sections: connect 6 process
     files and 3 templates, pulse-v2 7 and 3 (`slicing.md` alone by 22 and 101 lines). Before
     release 8a replaces any vendored file, its entry turns each local change into an overlay —
@@ -1399,7 +1397,7 @@ of every session. Line counts after release 8 are estimates.
 | 5q | **Quick: shape** | `/spry:new "<idea>"`: one interview (`interview.md`'s protocol) that compresses `init`, `milestone`, `feature` and `story` for a new app — the idea, `v1` as done-when, features with rules, stories with criteria and `needs:`, `areas:` and `critical:` front-matter, conventions with `applies_to`, out of scope; one conflict check and one `/spry:review` of the whole spec; one approval taking every story `ready`; the tool vendored and the stack's checks set up as `init` does, with `init`'s skipped questions listed after. No `preset` key: the result is a full spry project, built with the normal slice skills. `check` validates the three new keys. One entry, offered | time from idea to an approved spec; asks in the interview; spec-review findings; stories reshaped when sliced |
 | 6 | **Claims and backlog** — shipped as 0.134.0 and 0.135.0 | the remote branch as the claim (from the spike), with its going stale and open items off the claimed state, migrated — not declinable under `mint: main`; daily index, saying what happens under `ci.mode: full` or with `ci.mode` declined, and keeping pulse-v2's index push path or naming its replacement; `order:`, taken from connect's `catch-up-sort.md`, which stays; `absorbs:`; questions routed to the linked issue; the branch claim as an option under `mint: local` | bookkeeping commits per PR; claim races (none); stale claims taken; active time per 100 lines on tasks and bugs |
 | 6f | **Falsify by the stack** — closed 2026-12-17, not built (*6f closed* below): the hours it was to cut are gone; removing the falsify lexer where coverage exists moves to 8c | — | — |
-| 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays and `proc --file` for readers outside spry — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
+| 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays, the files built with them so every reader sees them — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
 | 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` ; commands grouped, every old name an alias (§3 *The tool*) | requests a slice; description tokens (from ~640) |
 | M | **Against plain Claude Code** — a measure, not a release | about 10 closed pulse-v2 tickets built twice, each at its own pin with today's spry laid over it, plan mode plus one review and spry, gotchas from evidence found after the merge (§2); once, pinned to 8b, before 7 | cost, time, gotchas missed, defects a blind judge finds, per arm |
 | 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
@@ -2388,6 +2386,50 @@ run while other sessions load the machine, so `merge-check`'s slow-test (CH-203)
   the daily list's test findings become tasks.
 - **Next:** 8a (overlays), so updates stop being hand-merges; 6f behind it or dropped, after the
   `pace --compare` read.
+
+### Overlays (0.140.0), as built
+
+Merged on 2026-12-18, #163. Release 8a.
+
+| Entry | What |
+|---|---|
+| CH-223 | offered: a change to a process file or template spry ships is an overlay in `spry/process/local/<file>`, replacing one section (a heading's, or one top-level step of a list) or adding after it, with a hash of the plugin's section. `spry/process/<file>` is built from the plugin's copy (`spry/process/stock/`) and the overlays; `spry/process/.vendored.json` records each file as spry wrote it, so `check` names an edit in place. `vendor --update` (the plugin's tool) takes untouched files whole, builds overlaid ones again, shows the plugin's change under each stale overlay, and keeps a file edited in place. `overlay [list \| new \| apply \| rebase \| capture]`; `capture` moves edits into overlays, and with `--section` keeps a section over a change the update skips. A template with no sections is kept as the project's own copy. updating.md, changing.md, contributing.md and the process-change skill; updating.md's budget 80 → 83 |
+
+- **Changed from the plan:**
+  - **Built files, not overlays applied when read** (the person's choice). 35 of spry's skill,
+    process and template files name `spry/process/<file>.md`, agents open those paths when they
+    follow a reference, and pulse-v2's tester reads its files directly: a reader that skipped `proc`
+    would miss an overlay without a word. `proc --file` and rewriting `AGENTS.md` pointers were
+    not needed. Reasoning in `docs/decisions/v2.md` §3.
+  - **A list step is a section.** By headings alone, pulse-v2's `slicing.md` became 9 overlays
+    holding about 420 of its 450 lines; by steps, 17.
+  - **Templates by any heading**, not `###` only; a CI or config template with no sections is kept
+    whole as the project's own, and an update says when the plugin's copy changes.
+- **Checked:**
+  - migration on scratch copies of both pilots at 0.138.0, with the plugin's tool: connect 29
+    overlays, pulse-v2 40; each built file reads as the original, word for word; none stale.
+  - a pretend update to 0.139.0 on the pulse-v2 copy: only reviewing.md's `### a. Slice` and
+    testing.md's `## Full suite` needed a person — the two sections 0.139.0 changed under its
+    overlays.
+  - `check` on both pilots matches their own tool's.
+  - the suite (773 tests; `test_overlay.py` 31, one rebuilding every plugin process file and
+    template from edits to it); CI on Linux and Windows, which caught CRLF line ends in a checkout
+    read as a change, and git's read-only objects in a test's cleanup.
+- **Review at close:** 2 Blockers, 7 Shoulds, 3 Nits; all fixed with tests. Blockers: a capture
+  that failed still recorded the file, so the next update overwrote the edit; the plugin's tool
+  captured against the plugin's new copy, undoing the update without a word. Shoulds: git history
+  in a monorepo, a symlinked root taken for the plugin's tool, a removed last step joining the
+  paragraph after, two additions at one point landing by their order, `capture --section` with
+  nested overlays, a stock copy left with no overlays, a non-Markdown template's warning.
+- **For the pilots:** `/spry:update` ports the other entries, then runs the plugin's
+  `overlay capture --dry-run`, shows each overlay, and captures on a yes. After that,
+  `/spry:process-change` writes overlays, not edits.
+- **Counts:** process lines 2,052 (+3), budget 2,063 (+3); DESIGN 2,043 (+15) of 2,050; commands
+  53 (+1, `overlay`); spry.py 22,703 lines (+925); skills, config keys and concepts unchanged
+  (146) — overlays sit outside the counted categories.
+- **Measures:** update conflicts at the update after — how many sections need a person, against
+  each pilot's hand-merges of 0.134.0 to 0.139.0 (every changed process file).
+- **Next:** 8b (the conductor: `next`), then M, then 7.
 
 ## 8. Open
 
