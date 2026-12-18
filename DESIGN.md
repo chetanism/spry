@@ -549,7 +549,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   affected tests fail on a timeout (`tests.retry_when`) and `tests.retry` is set, the gate runs that
   once — the same tests with no parallelism — so load on a busy machine is not a red gate; a real
   failure fails both runs. With `tests.retry_files` (opt-in), a red affected run — or a step's related
-  tests — that provably finished reruns only the test files it named, through their falsify runners, whatever the
+  tests, when their command is the test runner itself — that provably finished reruns only the test files it named, through their falsify runners, whatever the
   failure: the summaries' count of failed files equals the files named — per failed task, when a
   task runner's totals account for every task — and every summary adds up to its total (a bail
   leaves it short); no marker says a run stopped early or failed outside a file; each name is one

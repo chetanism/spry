@@ -381,6 +381,12 @@ class Steps(Base):
         self.write("spry/spry.config.json", json.dumps(bad))
         self.assertProblem(self.t.problems(), "`slices.steps.related` is a command with `{files}`")
 
+    def test_a_step_rescued_by_its_rerun_is_not_called_red(self):
+        said = ["✗ format · 0.1s", "✗ related tests · 300.0s", "  1 test file failed — once more, only that one: a",
+                "✓ related tests, the failed files again · 3.0s"]
+        self.assertEqual(spry.gate_red(said), ["format"], "its fix may run")
+        self.assertIn("related tests", spry.gate_red(said[:2] + ["✗ related tests, the failed files again · 3.0s"]))
+
     def fast_checks(self, fix="python3 .spry/fmt.py {files}"):
         """A formatter that minds `UGLY` and can take it out, and a linter that minds `LINT` and cannot."""
         self.write(".spry/fmt.py", "import sys\nfor f in sys.argv[1:]:\n    text = open(f).read()\n"
