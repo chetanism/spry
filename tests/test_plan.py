@@ -473,6 +473,10 @@ class New(Base):
         self.assertIn("observed: 2026-10-08", text)
         with open(os.path.join(t.root, "spry/knowledge/external/open-library/INDEX.md"), encoding="utf-8") as handle:
             self.assertIn("# Open Library", handle.read())
+        with self.assertRaisesRegex(SystemExit, "kit addon audit"):
+            spry.new_item(p, "audit", None, "Security audit — M-1", today="2026-10-08")
+        shutil.copytree(os.path.join(REPO, "plugins", "spry-audit", "process"), os.path.join(t.root, "spry", "process"),
+                        dirs_exist_ok=True)   # the audit add-on taken
         audit = spry.new_item(p, "audit", None, "Security audit — M-1", today="2026-10-08")
         self.assertEqual(os.path.relpath(audit, t.root).replace(os.sep, "/"), "spry/knowledge/audits/2026-10-08-security-audit-m-1.md")
         with self.assertRaises(SystemExit):

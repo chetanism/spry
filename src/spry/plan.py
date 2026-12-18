@@ -481,7 +481,8 @@ def new_document(project: Project, kind: str, parent_id: str | None, title: str,
     """Create a knowledge or QA document — no ID of its own — from its template."""
     source = os.path.join(project.spry, "process", "templates", f"{kind}.md")
     if not os.path.isfile(native(source)):
-        raise SystemExit(f"no template {project.rel(source)} — bring the process in with `vendor`")
+        raise SystemExit(f"no template {project.rel(source)} — " + ("take the audit add-on: `kit addon audit`"
+                         if kind == "audit" else "bring the process in with `vendor`"))
     template = read(source)
     knowledge = os.path.join(project.spry, "knowledge")
     if kind == "checks":

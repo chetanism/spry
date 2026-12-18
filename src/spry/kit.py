@@ -437,7 +437,8 @@ def vendor_diff(root: str) -> list:
 
 # An add-on is a plugin of its own beside spry's in the marketplace, `spry-<name>`: its skills, and the
 # process files it vendors into spry/process/ as the core does, kept with the project's overlays.
-ADDONS = {"qa": "QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore"}
+ADDONS = {"qa": "QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore",
+          "audit": "a security audit or a pre-launch review, with a ledger of findings — /spry-audit:audit"}
 # A section the core no longer ships, kept for a project that has not taken its add-on:
 # (file, section) → (the add-on's file, the add-on).
 ADDON_MOVED = {("testing.md", "Explore"): ("explore.md", "qa")}
@@ -583,7 +584,7 @@ def cmd_addon(project, args) -> int:
     return code
 
 
-command("addon", "take an add-on's process files into spry/process/: qa (the QA scenarios and explore)",
+command("addon", "take an add-on's process files into spry/process/: qa (scenarios, explore) or audit",
         args_addon, cmd_addon, needs="none")
 
 

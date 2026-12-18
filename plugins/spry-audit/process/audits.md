@@ -1,20 +1,21 @@
 ---
 title: Audits
-summary: How a security audit and a pre-launch review are run, written up, and turned into bugs and tasks — never fixed in passing.
+summary: How a security audit and a pre-launch review are run, kept in a ledger, written up, and turned into bugs and tasks — never fixed in passing.
 audience: 7
 ---
 # Audits
 
-Run by `security-audit` and `prelaunch`. Tone: audience 8 while working, 6 in the report. Both
-**report and record; neither fixes.** A finding becomes a bug or task the person approves.
+Run by `/spry-audit:audit <security | prelaunch>`, the audit add-on's. Tone: audience 8 while
+working, 6 in the report. Both **report and record; neither fixes.** A finding becomes a bug or
+task the person approves.
 
 ## Start
 
 1. Ask the scope: the whole product, a milestone, an area, or a branch's diff. Record the commit.
 2. `spry.py new audit --title "Security audit — <scope>"` (or `Pre-launch review — <scope>`)
    creates the report in `spry/knowledge/audits/`.
-3. Read `spry/knowledge/security.md`, `performance.md`, `constraints.md`, the decisions index, and
-   the previous report of the same kind — re-check its open findings first.
+3. Read `spry/knowledge/security.md`, `performance.md`, `constraints.md`, the decisions index, the
+   previous report of the same kind — re-check its open findings first — and the ledger (*Ledger*).
 
 ## Security audit
 
@@ -50,9 +51,26 @@ A go / no-go before the first release, or a major one:
 
 The verdict is `go`, `go with conditions` (listed), or `no-go` (the blockers). **Never deploy.**
 
+## Ledger
+
+Every finding an audit has raised, a row each, in `spry/knowledge/audits/ledger.md` — from
+`templates/audit-ledger.md` on the first run. Read it, and any other `*ledger.md` beside it:
+
+- A finding that matches a row whose status is not `open` is skipped, never raised again. A
+  `rejected` one comes back only when the code at its anchor changed since the row's date
+  (`git log --since=<date> -- <path>`).
+- Skip what is already an open bug, task or plan item (`spry.py find "<words>"`).
+
+Before the report, **a new agent tries to refute each finding** — `spry:reviewer`, given the
+finding, its anchor and its rule, and nothing of the audit's reasoning. Refuted: a `rejected` row
+with the refutation, and the finding left out of the report. Each finding left gets an `AU-n` row,
+the next number, `open`.
+
 ## Finish
 
-1. Fill the report: findings with severity, where, the rule broken; `Checked and fine`; `Not checked`.
+1. Fill the report: findings with their `AU-n`, severity, where, the rule broken; `Checked and
+   fine`; `Not checked`.
 2. Ask, as numbered asks, which findings become bugs (`spry.py new bug`) or tasks (`new task`) and
-   which are accepted, and by whom. Put each ID or `accepted — <name>` in the Action column.
+   which are accepted, and by whom. Put each ID or `accepted — <name>` in the Action column, and
+   the same in the ledger row's status.
 3. `spry.py check`; commit `docs(audit): <title>`.

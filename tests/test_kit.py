@@ -251,11 +251,11 @@ class Kit(unittest.TestCase):
     # something first; raise a number only with the reason in the commit message.
     PROCESS_BUDGETS = {"slicing.md": 403, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
                        "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 75,
-                       "setup.md": 115, "updating.md": 83, "compacting.md": 75, "audits.md": 60, "contributing.md": 55,
+                       "setup.md": 115, "updating.md": 83, "compacting.md": 75, "contributing.md": 55,
                        "recording.md": 45, "changing.md": 25, "tidying.md": 75, "quick.md": 61}
 
     # An add-on's process files, read only where it is taken.
-    ADDON_BUDGETS = {"spry-qa": {"explore.md": 118, "qa.md": 70}}
+    ADDON_BUDGETS = {"spry-audit": {"audits.md": 76}, "spry-qa": {"explore.md": 118, "qa.md": 70}}
 
     def test_every_process_file_keeps_to_its_line_budget(self):
         core = os.path.join(REPO, "plugins", "spry", "process")
@@ -432,6 +432,18 @@ class AddOn(unittest.TestCase):
         self.assertEqual(self.config(root)["explore"]["env"], "scripts/env.sh", "a key the project has is never rewritten")
         self.assertNotIn("added", again.stdout)
         self.assertIn("taken", self.run_tool(root, "addon").stdout)
+
+    def test_the_audit_add_on_brings_its_procedure_and_both_templates(self):
+        root = self.project()
+        self.run_tool(root, "addon", "qa")
+        out = self.run_tool(root, "addon", "audit")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        for rel in ("audits.md", "templates/audit.md", "templates/audit-ledger.md"):
+            self.assertTrue(os.path.isfile(os.path.join(root, "spry", "process", rel)), rel)
+        self.assertEqual(self.config(root)["addons"], ["qa", "audit"])
+        self.assertNotIn("added to spry.config.json", out.stdout, "it needs no keys")
+        path = spry.new_item(spry.Project(root), "audit", None, "Security audit — product", today="2026-12-18")
+        self.assertIn(os.path.join("knowledge", "audits", "2026-12-18-security-audit"), path)
 
     def test_the_update_keeps_a_moved_section_unless_the_add_on_is_taken(self):
         root = self.project()

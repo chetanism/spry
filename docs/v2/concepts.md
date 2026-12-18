@@ -144,8 +144,6 @@ Not built: release 7 writes this list, 10 or fewer.
 - `/spry:compact`
 - `/spry:pace`
 - `/spry:memory-check`
-- `/spry:security-audit`
-- `/spry:prelaunch`
 - `/spry:process-change`
 - `/spry:status`
 - `/spry:tone`
@@ -194,3 +192,8 @@ and named in the config's `addons`.
 - `/spry-qa:test-scenarios`
 - `/spry-qa:explore`
 - `explore`
+
+### spry-audit
+
+- `/spry-audit:audit`
+- the audit ledger

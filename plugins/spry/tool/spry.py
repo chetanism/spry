@@ -4723,7 +4723,8 @@ def new_document(project: Project, kind: str, parent_id: str | None, title: str,
     """Create a knowledge or QA document — no ID of its own — from its template."""
     source = os.path.join(project.spry, "process", "templates", f"{kind}.md")
     if not os.path.isfile(native(source)):
-        raise SystemExit(f"no template {project.rel(source)} — bring the process in with `vendor`")
+        raise SystemExit(f"no template {project.rel(source)} — " + ("take the audit add-on: `kit addon audit`"
+                         if kind == "audit" else "bring the process in with `vendor`"))
     template = read(source)
     knowledge = os.path.join(project.spry, "knowledge")
     if kind == "checks":
@@ -11364,7 +11365,8 @@ def vendor_diff(root: str) -> list:
 
 # An add-on is a plugin of its own beside spry's in the marketplace, `spry-<name>`: its skills, and the
 # process files it vendors into spry/process/ as the core does, kept with the project's overlays.
-ADDONS = {"qa": "QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore"}
+ADDONS = {"qa": "QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore",
+          "audit": "a security audit or a pre-launch review, with a ledger of findings — /spry-audit:audit"}
 # A section the core no longer ships, kept for a project that has not taken its add-on:
 # (file, section) → (the add-on's file, the add-on).
 ADDON_MOVED = {("testing.md", "Explore"): ("explore.md", "qa")}
@@ -11510,7 +11512,7 @@ def cmd_addon(project, args) -> int:
     return code
 
 
-command("addon", "take an add-on's process files into spry/process/: qa (the QA scenarios and explore)",
+command("addon", "take an add-on's process files into spry/process/: qa (scenarios, explore) or audit",
         args_addon, cmd_addon, needs="none")
 
 
