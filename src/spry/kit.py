@@ -220,12 +220,18 @@ def install(root: str, agent: str = "generic") -> list:
     if agent not in AGENTS:
         raise SystemExit(f"unknown agent `{agent}` — one of {', '.join(AGENTS)}")
     root = os.path.abspath(root)
-    written, listing, sources = [], [], [("spry", "", plugin)]
+    written, listing, sources, kept = [], [], [("spry", "", plugin)], []
+    agents_md = os.path.join(root, "AGENTS.md")
+    text = read(agents_md) if os.path.isfile(native(agents_md)) else "# AGENTS.md\n"
+    old = re.search(r"<!-- spry:skills -->\n(.*?)<!-- /spry:skills -->", text, re.S)
     for addon in addons_taken(root):   # an add-on's skills too, `/spry-qa:explore` in spry/skills/qa-explore.md
         try:
             sources.append((f"spry-{addon}", f"{addon}-", addon_plugin(addon)))
-        except SystemExit as e:
-            written.append(f"skipped spry-{addon}: {e}")
+        except SystemExit as e:   # not on this machine: what the last install wrote for it stays
+            written.append(f"kept spry-{addon}'s skills as they were: {e}")
+            for line in re.findall(rf"^- `/spry-{addon}:.*$", old.group(1) if old else "", re.M):
+                kept.append(line)
+                written += re.findall(r"→ `(spry/skills/[\w-]+\.md)`", line)
     for prefix, stem, folder in sources:
         for name in sorted(os.listdir(native(os.path.join(folder, "skills"))), key=natural_key):
             source = os.path.join(folder, "skills", name, "SKILL.md")
@@ -243,14 +249,12 @@ def install(root: str, agent: str = "generic") -> list:
             os.makedirs(native(os.path.dirname(path)), exist_ok=True)
             write(path, text)
             written.append(os.path.relpath(path, root).replace(os.sep, "/"))
-    agents_md = os.path.join(root, "AGENTS.md")
+    listing += kept
     block = ("When the person types `/spry:<name>`, or asks for what a skill below does, read its file "
              "and follow it. `$ARGUMENTS` in a skill means what they wrote after the command.\n\n"
              + "\n".join(listing))
-    text = read(agents_md) if os.path.isfile(native(agents_md)) else "# AGENTS.md\n"
     # A skill the plugin no longer has: its file goes, if the last install listed it, so nothing of a
     # project's own in spry/skills/ is touched.
-    old = re.search(r"<!-- spry:skills -->\n(.*?)<!-- /spry:skills -->", text, re.S)
     for gone in sorted(set(re.findall(r"→ `(spry/skills/[\w-]+\.md)`", old.group(1) if old else "")) - set(written)):
         if os.path.isfile(native(os.path.join(root, gone))):
             os.remove(native(os.path.join(root, gone)))
@@ -424,10 +428,19 @@ def vendor_diff(root: str) -> list:
         return stock if f.startswith("process/") and os.path.isfile(native(stock)) else os.path.join(target, f)
 
     ours, theirs = files(plugin), files(target)
+    source = {f: os.path.join(plugin, f) for f in ours}
+    for name in addons_taken(root):   # an add-on's files are its plugin's, not the project's own
+        try:
+            folder = addon_plugin(name)
+        except SystemExit:
+            continue
+        for rel in overlay_rel_files(os.path.join(folder, "process")):
+            ours.add("process/" + rel)
+            source["process/" + rel] = os.path.join(folder, "process", rel)
     lines = [f"changed: {f}" + (vendor_tool_said(plugin, target) if f == "tool/spry.py" else "")
              for f in sorted(ours & theirs)
-             if not (read(os.path.join(plugin, f)) == read(mine(f)) if mine(f) != os.path.join(target, f)   # line ends aside
-                     else filecmp.cmp(os.path.join(plugin, f), mine(f), shallow=False))]
+             if not (read(source[f]) == read(mine(f)) if mine(f) != os.path.join(target, f)   # line ends aside
+                     else filecmp.cmp(source[f], mine(f), shallow=False))]
     lines += [f"new in spry: {f}" for f in sorted(ours - theirs)]
     lines += [f"only in project: {f}" for f in sorted(theirs - ours)]
     return lines
@@ -462,8 +475,8 @@ def addon_plugin(name: str, given: str | None = None) -> str:
             continue
         if manifest.get("name") == f"spry-{name}" and os.path.isdir(native(os.path.join(path, "process"))):
             return os.path.abspath(path)
-    raise SystemExit(f"no spry-{name} plugin {'at ' + given if given else 'beside this one'} — install it "
-                     f"(`/plugin install spry-{name}@spry`), or name its folder with --from")
+    raise SystemExit(f"no spry-{name} plugin {'at ' + given if given else 'beside this one'} — install it: "
+                     f"`claude plugin install spry-{name}@<marketplace>`")
 
 
 def addons_taken(root: str) -> list:
@@ -511,7 +524,7 @@ def addon_take(root: str, name: str, given: str | None = None, dry: bool = False
         config = json.loads(read(os.path.join(os.path.abspath(root), "spry", "spry.config.json")))
     except (OSError, ValueError):
         keys, config = {}, {}
-    for key, value in keys.items():
+    for key, value in keys.items() if name not in addons_taken(root) else ():   # once: a key dropped since stays dropped
         if key not in config:
             config_put(root, key, value)
             out.append(f"spry-{name}: `{key}` added to spry.config.json — fill it in before its first run")
@@ -542,26 +555,33 @@ def addon_keep_moved(root: str, dry: bool = False) -> tuple:
     process = overlay_dirs(root)[0]
     plugin = overlay_plugin_process(root)
     taken, kept = addons_taken(root), []
+    manifest, overlaid = overlay_manifest(root), set(overlay_overlaid(root))
     for (rel, section), (target, name) in ADDON_MOVED.items():
         path, theirs = os.path.join(process, rel), os.path.join(plugin or "", rel)
         if name in taken or os.path.isfile(native(os.path.join(process, target))) or not os.path.isfile(native(path)):
             continue
         text = addon_section(read(path), section)
+        # As the plugin wrote it, the kept file is recorded so, and the add-on's copy later replaces it; with the
+        # project's overlays or edits in it, it is not, so taking the add-on keeps it and says so.
+        stock = rel not in overlaid and rel in manifest and overlay_text_hash(read(path)) == manifest[rel]
         if text and not (os.path.isfile(native(theirs)) and addon_section(read(theirs), section)):
-            kept.append((rel, section, target, name, text))
+            kept.append((rel, section, target, name, text, stock))
 
     def after() -> list:
         out = []
-        for rel, section, target, name, text in kept:
+        for rel, section, target, name, text, stock in kept:
             if addon_section(read(os.path.join(process, rel)), section) and not dry:
                 continue   # the file was kept as it was: its section with it
             out.append(f"kept: {rel}'s *{section}* is now spry/process/{target}, this project's — the spry-{name} "
                        f"add-on's file; `kit addon {name}` takes the add-on's copy")
+            if not stock:
+                out.append(f"  it holds this project's own changes: taking spry-{name} later keeps it, to merge by hand")
             if not dry:
                 write(os.path.join(process, target), text)
-                manifest = overlay_manifest(root)
-                manifest[target] = overlay_text_hash(text)
-                overlay_save_manifest(root, manifest)
+                if stock:
+                    manifest = overlay_manifest(root)
+                    manifest[target] = overlay_text_hash(text)
+                    overlay_save_manifest(root, manifest)
         return out
     return after
 

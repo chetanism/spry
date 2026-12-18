@@ -1363,24 +1363,29 @@ Format:
 ### CH-228 · The QA add-on: `spry-qa`
 
 - **Touches:** `skills/explore` and `skills/test-scenarios` (moved to the `spry-qa` plugin), `process/qa.md`
-  (moved), `process/testing.md` (*Explore* moved out, to `spry-qa`'s `process/explore.md`; opening),
+  (moved; its *Log a check* stays in the core, as `testing.md` → *The check log*), `process/testing.md`
+  (*Explore* moved out, to `spry-qa`'s `process/explore.md`; *The check log*; opening), `process/setup.md`
+  (row i),
   `process/updating.md` (§0, §5), `templates/checks.md` (guide), `templates/spry.config.json` (`explore`
   removed), `stacks/generic.md`, `tool/spry.py` (`kit addon`; `vendor --update` takes add-ons; `install`
   lists their skills; the `addons` key)
 - **Why:** exploratory testing and QA scenarios are a part of spry only some projects run — one pilot of two
-  set up its explore instance — yet every project vendored their 180 lines and every session saw the two
+  set up its explore instance — yet every project vendored their 160 lines and every session saw the two
   skills. An add-on is a plugin of its own beside spry's in the marketplace, enabled where it is used.
 - **What changes:** the skills are `/spry-qa:explore` and `/spry-qa:test-scenarios`. `kit addon qa` takes
   the add-on's process files into `spry/process/` as the core's are taken — overlays, edits made in place
   and the manifest as for any vendored file — adds the `explore` keys if the config has none, and names it
   in `addons`. `vendor --update` takes each add-on in `addons` again from its plugin, found beside spry's
-  in the marketplace folder or Claude Code's plugin cache. `checks.md`, the check log, `qa-id` and the QA
-  page stay in the core.
+  in the marketplace folder or Claude Code's plugin cache. Each add-on skill checks `addons` first and
+  offers `kit addon` when its add-on is not named there. `checks.md`, the check log and how a run is logged,
+  `qa-id` and the QA page stay in the core.
 - **Adapt:** a project that runs `explore` or writes scenarios — pulse-v2 — takes it: `claude plugin
   install spry-qa@<marketplace>`, enabled in `.claude/settings.json` so the team has it, then
   `python3 <plugin>/tool/spry.py --root . kit addon qa` after `vendor --update`. A project that declines
   keeps *Explore*: `vendor --update` moves it from `testing.md` into `spry/process/explore.md`, the
-  project's, and leaves `qa.md` as it is; the `explore` keys stay known to `check`.
+  project's, and leaves `qa.md` as it is; the `explore` keys stay known to `check`. Without
+  `spry/process/.vendored.json` — both pilots — `testing.md` is merged by hand: keep its *Explore* as
+  `spry/process/explore.md` in that merge.
 - **Migrate:** a project's own text naming `/spry:explore` or `/spry:test-scenarios` — `AGENTS.md`, a
   knowledge page, an overlay, a tester's notes — names `/spry-qa:explore` and `/spry-qa:test-scenarios`;
   one reading `spry/process/testing.md` → *Explore* reads `spry/process/explore.md`. An overlay inside

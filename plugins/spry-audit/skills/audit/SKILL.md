@@ -7,7 +7,7 @@ argument-hint: "<security | prelaunch> [scope: product | milestone ID | area | b
 
 # spry-audit — audit
 
-- **Taken here?** No `spry/process/audits.md` → take the add-on first, on a yes:
+- **Taken here?** `audit` not in `addons` in `spry/spry.config.json` → take the add-on first, on a yes:
   `python3 spry/tool/spry.py kit addon audit --from <this plugin>` — two folders above this file's
   folder — then commit. The tool says no `addon`: `/spry:update` first.
 - **Procedure:** `spry/process/audits.md` → *Start*, *Security audit* or *Pre-launch review*,

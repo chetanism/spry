@@ -639,7 +639,7 @@ def patches_html(project: Project) -> str:
 def qa_html(project: Project) -> str:
     """The QA page: what to test next, what failed, what to run again, what needs scenarios, what
     waits, then every ready story criterion by criterion — read from the stories, their slices and
-    `checks.md`. Read-only: a run is logged in `checks.md` (`spry/process/qa.md`)."""
+    `checks.md`. Read-only: a run is logged in `checks.md` (`spry/process/testing.md` → *The check log*)."""
     import html
     esc = html.escape
     rows = qa_rows(project)

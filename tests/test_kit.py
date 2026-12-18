@@ -250,12 +250,12 @@ class Kit(unittest.TestCase):
     # reads them again, so a rule added is paid for until it is cut. Over budget → cut or merge
     # something first; raise a number only with the reason in the commit message.
     PROCESS_BUDGETS = {"slicing.md": 403, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
-                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 75,
+                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 95,
                        "setup.md": 115, "updating.md": 83, "compacting.md": 75, "contributing.md": 55,
                        "recording.md": 45, "changing.md": 25, "tidying.md": 75, "quick.md": 61}
 
     # An add-on's process files, read only where it is taken.
-    ADDON_BUDGETS = {"spry-audit": {"audits.md": 76}, "spry-qa": {"explore.md": 118, "qa.md": 70}}
+    ADDON_BUDGETS = {"spry-audit": {"audits.md": 77}, "spry-qa": {"explore.md": 118, "qa.md": 51}}
 
     def test_every_process_file_keeps_to_its_line_budget(self):
         core = os.path.join(REPO, "plugins", "spry", "process")
@@ -323,6 +323,8 @@ class Kit(unittest.TestCase):
                                     f"{plugin}:{name} names {ref}")
                 if plugin != "spry":
                     self.assertIn("disable-model-invocation: true", text, "an add-on's skill is started by a person")
+                    self.assertIn(f"`{plugin[len('spry-'):]}` not in `addons`", text,
+                                  "taken is what the config names: a project from before the add-on has its files")
 
 
 class Find(Base):
@@ -486,6 +488,48 @@ class AddOn(unittest.TestCase):
         out = self.run_tool(root, "vendor", "--update")
         self.assertEqual(out.returncode, 1)
         self.assertIn("spry-qa: kept: qa.md — edited in place", out.stdout)
+
+    def test_a_kept_section_with_the_project_s_changes_is_never_taken_over(self):
+        root = self.project()
+        with open(os.path.join(root, "spry", "process", "testing.md"), encoding="utf-8") as handle:
+            testing = handle.read()
+        self.as_spry_wrote(root, "testing.md", testing + "\n## Explore\n\nA walk.\n")
+        with open(os.path.join(root, "spry", "process", "testing.md"), "a", encoding="utf-8") as handle:
+            handle.write("\nOur own line.\n")   # edited in place: the update keeps the file, and the section in it
+        out = self.run_tool(root, "vendor", "--update")
+        self.assertNotIn("is now", out.stdout)
+        self.assertFalse(os.path.exists(os.path.join(root, "spry", "process", "explore.md")))
+        overlaid = self.project()
+        self.as_spry_wrote(overlaid, "testing.md", testing + "\n## Explore\n\nA walk.\n\n### Rules\n\n1. Ours.\n")
+        spry.overlay_new(overlaid, "testing", "Rules")   # an overlay inside Explore
+        out = self.run_tool(overlaid, "vendor", "--update")
+        self.assertIn("holds this project's own changes", out.stdout)
+        self.assertNotIn("explore.md", spry.overlay_manifest(overlaid), "not recorded as the plugin's")
+        out = self.run_tool(overlaid, "addon", "qa")
+        self.assertIn("spry-qa: kept: explore.md", out.stdout)
+
+    def test_install_keeps_an_add_on_s_skills_where_its_plugin_is_missing(self):
+        root = self.project()
+        self.run_tool(root, "addon", "qa")
+        spry.install(root)
+        with mock.patch.object(spry, "addon_plugin", side_effect=SystemExit("no spry-qa plugin beside this one")):
+            said = spry.install(root)
+        self.assertTrue(os.path.isfile(os.path.join(root, "spry", "skills", "qa-explore.md")))
+        with open(os.path.join(root, "AGENTS.md"), encoding="utf-8") as handle:
+            self.assertIn("→ `spry/skills/qa-explore.md`", handle.read())
+        self.assertFalse([line for line in said if line.startswith("removed")], said)
+
+    def test_the_diff_counts_an_add_on_s_files_as_the_plugin_s_and_keys_come_once(self):
+        root = self.project()
+        self.run_tool(root, "addon", "qa")
+        self.assertEqual([line for line in spry.vendor_diff(root) if "explore" in line or "qa.md" in line], [])
+        path = os.path.join(root, "spry", "spry.config.json")
+        config = self.config(root)
+        del config["explore"]
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle, indent=2)
+        self.run_tool(root, "vendor", "--update")
+        self.assertNotIn("explore", self.config(root), "a key the project dropped stays dropped")
 
     def test_the_plugin_is_found_in_a_marketplace_folder_and_in_the_cache(self):
         self.assertEqual(spry.addon_plugin("qa"), os.path.join(REPO, "plugins", "spry-qa"))

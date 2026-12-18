@@ -7,7 +7,7 @@ argument-hint: "<story ID>"
 
 # spry-qa — test-scenarios
 
-- **Taken here?** No `spry/process/qa.md` → take the add-on first, on a yes:
+- **Taken here?** `qa` not in `addons` in `spry/spry.config.json` → take the add-on first, on a yes:
   `python3 spry/tool/spry.py kit addon qa --from <this plugin>` — two folders above this file's
   folder — then commit. The tool says no `addon`: `/spry:update` first.
 - **Procedure:** `spry/process/qa.md`. Read `chat.md` and `writing.md` beside it.
