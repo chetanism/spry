@@ -13,7 +13,7 @@ SNAPSHOT = os.path.join(HERE, "snapshots", "cli.json")
 EXAMPLE = os.path.join(REPO, "docs", "example")
 # Commands that read the example and change nothing: their output is part of the interface.
 READS = [["check"], ["status"], ["status", "--all"], ["status", "S-1"], ["coverage"], ["backlog"],
-         ["backlog", "--plain"], ["done"], ["index", "--check"], ["next", "story"], ["next", "slice"],
+         ["backlog", "--plain"], ["done"], ["plan", "backlog", "--section", "done", "--plain"], ["index", "--check"], ["next", "story"], ["next", "slice"],
          ["find", "acceptance criteria"], ["codeowners", "--check"], ["issues", "--offline"],
          ["work", "Ravi", "--since", "2026-01-01", "--until", "2026-12-01"],
          ["related", "docs/example/spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md"]]

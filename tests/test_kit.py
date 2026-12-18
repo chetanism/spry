@@ -683,6 +683,69 @@ class Proc(Base):
         self.assertNotIn("## Close —", review)
 
 
+class Grouped(Base):
+    """The names `--help` lists: a few top-level commands and groups, each command under one name, every
+    old name parsing unlisted to the same command, and `done`, `view` and `hooks` folded."""
+
+    def out(self, root, *argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                code = spry.main(["--root", root, *argv])
+            except SystemExit as e:
+                code = e.code
+        return code, buf.getvalue()
+
+    def test_every_command_has_one_listed_name(self):
+        named = [n for n in spry.TOP if n not in spry.GROUPS]
+        named += [key for g in spry.GROUPS.values() for _, key in g[1]]
+        self.assertEqual(len(named), len(set(named)), "a command listed under two names")
+        self.assertEqual(sorted(named + list(spry.FOLDED)), sorted(spry.COMMANDS))
+        helped = io.StringIO()
+        with contextlib.redirect_stdout(helped), self.assertRaises(SystemExit):
+            spry.main(["--help"])
+        listed = re.findall(r"(?m)^    ([a-z][\w-]*)", helped.getvalue().split("<command>\n", 1)[1])
+        self.assertEqual(listed, spry.TOP, "--help lists the top level alone, old names unlisted")
+
+    def test_old_and_grouped_names_run_the_same_command(self):
+        for old, new in [(["backlog", "--plain"], ["plan", "backlog", "--plain"]), (["coverage"], ["plan", "coverage"]),
+                         (["index", "--check"], ["plan", "index", "--check"]),
+                         (["codeowners", "--check"], ["kit", "codeowners", "--check"])]:
+            self.assertEqual(self.out(EXAMPLE, *old), self.out(EXAMPLE, *new), new)
+        for argv, key in [(["slice", "merge-ready"], "merge-ready"), (["tidy", "merge", "SL-1"], "tidy-merge"),
+                          (["hook", "git"], "hooks"), (["hook", "agent", "session"], "agent-hook"), (["kit", "proc", "chat"], "proc")]:
+            self.assertEqual(spry.command_key(spry.command_parser().parse_args(argv)), key)
+
+    def test_done_is_a_backlog_section(self):
+        done = self.out(EXAMPLE, "done")[1]
+        code, page = self.out(EXAMPLE, "plan", "backlog", "--section", "done")
+        self.assertEqual(code, 0)
+        self.assertEqual(page, "### Done\n\n" + done)
+        both = self.out(EXAMPLE, "backlog", "--section", "slices", "--section", "done", "--plain")[1]
+        self.assertEqual(re.findall(r"(?m)^### .*", both), ["### Slices", "### Done"])
+        self.assertNotIn("### Done", self.out(EXAMPLE, "backlog")[1], "the backlog shows Done only when asked")
+
+    def test_backlog_write_is_what_view_wrote(self):
+        t = self.tree()
+        self.assertEqual(self.out(t.root, "backlog", "--since", "HEAD")[0], "--since goes with --write")
+        self.assertIn("--write writes every page", self.out(t.root, "backlog", "--write", "--plain")[0])
+        code, said = self.out(t.root, "plan", "backlog", "--write")
+        self.assertEqual(code, 0)
+        self.assertIn("wrote: ", said)
+        view = os.path.join(t.root, ".spry", "view")
+        written = {f: open(os.path.join(view, f), encoding="utf-8").read() for f in os.listdir(view)}
+        shutil.rmtree(view)
+        self.assertEqual(self.out(t.root, "view"), (0, said))
+        self.assertEqual({f: open(os.path.join(view, f), encoding="utf-8").read() for f in os.listdir(view)}, written)
+
+    def test_hooks_see_the_grouped_names(self):
+        self.assertEqual(spry.long_check("python3 spry/tool/spry.py slice step SL-1 --commit"), "step SL-1 --commit")
+        self.assertEqual(spry.long_check("python3 spry/tool/spry.py slice merge-ready 12"), "merge-ready 12")
+        self.assertIsNone(spry.long_check("python3 spry/tool/spry.py slice brief SL-1"))
+        self.assertTrue(spry.statusline_ours("python3 spry/tool/spry.py hook statusline"))
+        self.assertTrue(spry.statusline_ours("python3 spry/tool/spry.py statusline"))
+
+
 class Snapshot(unittest.TestCase):
     """What the tool shows the world stays as `tests/snapshots/cli.json` records it: every command's
     arguments, and what the read-only commands print for the worked example. A change meant to show

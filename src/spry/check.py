@@ -1786,9 +1786,12 @@ command("coverage", "defined vs done for the whole plan, and what is built but n
 
 
 def args_backlog(p):
-    p.add_argument("--section", action="append", metavar="NAME", help="only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone); repeatable")
+    p.add_argument("--section", action="append", metavar="NAME", help="only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone; `done` the finished items, newest first); repeatable")
     p.add_argument("--rows", type=int, metavar="N", help="at most N rows of each table")
     p.add_argument("--plain", action="store_true", help="links as their text alone, without the paths — for an agent choosing a slice")
+    p.add_argument("--write", action="store_true", help="write the backlog, coverage and done pages for this working "
+                   "tree to .spry/view/ (what `view` did)")
+    p.add_argument("--since", help="with --write: only when the plan or a test changed since this commit (for git hooks)")
 
 
 def claim_staleness(project: Project, fetch: bool = True):
@@ -1815,14 +1818,24 @@ def claim_staleness(project: Project, fetch: bool = True):
 
 
 def cmd_backlog(project, args) -> int:
+    if args.write:
+        if args.section or args.rows is not None or args.plain:
+            raise SystemExit("--write writes every page; --section, --rows and --plain go without it")
+        return cmd_view(project, args)
+    if args.since:
+        raise SystemExit("--since goes with --write")
     ready = any("ready to build".startswith(w.lower()) for w in args.section or [])
-    page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready,
-                         stale=claim_staleness(project))
+    done = [w for w in args.section or [] if w.lower() == "done"]
+    rest = [w for w in args.section or [] if w not in done]
+    page = "" if done and not rest else backlog_block(project, os.path.join(project.spry, "BACKLOG.md"),
+                                                      ready_only=ready, stale=claim_staleness(project))
+    if done:  # the finished items, what `done` printed, as the backlog's last section
+        page += "\n### Done\n\n" + done_block(project, os.path.join(project.spry, "DONE.md"))
     if args.section or args.rows is not None or args.plain:
         page = page_trim(page, args.section, args.rows, args.plain)
         if not page.strip():
             raise SystemExit("no such section — the backlog's: In progress, Slices (or Ready to build: the ready ones "
-                             "alone), Needs slicing, Needs planning")
+                             "alone), Needs slicing, Needs planning, Done")
     print(page)
     return 0
 
@@ -1835,7 +1848,8 @@ def cmd_done(project, args) -> int:
     return 0
 
 
-command("done", "finished stories, tasks and bugs, newest first, with the day each closed", None, cmd_done)
+command("done", "finished stories, tasks and bugs, newest first, with the day each closed (`backlog --section done`)",
+        None, cmd_done)
 
 
 def args_index(p):

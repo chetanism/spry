@@ -55,7 +55,7 @@
        "required": true
       }
      ],
-     "help": "for Claude Code's hooks: one hook call, its payload on stdin (hooks/hooks.json)"
+     "help": null
     },
     "backlog": {
      "args": [
@@ -67,7 +67,7 @@
        "flags": [
         "--section"
        ],
-       "help": "only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone); repeatable",
+       "help": "only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone; `done` the finished items, newest first); repeatable",
        "kind": "_AppendAction",
        "metavar": "NAME",
        "nargs": null,
@@ -100,9 +100,37 @@
        "metavar": null,
        "nargs": 0,
        "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "write",
+       "flags": [
+        "--write"
+       ],
+       "help": "write the backlog, coverage and done pages for this working tree to .spry/view/ (what `view` did)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "since",
+       "flags": [
+        "--since"
+       ],
+       "help": "with --write: only when the plan or a test changed since this commit (for git hooks)",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
       }
      ],
-     "help": "what is being built, what to build next, and what stands in the way"
+     "help": null
     },
     "brief": {
      "args": [
@@ -166,7 +194,7 @@
        "required": false
       }
      ],
-     "help": "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer; a story, task or bug: the caps and how far estimates here miss"
+     "help": null
     },
     "changed": {
      "args": [
@@ -185,7 +213,7 @@
        "required": true
       }
      ],
-     "help": "for CI: prints code=true when files outside checks.docs changed since --base"
+     "help": null
     },
     "check": {
      "args": [
@@ -277,7 +305,7 @@
        "required": false
       }
      ],
-     "help": "take a slice before opening it: its branch, pushed to the remote with mint: main or claims.branch"
+     "help": null
     },
     "codeowners": {
      "args": [
@@ -296,7 +324,7 @@
        "required": false
       }
      ],
-     "help": "write .github/CODEOWNERS from team.review"
+     "help": null
     },
     "config": {
      "args": [
@@ -333,11 +361,11 @@
     },
     "coverage": {
      "args": [],
-     "help": "defined vs done for the whole plan, and what is built but not proven"
+     "help": null
     },
     "done": {
      "args": [],
-     "help": "finished stories, tasks and bugs, newest first, with the day each closed"
+     "help": null
     },
     "draw": {
      "args": [
@@ -774,7 +802,7 @@
        "required": false
       }
      ],
-     "help": "search spry/ and AGENTS.md"
+     "help": null
     },
     "gate": {
      "args": [
@@ -851,6 +879,110 @@
      ],
      "help": "spry check, fast checks, affected tests — skipped while no code changed since green"
     },
+    "hook": {
+     "args": [
+      {
+       "commands": {
+        "agent": {
+         "args": [
+          {
+           "choices": [
+            "session",
+            "link_fields",
+            "cited_criteria",
+            "check_edit",
+            "merge",
+            "check_stop",
+            "step_commit",
+            "session_end",
+            "long_checks"
+           ],
+           "const": "None",
+           "default": "None",
+           "dest": "name",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          }
+         ],
+         "help": "for Claude Code's hooks: one hook call, its payload on stdin (hooks/hooks.json)"
+        },
+        "git": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "remove",
+           "flags": [
+            "--remove"
+           ],
+           "help": "remove the hooks spry wrote",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "git hooks that refresh .spry/view/ after a checkout or a pull"
+        },
+        "statusline": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "after",
+           "flags": [
+            "--after"
+           ],
+           "help": "a status line to run first, whose line is kept",
+           "kind": "_StoreAction",
+           "metavar": "COMMAND",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "install",
+           "flags": [
+            "--install"
+           ],
+           "help": "set Claude Code's status line to this, in .claude/settings.local.json",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "remove",
+           "flags": [
+            "--remove"
+           ],
+           "help": "take it out again, putting back the status line you had",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)"
+        }
+       },
+       "dest": "grouped",
+       "required": true
+      }
+     ],
+     "help": "the hooks: Claude Code's agent hooks and status line, and the git hooks that refresh .spry/view/"
+    },
     "hooks": {
      "args": [
       {
@@ -868,7 +1000,7 @@
        "required": false
       }
      ],
-     "help": "git hooks that refresh .spry/view/ after a checkout or a pull"
+     "help": null
     },
     "index": {
      "args": [
@@ -901,7 +1033,7 @@
        "required": false
       }
      ],
-     "help": "regenerate marker blocks and INDEX.md files"
+     "help": null
     },
     "install": {
      "args": [
@@ -936,7 +1068,7 @@
        "required": false
       }
      ],
-     "help": "put the skills in spry/skills/ and list them in AGENTS.md, for another agent (run the plugin's copy)"
+     "help": null
     },
     "issues": {
      "args": [
@@ -1025,7 +1157,406 @@
        "required": false
       }
      ],
-     "help": "the GitHub issues plan items came from, and the stage each is at"
+     "help": null
+    },
+    "kit": {
+     "args": [
+      {
+       "commands": {
+        "changed": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "git ref to compare with",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          }
+         ],
+         "help": "for CI: prints code=true when files outside checks.docs changed since --base"
+        },
+        "codeowners": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "check",
+           "flags": [
+            "--check"
+           ],
+           "help": "change nothing; exit 1 if it is stale",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "write .github/CODEOWNERS from team.review"
+        },
+        "install": {
+         "args": [
+          {
+           "choices": [
+            "generic"
+           ],
+           "const": "None",
+           "default": "'generic'",
+           "dest": "agent",
+           "flags": [
+            "--agent"
+           ],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "install_root",
+           "flags": [
+            "--root"
+           ],
+           "help": "the project (default: current folder)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "put the skills in spry/skills/ and list them in AGENTS.md, for another agent (run the plugin's copy)"
+        },
+        "overlay": {
+         "args": [
+          {
+           "choices": [
+            "list",
+            "new",
+            "apply",
+            "rebase",
+            "capture"
+           ],
+           "const": "None",
+           "default": "'list'",
+           "dest": "action",
+           "flags": [],
+           "help": "list: each overlay and what needs a person · new <file> <section>: start one · apply: build the files from their overlays · rebase <file> <section>: the plugin's section was reread · capture [<file>…]: turn edits made in place into overlays",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "names",
+           "flags": [],
+           "help": "new, rebase: the file (slicing, templates/slice) and its section; capture: files (none: every one edited in place)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "*",
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "after",
+           "flags": [
+            "--after"
+           ],
+           "help": "new: add after the section instead of replacing it",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "''",
+           "dest": "section",
+           "flags": [
+            "--section"
+           ],
+           "help": "capture: only overlays inside this section",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "dry_run",
+           "flags": [
+            "--dry-run"
+           ],
+           "help": "capture: say what it would write, and write nothing",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "the project's changes to spry's process files, kept by section across updates"
+        },
+        "patch": {
+         "args": [
+          {
+           "choices": [
+            "list",
+            "save",
+            "apply"
+           ],
+           "const": "None",
+           "default": "None",
+           "dest": "action",
+           "flags": [],
+           "help": "list the project's patches; save an edit to spry/tool/spry.py as one; apply them to the plugin's tool (run the plugin's copy, as /spry:update does)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "name",
+           "flags": [],
+           "help": "save: the patch's name, e.g. utf8-gh; the last patch's name saves it again",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "''",
+           "dest": "why",
+           "flags": [
+            "--why"
+           ],
+           "help": "save: why the project needs it",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "''",
+           "dest": "upstream",
+           "flags": [
+            "--upstream"
+           ],
+           "help": "save: `contributed #n`, `declined #n` or `this project only` (default: not yet)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "resume",
+           "flags": [
+            "--continue"
+           ],
+           "help": "apply: go on once the stopped patch is redone",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "drop",
+           "flags": [
+            "--drop"
+           ],
+           "help": "apply: drop the stopped patch (on the person's yes) and go on",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "abort",
+           "flags": [
+            "--abort"
+           ],
+           "help": "apply: put the tool back as it was before",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "the project's own patches to the tool, kept across updates"
+        },
+        "proc": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "file",
+           "flags": [],
+           "help": "e.g. slicing (spry/process/slicing.md)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "section",
+           "flags": [],
+           "help": "`##` headings to print, by their first words; none prints the whole file",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "*",
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "list",
+           "flags": [
+            "--list"
+           ],
+           "help": "the headings and their sizes",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "skill",
+           "flags": [
+            "--for"
+           ],
+           "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, review-slice, review-plan, review-other)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "a process file, or only the sections a skill needs"
+        },
+        "scrub": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "file",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          }
+         ],
+         "help": "private words still in a file meant to leave the project"
+        },
+        "vendor": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "force",
+           "flags": [
+            "--force"
+           ],
+           "help": "overwrite an existing spry/process/",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "vendor_root",
+           "flags": [
+            "--root"
+           ],
+           "help": "the project to copy into (default: current folder)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "diff",
+           "flags": [
+            "--diff"
+           ],
+           "help": "change nothing; list what differs from the plugin",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "update",
+           "flags": [
+            "--update"
+           ],
+           "help": "take the plugin's process files: untouched ones whole, ones with overlays built again, ones edited in place kept (the tool comes with `patch apply`)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "copy process/ and the tool into a project (run the plugin's copy)"
+        }
+       },
+       "dest": "grouped",
+       "required": true
+      }
+     ],
+     "help": "spry's own files in a project: the vendored process and tool, its patches and overlays, the skills"
     },
     "link": {
      "args": [
@@ -1098,7 +1629,7 @@
        "required": false
       }
      ],
-     "help": "set a slice's branch, pr or owner, or add a GitHub issue to a plan item's `issues:`"
+     "help": null
     },
     "memory-check": {
      "args": [
@@ -1176,7 +1707,7 @@
        "required": false
       }
      ],
-     "help": "is a closed slice ready to merge? exit 1 if anything blocks it"
+     "help": null
     },
     "merge-finish": {
      "args": [
@@ -1221,7 +1752,7 @@
        "required": false
       }
      ],
-     "help": "on the person's yes: squash, the main branch, CI there, tables, issues, unblocked"
+     "help": null
     },
     "merge-message": {
      "args": [
@@ -1252,7 +1783,7 @@
        "required": false
       }
      ],
-     "help": "the squash commit for a slice: subject, summary, trailers"
+     "help": null
     },
     "merge-ready": {
      "args": [
@@ -1283,7 +1814,7 @@
        "required": false
       }
      ],
-     "help": "merging.md steps 1–5: checks, merge-check, PR body, approval, base — then the ask"
+     "help": null
     },
     "new": {
      "args": [
@@ -1370,7 +1901,7 @@
        "required": false
       }
      ],
-     "help": "create items from their templates, with the next IDs, in the right folders"
+     "help": null
     },
     "next": {
      "args": [
@@ -1451,7 +1982,7 @@
        "required": true
       }
      ],
-     "help": "put plan items first in the backlog, in the order named; the rest keep theirs"
+     "help": null
     },
     "overlay": {
      "args": [
@@ -1528,7 +2059,7 @@
        "required": false
       }
      ],
-     "help": "the project's changes to spry's process files, kept by section across updates"
+     "help": null
     },
     "pace": {
      "args": [
@@ -1704,7 +2235,534 @@
        "required": false
       }
      ],
-     "help": "the project's own patches to the tool, kept across updates"
+     "help": null
+    },
+    "plan": {
+     "args": [
+      {
+       "commands": {
+        "backlog": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "section",
+           "flags": [
+            "--section"
+           ],
+           "help": "only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone; `done` the finished items, newest first); repeatable",
+           "kind": "_AppendAction",
+           "metavar": "NAME",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "rows",
+           "flags": [
+            "--rows"
+           ],
+           "help": "at most N rows of each table",
+           "kind": "_StoreAction",
+           "metavar": "N",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "plain",
+           "flags": [
+            "--plain"
+           ],
+           "help": "links as their text alone, without the paths — for an agent choosing a slice",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "write",
+           "flags": [
+            "--write"
+           ],
+           "help": "write the backlog, coverage and done pages for this working tree to .spry/view/ (what `view` did)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "since",
+           "flags": [
+            "--since"
+           ],
+           "help": "with --write: only when the plan or a test changed since this commit (for git hooks)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "what is being built, what to build next, and what stands in the way"
+        },
+        "coverage": {
+         "args": [],
+         "help": "defined vs done for the whole plan, and what is built but not proven"
+        },
+        "find": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "query",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "+",
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "10",
+           "dest": "limit",
+           "flags": [
+            "--limit"
+           ],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "rebuild",
+           "flags": [
+            "--rebuild"
+           ],
+           "help": "rebuild the local index from scratch",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "search spry/ and AGENTS.md"
+        },
+        "index": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "check",
+           "flags": [
+            "--check"
+           ],
+           "help": "change nothing; exit 1 if anything is stale",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "restore",
+           "flags": [
+            "--restore"
+           ],
+           "help": "on a branch: put back BASE's copy of every generated block it changed",
+           "kind": "_StoreAction",
+           "metavar": "BASE",
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "regenerate marker blocks and INDEX.md files"
+        },
+        "issues": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "sync",
+           "flags": [
+            "--sync"
+           ],
+           "help": "set each open issue's spry: label, and comment when its stage changes",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "dry_run",
+           "flags": [
+            "--dry-run"
+           ],
+           "help": "with --sync: say what would change, change nothing",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "offline",
+           "flags": [
+            "--offline"
+           ],
+           "help": "do not ask gh: the stages from the plan alone",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "json",
+           "flags": [
+            "--json"
+           ],
+           "help": null,
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "legacy",
+           "flags": [
+            "--legacy"
+           ],
+           "help": "issues spry once made one per slice that are still open",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "close",
+           "flags": [
+            "--close"
+           ],
+           "help": "with --legacy: close them, each with a comment",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "the GitHub issues plan items came from, and the stage each is at"
+        },
+        "link": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": "item",
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "branch",
+           "flags": [
+            "--branch"
+           ],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "pr",
+           "flags": [
+            "--pr"
+           ],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "issue",
+           "flags": [
+            "--issue"
+           ],
+           "help": "a plan item only: the GitHub issue it came from, added to `issues:`",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "''",
+           "default": "None",
+           "dest": "owner",
+           "flags": [
+            "--owner"
+           ],
+           "help": "who is building it: a team.members name or login; bare, the person git says is at this clone",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          }
+         ],
+         "help": "set a slice's branch, pr or owner, or add a GitHub issue to a plan item's `issues:`"
+        },
+        "new": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "type",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "parent",
+           "flags": [
+            "--parent"
+           ],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "title",
+           "flags": [
+            "--title"
+           ],
+           "help": "repeat for several items of one type under one parent",
+           "kind": "_AppendAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "batch",
+           "flags": [
+            "--batch"
+           ],
+           "help": "a JSON list of {type, title, parent, owner, key}, or - for stdin; a parent may be the key of an earlier entry",
+           "kind": "_StoreAction",
+           "metavar": "FILE",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "owner",
+           "flags": [
+            "--owner"
+           ],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "dependency",
+           "flags": [
+            "--dependency"
+           ],
+           "help": "external: the service the behaviour belongs to",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "create items from their templates, with the next IDs, in the right folders"
+        },
+        "order": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "items",
+           "flags": [],
+           "help": "plan items, first first; none lists the order",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "*",
+           "required": true
+          }
+         ],
+         "help": "put plan items first in the backlog, in the order named; the rest keep theirs"
+        },
+        "qa-id": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "story",
+           "flags": [],
+           "help": "the story whose checks.md gets scenario IDs, e.g. S-12",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          }
+         ],
+         "help": "give each scenario of a story's checks.md that has none its TS-<story>-<n> ID"
+        },
+        "related": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "file",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          }
+         ],
+         "help": "conflict-check candidates for a document"
+        },
+        "work": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "owner",
+           "flags": [],
+           "help": "a slice owner: a team.members name or GitHub login",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "since",
+           "flags": [
+            "--since"
+           ],
+           "help": "first day, YYYY-MM-DD",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "until",
+           "flags": [
+            "--until"
+           ],
+           "help": "last day, YYYY-MM-DD (default: today)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "json",
+           "flags": [
+            "--json"
+           ],
+           "help": "for /spry:work-report: with each file's path",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "what one person built in a date range: their closed slices under each story, task or bug"
+        }
+       },
+       "dest": "grouped",
+       "required": true
+      }
+     ],
+     "help": "the plan's items: create, link and order them; the backlog, coverage, issues and who built what"
     },
     "pr-body": {
      "args": [
@@ -1735,7 +2793,7 @@
        "required": false
       }
      ],
-     "help": "a slice's work order and close summary, for its pull request"
+     "help": null
     },
     "proc": {
      "args": [
@@ -1792,7 +2850,7 @@
        "required": false
       }
      ],
-     "help": "a process file, or only the sections a skill needs"
+     "help": null
     },
     "publish": {
      "args": [
@@ -1853,7 +2911,7 @@
        "required": false
       }
      ],
-     "help": "a slice's PR bookkeeping: open (commit, push, draft PR), review (push, body), ready (close, gate, ready)"
+     "help": null
     },
     "qa-id": {
      "args": [
@@ -1870,7 +2928,7 @@
        "required": true
       }
      ],
-     "help": "give each scenario of a story's checks.md that has none its TS-<story>-<n> ID"
+     "help": null
     },
     "related": {
      "args": [
@@ -1887,7 +2945,7 @@
        "required": true
       }
      ],
-     "help": "conflict-check candidates for a document"
+     "help": null
     },
     "release": {
      "args": [
@@ -1904,7 +2962,7 @@
        "required": true
       }
      ],
-     "help": "give back a claimed slice nobody is building: its claim branch deleted, or branch: cleared"
+     "help": null
     },
     "review-check": {
      "args": [
@@ -1949,7 +3007,7 @@
        "required": false
       }
      ],
-     "help": "would GitHub take this review as it stands? exit 1 if not"
+     "help": null
     },
     "runs": {
      "args": [],
@@ -1970,7 +3028,7 @@
        "required": true
       }
      ],
-     "help": "private words still in a file meant to leave the project"
+     "help": null
     },
     "serve": {
      "args": [
@@ -2004,6 +3062,595 @@
       }
      ],
      "help": "browse the plan and knowledge in a browser, read-only, on this machine"
+    },
+    "slice": {
+     "args": [
+      {
+       "commands": {
+        "brief": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": "a slice; or the story, task or bug /spry:slice is splitting — its caps and how far estimates here usually miss",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "diff",
+           "flags": [
+            "--diff"
+           ],
+           "help": "for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": [
+            "slice-open",
+            "slice-plan",
+            "slice-build",
+            "slice-close"
+           ],
+           "const": "None",
+           "default": "None",
+           "dest": "skill",
+           "flags": [
+            "--as"
+           ],
+           "help": "the skill this session runs: the context check names it, and the brief ends with what it reads before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "guides",
+           "flags": [
+            "--guides"
+           ],
+           "help": "only the convention pages and patterns for the slice's files — again once its steps name them",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "a slice in one call: work order, criteria in words, files changed — and the diff, for a reviewer; a story, task or bug: the caps and how far estimates here miss"
+        },
+        "claim": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "owner",
+           "flags": [
+            "--owner"
+           ],
+           "help": "who will build it, when known: a team.members name or login (the claim names you as its planner)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "no_switch",
+           "flags": [
+            "--no-switch"
+           ],
+           "help": "make the branch without switching to it (for a worktree)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "take_stale",
+           "flags": [
+            "--take-stale"
+           ],
+           "help": "take a slice whose branch has had no commit for claims.stale_after hours; the work on it stays",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "migrate",
+           "flags": [
+            "--migrate"
+           ],
+           "help": "give every slice claimed on the main branch its claim branch on the remote (mint: main)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "take a slice before opening it: its branch, pushed to the remote with mint: main or claims.branch"
+        },
+        "merge-check": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "git ref the PR merges into, to catch cited criteria that changed",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "is a closed slice ready to merge? exit 1 if anything blocks it"
+        },
+        "merge-finish": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "target",
+           "flags": [],
+           "help": "PR number or slice ID (default: the current branch's slice)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "ci_local",
+           "flags": [
+            "--ci-local"
+           ],
+           "help": "CI never ran, for this reason; merge-ready's gate stood in",
+           "kind": "_StoreAction",
+           "metavar": "REASON",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "unasked",
+           "flags": [
+            "--unasked"
+           ],
+           "help": "nobody was asked: merge-ready said `merge.ask full` covers it; checked again here, and refused when it no longer does",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "on the person's yes: squash, the main branch, CI there, tables, issues, unblocked"
+        },
+        "merge-message": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "ci_local",
+           "flags": [
+            "--ci-local"
+           ],
+           "help": "CI never ran, for this reason; the gate stood in for it",
+           "kind": "_StoreAction",
+           "metavar": "REASON",
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "the squash commit for a slice: subject, summary, trailers"
+        },
+        "merge-ready": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "target",
+           "flags": [],
+           "help": "PR number or slice ID (default: the current branch's slice)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "?",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "30.0",
+           "default": "None",
+           "dest": "wait",
+           "flags": [
+            "--wait"
+           ],
+           "help": "wait for pending checks on this machine, up to MINUTES (default 30), instead of stopping",
+           "kind": "_StoreAction",
+           "metavar": "MINUTES",
+           "nargs": "?",
+           "required": false
+          }
+         ],
+         "help": "merging.md steps 1–5: checks, merge-check, PR body, approval, base — then the ask"
+        },
+        "pr-body": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "git ref the PR merges into, to show criteria the branch changed",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "a slice's work order and close summary, for its pull request"
+        },
+        "publish": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": [
+            "open",
+            "review",
+            "ready"
+           ],
+           "const": "None",
+           "default": "None",
+           "dest": "stage",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "owner",
+           "flags": [
+            "--owner"
+           ],
+           "help": "open: who builds it, a team.members name or login (default: nobody yet — `take` sets it)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "build",
+           "flags": [
+            "--build"
+           ],
+           "help": "open: you build it next, in this session (`slice-open`)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "a slice's PR bookkeeping: open (commit, push, draft PR), review (push, body), ready (close, gate, ready)"
+        },
+        "release": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          }
+         ],
+         "help": "give back a claimed slice nobody is building: its claim branch deleted, or branch: cleared"
+        },
+        "review-check": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "payload",
+           "flags": [],
+           "help": "the review's JSON: commit_id, event, body, comments",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "diff",
+           "flags": [
+            "--diff"
+           ],
+           "help": "the pull request's diff (`gh pr diff <n>`), or - for stdin",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "own",
+           "flags": [
+            "--own"
+           ],
+           "help": "the reviewer wrote the pull request",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "would GitHub take this review as it stands? exit 1 if not"
+        },
+        "step": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "commit",
+           "flags": [
+            "--commit"
+           ],
+           "help": "run `gate --fast` — and, with `slices.steps.tests`, the test files the step touched — then commit the step with its `Step:` trailer",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "ranges",
+           "flags": [
+            "--ranges"
+           ],
+           "help": "each committed step's diff, and the whole one, for the review",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "squash",
+           "flags": [
+            "--squash"
+           ],
+           "help": "fold `fixup!` commits into their steps",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "the ref the branch merges into (default origin/<main>)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "head",
+           "flags": [
+            "--head"
+           ],
+           "help": "with --ranges: where the slice's commits are (default HEAD on its branch, else origin/<branch>)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "a slice's next step, or --commit it after the fast checks"
+        },
+        "take": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": [
+            "build",
+            "close"
+           ],
+           "const": "None",
+           "default": "'build'",
+           "dest": "part",
+           "flags": [
+            "--for"
+           ],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "force",
+           "flags": [
+            "--force"
+           ],
+           "help": "take it over from whoever holds it — only on the person's yes",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "''",
+           "dest": "owner",
+           "flags": [
+            "--owner"
+           ],
+           "help": "who takes it: a team.members name or login (default: the person git names)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "hold a slice's next stage: build (owner) or close (closed_by) — commits and pushes the claim"
+        }
+       },
+       "dest": "grouped",
+       "required": true
+      }
+     ],
+     "help": "one slice's bookkeeping, from its claim to its merge — `next` runs most of it"
     },
     "status": {
      "args": [
@@ -2123,7 +3770,7 @@
        "required": false
       }
      ],
-     "help": "Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)"
+     "help": null
     },
     "step": {
      "args": [
@@ -2210,7 +3857,7 @@
        "required": false
       }
      ],
-     "help": "a slice's next step, or --commit it after the fast checks"
+     "help": null
     },
     "take": {
      "args": [
@@ -2272,7 +3919,7 @@
        "required": false
       }
      ],
-     "help": "hold a slice's next stage: build (owner) or close (closed_by) — commits and pushes the claim"
+     "help": null
     },
     "tests": {
      "args": [
@@ -2363,6 +4010,152 @@
      ],
      "help": "test-suite reports"
     },
+    "tidy": {
+     "args": [
+      {
+       "commands": {
+        "merge": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "branch to diff against (default: origin/<main_branch>, else main_branch)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "[]",
+           "dest": "also",
+           "flags": [
+            "--also"
+           ],
+           "help": "more test files to run whole on both sides: where the code removed tests ran is tested now",
+           "kind": "_StoreAction",
+           "metavar": "TEST_FILE",
+           "nargs": "*",
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "dry_run",
+           "flags": [
+            "--dry-run"
+           ],
+           "help": "print the record; write nothing",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "a test-only merge's proof: the old tests' coverage and assertions, kept by the new ones (CH-209)"
+        },
+        "signals": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "scope",
+           "flags": [],
+           "help": "folders or files (default: what changed since the last tidy in spry/knowledge/tidy.md, else the repository)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": "*",
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "since",
+           "flags": [
+            "--since"
+           ],
+           "help": "the files changed since DATE instead of a scope",
+           "kind": "_StoreAction",
+           "metavar": "DATE",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "15",
+           "dest": "top",
+           "flags": [
+            "--top"
+           ],
+           "help": "rows in each list (default 15)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "what /spry:tidy reads to find mess: names defined twice, churn, size, the test files the gate picks, and the files slices in progress hold (§28)"
+        },
+        "split": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "slice",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "branch to diff against (default: main_branch in config)",
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "a split's proof: tests.list names the same tests before and after (§28)"
+        }
+       },
+       "dest": "grouped",
+       "required": true
+      }
+     ],
+     "help": "what /spry:tidy reads, and the proofs a split or a test-only merge keeps the tests"
+    },
     "tidy-merge": {
      "args": [
       {
@@ -2420,7 +4213,7 @@
        "required": false
       }
      ],
-     "help": "a test-only merge's proof: the old tests' coverage and assertions, kept by the new ones (CH-209)"
+     "help": null
     },
     "tidy-signals": {
      "args": [
@@ -2465,7 +4258,7 @@
        "required": false
       }
      ],
-     "help": "what /spry:tidy reads to find mess: names defined twice, churn, size, the test files the gate picks, and the files slices in progress hold (§28)"
+     "help": null
     },
     "tidy-split": {
      "args": [
@@ -2496,7 +4289,7 @@
        "required": false
       }
      ],
-     "help": "a split's proof: tests.list names the same tests before and after (§28)"
+     "help": null
     },
     "vendor": {
      "args": [
@@ -2557,7 +4350,7 @@
        "required": false
       }
      ],
-     "help": "copy process/ and the tool into a project (run the plugin's copy)"
+     "help": null
     },
     "view": {
      "args": [
@@ -2576,7 +4369,7 @@
        "required": false
       }
      ],
-     "help": "write the backlog, coverage and done pages for this working tree to .spry/view/"
+     "help": null
     },
     "work": {
      "args": [
@@ -2635,7 +4428,7 @@
        "required": false
       }
      ],
-     "help": "what one person built in a date range: their closed slices under each story, task or bug"
+     "help": null
     },
     "worktree": {
      "args": [
@@ -2813,6 +4606,11 @@
    "exit": 0,
    "stderr": "",
    "stdout": "S-4\n"
+  },
+  "plan backlog --section done --plain": {
+   "exit": 0,
+   "stderr": "",
+   "stdout": "### Done\n\n| # | Item | Type | Part of | Closed |\n|--:|---|---|---|---|\n| 1 | T-1 Set up CI | task | M-1 Members can borrow books | 2026-10-01 |\n"
   },
   "related docs/example/spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/README.md": {
    "exit": 0,
