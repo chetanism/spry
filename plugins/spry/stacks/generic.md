@@ -23,8 +23,6 @@ Ask the developer for, and record in config:
 - `tests.parts` — when the suite has parts that run differently (unit, integration, end to end):
   each part's command, and whether it needs local services; leave it out when `tests.all` is all;
 - `stack` — commands that check, start and stop the local services (database, queues), if any;
-- `explore` — how to run a second, isolated instance for `/spry:explore`; may be left `<…>`
-  until the first exploratory run, which stops and asks;
 - falsify runner — runs a list of test files (`{files}`), stopping at the first failure; when
   its output is not pytest's, vitest's, jest's, mocha's, go's, cargo's, unittest's, rspec's or
   `node --test`'s, `failed` — a pattern for the line it prints when a test failed; `named`, the

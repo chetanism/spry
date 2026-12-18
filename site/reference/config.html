@@ -94,12 +94,6 @@ interview; a value still in <code>&lt;…&gt;</code> means that topic has no ans
     "up": "&lt;command that starts them and waits until healthy&gt;",
     "down": "&lt;command that stops them, keeping their data&gt;"
   },
-  "explore": {
-    "env": "&lt;file sourced in every shell&gt;",
-    "up": "&lt;command that starts the isolated instance; --fresh resets its data&gt;",
-    "down": "&lt;command that stops it&gt;",
-    "fixture": "&lt;command or script that creates the starting data&gt;"
-  },
   "falsify": {
     "parallel": false,
     "timeout": 600,
@@ -248,10 +242,23 @@ workflow it has.</p>
   </tbody>
 </table>
 
-<h2>Exploratory testing</h2>
+<h2>Add-ons</h2>
 
-<p>Used only by <code>/spry:explore</code>, and may stay <code>&lt;…&gt;</code> until its first run,
-which stops and asks.</p>
+<p>An add-on is a plugin of its own beside spry's in the marketplace. <code>kit addon &lt;name&gt;</code>
+takes its process files into <code>spry/process/</code>, adds the keys it needs, and names it here; each
+<code>/spry:update</code> takes it again from its plugin.</p>
+
+<table>
+  <thead><tr><th>Key</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td><code>addons</code></td><td>The add-ons this project took: <code>qa</code> (<code>spry-qa</code>: QA scenarios and exploratory testing). Written by <code>kit addon</code>, never by hand.</td></tr>
+  </tbody>
+</table>
+
+<h3>Exploratory testing</h3>
+
+<p>Written by <code>kit addon qa</code>, used only by <code>/spry-qa:explore</code>, and may stay
+<code>&lt;…&gt;</code> until its first run, which stops and asks.</p>
 
 <table>
   <thead><tr><th>Key</th><th>Means</th></tr></thead>

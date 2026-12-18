@@ -238,25 +238,39 @@ class Kit(unittest.TestCase):
         self.assertEqual(template["spry"], version)
         self.assertEqual(template["spry_baseline"], f"CH-{numbers[-1]}", "a new project starts at the last entry")
         self.assertEqual(releases[-1].split(" ·")[0], version, "the last release is the current version")
+        with open(os.path.join(REPO, ".claude-plugin", "marketplace.json"), encoding="utf-8") as handle:
+            listed = json.load(handle)["plugins"]
+        self.assertEqual(sorted(p["name"] for p in listed), sorted(os.listdir(os.path.join(REPO, "plugins"))),
+                         "the marketplace lists every plugin")
+        for entry in listed:
+            with open(os.path.join(REPO, entry["source"], ".claude-plugin", "plugin.json"), encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle)["version"], version, f"{entry['name']} is released with spry")
 
     # Lines each process file may hold. A session reads these on every slice and every request
     # reads them again, so a rule added is paid for until it is cut. Over budget → cut or merge
     # something first; raise a number only with the reason in the commit message.
     PROCESS_BUDGETS = {"slicing.md": 403, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
-                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 186, "qa.md": 70,
+                       "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 75,
                        "setup.md": 115, "updating.md": 83, "compacting.md": 75, "audits.md": 60, "contributing.md": 55,
                        "recording.md": 45, "changing.md": 25, "tidying.md": 75, "quick.md": 61}
 
+    # An add-on's process files, read only where it is taken.
+    ADDON_BUDGETS = {"spry-qa": {"explore.md": 118, "qa.md": 70}}
+
     def test_every_process_file_keeps_to_its_line_budget(self):
-        folder = os.path.join(REPO, "plugins", "spry", "process")
-        files = sorted(f for f in os.listdir(folder) if f.endswith(".md"))
-        self.assertEqual(sorted(self.PROCESS_BUDGETS), files, "every process file has a budget, and no budget is left over")
-        for name in files:
-            with open(os.path.join(folder, name), encoding="utf-8") as handle:
-                lines = len(handle.read().split("\n")) - 1
-            self.assertLessEqual(lines, self.PROCESS_BUDGETS[name],
-                                 f"{name} has {lines} lines, over its budget of {self.PROCESS_BUDGETS[name]} — cut or merge a rule "
-                                 "before adding one")
+        core = os.path.join(REPO, "plugins", "spry", "process")
+        for plugin, budgets in [("spry", self.PROCESS_BUDGETS)] + sorted(self.ADDON_BUDGETS.items()):
+            folder = os.path.join(REPO, "plugins", plugin, "process")
+            files = sorted(f for f in os.listdir(folder) if f.endswith(".md"))
+            self.assertEqual(sorted(budgets), files, f"every {plugin} process file has a budget, and none is left over")
+            for name in files:
+                with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                    lines = len(handle.read().split("\n")) - 1
+                self.assertLessEqual(lines, budgets[name], f"{plugin}'s {name} has {lines} lines, over its budget of "
+                                     f"{budgets[name]} — cut or merge a rule before adding one")
+            if plugin != "spry":   # an add-on's files land in spry/process/ beside the core's
+                theirs = set(spry.overlay_rel_files(folder))
+                self.assertEqual(theirs & set(spry.overlay_rel_files(core)), set(), f"{plugin} ships a file the core does")
 
     # DESIGN.md's budget: lowered as content leaves, raised only with the reason in the commit (AGENTS.md).
     DESIGN_BUDGET = 2050
@@ -297,13 +311,18 @@ class Kit(unittest.TestCase):
 
     def test_every_skill_names_files_that_exist(self):
         import re
-        plugin = os.path.join(REPO, "plugins", "spry")
-        for name in os.listdir(os.path.join(plugin, "skills")):
-            with open(os.path.join(plugin, "skills", name, "SKILL.md"), encoding="utf-8") as handle:
-                text = handle.read()
-            self.assertTrue(text.startswith(f"---\nname: {name}\n"), name)
-            for ref in re.findall(r"`(?:spry|<plugin root>)/process/([\w/.-]+\.md)`", text):
-                self.assertTrue(os.path.isfile(os.path.join(plugin, "process", ref)), f"{name} names {ref}")
+        core = os.path.join(REPO, "plugins", "spry")
+        for plugin in os.listdir(os.path.join(REPO, "plugins")):
+            folder = os.path.join(REPO, "plugins", plugin)
+            for name in os.listdir(os.path.join(folder, "skills")):
+                with open(os.path.join(folder, "skills", name, "SKILL.md"), encoding="utf-8") as handle:
+                    text = handle.read()
+                self.assertTrue(text.startswith(f"---\nname: {name}\n"), name)
+                for ref in re.findall(r"`(?:spry|<plugin root>)/process/([\w/.-]+\.md)`", text):
+                    self.assertTrue(any(os.path.isfile(os.path.join(f, "process", ref)) for f in (folder, core)),
+                                    f"{plugin}:{name} names {ref}")
+                if plugin != "spry":
+                    self.assertIn("disable-model-invocation: true", text, "an add-on's skill is started by a person")
 
 
 class Find(Base):
@@ -360,6 +379,130 @@ class Install(unittest.TestCase):
         self.assertIn("removed spry/skills/story.md", said)
         self.assertFalse(os.path.exists(os.path.join(skills, "story.md")))
         self.assertTrue(os.path.exists(os.path.join(skills, "ours.md")), "a file no install listed stays")
+
+
+class AddOn(unittest.TestCase):
+    """An add-on is a plugin beside spry's: `kit addon` takes its process files into spry/process/ as the
+    core's are taken, `vendor --update` refreshes them, and a section the core moved to one is kept for a
+    project that has not taken it."""
+
+    TOOL = os.path.join(REPO, "plugins", "spry", "tool", "spry.py")
+
+    def project(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(rmtree, root)
+        spry.vendor(root)
+        shutil.copy(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json"),
+                    os.path.join(root, "spry", "spry.config.json"))
+        return root
+
+    def run_tool(self, root, *args):
+        return subprocess.run([sys.executable, self.TOOL, "--root", root, "kit", *args], capture_output=True, text=True)
+
+    def config(self, root):
+        with open(os.path.join(root, "spry", "spry.config.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def as_spry_wrote(self, root, rel, text):
+        with open(os.path.join(root, "spry", "process", rel), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        manifest = spry.overlay_manifest(root)
+        manifest[rel] = spry.overlay_text_hash(text)
+        spry.overlay_save_manifest(root, manifest)
+
+    def test_taking_one_writes_its_files_and_keys_and_names_it_once(self):
+        root = self.project()
+        out = self.run_tool(root, "addon", "qa")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        for rel in ("explore.md", "qa.md"):
+            with open(os.path.join(REPO, "plugins", "spry-qa", "process", rel), encoding="utf-8") as a, \
+                    open(os.path.join(root, "spry", "process", rel), encoding="utf-8") as b:
+                self.assertEqual(a.read(), b.read())
+        config = self.config(root)
+        self.assertEqual(config["addons"], ["qa"])
+        self.assertEqual(sorted(config["explore"]), ["down", "env", "fixture", "up"])
+        self.assertIn("explore.md", spry.overlay_manifest(root), "an edit made in place is found, as in the core's")
+        path = os.path.join(root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text.replace('"env": "<', '"env": "scripts/env.sh", "was": "<'))
+        again = self.run_tool(root, "addon", "qa")
+        self.assertEqual(self.config(root)["addons"], ["qa"], "named once")
+        self.assertEqual(self.config(root)["explore"]["env"], "scripts/env.sh", "a key the project has is never rewritten")
+        self.assertNotIn("added", again.stdout)
+        self.assertIn("taken", self.run_tool(root, "addon").stdout)
+
+    def test_the_update_keeps_a_moved_section_unless_the_add_on_is_taken(self):
+        root = self.project()
+        with open(os.path.join(root, "spry", "process", "testing.md"), encoding="utf-8") as handle:
+            testing = handle.read()
+        old = testing + "\n## Explore\n\nA walk.\n\n### Rules\n\n1. The isolated instance.\n"
+        self.as_spry_wrote(root, "testing.md", old)
+        out = self.run_tool(root, "vendor", "--update")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("testing.md's *Explore* is now spry/process/explore.md", out.stdout)
+        with open(os.path.join(root, "spry", "process", "testing.md"), encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), testing, "the core's copy taken whole")
+        with open(os.path.join(root, "spry", "process", "explore.md"), encoding="utf-8") as handle:
+            kept = handle.read()
+        self.assertIn("# Explore\n\nA walk.\n\n## Rules\n\n1. The isolated instance.\n", kept)
+        self.assertEqual(spry.proc(spry.Project(root), "explore", ["Rules"]).strip().split("\n")[-1], "1. The isolated instance.")
+        self.assertEqual(self.run_tool(root, "addon", "qa").returncode, 0)
+        with open(os.path.join(REPO, "plugins", "spry-qa", "process", "explore.md"), encoding="utf-8") as a, \
+                open(os.path.join(root, "spry", "process", "explore.md"), encoding="utf-8") as b:
+            self.assertEqual(a.read(), b.read(), "taking the add-on later replaces the kept copy, which spry wrote")
+        taken = self.project()
+        self.assertEqual(self.run_tool(taken, "addon", "qa").returncode, 0)
+        self.as_spry_wrote(taken, "testing.md", old)
+        out = self.run_tool(taken, "vendor", "--update")
+        self.assertNotIn("is now", out.stdout, "a project with the add-on has its copy")
+
+    def test_the_update_refreshes_a_taken_add_on_and_keeps_its_overlays(self):
+        root = self.project()
+        self.run_tool(root, "addon", "qa")
+        qa = os.path.join(root, "spry", "process", "qa.md")
+        with open(qa, encoding="utf-8") as handle:
+            ours = handle.read()
+        self.as_spry_wrote(root, "qa.md", ours.replace("Run by", "Once run by"))   # an older add-on's copy
+        out = self.run_tool(root, "vendor", "--update")
+        self.assertIn("spry-qa: taken: qa.md", out.stdout)
+        with open(qa, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), ours)
+        with open(qa, "a", encoding="utf-8") as handle:
+            handle.write("\n- our own rule\n")
+        out = self.run_tool(root, "vendor", "--update")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("spry-qa: kept: qa.md — edited in place", out.stdout)
+
+    def test_the_plugin_is_found_in_a_marketplace_folder_and_in_the_cache(self):
+        self.assertEqual(spry.addon_plugin("qa"), os.path.join(REPO, "plugins", "spry-qa"))
+        cache = tempfile.mkdtemp()
+        self.addCleanup(rmtree, cache)
+        for plugin, version in (("spry", spry.VERSION), ("spry-qa", "0.1.0"), ("spry-qa", spry.VERSION), ("spry-qa", "9.0.0")):
+            folder = os.path.join(cache, plugin, version)
+            os.makedirs(os.path.join(folder, ".claude-plugin"))
+            os.makedirs(os.path.join(folder, "process"))
+            with open(os.path.join(folder, ".claude-plugin", "plugin.json"), "w", encoding="utf-8") as handle:
+                json.dump({"name": plugin, "version": version}, handle)
+        with mock.patch.object(spry, "__file__", os.path.join(cache, "spry", spry.VERSION, "tool", "spry.py")):
+            self.assertEqual(spry.addon_plugin("qa"), os.path.join(cache, "spry-qa", spry.VERSION), "this release's first")
+        with self.assertRaises(SystemExit):
+            spry.addon_plugin("qa", given=cache)
+        with self.assertRaises(SystemExit):
+            spry.addon_plugin("nope")
+
+    def test_install_lists_a_taken_add_on_s_skills(self):
+        root = self.project()
+        self.run_tool(root, "addon", "qa")
+        spry.install(root)
+        with open(os.path.join(root, "AGENTS.md"), encoding="utf-8") as handle:
+            agents = handle.read()
+        self.assertIn("- `/spry-qa:explore` — ", agents)
+        self.assertIn("→ `spry/skills/qa-explore.md`", agents)
+        with open(os.path.join(root, "spry", "skills", "qa-explore.md"), encoding="utf-8") as handle:
+            skill = handle.read()
+        self.assertIn(f"--from {os.path.join(REPO, 'plugins', 'spry-qa')}` — then commit", skill)
 
 
 class Codeowners(Base):
@@ -616,11 +759,12 @@ class Proc(Base):
 
     def test_every_skill_names_sections_that_exist(self):
         import shlex
-        plugin = os.path.join(REPO, "plugins", "spry")
         t = self.tree()
-        shutil.copytree(os.path.join(plugin, "process"), os.path.join(t.root, "spry", "process"))
+        plugins = [os.path.join(REPO, "plugins", p) for p in sorted(os.listdir(os.path.join(REPO, "plugins")))]
+        for plugin in plugins:   # the add-ons' files beside the core's, as `kit addon` puts them
+            shutil.copytree(os.path.join(plugin, "process"), os.path.join(t.root, "spry", "process"), dirs_exist_ok=True)
         seen = 0
-        for name in os.listdir(os.path.join(plugin, "skills")):
+        for plugin, name in [(p, n) for p in plugins for n in os.listdir(os.path.join(p, "skills"))]:
             with open(os.path.join(plugin, "skills", name, "SKILL.md"), encoding="utf-8") as handle:
                 text = " ".join(handle.read().split())
             for call in re.findall(r"`python3 spry/tool/spry\.py proc ([^`]+)`", text):

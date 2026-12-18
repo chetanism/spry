@@ -11,6 +11,13 @@
       "description": "Plan milestone → epic → feature → story in plain words, build in slices, and see progress derived from tests and QA checks. /spry:init or /spry:adopt to start.",
       "category": "workflow",
       "tags": ["process", "planning", "agile", "slices"]
+    },
+    {
+      "name": "spry-qa",
+      "source": "./plugins/spry-qa",
+      "description": "spry's QA add-on: scenarios QA follows by hand, and a seeded exploratory walk over an isolated instance. Needs spry.",
+      "category": "workflow",
+      "tags": ["process", "qa", "testing"]
     }
   ]
 }

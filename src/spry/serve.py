@@ -716,7 +716,7 @@ def qa_html(project: Project) -> str:
             table(["Criterion", "Story", "Last pass", "Built since"],
                   [[ref(r), esc(r["story"].title), run(r["decided"]), built(r)] for r in retest])]
     out += ["<h2>Needs scenarios</h2><p>No scenario in <code>checks.md</code> and no test cites it: nothing checks it. "
-            "<code>/spry:test-scenarios</code> writes them.</p>",
+            "<code>/spry-qa:test-scenarios</code>, the QA add-on's, writes them.</p>",
             table(["Criterion", "Story", "Built"], [[ref(r), esc(r["story"].title), built(r)] for r in needs])]
     tests = lambda r: "<br>".join(f'<code>{esc(path)}</code>' for path in dict.fromkeys(t[0] for t in r["tests"]))  # noqa: E731
     out += ["<h2>No scenario, a test proves it</h2><p>A test cites it, and no scenario checks it by hand. Write one "

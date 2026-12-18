@@ -788,11 +788,11 @@ def overlay_change(old: dict, new: dict, anchor: str, old_lines: list, new_lines
     return [f"    {line}" for line in diff if not line.startswith("@@")]
 
 
-def overlay_take(root: str, dry: bool = False) -> tuple:
+def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tuple:
     """(code, lines) — the plugin's process files into the project: a file spry wrote and nobody edited is
     taken whole; one with overlays takes the plugin's as its stock copy and is built again; one edited in
-    place is kept, and said. 1 when a person is needed."""
-    plugin = overlay_plugin_process(root)
+    place is kept, and said. 1 when a person is needed. `plugin`: an add-on's process folder, else the core's."""
+    plugin = plugin or overlay_plugin_process(root)
     if not plugin:
         raise SystemExit("run `vendor --update` with the plugin's spry.py, not a project's copy")
     process, local, stock_dir = overlay_dirs(root)

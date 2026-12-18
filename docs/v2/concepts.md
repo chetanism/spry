@@ -137,11 +137,9 @@ Not built: release 7 writes this list, 10 or fewer.
 - `/spry:merge`
 - `/spry:bug`
 - `/spry:task`
-- `/spry:test-scenarios`
 - `/spry:record`
 - `/spry:test-all`
 - `/spry:test-review`
-- `/spry:explore`
 - `/spry:tidy`
 - `/spry:compact`
 - `/spry:pace`
@@ -174,7 +172,6 @@ Not built: release 7 writes this list, 10 or fewer.
 - `merge`
 - `gate`
 - `stack`
-- `explore`
 - `falsify`
 - `pace`
 - `hooks`
@@ -186,3 +183,14 @@ Not built: release 7 writes this list, 10 or fewer.
 - `main_branch`
 - `mint`
 - `claims`
+
+## Add-ons
+
+Met only where a project takes one: each is a plugin beside spry's, taken with `kit addon <name>`,
+and named in the config's `addons`.
+
+### spry-qa
+
+- `/spry-qa:test-scenarios`
+- `/spry-qa:explore`
+- `explore`

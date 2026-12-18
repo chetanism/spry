@@ -5,7 +5,7 @@ audience: 6
 ---
 # Test scenarios
 
-Run by `test-scenarios`. Tone: audience 4 — the reader is QA: screens, fields, messages, nothing internal.
+Run by `/spry-qa:test-scenarios`, the QA add-on's. Tone: audience 4 — the reader is QA: screens, fields, messages, nothing internal.
 
 **A tester has what a user has.** For most products that is a browser and an account: no terminal,
 no database, no server. A precondition the product cannot reach goes under *Before you start*,
