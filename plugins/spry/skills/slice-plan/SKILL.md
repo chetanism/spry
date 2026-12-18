@@ -6,14 +6,10 @@ argument-hint: "[slice ID]"
 
 # spry — slice-plan
 
-1. **Slice:** `$ARGUMENTS`. None → `python3 spry/tool/spry.py backlog --section "in progress" --section ready --rows 4 --plain`.
-   An *In progress* row that *needs a builder* is planned already: offer `/spry:slice-build` for it
-   first. Then ask which ready row to plan: the first four, none recommended.
-2. **Claim, then read, in one call:**
-   `python3 spry/tool/spry.py claim SL-<n> && python3 spry/tool/spry.py brief SL-<n> --as slice-plan`.
-   The brief prints the slice, its parent and feature, what the conflict check starts from, and
-   the procedure. A first line starting `!` → stop and do what it says.
-3. **Follow the procedure it printed** — `slicing.md` → *Plan* — every step, in order. It is the
-   only copy of the rules: nothing here repeats them.
-4. **Write no code.** End after `spry.py publish SL-<n> open` with `[Run] /clear`, then
-   `/spry:slice-build SL-<n>`.
+1. **Start, in one call:** `python3 spry/tool/spry.py next $ARGUMENTS --claim --as slice-plan`. It claims the
+   slice — no ID: the first ready one by `order:`, then the plan order, saying why — and prints the brief, the
+   procedure and the first action. A first line starting `!` → stop and do what it says.
+2. **Do what it printed** — `slicing.md` → *Plan*, every step, in order; the only copy of the rules — then run
+   its `then:` line. `next` checks the action, does the bookkeeping that follows (the work order committed and
+   pushed, a draft PR) and prints the next. A line starting `!` → do what it says first.
+3. **Write no code.** Stop where `next` says: `[Run] /clear`, then `/spry:slice-build SL-<n>`.

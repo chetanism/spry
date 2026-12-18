@@ -2,6 +2,7 @@
 name: task
 description: Record technical work no story asks for — set-up, upgrades, refactors — under the milestone or epic it serves.
 argument-hint: "[#issue] [milestone or epic ID] [the work]"
+disable-model-invocation: true
 ---
 
 # spry — task

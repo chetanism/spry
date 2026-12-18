@@ -52,6 +52,14 @@ PROC_FOR = {
     "slice-build": [("slicing", ["When to stop", "Build", "While building"]), ("chat", [])],
     "slice-close": [("slicing", ["Close", "When to stop", "While building"]), ("writing", []), ("chat", [])],
     "merge": [("merging", ["Merge"]), ("chat", [])],
+    # The six a person starts (§3 *One command conducts*): a session that needs one mid-procedure reads it here,
+    # since the Skill tool no longer starts them.
+    "review": [("reviewing", []), ("chat", [])],
+    "record": [("recording", []), ("writing", []), ("chat", [])],
+    "compact": [("compacting", []), ("writing", []), ("chat", [])],
+    "task": [("planning", ["Bugs and tasks"]), ("interview", []), ("conflicts", []), ("chat", [])],
+    "process-change": [("changing", []), ("chat", [])],
+    "worktree": [("slicing", ["Worktrees"]), ("chat", [])],
     # A reviewer is a new agent: its part of reviewing.md, and nothing the reviewing session needs.
     "review-slice": [("reviewing", ["1. What", "a. Slice", "4. Findings", "6. How"])],
     "review-plan": [("reviewing", ["1. What", "b. Plan", "4. Findings", "6. How"])],

@@ -127,19 +127,12 @@ CONFIG = [
     ("claims", "object", None, "how a slice is held while it is built"),
     ("claims.branch", "bool", False, "with mint: local, claim through the slice's remote branch as mint: main does"),
     ("claims.stale_after", "number", 72, "hours with no commit on a claimed slice's branch after which claim --take-stale takes it"),
-    ("run", "object", None, "spry.py run: a slice across fresh sessions"),
-    ("run.command", "list", ["claude"], "the command that starts one headless session"),
-    ("run.args", "list", [], "more arguments for every session"),
-    ("run.models", "map", {}, "a model for a phase"),
-    ("run.review", "text", "ask", "the close review's first answer, given ahead"),
-    ("run.timeout", "number", 90, "minutes one session may take"),
-    ("run.max_sessions", "whole", 12, "sessions one run may start"),
 ]
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
-CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress"}
+CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
 AGENT_HOOK_MEANS = {
     "session": "where things stand, at session start",

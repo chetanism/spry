@@ -191,158 +191,12 @@ def take(project: Project, slice_id: str, part: str = "build", force: bool = Fal
     return 0
 
 
-# ---------------------------------------------------------------- run (§26): a slice across fresh sessions
+# ---------------------------------------------------------------- unattended sessions
 
-RUN_ENV = "SPRY_RUN"   # set for every session `run` starts; the merge hook and `merge-finish` refuse under it
-RUN_NO_MERGE = "this session was started by `spry.py run`, with nobody at the keyboard: the merge is the person's — they run /spry:merge"
-RUN_DEFAULTS = defaults("run", "command", "args", "models", "review", "timeout", "max_sessions")
-RUN_SKILL = {"plan": "slice-plan", "build": "slice-build", "close": "slice-close"}
-RUN_ASKS = re.compile(r"^\W*(ASK|BLOCKED)\W*$", re.M)
-RUN_NOTE = ("This session was started by `spry.py run`: nobody is at the keyboard, and each skill runs in a session of "
-            "its own. Where the procedure has you ask the person or wait for an answer, end your reply with that ASK "
-            "and stop — never answer it yourself, and never take the recommended option for them. Where it says "
-            "`[Run] /clear` and then a skill, just stop: the runner starts that skill in a fresh session. Never "
-            "merge: the merge is the person's.")
-RUN_REVIEW = {"b": "post the findings and fix every Blocker and Should as found", "c": "post the findings only",
-              "d": "neither post nor fix"}
-
-
-def run_config(project: Project) -> dict:
-    given = project.config.get("run")
-    conf = {**RUN_DEFAULTS, "models": {}}
-    if isinstance(given, dict):
-        for key in ("command", "args"):
-            if isinstance(given.get(key), list) and all(isinstance(v, str) for v in given[key]) and (given[key] or key == "args"):
-                conf[key] = list(given[key])
-        if isinstance(given.get("models"), dict):
-            conf["models"] = {k: v for k, v in given["models"].items() if k in RUN_SKILL and isinstance(v, str) and v}
-        if given.get("review") in ("ask", *RUN_REVIEW):
-            conf["review"] = given["review"]
-        for key in ("timeout", "max_sessions"):
-            if isinstance(given.get(key), int) and not isinstance(given.get(key), bool) and given[key] > 0:
-                conf[key] = given[key]
-    return conf
-
-
-def run_phase(project: Project, item: Item) -> tuple:
-    """(the phase a slice is in — `plan`, `build`, `close`, or None once it is closed — and how far it
-    has got), read from the slice file and the branch's commits, never from what a session said."""
-    if item.state in ("closed", "dropped"):
-        return None, item.state
-    if item.state == "planned" or "## Work order" not in item.text or not str(item.fm.get("pr", "")).isdigit():
-        return "plan", item.state
-    steps = [s for s in slice_steps(item.text) if s["n"]]
-    if not steps:
-        raise PlanError(f"{item.id} has no `### Steps` — a work order written before slices had steps: run its skills by hand")
-    head = step_head(project, item, None)
-    if head is None:
-        raise PlanError(f"cannot find {item.id}'s branch here or on {REMOTE} — `git fetch {REMOTE}`")
-    done = len(step_state(project, item, step_base(project), head)["done"])
-    if done < len(steps):
-        return "build", f"{done} of {len(steps)} steps"
-    review = "reviewed" if close_review(item.text) else "not reviewed"
-    return "close", f"{review}, {len(falsify_table(item))} falsify rows"
-
-
-def run_session(project: Project, conf: dict, phase: str, prompt: str, resume: str | None = None) -> dict:
-    """One headless session, start to end: {reply, session, denied, turns, seconds, error}."""
-    note = RUN_NOTE
-    if phase == "close" and conf["review"] in RUN_REVIEW:
-        note += (f" The review's Ask 1 is answered in advance, in `run.review`: {conf['review']} — "
-                 f"{RUN_REVIEW[conf['review']]}; stop before the merge. Do not stop for Ask 1. Every other ask still stops.")
-    command = conf["command"] + ["-p", prompt, "--output-format", "json", "--append-system-prompt", note]
-    if resume:
-        command += ["--resume", resume]
-    if conf["models"].get(phase):
-        command += ["--model", conf["models"][phase]]
-    command += conf["args"]
-    started = time.time()
-    try:
-        done = subprocess.run(command, cwd=project.root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                              timeout=conf["timeout"] * 60, env={**os.environ, RUN_ENV: "1"})
-    except FileNotFoundError:
-        return {"error": f"`{conf['command'][0]}` is not on the PATH — `run.command` names the agent's command"}
-    except subprocess.TimeoutExpired:
-        return {"error": f"the session ran past `run.timeout` ({conf['timeout']} min) and was stopped"}
-    out = {"seconds": time.time() - started}
-    try:
-        result = json.loads(done.stdout.strip().split("\n")[-1])
-    except (ValueError, IndexError):
-        return {**out, "error": f"the agent's command gave no JSON result (exit {done.returncode}): "
-                                + (done.stderr.strip() or done.stdout.strip())[-400:]}
-    if not isinstance(result, dict):
-        return {**out, "error": "the agent's command gave no JSON result"}
-    denied = [str((d.get("tool_input") or {}).get("command") or d.get("tool_name") or "?")
-              for d in result.get("permission_denials") or [] if isinstance(d, dict)]
-    return {**out, "reply": str(result.get("result") or "").strip(), "session": result.get("session_id"),
-            "denied": denied, "turns": result.get("num_turns"),
-            "error": "the session ended in an error" if result.get("is_error") else None}
-
-
-def run_slice(project: Project, slice_id: str, answer: str | None = None, dry_run: bool = False, say=print) -> int:
-    """`spry.py run SL-n`: plan, build and close, each in a session of its own, until the slice is
-    closed or a session needs the person. 0 closed and ready for /spry:merge · 3 stopped for the
-    person · 1 it could not go on."""
-    conf = run_config(project)
-    kept = os.path.join(project.root, ".spry", "run", f"{slice_id}.json")
-    try:
-        last = json.loads(read(kept))
-    except (OSError, ValueError):
-        last = {}
-
-    def stop(code: int, why: str, session: dict | None = None) -> int:
-        say(f"! {why}")
-        if session and session.get("reply"):
-            say("\n" + session["reply"] + "\n")
-        if session and session.get("session"):
-            say(f"answer it: spry.py run {slice_id} --answer \"<your answer>\" · or talk it through: "
-                f"{conf['command'][0]} --resume {session['session']} · or start the phase afresh: spry.py run {slice_id}")
-        return code
-
-    before = None
-    for count in range(conf["max_sessions"]):
-        fresh = Project(project.root)
-        item = fresh.items.get(slice_id)
-        if item is None or item.type != "slice":
-            raise SystemExit(f"no slice {slice_id}")
-        try:
-            phase, progress = run_phase(fresh, item)
-        except PlanError as e:
-            return stop(1, str(e))
-        if phase is None:
-            if item.state == "dropped":
-                return stop(1, f"{slice_id} is dropped")
-            say(f"✓ {slice_id} is closed and its pull request is ready — the merge is yours: /spry:merge {slice_id}")
-            return 0
-        resume = last.get("session") if answer and count == 0 else None
-        if answer and count == 0 and not resume:
-            return stop(1, f"no session of {slice_id} is waiting for an answer — `spry.py run {slice_id}` starts the {phase}")
-        prompt = answer if resume else f"/spry:{RUN_SKILL[phase]} {slice_id}"
-        if dry_run:
-            say(f"{slice_id} · next: {phase} ({progress}) · " + shlex.join(conf["command"] + ["-p", prompt] + conf["args"]))
-            return 0
-        if before == (phase, progress):
-            return stop(3, f"the {phase} session ended with {slice_id} where it was ({progress}) and no question", last)
-        before = (phase, progress)
-        say(f"→ {phase} · {'the answer, to the session that asked' if resume else prompt + ' · a fresh session'} · {progress}")
-        session = run_session(fresh, conf, phase, prompt, resume)
-        last = {"phase": phase, "session": session.get("session"), "at": time.time()}
-        os.makedirs(native(os.path.dirname(kept)), exist_ok=True)
-        write(kept, json.dumps(last) + "\n")
-        pace_log(fresh, "run", session.get("seconds") or 0, slice=slice_id, phase=phase, turns=session.get("turns"))
-        took = f"{pace_time(session.get('seconds') or 0)}" + (f", {session['turns']} turns" if session.get("turns") else "")
-        if session.get("error") and not session.get("reply"):
-            return stop(1, f"{phase}: {session['error']}")
-        if session.get("denied"):
-            say(f"✗ {phase} · {took}")
-            return stop(3, f"the session was refused {len(session['denied'])} call{'s' if len(session['denied']) != 1 else ''} it "
-                           f"had no permission for — the first: `{session['denied'][0][:160]}`. Allow what a slice needs in "
-                           "`.claude/settings.json`, or in `run.args` (`--allowedTools`, `--permission-mode`)", session)
-        if RUN_ASKS.search(session["reply"]):
-            say(f"? {phase} · {took}")
-            return stop(3, f"the {phase} session needs you", session)
-        say(f"✓ {phase} session · {took}")
-    return stop(3, f"{conf['max_sessions']} sessions (`run.max_sessions`) and {slice_id} is not closed", last)
+# A session started with nobody at the keyboard (a harness, a measure) sets it: the merge hook and
+# `merge-finish` refuse under it, since the merge is the person's.
+RUN_ENV = "SPRY_RUN"
+RUN_NO_MERGE = "this session was started with nobody at the keyboard (`SPRY_RUN`): the merge is the person's — they run /spry:merge"
 
 
 # ---------------------------------------------------------------- steps (§15 *Steps mode*)
@@ -998,20 +852,6 @@ def cmd_take(project, args) -> int:
 
 command("take", "hold a slice's next stage: build (owner) or close (closed_by) — commits and pushes the claim",
         args_take, cmd_take)
-
-
-def args_run(p):
-    p.add_argument("slice")
-    p.add_argument("--answer", metavar="TEXT", help="your answer to the session that stopped with a question; the run goes on from there")
-    p.add_argument("--dry-run", action="store_true", help="say which phase is next and the command it would start")
-
-
-def cmd_run(project, args) -> int:
-    return run_slice(project, args.slice, args.answer, args.dry_run)
-
-
-command("run", "plan, build and close a slice, each in a fresh headless session; stops when one needs you, and before the merge",
-        args_run, cmd_run)
 
 
 def args_step(p):

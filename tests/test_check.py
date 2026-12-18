@@ -348,7 +348,7 @@ class ConfigSchema(Base):
         self.assertIn("Left at the default:", spry.config_explain(config, every=True))
         one = spry.config_explain(config, "falsify.timeout")
         self.assertEqual(one, ["", "Not set — the default:", "falsify.timeout = 600 — seconds before a test run is stopped"])
-        self.assertEqual(spry.config_explain(config, "timout"), ["`timout` is not a spry setting — did you mean `falsify.timeout`, `run.timeout`?"])
+        self.assertEqual(spry.config_explain(config, "timout"), ["`timout` is not a spry setting — did you mean `falsify.timeout`?"])
 
     def test_hooks_is_one_list_and_the_old_object_warns_naming_it(self):
         """CH-184: the nine booleans are one list of the hooks that are on; the object still works."""

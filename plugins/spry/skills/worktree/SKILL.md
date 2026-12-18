@@ -2,6 +2,7 @@
 name: worktree
 description: Move this session into a worktree of its own, so several sessions build side by side. Use when starting a second session.
 argument-hint: "[index | name | new]"
+disable-model-invocation: true
 ---
 
 # spry — worktree

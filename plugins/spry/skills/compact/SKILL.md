@@ -2,6 +2,7 @@
 name: compact
 description: Bring a file back under its line budget, losing no fact. Use when spry check reports one over or near its budget, or AGENTS.md has grown long.
 argument-hint: "[file, optional — default: every file spry check reports over or near budget]"
+disable-model-invocation: true
 ---
 
 # spry — compact

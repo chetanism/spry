@@ -65,7 +65,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    may have loosened — its lines shown, never waived by an approval. Then the choices taken alone
    that `merge-ready` lists, one line each, for the person to veto. A shape the next slice in these
    files should repeat, with this PR's code as its exemplar, is offered on its own line as a pattern
-   (`/spry:record pattern`), never written unasked. Merge only on a yes given in this conversation, for this PR.
+   (a pattern: `proc --for record`), never written unasked. Merge only on a yes given in this conversation, for this PR.
    - **`merge.ask: "full"`** covers a light slice whose close review left nothing for a person: `merge-ready`
      prints `✓ covered by merge.ask full — no ask`; `merge-finish <n> --unasked` checks again and adds
      `Merged-by: merge.ask full`. A `!` or `✗` after it stops unasked merges, and shows in every ask, until the person reads `status --daily` and marks it `--seen` — never the agent.
@@ -112,4 +112,4 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    - Report: what merged; what is unblocked now (items whose `blocked_by` named this slice or its
      parent, and the next `planned` slice); each `!` from step 2 as a `[Test]` for QA.
 9. **Never:** force-push the main branch, merge with `--admin` to skip checks, or merge a PR the
-   person has not named — but one `merge.ask: "full"` covers. `spry run` never merges.
+   person has not named — but one `merge.ask: "full"` covers; none in a session with nobody at the keyboard (`SPRY_RUN`).

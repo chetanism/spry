@@ -2018,18 +2018,6 @@ command("release", "give back a claimed slice nobody is building: its claim bran
         args_release, cmd_release, needs="light")
 
 
-def args_next(p):
-    p.add_argument("type")
-
-
-def cmd_next(project, args) -> int:
-    print(next_id(project, args.type))
-    return 0
-
-
-command("next", "next free ID for a type", args_next, cmd_next)
-
-
 def qa_ids(project: Project, story: Item) -> list:
     """Give each scenario of a story's checks.md that has no ID the next one: `### AC-1 · name`
     becomes `### TS-<story>-<n> · name`, its criteria moved to a `**Covers**` line. Names stay, so

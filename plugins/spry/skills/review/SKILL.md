@@ -2,6 +2,7 @@
 name: review
 description: Review a slice's PR, a plan item or any PR with a new agent; verify findings, show them, post on a yes. Use when one is ready for review.
 argument-hint: "[PR number, slice ID or plan item ID …]"
+disable-model-invocation: true
 ---
 
 # spry — review

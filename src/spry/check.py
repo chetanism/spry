@@ -190,13 +190,10 @@ def check(project: Project):
     if fresh is not None and (isinstance(fresh, bool) or not isinstance(fresh, int) or fresh < 0):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         f"`slices.fresh_context` is `{fresh}` — tokens of context, a whole number; 0 turns the check off")
-    run_conf = project.config.get("run")
-    if run_conf is not None and (not isinstance(run_conf, dict) or run_conf.get("review", "ask") not in ("ask", *RUN_REVIEW)
-                                 or not isinstance(run_conf.get("command", ["x"]), list) or not run_conf.get("command", ["x"])
-                                 or not isinstance(run_conf.get("args", []), list)):
+    if "run" in project.config:
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
-                        "`run` is `{\"command\": [the agent's command], \"args\": [more arguments], \"models\": {phase: model}, "
-                        "\"review\": \"ask\", \"b\", \"c\" or \"d\"}` — never `a`: the merge is the person's")
+                        "`run` is gone with `spry.py run`: a session follows `spry.py next`, and a slice's phases each "
+                        "start fresh by `/clear` — remove the key", "warning")
     rigor = project.config.get("rigor")
     if rigor is not None and (isinstance(rigor, bool) or rigor not in RIGOR_LEVELS):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,

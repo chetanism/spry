@@ -179,6 +179,10 @@ class AgentHooks(Base):
                         "python3 spry/tool/spry.py check", "python3 spry/tool/spry.py merge-readyness"):
             self.assertIsNone(bash(command), command)
         self.assertIsNone(bash("python3 spry/tool/spry.py gate", run_in_background=True))
+        self.assertIsNone(bash("python3 spry/tool/spry.py next SL-1"), "nothing to commit: it prints the next action")
+        with unittest.mock.patch.object(spry, "step_paths", lambda _p: ["src/a.ts"]):
+            self.assertEqual(bash("python3 spry/tool/spry.py next SL-1"), "deny", "code in the tree: it commits the step")
+            self.assertIsNone(bash("python3 spry/tool/spry.py next SL-1", run_in_background=True))
         with unittest.mock.patch.dict(os.environ, {spry.RUN_ENV: "1"}):
             self.assertIsNone(bash("python3 spry/tool/spry.py gate"))
 

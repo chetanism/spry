@@ -48,7 +48,7 @@ fill optional sections for the sake of it — delete them.
 
 1. Remove every guide comment and placeholder; delete empty optional sections.
 2. Run the conflict check — `conflicts.md`.
-3. **The review, before `ready`.** A plan item gets `/spry:review <ID>` — a new agent reads the
+3. **The review, before `ready`.** A plan item gets its review (`proc --for review`) — a new agent reads the
    draft as it stands in the working tree (`reviewing.md` §1–§4). Solo, it is the only second pair of
    eyes. Show its findings; on the person's yes, apply the accepted ones to the draft. Several items
    finished in one run are reviewed together, one agent each, in parallel.
