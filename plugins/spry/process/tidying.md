@@ -49,12 +49,12 @@ on purpose → a *Settled* row with their reason, its name in backticks, never o
 
 ## 5. Tasks
 
-- On a yes, one `/spry:task` per finding, `tidy: code`, `tidy: tests` or `tidy: split` in its
+- On a yes, one task per finding (`proc --for task`), `tidy: code`, `tidy: tests` or `tidy: split` in its
   front-matter — under the item whose code it changes; one that crosses items under the milestone
   in progress. A split is its own task, first; the merges in that file wait on it (`blocked_by`).
 - No upkeep tool in `checks.fast` (`stacks/<stack>.md` → *Upkeep tools*) → the first task adds
   them, with today's counts as ceilings. No convention saying where shared code lives (`init`
-  asks it) → record one, a line per package (`/spry:record`): copy #2 is cheaper to stop than #53.
+  asks it) → record one, a line per package (`proc --for record`): copy #2 is cheaper to stop than #53.
 - Append a *Runs* row — date, scope, found, the task IDs — and commit `tidy.md` with the tasks.
 
 ## 6. Proof — built as any slice, one side moving

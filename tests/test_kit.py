@@ -644,7 +644,15 @@ class Proc(Base):
         self.assertIn("## Merge", spry.proc_for(p, "merge"))
         with self.assertRaises(SystemExit) as caught:
             spry.proc_for(p, "status")
-        self.assertIn("proc --for takes: slice-open, slice-plan, slice-build, slice-close, merge, review-slice", str(caught.exception))
+        self.assertIn("proc --for takes: slice-open, slice-plan, slice-build, slice-close, merge, review, record", str(caught.exception))
+        # The six a person starts: a procedure that needs one mid-way reads it here, not through the Skill tool.
+        for skill, part in (("review", "## 5a. Fix, then merge"), ("record", "# Recording knowledge"),
+                            ("compact", "## 5. Verify and deliver"), ("task", "## Bugs and tasks"),
+                            ("process-change", "# Changing the process"), ("worktree", "## Worktrees")):
+            out = spry.proc_for(p, skill)
+            self.assertIn(part, out, skill)
+            self.assertIn("# Chat rules", out, skill)
+        self.assertNotIn("## 1. Find the parent", spry.proc_for(p, "task"), "only the section a task reads")
         self.assertIn("### b. Plan", spry.proc_for(p, "review-plan"))
         self.assertNotIn("### a. Slice", spry.proc_for(p, "review-plan"))
         self.assertIn("### c. Other", spry.proc_for(p, "review-other"))

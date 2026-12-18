@@ -277,16 +277,17 @@ COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-inclu
 
 # A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`,
 # and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait`.
-LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready)(?![\w-])([^;&|\n]*)")
+LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready|next)(?![\w-])([^;&|\n]*)")
 
 
-def long_check(command: str, busy: bool = False) -> str | None:
+def long_check(command: str, busy: bool = False, commits: bool = False) -> str | None:
     """The spry command in `command` that runs tests and can outlast a tool call's 10 minutes, or None.
-    `busy`: the check lock has no slot free, so a `gate --fast` waits for one and can outlast it too."""
+    `busy`: the check lock has no slot free, so a `gate --fast` waits for one and can outlast it too.
+    `commits`: the tree holds a step's code, so `next` commits it through the fast checks, as `step --commit` does."""
     for m in LONG_CHECK.finditer(command):
         verb, rest = m.group(1), m.group(2)
         if ((verb == "gate" and ("--fast" not in rest or busy)) or verb.startswith("falsify") or verb == "merge-ready"
-                or (verb == "step" and "--commit" in rest)):
+                or (verb == "step" and "--commit" in rest) or (verb == "next" and commits)):
             return re.sub(r"\s+", " ", f"{verb}{rest}").strip()
     return None
 
@@ -319,17 +320,28 @@ def lock_busy(project: Project) -> str:
                      for r in [r for r in rows if not r.get("waiting") and r.get("slot")] + waiting) or "another run"
 
 
+def next_commits(project: Project, command: str) -> bool:
+    """Whether a `next` in `command` would commit a step: code changed outside `spry/` on a slice's branch."""
+    if not any(m.group(1) == "next" for m in LONG_CHECK.finditer(command)):
+        return False
+    try:
+        paths = step_paths(project)
+        return bool(paths) and not documents_only(project, paths)
+    except (SystemExit, OSError):
+        return False
+
+
 def hook_long_checks(project: Project, payload: dict) -> dict | None:
     """A gate, a falsify run, a step's commit or `merge-ready` run in the foreground can pass the agent's 10-minute
     limit on one call — waiting on the check lock, or on the affected tests — and the agent starts it
     again or polls. In the background, it is told when the run ends. A `gate --fast` is let through
     while the lock has a slot free; when it would wait, it goes to the background too (#91). A session
-    `run` started is let through: it has no one to come back to, so it waits in the foreground."""
+    with nobody at the keyboard (`SPRY_RUN`) is let through: it has no one to come back to, so it waits."""
     given = payload.get("tool_input") or {}
     if given.get("run_in_background") or os.environ.get(RUN_ENV):
         return None
     command = str(given.get("command") or "")
-    found = long_check(command)
+    found = long_check(command, commits=next_commits(project, command))
     busy = "" if found else (lock_busy(project) if long_check(command, busy=True) else "")
     if busy:
         return deny(f"`spry.py {long_check(command, busy=True)}` would wait for the check lock, held by {busy}, and can "

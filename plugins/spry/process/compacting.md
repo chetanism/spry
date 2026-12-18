@@ -25,7 +25,7 @@ agent write the wrong code without it, on a task that never opens the file it ca
 
 Never leaves, whatever it weighs: the admission test, *Project*, *Must not*, *Where things are*.
 If those alone are over budget, the finding is that the budget is too small — propose a number
-(a `/spry:process-change`) rather than gutting them.
+(`proc --for process-change`) rather than gutting them.
 
 **A knowledge file** over budget becomes `INDEX.md` + one file per item (`writing.md` → *Size*),
 each item with a `title` and `summary` the index is generated from. No file is over budget on its
@@ -40,11 +40,11 @@ a slice holding a design. Move the detail to where it belongs, or split the item
 
 | What it is | Goes to |
 |---|---|
-| Why one option was chosen | a decision (`/spry:record`), and the line points at its `D-n` |
+| Why one option was chosen | a decision (`proc --for record`), and the line points at its `D-n` |
 | How code is written here — a rule, its example, its exception; a shape one kind of code repeats | `knowledge/conventions/<area>.md`; the shape, with the file that shows it, `knowledge/patterns/P-<n>-<slug>.md`; one line stays if agents break it by default |
 | How a service really behaves | `knowledge/external/<service>/` |
 | A security or performance rule | `knowledge/security.md` · `performance.md` |
-| A procedure with steps | the process file or skill that runs it (`/spry:process-change`) |
+| A procedure with steps | the process file or skill that runs it (`proc --for process-change`) |
 | What a feature or story requires | the plan item that owns it |
 | What we used to do and stopped | delete it — git keeps it, and a stale rule here reads as live |
 

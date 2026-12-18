@@ -3,7 +3,7 @@ COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "wo
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "patch", "overlay", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
-                 "merge-ready", "merge-finish", "run", "step", "gate", "pace", "memory-check",
+                 "merge-ready", "merge-finish", "step", "gate", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
                  "review-check"]
 

@@ -80,11 +80,10 @@ design review included. Then stop, as *Build* ends: the close starts in a fresh 
 The work order, reviewed and published, and nothing else — so the person can build it in a session
 of its own, with a smaller model if they like (`/spry:slice-build`), and close in another.
 
-No argument → read `spry.py backlog --section "in progress" --section ready --rows 4 --plain`. An
-*In progress* row that *needs a builder* is planned already: offer `/spry:slice-build` for it first.
-Then ask which to open, from the first four rows, none recommended: the order is the owner's
-(`order:`), the plan's and the dependencies', and what else bears on it is the person's — the one
-exception to `chat.md`'s single `(recommended)`.
+The skills follow `spry.py next`: it prints each step's action, checks it when run again, and does the
+bookkeeping a step names (claim, publish, take, a step's commit). No argument → `next --claim` takes
+the first ready slice by `order:`, then the plan order, and says why; one that *needs a builder* is
+named first (`/spry:slice-build`).
 
 0. **Claim it:** `spry.py claim SL-<n>` — first, so nobody spends an hour on a work order someone
    else is writing. It switches to `sl-<n>-<slug>`; under `mint: main` (or `claims.branch`) that
@@ -154,7 +153,7 @@ exception to `chat.md`'s single `(recommended)`.
 5. **Show the summary and the plan.** Ask to approve only when the plan does something hard to undo
    (*When to stop and ask*), departs from the story, or the design review left a Blocker; otherwise
    go on.
-6. A document the work order adds to that `check` warns is *near budget*: `/spry:compact` it first,
+6. A document the work order adds to that `check` warns is *near budget*: compact it first (`proc --for compact`),
    its own commit. Then `spry.py publish SL-<n> open` — `--build` under `slice-open`; `--owner
    <name>` when the builder is known; neither → the backlog shows it *needs a builder*. It sets
    `state: open`, `branch:`, `planned_by:`; refuses, changing nothing, when `check` does; commits
@@ -184,7 +183,7 @@ Run on whichever model the person chose; the work order holds what this session 
    `[Run] /clear`, then `/spry:slice-build SL-<n>`. Still `planned`, or no `## Work order` → stop:
    `/spry:slice-plan SL-<n>` comes first.
 1. **Branch:** `git fetch`, `git switch <branch:>` — in another worktree → build there
-   (`/spry:worktree`); never a new branch. Then `spry.py take SL-<n>`: the build is yours, pushed.
+   (the person's `/spry:worktree`); never a new branch. Then `spry.py take SL-<n>`: the build is yours, pushed.
    Refused, someone else builds it → stop and ask to take it over; `take --force` only on a yes.
    Refused, git names no member → ask who, then `take --owner <name>`.
 2. **Read** what the work order names — the files in the steps still to build, the patterns they cite,
@@ -249,7 +248,7 @@ Run on whichever model the person chose; the work order holds what this session 
   `view` and `serve` are for people: their backlog's time range never steers a slice.
 - A test's name — title, docstring or parametrize id — holds `<story>/AC-<n>`; a citation in a
   comment or in code proves nothing.
-- A departure from the plan → note it for `What changed`; a new rule learned → `/spry:record` later.
+- A departure from the plan → note it for `What changed`; a new rule learned → `proc --for record` later.
 - Never edit the work order to match the code after the fact; the close summary says what differed.
 
 ## Close — `/spry:slice-close [SL-n]`
@@ -268,13 +267,13 @@ that merges.
    Steps`; write only the differences and why. Delete the section if none and step 4 finds none.
 3. **Proof:** every criterion in `covers`, and a bug's each `What must keep working` line
    (`B-<n>/K-<k>`), has a citing test, or tell QA which need a manual check (`[Test]` under `NEXT`).
-4. **Follow-ups:** bugs, tasks, decisions found — create them (`spry.py new …`, `/spry:record`) and
+4. **Follow-ups:** bugs, tasks, decisions found — create them (`spry.py new …`, `proc --for record`) and
    list their IDs under `What changed`: `- Follow-ups: T-12, B-4`. With `mint: main` each number is
    taken on the main branch and merged into this one, so the ID is final at once: cite it anywhere.
 5. **Review:** `spry.py publish SL-<n> review` — commits the close notes under `spry/`, pushes
    (`--force-with-lease`, so step 1's rebase goes up), and replaces the PR body with `pr-body --base
-   origin/<main>`; the PR stays a draft. Code is committed first, as it was built. `/spry:review
-   SL-<n>`, and the fixes accepted applied (`reviewing.md` §5a) — before falsify and the gate, so a
+   origin/<main>`; the PR stays a draft. Code is committed first, as it was built. The review
+   (`proc --for review`), and the fixes accepted applied (`reviewing.md` §5a) — before falsify and the gate, so a
    fix costs neither a second time. One reviewer reads a slice of up to `slices.steps.one_reviewer`
    steps, or a light one; above that, one a step and one for the seams (`reviewing.md` §3a) —
    `spry.py step SL-<n> --ranges` says which and gives each its diff, from any branch. **Each fix, and

@@ -63,7 +63,7 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
 4. **Report** (chat rules): per group — the file, tests → 1, its kind, lines saved, seconds saved
    when JUnit says. Then totals, and the scope's guards `spry/baseline.json` lists (no test
    noticed them on main): a test each. `ASK` all · named · none.
-5. **On a yes:** `/spry:task` with the groups as its steps, `tidy: tests`, built as any slice. At
+5. **On a yes:** a task (`proc --for task`) with the groups as its steps, `tidy: tests`, built as any slice. At
    close, `spry.py tidy-merge <SL>` (falsify's coverage commands; `--also <files>` for tests whose
    code others now test): the old tests run where the branch began, the new ones now; every line,
    branch and function the old ran, the new must. Each old assertion is found word for word or

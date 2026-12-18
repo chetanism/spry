@@ -2,6 +2,7 @@
 name: process-change
 description: Change how this project runs spry — a rule, a template, a step — in every file it touches, recorded for a later /spry:update.
 argument-hint: "[the change, in a sentence]"
+disable-model-invocation: true
 ---
 
 # spry — process-change
