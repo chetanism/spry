@@ -533,11 +533,12 @@ first so a slow one never runs only to be thrown away by a lint error.
     (the merge waits for CI on `main` only when `main` moved under the PR, and under light or off
     says to run `/spry:test-all`).
 - **`gate`** runs `spry check` → `checks.fast` (format, lint, types, cheapest first) → affected
-  tests. Every fast check runs even if one fails, and the tests then do not run (`gate.keep_going`:
+  tests. A red check does not stop the other quick ones, and the tests then do not run (`gate.keep_going`:
   `fast`, the default; `all` runs the tests anyway; `off` stops at the first failure); a failing test
   step stops the gate. Under `fast`, the checks usually done within `gate.quick` seconds (20; 0 is off)
   run first, and once one check is red those slower do not run: the fix makes their answer stale. A
-  check's usual time is its median in the step log; one never timed runs, after the quick ones. A pass is stamped in `.spry/green` with a fingerprint of the
+  check's usual time is its median in the step log; one never timed runs, after the quick ones. `--force` runs
+  them all in the order listed: the way out when a quick check needs what a slow one writes. A pass is stamped in `.spry/green` with a fingerprint of the
   code (every file outside `checks.docs`, default `spry/**` and `**/*.md`); while it matches, the
   gate runs `check` alone. The fingerprint hashes what the files hold, not where they are, so the
   clone also keeps its last 50 green fingerprints in the main checkout's `.spry/greens.json`: a pass

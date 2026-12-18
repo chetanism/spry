@@ -27,7 +27,7 @@ never thrown away by a lint error.</p>
 <thead><tr><th>Command</th><th>Runs</th><th>When</th></tr></thead>
 <tbody>
 <tr><td><code>gate --fast</code></td><td>Each <code>fix</code> in <code>checks.fast</code> (the formatter) on the changed files, then <code>spry check</code> → fast checks (format, lint, types, cheapest first). No tests, and it stamps nothing.</td><td>After each change while building, and for review fixes at close</td></tr>
-<tr><td><code>gate</code></td><td><code>spry check</code> → fast checks → <strong>affected</strong> tests. Every fast check runs even if one fails; the tests do not run after one, and a failing test step stops the gate</td><td>Once per slice, at close — or whenever a test's answer is what you need</td></tr>
+<tr><td><code>gate</code></td><td><code>spry check</code> → fast checks → <strong>affected</strong> tests. The quick checks run first and all report; a red one holds back the slower checks and the tests; a failing test step stops the gate</td><td>Once per slice, at close — or whenever a test's answer is what you need</td></tr>
 <tr><td>Full suite</td><td>Every test</td><td><code>/spry:test-all</code> on request; CI on the main branch and nightly under <code>ci.mode: full</code>. Never by the agent as a routine step.</td></tr>
 </tbody></table></div>
 
@@ -188,7 +188,8 @@ answer. So:</p>
   <li><strong>The quick checks run first, and all of them report in one go.</strong> Those that usually
   take 20 seconds or less (<code>gate.quick</code>) go before the slower ones, whatever order you list
   them in. Once one is red, the slower checks do not run, and the gate names them: a four-second check
-  no longer waits for a two-minute lint to say no. The tests wait for every check. <code>gate.keep_going</code> in the config:
+  no longer waits for a two-minute lint to say no. <code>gate --force</code> runs them all in the order
+  you list them, for a quick check that needs what a slow one writes; better, put the two in one command. The tests wait for every check. <code>gate.keep_going</code> in the config:
   <code>fast</code> (the default), <code>all</code> (the tests run even after a failed check, so one run
   reports everything) or <code>off</code> (stop at the first failure).</li>
   <li><strong><code>gate --failed</code></strong> reruns only the test files the red gate named, through
