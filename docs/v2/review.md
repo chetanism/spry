@@ -2508,6 +2508,50 @@ Merged on 2026-12-18, #168. Part three, the add-ons, comes next; M runs after it
   `testing.md`; the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to
   `spry-web`), then M, then 7.
 
+### The add-ons (0.143.0), 8b part three, as built
+
+Merged on 2026-12-18, #170. 8b is done; M runs next, then 7.
+
+| Entry | What |
+|---|---|
+| CH-228 | offered: `spry-qa`, a plugin beside spry's in the marketplace, holds `/spry-qa:explore` and `/spry-qa:test-scenarios` with `qa.md` and `explore.md` (*Explore* out of `testing.md`); `kit addon <name>` vendors an add-on's process files as the core's are vendored, adds its config keys once and names it in `addons`; `vendor --update` takes each named add-on again; a project without it keeps *Explore* as `spry/process/explore.md`; *The check log* stays in the core's `testing.md` |
+| CH-229 | offered: `spry-audit` holds one `/spry-audit:audit <security \| prelaunch>` in place of `security-audit` and `prelaunch`; a new agent tries to refute each finding before the report, and every finding gets an `AU-n` row in `spry/knowledge/audits/ledger.md`, so a later audit skips what was settled, reading any other `*ledger.md` beside it |
+
+- **Changed from the plan:**
+  - **Add-ons are plugins of their own**, enabled per project in `.claude/settings.json`, not folders
+    inside spry's plugin (Chetan, 2026-12-18): a project lists only what it runs. The skills are
+    renamed `/spry-qa:…` and `/spry-audit:…`.
+  - **How a manual check is logged stays in the core**, as `testing.md` → *The check log*: the check
+    log is the core's manual proof, read without the add-on. `qa.md` keeps *Write them*. So the cut
+    from `testing.md` is −91 lines net, not −110, and `testing.md`'s budget is 95.
+  - **The `explore` keys stay in the tool's schema**, since an add-on ships no code; the config
+    template drops them and `kit addon qa` adds them.
+  - **Serve's QA page stays in the core**, with `checks.md`, `qa-id` and the check log.
+  - **`product-docs` and `product-guide` were never built**: DESIGN places them in the `spry-web`
+    add-on, still later. Nothing moved.
+- **Checked:** the suite (799 tests; `test_kit.AddOn` 9); each CH commit builds and passes `test_kit`
+  alone; CI on Linux and Windows, where two new tests first failed (a checkout's CRLF in
+  `vendor --diff`; the tests read output in the code page); `check` on both pilots matches main's tool;
+  `kit addon qa --dry-run` on pulse-v2 writes nothing and names `qa.md` for a hand merge. One
+  lock-timing test fails locally under load, as on main.
+- **Review at close:** 0 Blockers, 5 Shoulds, 9 Nits; the Shoulds and seven Nits fixed, each with a
+  test where it is code. The Shoulds: the add-on skills judged "taken" by files every older project
+  has; a kept *Explore* with the project's overlays recorded as the plugin's, so taking the add-on
+  would overwrite it; the core's `checks.md` template sent testers to `qa.md`; `setup.md` named
+  `/spry:explore`; `install` deleted an add-on's skills on a machine without its plugin. Left: a kept
+  `explore.md` names `/spry:test-scenarios`, the project's own text; the install hint names the
+  `spry` marketplace.
+- **For the pilots:** pulse-v2 takes `spry-qa` (`claude plugin install spry-qa@spry`, enabled in
+  `.claude/settings.json`, then `kit addon qa`); without `.vendored.json`, `testing.md` and `qa.md`
+  are merged by hand, keeping *Explore* as `explore.md`. connect has no explore instance and may
+  decline. Either may take `spry-audit`; its audit reads their `app-review-ledger.md`.
+- **Counts:** skills 26 (−4); model-invoked 10 (+0); their descriptions about 291 tokens (+0);
+  process lines 1,832 (−219), budget 1,842; DESIGN 2,042 (+5) of 2,050; config keys 95 (+1,
+  `addons`); commands listed 18 (+0); spry.py 23,266 lines (+194); concepts, full adopter 137 (−5).
+- **Measures:** whether a pilot that declines either add-on misses it; how many audit findings the
+  refuting agent rejects, against connect's `app-review` runs.
+- **Next:** M, spry against plain Claude Code on pulse-v2, then 7.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
