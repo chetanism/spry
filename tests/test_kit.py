@@ -399,7 +399,9 @@ class AddOn(unittest.TestCase):
         return root
 
     def run_tool(self, root, *args):
-        return subprocess.run([sys.executable, self.TOOL, "--root", root, "kit", *args], capture_output=True, text=True)
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}   # the tool's dashes, read back whole on Windows too
+        return subprocess.run([sys.executable, self.TOOL, "--root", root, "kit", *args], capture_output=True,
+                              encoding="utf-8", env=env)
 
     def config(self, root):
         with open(os.path.join(root, "spry", "spry.config.json"), encoding="utf-8") as handle:
