@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plan the work · spry</title>
-<meta name="description" content="Define milestones, epics, features and stories in plain words, one level at a time, with /spry:milestone, /spry:epic, /spry:feature and /spry:story.">
+<meta name="description" content="Define milestones, epics, features and stories in plain words, one level at a time, with /spry:plan milestone, epic, feature or story.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,10 +29,10 @@ stories — and never more than you need right now. No big requirements document
 <div class="table-wrap"><table>
 <thead><tr><th>Skill</th><th>Settles</th><th>Leaves for later</th><th>Written for</th></tr></thead>
 <tbody>
-<tr><td><code>/spry:milestone</code></td><td>Why, a <em>done when</em> a person can check, what is in and out of scope, constraints</td><td>its epics</td><td>everyone, including people who never read code <span class="badge">audience 2</span></td></tr>
-<tr><td><code>/spry:epic</code></td><td>Why, who it is for, done when, in and out of scope</td><td>its features</td><td>everyone <span class="badge">audience 2</span></td></tr>
-<tr><td><code>/spry:feature</code></td><td>Summary, who uses it, how it works step by step, numbered rules, out of scope</td><td>its stories</td><td>product, QA, designers, developers <span class="badge">audience 3</span></td></tr>
-<tr><td><code>/spry:story</code></td><td>One story per file, each with acceptance criteria as Given / When / Then</td><td>its slices</td><td>product and QA first, developers second <span class="badge">audience 3</span></td></tr>
+<tr><td><code>/spry:plan milestone</code></td><td>Why, a <em>done when</em> a person can check, what is in and out of scope, constraints</td><td>its epics</td><td>everyone, including people who never read code <span class="badge">audience 2</span></td></tr>
+<tr><td><code>/spry:plan epic</code></td><td>Why, who it is for, done when, in and out of scope</td><td>its features</td><td>everyone <span class="badge">audience 2</span></td></tr>
+<tr><td><code>/spry:plan feature</code></td><td>Summary, who uses it, how it works step by step, numbered rules, out of scope</td><td>its stories</td><td>product, QA, designers, developers <span class="badge">audience 3</span></td></tr>
+<tr><td><code>/spry:plan story</code></td><td>One story per file, each with acceptance criteria as Given / When / Then</td><td>its slices</td><td>product and QA first, developers second <span class="badge">audience 3</span></td></tr>
 </tbody>
 </table></div>
 
@@ -49,7 +49,7 @@ file paths, no code and no bare IDs — <em>"S-2 Loan limit"</em>, never just <e
 
 <h2>A planning session, step by step</h2>
 
-<pre data-label="Your agent"><code><span class="p">&gt; </span>/spry:feature E-1</code></pre>
+<pre data-label="Your agent"><code><span class="p">&gt; </span>/spry:plan feature E-1</code></pre>
 
 <ol class="steps">
   <li><strong>Find the parent.</strong> Every level except a milestone needs one — given as the argument, or
@@ -120,7 +120,7 @@ rule lives in one place.</p>
 
 <h2>Writing stories</h2>
 
-<p>One <code>/spry:story</code> run can create several stories under the same feature. Each story is one
+<p>One <code>/spry:plan story</code> run can create several stories under the same feature. Each story is one
 thing a person does, with its acceptance criteria — the checkable statements of what "done" means.
 They are the most important thing you write in spry, because tests are named after them and QA
 checks them by hand. They have their own guide: <a href="criteria.html">Write acceptance criteria</a>.</p>
@@ -135,7 +135,7 @@ checks them by hand. They have their own guide: <a href="criteria.html">Write ac
 <tr><td>"You decide" / "whatever's standard"</td><td>Takes its recommended option and records it as an assumption under <em>Open questions</em></td></tr>
 <tr><td>More detail than was asked</td><td>Writes it down, and skips the questions you've already answered</td></tr>
 <tr><td>"I don't know yet"</td><td>Records it under <em>Open questions</em> — who answers, by when — and moves on</td></tr>
-<tr><td>Starts describing stories while defining a feature</td><td>Notes them as <em>Later</em> in its reply, not in the document, and offers <code>/spry:story</code> at the end</td></tr>
+<tr><td>Starts describing stories while defining a feature</td><td>Notes them as <em>Later</em> in its reply, not in the document, and offers <code>/spry:plan story</code> at the end</td></tr>
 <tr><td>A new word for something</td><td>Adds a glossary row — or, if it's a second word for an existing concept, uses the glossary's term and adds yours to <em>Don't say</em></td></tr>
 </tbody>
 </table></div>

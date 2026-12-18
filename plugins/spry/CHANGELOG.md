@@ -1315,3 +1315,45 @@ Format:
   person's, so the process files that named them change with them.
 - **Migrate:** a `run` block in `spry/spry.config.json` is removed. An overlay on a section listed above is
   shown by `overlay`, as any other: reread it against the new text.
+
+## 0.142.0 · 2026-12-18
+
+### CH-226 · One planning skill: `/spry:plan <level>`
+
+- **Touches:** `skills/plan` (new), `skills/milestone`, `skills/epic`, `skills/feature` and `skills/story`
+  (removed), `skills/task`, `process/planning.md` (opening, §5, *From a GitHub issue*), `process/conflicts.md`
+  (opening), `process/interview.md` (opening), `process/setup.md` (row 6), `templates/milestone.md`,
+  `templates/epic.md`, `templates/feature.md`, `templates/roadmap.md`, `templates/issue-forms/request.yml`,
+  `tool/spry.py` (`install` removes the file of a skill the plugin no longer has)
+- **Why:** four skills ran one procedure, `planning.md`, and differed only in the level and its parent;
+  their four copies of *From a GitHub issue*, *Several at once* and *No spry here* said the same, and each
+  description was read in every session.
+- **What changes:** `/spry:plan milestone|epic|feature|story [#issue] [parent] [title]` does what the four
+  did, at the level named; with none it asks which. The process files and templates name it.
+- **Adapt:** nothing. It cannot be declined: the plugin no longer has the four skills.
+- **Migrate:** a project's own text that names `/spry:milestone`, `/spry:epic`, `/spry:feature` or
+  `/spry:story` — `AGENTS.md`, a knowledge page, an overlay — names `/spry:plan <level>`. A project set up
+  for another agent runs `install --agent generic` again: it lists `/spry:plan` and removes the four skills'
+  files from `spry/skills/`. An overlay on a section listed above is shown by `overlay`:
+  reread it against the new text.
+
+### CH-227 · What one person built is `/spry:status work <person>`
+
+- **Touches:** `skills/status`, `skills/work-report` (removed), `process/slicing.md` (*What a slice is*, one line)
+- **Why:** `work-report` was a report a person starts, and `status` is where a person asks how things
+  stand; two skills held one reading of the plan.
+- **What changes:** `/spry:status work <person> [from] [to]`, or the question in words, writes the report
+  `work-report` wrote, from `spry.py work`; `status` with an ID or a level is as before.
+- **Adapt:** nothing. It cannot be declined: the plugin no longer has `work-report`.
+- **Migrate:** a project's own text naming `/spry:work-report` names `/spry:status work`; `install --agent
+  generic` again removes `spry/skills/work-report.md`.
+
+### Taken with the tool
+
+- CH-225 · Commands grouped — 52 commands in one list were hard to find a way in by; `spry --help` now
+  lists eighteen names: `check`, `status`, `config`,
+  `next`, `gate`, `falsify`, `pace`, `runs`, `worktree`, `serve`, `tests`, `memory-check`, `draw`, and the
+  groups `plan`, `slice`, `tidy`, `hook` and `kit`, each with its own `--help` (`plan backlog`, `slice step`,
+  `hook git`). `done` is `backlog --section done`, `view` is `backlog --write`, `hooks` is `hook git`. Every
+  old name still parses, unlisted, so the process files, skills and a project's scripts keep theirs; the
+  `long_checks` hook and the status line read both forms.

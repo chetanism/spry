@@ -99,7 +99,7 @@ agent you use, and why CI can check things without any agent at all.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Part</th><th>What it is</th><th>Where it lives</th></tr></thead>
 <tbody>
-<tr><td><strong>Skills</strong></td><td>Short entry points you type, like <code>/spry:story</code>. Each names the process file to follow.</td><td>The plugin (or, for other agents, copied into your project)</td></tr>
+<tr><td><strong>Skills</strong></td><td>Short entry points you type, like <code>/spry:plan story</code>. Each names the process file to follow.</td><td>The plugin (or, for other agents, copied into your project)</td></tr>
 <tr><td><strong>Process files</strong></td><td>The rules every agent follows: how to interview, slice, review, merge, reply. Plus a template for every document type.</td><td>Copied into your project at <code>spry/process/</code></td></tr>
 <tr><td><strong>The tool</strong></td><td><code>spry.py</code> — one Python file, standard library only, Python 3.10+. Checks the rules, works out progress, writes generated pages, runs falsify.</td><td>Copied into your project at <code>spry/tool/spry.py</code></td></tr>
 </tbody></table></div>

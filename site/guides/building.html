@@ -301,7 +301,7 @@ block. <code>spry pace SL-2</code> prints the counts beside the slice's time.</p
     <tr><td>In a slice built in steps, finish each step with <code>spry.py step SL-n --commit</code>, never <code>git commit</code></td><td>It runs the fast checks and marks the commit as that step, so the review and <code>merge-check</code> can find each one. After a commit it also says when the session has grown past <code>slices.fresh_context</code>: <code>/clear</code> and <code>/spry:slice-build SL-n</code> then start at the next step. <code>spry.py step SL-n</code> says which step is next — see <a href="slicing.html#built-in-steps">Built in steps</a></td></tr>
     <tr><td>Never run the full suite</td><td>CI runs it on the main branch and nightly; <code>/spry:test-all</code> runs it when someone asks</td></tr>
     <tr><td>Push only at close</td><td>Each push runs CI again</td></tr>
-    <tr><td>Never run <code>spry.py index</code> on a branch</td><td>The progress pages are written only on the main branch, so branches never conflict over them. For fresh pages locally, use <code>spry.py view</code></td></tr>
+    <tr><td>Never run <code>spry.py index</code> on a branch</td><td>The progress pages are written only on the main branch, so branches never conflict over them. For fresh pages locally, use <code>spry.py plan backlog --write</code></td></tr>
     <tr><td>Never edit the work order to match the code</td><td>The close summary says what differed. The difference is the record</td></tr>
   </tbody>
 </table></div>
