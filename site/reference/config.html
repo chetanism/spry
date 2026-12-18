@@ -234,7 +234,7 @@ workflow it has.</p>
   <tbody>
     <tr><td><code>ci.mode</code></td><td><code>light</code> (new projects): one job, no dependency install, about one billed minute a run — <code>check --base</code> on a pull request, issue stages on a push to the main branch, the progress tables once a day. The tests run in the local gate on the PR's head, which is the proof <code>merge-ready</code> asks for, and the whole suite runs locally (<code>/spry:test-all</code>; <code>status</code> says when it is due). <code>off</code>: no workflow; <code>merge-finish</code> refreshes the tables and syncs the issues itself. <code>full</code>: the tests in CI too, for a paid plan or a public repository.</td></tr>
     <tr><td><code>ci.index</code></td><td>Who refreshes the progress tables. <code>daily</code>: CI, once a day and on a manual run — <code>backlog</code>, <code>status</code> and <code>serve</code> read the plan live meanwhile. <code>merge</code>: <code>merge-finish</code>, after each merge, for a workflow with no daily job. Under <code>ci.mode: off</code> the merge always does it. New projects get <code>daily</code> from the template.</td><td><code>merge</code></td></tr>
-    <tr><td><code>merge.ask</code></td><td>Whether every merge is asked. <code>always</code>: yes. <code>full</code>: a <a href="../guides/building.html#light-slices">light</a> slice whose close review left nothing for a person — the reviewer recommended fixing and merging, no Blocker, nothing turned down or left standing, every choice it took alone easy to undo, no file deleted, no <code>!</code>, and no new code on the main branch — merges without the ask. Each such merge is listed in <code>status --daily</code>, and a <code>!</code> after one stops the next until you have seen it. <code>spry run</code> never merges either way.</td><td><code>always</code></td></tr>
+    <tr><td><code>merge.ask</code></td><td>Whether every merge is asked. <code>always</code>: yes. <code>full</code>: a <a href="../guides/building.html#light-slices">light</a> slice whose close review left nothing for a person — the reviewer recommended fixing and merging, no Blocker, nothing turned down or left standing, every choice it took alone easy to undo, no file deleted, no <code>!</code>, and no new code on the main branch — merges without the ask. Each such merge is listed in <code>status --daily</code>, and a <code>!</code> after one stops the next until you have seen it.</td><td><code>always</code></td></tr>
   </tbody>
 </table>
 
@@ -378,23 +378,6 @@ else changes. See
     <tr><td><code>mint</code></td><td>Where IDs are taken and slices claimed. <code>local</code>: the next number in this tree; two branches can collide, and <code>check --base</code> names it before the merge. <code>main</code>: an ID is taken on the main branch on the remote, pushed at once, and a slice is claimed by pushing its branch — two sessions never take one number or one slice. Needs a main branch that accepts a direct commit of documents.</td><td><code>local</code></td></tr>
     <tr><td><code>claims.branch</code></td><td>With <code>mint: local</code>, claim a slice by pushing its branch, as <code>mint: main</code> does, so other clones see the claim at once.</td><td><code>false</code></td></tr>
     <tr><td><code>claims.stale_after</code></td><td>Hours with no commit on a claimed slice's branch after which the backlog marks it stale and <code>claim --take-stale</code> may take it.</td><td><code>72</code></td></tr>
-  </tbody>
-</table>
-
-<h2 id="run">Run</h2>
-
-<p>All optional. For <a href="tool.html#run"><code>spry.py run</code></a>, which takes a slice through plan, build
-and close in separate headless sessions.</p>
-
-<table>
-  <thead><tr><th>Key</th><th>Means</th><th>Default</th></tr></thead>
-  <tbody>
-    <tr><td><code>run.command</code></td><td>The command that starts one headless session. spry adds <code>-p "&lt;the skill&gt;"</code>, <code>--output-format json</code> and a note that nobody is at the keyboard.</td><td><code>["claude"]</code></td></tr>
-    <tr><td><code>run.args</code></td><td>More arguments for every session — where permissions go: <code>["--permission-mode", "acceptEdits", "--allowedTools", "Bash(python3 spry/tool/spry.py *)"]</code>. spry sets none.</td><td><code>[]</code></td></tr>
-    <tr><td><code>run.models</code></td><td>A model for a phase: <code>{"plan": "opus", "build": "sonnet", "close": "opus"}</code>. A phase left out uses your default.</td><td><code>{}</code></td></tr>
-    <tr><td><code>run.review</code></td><td>The answer to the close review's first question, given ahead. <code>ask</code>: the run stops for it. <code>b</code>: post the findings and fix every Blocker and Should. <code>c</code>: post only. <code>d</code>: neither. Never <code>a</code>, which merges.</td><td><code>ask</code></td></tr>
-    <tr><td><code>run.timeout</code></td><td>Minutes one session may take before it is stopped.</td><td><code>90</code></td></tr>
-    <tr><td><code>run.max_sessions</code></td><td>Sessions one <code>run</code> may start before it stops and says so.</td><td><code>12</code></td></tr>
   </tbody>
 </table>
 
