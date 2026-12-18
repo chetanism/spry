@@ -1147,7 +1147,7 @@ it never changes anything.
     when a task runner's prefix names the package; the gate prints none of them. A falsify line holds its controls and how many were caught,
     survived and unreliable, and `cpu`: the seconds of CPU its test processes used, on POSIX. When a
     runner has `warm`, `mode` says how each ran: `{"1": "warm", "4": "cold"}`. A gate line's `load` is
-    its test steps' loading and testing by package, a falsify line's its cold runs'. A wait for the lock (`checks.lock`) is `waited`. Writing a line costs microseconds and never
+    its test steps' loading and testing by package, a falsify line's its cold runs'. A wait for the lock (`checks.lock`) is `waited`. `next` adds a line per action found done: the action, and the seconds since it printed it (§26). Writing a line costs microseconds and never
     fails the command. The gate figures on the page come from this log, for every agent. A slice
     with no step lines falls back to the gate output in the session log.
   - **The agent's session log**, read after the slice and never copied. Claude Code writes one:
@@ -1419,7 +1419,7 @@ close, and a criterion tests cited was edited unseen until `check --base` (pulse
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
-| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit` or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
+| `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit`, `next` with a step's code in the tree (it commits the step) or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session `run` started is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
 - **One list**, `hooks` in `spry.config.json`: the names that are on; one left out is off.
@@ -1528,7 +1528,7 @@ set, its value, its default when it differs, and what it means.
 | `serve [--port] [--no-open]` | browse the plan and knowledge in a browser, read-only, local only (§13) |
 | `index --restore <base>` | on a branch: put back the base's copy of each generated block it changed |
 | `related <file>` | conflict-check candidates (§10) |
-| `next <type>` | next free ID |
+| `next [<slice>] [--as <skill>] [--claim] [--owner]` · `next <type>` | a slice's next action and what to read for it, checked and logged when run again, with the bookkeeping that follows done (§26); `<type>`: the next free ID |
 | `new <type> --parent --title…` · `new --batch <file>` | create items from their templates, next IDs, right folders — several in one call, all or none; with `mint: main` the IDs are taken on the main branch in one push (§22) |
 | `qa-id <story>` | give each scenario of a story's `checks.md` that has none its `TS-<story>-<n>` ID, criteria moved to `**Covers**`; names kept, so old log rows read |
 | `claim <slice> [--take-stale]` · `claim --migrate` · `release <slice>` | take a slice before opening it — with `mint: main` or `claims.branch`, its branch pushed with a claim commit (§5), refused when someone holds it, with its `planned_by` (and `owner` only with `--owner`); `--take-stale` takes one idle past `claims.stale_after`; `--migrate` moves claims made on the main branch to branches; give it back, deleting a branch that holds only its claim |
@@ -1539,7 +1539,6 @@ set, its value, its default when it differs, and what it means.
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file |
 | `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). Test times are not its to say: `/spry:test-all` names them. |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
-| `run <slice> [--answer] [--dry-run]` | a slice across fresh sessions (§26): plan, build and close, each a headless session of its own, the next chosen from the slice file and its commits; stops when a session asks, is refused a call or changes nothing; never merges |
 | `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25), and one *one reviewer reads the whole diff* line, then each step's commit, for a slice of up to `slices.steps.one_reviewer` steps. |
 | `changed --base <ref>` | for CI: `code=true` when anything outside `checks.docs` changed |
 | `review-check <payload> --diff [--own]` | would GitHub take this review? every anchor on lines the diff shows, suggestions closed, not overlapping and not a no-op, and only `COMMENT` on your own PR |
@@ -1601,11 +1600,12 @@ set, its value, its default when it differs, and what it means.
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 
-**Who starts a skill.** Fifteen carry `disable-model-invocation`, so only a person starts them and
+**Who starts a skill.** Twenty-one carry `disable-model-invocation`, so only a person starts them and
 their descriptions stay out of every session: `init`, `new`, `adopt`, `update`, `contribute` and
 `prelaunch`, which set up, change the whole project or send something out; and the reports and
 settings a person wants when they want them — `pace`, `tidy`, `test-review`,
-`memory-check`, `work-report`, `explore`, `test-scenarios`, `security-audit` and `tone`. The
+`memory-check`, `work-report`, `explore`, `test-scenarios`, `security-audit` and `tone`; and the
+six a process file once started by name, which a procedure now reads with `proc --for` (§26). The
 others the model may start too: a person names them in words, answers an ask with `1a`, or a
 subagent runs a slice; `test-all` stays with them because a project's catch-up mode starts it
 before merging shared code. Counted 2026-12-10 in both projects' transcripts, those were about 340
@@ -1615,12 +1615,12 @@ Every review — at close, of a work order, of a plan item — is done by the pl
 agent (`agents/reviewer.md`): its tools are Bash, Read, Grep and Glob, so it cannot edit, and
 its prompt holds the one call that gives it its checks and its target.
 
-The slice skills and `merge` hold only the call that prints their reading (`brief --as`, `proc --for`,
-§19), the argument rule and where to stop; the rules are in the process file alone.
+The slice skills hold only `next --as` (§26), `merge` the call that prints its reading (`proc --for`,
+§19); each the argument rule and where to stop. The rules are in the process file alone.
 
 `milestone` / `epic` / `feature` / `story` share one procedure (`process/planning.md`); each skill
 only names its template and level. Every plan item, with `bug` and `task`, finishes with a
-`/spry:review` by a new agent before it goes `ready` (a bug with replayable evidence skips it). Each of them, `bug` and `task` take a GitHub issue, `#42`, to plan
+review by a new agent before it goes `ready` (a bug with replayable evidence skips it). Each of them, `bug` and `task` take a GitHub issue, `#42`, to plan
 from (§14).
 
 ## 21. From writ
@@ -1734,52 +1734,44 @@ small slices the design review left 0.05 Blockers a slice, and the review at clo
   and Shoulds, and bugs filed later. Absent until a slice is light. This table decides whether
   light stays.
 
-## 26. Run — a slice across fresh sessions
+## 26. Next — one command conducts
 
-> Opt-in: a command a person runs. Claude Code only.
+> Every slice skill follows it; any agent that can run a command and read its output can too.
 
-Purpose: a slice is three skills, and between them a person types `/clear` and the next one. That
-hand-over is the only reason many builds and closes run in one long session instead — and a
-session's cost is its size times its requests (§17: 73% of spend was the session read again; the
-average request carried 148k tokens). `spry.py run SL-<n>` does the hand-over: each skill in a
-session of its own, started with nothing but the skill's name.
+Purpose: a slice's procedure names a dozen commands — `claim`, `brief`, `step`, `publish`, `take`,
+`link` — each a request, and each a chance to run one out of turn. `spry.py next [SL-n]` prints the
+slice's next action and what to read for it. Run again after the action, it checks the action was
+done, logs it, and does the bookkeeping that follows, until the next thing is the agent's.
 
-- **One headless session per skill.** `claude -p "/spry:slice-plan SL-n" --output-format json`,
-  then `slice-build`, then `slice-close`. Tested before it was designed (2026-11-25): a headless
-  session resolves the plugin's skills, runs every spry hook, writes the same session log `pace`
-  reads, and names in its result each call it was refused.
-- **The plan says where the slice is, not the session.** After each session the runner reads the
-  slice again: `planned`, or no work order or PR → *plan*; `open` with steps uncommitted →
-  *build*; every step committed → *close*; `closed` → done. A session's reply is never taken as
-  proof. A build that stopped between steps because the session had grown (§15) is simply
-  followed by another build session.
-- **It stops for the person, and says why:**
-  - a reply that ends in `ASK` or `BLOCKED` (`chat.md`) — a plan that does something hard to
-    undo, a design-review Blocker, a work order that turned out wrong, the review's first
-    question. The reply is printed whole; `spry.py run SL-n --answer "…"` resumes that same
-    session with the answer and goes on;
-  - a call the session had no permission for — named, with where to allow it;
-  - a session that ended with the slice where it was, and no question;
-  - `run.max_sessions` (12) sessions without a close.
-- **It never merges** — not even a slice `merge.ask: full` would cover (§14): four guards and the
-  run's own instruction would change, and nobody would read what `merge-finish` prints after. The run ends at a closed slice and a ready pull request, and prints
-  `/spry:merge SL-n`. Every session it starts carries `SPRY_RUN=1`; under it the `merge` hook
-  refuses any `gh pr merge` and `merge-finish` refuses to run. The rule is the tool's, not the
-  session's.
-- **What each session is told,** beyond the skill: nobody is at the keyboard; where the procedure
-  asks, end the reply with the ask and stop — never answer it, never take the recommended option;
-  where it says `/clear` and a skill, stop; never merge.
-- **`run` in the config:**
-  - `command` (`["claude"]`) and `args` (`[]`) — what starts a session. Permissions are the
-    project's: spry adds none. A headless session with none is refused its first shell call, and
-    the run stops saying so.
-  - `models` — a model for `plan`, `build` or `close`; spry still never picks one.
-  - `review` (`ask`) — the answer to the close review's Ask 1, given ahead: `b` post and fix, `c`
-    post only, `d` neither. With one set, a clean slice runs from `planned` to ready without a
-    stop. Never `a`, which merges.
-  - `timeout` (90 minutes a session), `max_sessions` (12).
-- **`.spry/run/SL-n.json`** keeps the last session's id and phase, for `--answer`. Never committed.
-- **Pace** reads these sessions as any others; each also logs a `run` line with its phase and turns.
+- **Where the slice is, read from it** — its file, its branch and git, never what a session said:
+  not claimed here → the claim; the work order missing a part `check` or the build needs (`Summary`,
+  steps, `Demo`, `Choices taken`) → write it; no `### Design review`, unless light → the design
+  review; then the summary shown, and the work order published. Open: each step, committed by
+  `next` once the tree holds its code (the `step --commit` path). Every step committed: the close
+  taken, a rebase when the main branch moved, the close notes published, the review (`### Review`),
+  falsify (`merge-check`'s falsify lines), the fixups folded, the gate green on the head, the PR
+  made ready. Closed: the merge, which stays `/spry:merge`'s.
+- **Two steps nothing records** — the summary shown to the person (*Plan* 5) and the close notes
+  written (*Close* 2–4): `.spry/next/SL-n.json` keeps what `next` printed last, and running it again
+  is the agent saying it is done. `--as` starts a session and clears it, so nothing is published
+  before this session's person has seen the plan.
+- **`--as <skill>`** prints the brief and the skill's procedure (`brief --as`), then the first
+  action, and the session stops where its phase does: `slice-plan` once the work order is
+  published, `slice-build` and `slice-open` once every step is committed. A phase never does
+  another's work: a build never plans, a close never builds.
+- **`--claim`** claims the slice named, or the first ready one by `order:`, then the plan order, and
+  says why in one line ("its story S-4 is 1st in `order:`; nothing blocks it"). One claimed by
+  another session between the backlog and the claim is passed over, saying so. The tie-break is the
+  tool's, not the agent's; a slice that *needs a builder* is named first.
+- **Each action is logged** in pace's step log: `next`, the action, and the seconds from when it was
+  printed to when it was found done — what each step costs, not only the commands.
+- **The commands it merges stay,** for a person and for the procedure's text, until 2.0 moves the text.
+- **The skills a process file started by name are a person's:** `review`, `record`, `compact`,
+  `task`, `process-change` and `worktree`. A procedure that needs one reads it with `proc --for
+  <skill>`; the close's review is an action of `next`.
+- **No runner across sessions.** `spry.py run` started a headless session per phase; neither project's
+  step log has a session it ran. `SPRY_RUN=1` still marks a session with nobody at the keyboard: the
+  merge hook and `merge-finish` refuse under it. The `run` keys warn until removed.
 
 Rejected alternatives: `docs/decisions/v2.md` (§26).
 
@@ -1826,19 +1818,17 @@ planned slice that waits for a builder, is the one state nobody can see.
   already has a holder who is not you: the build's is its `owner`, and the close's is a `closed_by`
   already written. Closing a build someone else finished is the handover, not a takeover. The skill then stops and asks ("SL-4 is being built by Ravi —
   take it over?"), and runs `take --force` only on a yes. The commit says
-  `docs(slice): SL-n taken over from <holder> by <name>`. Under `run` (§26), that question ends the
-  session like any other ask.
+  `docs(slice): SL-n taken over from <holder> by <name>`.
 - **Picking up a slice that's already planned comes before starting a new one.** *In progress* lists
   *needs a builder* rows first, and its text says so: "pick up those that need a builder; leave the
   rest to whoever holds them." `slice-build` with no ID and no slice on the current branch offers
-  the first *needs a builder* row. `slice-open` with no ID names that row before the first ready
+  the first *needs a builder* row. `next --claim` names that row before it claims the first ready
   one, because a slice already planned costs nothing to plan again.
 - **`work-report`** counts slices planned (`planned_by`) and closed by someone other than the
   builder (`closed_by`) on their own lines. *Built* is still counted by `owner`, so earlier reports
   read the same.
 - **Step progress (*building · 2 of 4*) stays off the page.** It needs the branch's commits, so it is
-  shown where they exist: `worktree list`, `brief`, `step` and `run`'s `run_phase`. `run_phase` keeps reading
-  commits, and its *build* phase covers *needs a builder* and *building*.
+  shown where they exist: `worktree list`, `brief`, `step` and `next`.
 - **The page is as fresh as the main branch's last index** — CI's daily run under `ci.index: daily`, or
   `/spry:merge`'s after each merge under `ci.mode: off` or `ci.index: merge` (§13). On any branch, `backlog`, `view` and `serve` show it live after a `git fetch`.
 - **Older slices:** an `open` slice with an `owner` and no `planned_by` reads *building*, as it

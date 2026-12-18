@@ -140,24 +140,6 @@ a file the branch changes, and stops if that rebase conflicts.</p>
 </ul>
 <p>More: <a href="../design/gate.html">The gate and test speed</a>.</p>
 
-<h3 id="run">run</h3>
-<p>A slice from <code>planned</code> to a ready pull request, with each skill in a session of its own:
-<code>/spry:slice-plan</code>, <code>/spry:slice-build</code>, <code>/spry:slice-close</code>, each started
-headless (<code>claude -p</code>). Between sessions it reads the slice file and the branch's commits to pick
-the next one. See <a href="../guides/building.html#run-a-slice-unattended">Run a slice unattended</a>.</p>
-<pre><code>spry run [--answer TEXT] [--dry-run] slice</code></pre>
-<ul>
-  <li>It stops — exit 3 — when a session's reply ends in <code>ASK</code> or <code>BLOCKED</code>, when a session
-  was refused a call it had no permission for, or when a session ended with the slice where it was. The reply is
-  printed whole.</li>
-  <li><code>--answer TEXT</code> — your answer to the session that asked. That session is resumed with it, and the
-  run goes on.</li>
-  <li><code>--dry-run</code> — which phase is next, and the command it would start.</li>
-  <li>It never merges. It ends at a closed slice and names <code>/spry:merge</code>; in a session it started, the
-  <code>merge</code> hook refuses <code>gh pr merge</code> and <code>merge-finish</code> refuses to run.</li>
-</ul>
-<p>Configured under <a href="config.html#run"><code>run</code></a>. Claude Code only.</p>
-
 <h3 id="step">step</h3>
 <p>Every slice is built in steps: which step comes next, worked out from the
 commits already on the branch, and the commit that finishes it.</p>
@@ -402,8 +384,22 @@ check log's old rows still read. A second run changes nothing.</p>
 <pre><code>spry qa-id story</code></pre>
 
 <h3 id="next">next</h3>
-<p>The next free ID for a type.</p>
-<pre><code>spry next type</code></pre>
+<p>A slice's next action and exactly what to read for it. Run again after the action, it checks the action
+was done, logs how long it took, and does the bookkeeping that follows — the claim, the work order
+published, the build taken, each step committed, the close notes published, the fixups folded, the PR made
+ready — until the next thing is the agent's. Every slice skill follows it. See
+<a href="../guides/building.html#next">One command conducts</a>.</p>
+<pre><code>spry next [--as SKILL] [--claim] [--owner OWNER] [slice]
+spry next type</code></pre>
+<ul>
+  <li>No slice: the open one on this branch; with <code>--claim</code>, the first ready one.</li>
+  <li><code>--as slice-plan|slice-open|slice-build|slice-close</code> — a session starts: the brief and the
+  skill's procedure first, and the session stops where the phase does.</li>
+  <li><code>--claim</code> — claim it first: the slice named, or the first ready one by <code>order:</code>, then
+  the plan order, saying why. One claimed by another session first is passed over for the next.</li>
+  <li><code>--owner OWNER</code> — who builds it, when known, as the work order is published.</li>
+  <li><code>next type</code> — a type (<code>story</code>, <code>slice</code>, …): its next free ID.</li>
+</ul>
 
 <h3 id="claim">claim</h3>
 <p>Takes a slice before opening it, as its branch <code>sl-&lt;n&gt;-&lt;slug&gt;</code>. With

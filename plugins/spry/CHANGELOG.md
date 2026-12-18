@@ -1286,3 +1286,32 @@ Format:
      take the plugin's wrapping. A file with no sections that differs (a CI or config template) stays
      the project's own copy.
   3. `python3 spry/tool/spry.py overlay` and `check`: nothing stale, nothing edited in place.
+
+## 0.141.0 · 2026-12-18
+
+### CH-224 · One command conducts a slice: `next`
+
+- **Touches:** `skills/slice-plan`, `skills/slice-open`, `skills/slice-build`, `skills/slice-close`, the skills
+  `review`, `record`, `compact`, `task`, `process-change` and `worktree`, `process/slicing.md` (*Plan*'s opening,
+  *Plan* 6, *Build* 1, *While building*, *Close* 4 and 5), `process/tidying.md` (§5), `process/testing.md`
+  (*Test review* 5), `process/compacting.md` (§2, §3), `process/merging.md` (steps 6 and 9), `process/interview.md`
+  (3), `process/setup.md` (row i), `tool/spry.py` (`next`, `proc --for`, the `long_checks` hook; `run` removed)
+- **Why:** a slice's procedure named a dozen commands — `claim`, `brief`, `step`, `publish`, `take`, `link` —
+  each a request and each a chance to run one out of turn; and with no ID the agent weighed the ready rows
+  itself. `spry run`, the one conductor there was, ran no session either project's step log shows.
+- **What changes:**
+  - `spry.py next [SL-n]` prints the slice's next action and what to read for it. Run again after the
+    action, it checks the action was done, logs how long it took, and does the bookkeeping that follows —
+    the work order committed and pushed with a draft PR, the build taken, each step committed through the
+    fast checks, the close notes published, the fixups folded, the PR made ready.
+  - `--as <skill>` starts a session with the brief and procedure; the session stops where its phase does.
+    `--claim` claims the slice named, or the first ready one by `order:`, then the plan order, saying why.
+  - The slice skills follow `next`. `review`, `record`, `compact`, `task`, `process-change` and `worktree`
+    are a person's to start: a procedure that needs one reads it with `proc --for <skill>`.
+  - `spry run` is gone; the `run` keys warn until removed. `SPRY_RUN=1` still marks a session with nobody
+    at the keyboard, and the merge hook and `merge-finish` refuse under it. `next <type>` still gives the
+    next free ID.
+- **Adapt:** nothing. It cannot be declined: the plugin's skills start through `next` and the six are a
+  person's, so the process files that named them change with them.
+- **Migrate:** a `run` block in `spry/spry.config.json` is removed. An overlay on a section listed above is
+  shown by `overlay`, as any other: reread it against the new text.
