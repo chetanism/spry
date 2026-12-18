@@ -238,7 +238,7 @@ Run on whichever model the person chose; the work order holds what this session 
   or `grep`: its last line names the failing test files and `.spry/gate/last.log`, which holds the
   rest (`first.log`, the first red, when a rerun failed another way). Fix, rerun just those tests
   with `spry.py gate --failed`, and run the full gate once. On unchanged code the gate shows the
-  last failure instead of running again; `--force` is for a flaky test or a busy machine.
+  last failure instead of running again; `--force` is for a flaky test, a busy machine, or a check held back that another needs.
 - **Never run the full suite** (`tests.all`). CI runs it on the main branch and nightly;
   `/spry:test-all` runs it when a person asks.
 - **Push only at close:** once for the review, once when it ends. Each push runs CI again.

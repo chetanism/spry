@@ -293,8 +293,11 @@ def file_digest(path: str) -> str | None:
         return None
 
 
-def gate_red(said: list) -> list:
-    """The steps a gate's printed lines say are red, but for one whose failed files then passed."""
+def gate_red(project: Project, said: list) -> list:
+    """The steps a gate's printed lines say are red, but for one whose failed files then passed. A gate
+    not run again on unchanged code printed none: the red it kept answers."""
+    if any(line.startswith("– not run again") for line in said):
+        return [n for n, _c in red_steps(gate_failure(project) or {})]
     red = [m.group(1) for m in (re.match(r"✗ (.+) · [\d.]+s$", line) for line in said) if m]
     return [n for n in red if not any(line.startswith(f"✓ {n}, the failed files again") for line in said)]
 
@@ -303,9 +306,7 @@ def step_fix(project: Project, paths: list, said: list, say) -> bool:
     """A step's fast gate went red (`said` is what it printed). When every red check carries a `fix`
     (`checks.fast`), run each on the step's files and name the files it changed. True when one did,
     so the checks are worth running again; a check without a `fix` — lint, types — stops it as before."""
-    red = gate_red(said)
-    if not red and any(line.startswith("– not run again") for line in said):
-        red = [n for n, _c in red_steps(gate_failure(project) or {})]   # the same code, the same red
+    red = gate_red(project, said)
     fixes = fast_fixes(project)
     if not red or any(name not in fixes for name in red):
         return False
@@ -797,7 +798,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         said.clear()
         code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related)
     if code:
-        red = gate_red(said)
+        red = gate_red(project, said)
         if any(name.startswith(STEP_TESTS) for name in red):
             named = (gate_failure(project) or {}).get("files") or files
             say(f"step {k} not committed: its tests are red — {', '.join(named)}")

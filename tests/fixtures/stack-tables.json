@@ -356,6 +356,7 @@
      "\\bUnhandled Errors?\\b",
      "^\\s*Errors\\s+\\d+ errors?\\b",
      "\\bERROR: Coverage\\b",
+     "\\bcoverage threshold for\\b",
      "failed to load config",
      "\\bStartup Error\\b",
      "ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL",

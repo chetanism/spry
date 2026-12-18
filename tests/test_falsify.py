@@ -1855,6 +1855,10 @@ class Falsify(unittest.TestCase):
             handle.write(json.dumps({"command": "gate", "steps": [["build", 40.0, True], ["types", 5.0, True]]}) + "\n")
         self.assertEqual(self.gate()[0], 1, "the quick one first, without what it needs")
         said = []
+        os.remove(os.path.join(self.root, ".spry", "gate", "last.json"))
+        self.assertEqual(spry.gate(spry.Project(self.root), fast=True, say=said.append), 1)
+        self.assertTrue(any("`gate --fast --force` runs them all" in x for x in said), said)
+        said = []
         self.assertEqual(spry.gate(spry.Project(self.root), force=True, say=said.append), 0, said)
         self.assertEqual([x.split(" ·")[0] for x in said if x.startswith("✓")][1:3], ["✓ build", "✓ types"])
 
@@ -2433,7 +2437,7 @@ class Falsify(unittest.TestCase):
         log, said = self.retry_files_config(), []
         code = spry.gate(spry.Project(self.root), say=said.append, fast=True, related="python3 aff.py")
         self.assertEqual((code, self.ran(log)), (1, ["r"]), said)
-        self.assertTrue(any("`slices.steps.related` is not the test runner itself" in x for x in said), said)
+        self.assertTrue(any("one run of the test runner itself" in x for x in said), said)
         self.assertFalse({"rerun", "rescued"} & set(self.last_step_line()))
 
     def test_a_red_run_that_prints_its_load_split_is_reported_and_kept(self):
