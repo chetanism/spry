@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.143.0"
+VERSION = "0.144.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -18290,9 +18290,9 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 if chose["n"]:
                     seen.setdefault("picked", {})[name] = chose
                 # what the first run spent loading against testing (CH-219): never a retry's, which ran other files
-                for package, (load, tests) in load_split(first).items():
+                for package, (loading, testing) in load_split(first).items():
                     cell = seen.setdefault("load", {}).setdefault(package, [0.0, 0.0])
-                    cell[0], cell[1] = round(cell[0] + load, 1), round(cell[1] + tests, 1)
+                    cell[0], cell[1] = round(cell[0] + loading, 1), round(cell[1] + testing, 1)
             if done.returncode != 0:
                 output = done.stdout + done.stderr
                 say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))

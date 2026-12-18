@@ -2325,6 +2325,18 @@ class Falsify(unittest.TestCase):
         self.assertEqual(self.gate_state()["files"], ["tests/test_limit.py"], "the file still failing is named")
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "green")))
 
+    def test_a_red_run_that_prints_its_load_split_is_reported_and_kept(self):
+        """CH-230 (#166): the split's loop took the name of the pattern that tells load from code, and the
+        red gate crashed — nothing in `last.json`, no step-log line."""
+        self.retry_files_config(summary="Test Files  2 failed | 1 passed (3)\\n   Duration  10.00s (transform 0ms, "
+                                        "setup 0ms, import 8.00s, tests 2.00s)")
+        code, said = self.gate()
+        self.assertEqual(code, 1, said)
+        self.assertEqual((self.gate_state()["files"], self.gate_state()["load"]), (["tests/test_limit.py"], False))
+        line = self.last_step_line()
+        self.assertEqual((line["ok"], line["load"]), (False, {"": [8.0, 2.0]}))
+        self.assertTrue(said[-1].startswith("✗ affected tests — failing: tests/test_limit.py"), said)
+
     def test_retry_files_takes_today_s_path_when_the_run_may_not_have_finished(self):
         self.retry_files_config(summary="Test Files  2 failed | 1 passed (3)")
         code, said = self.gate()
