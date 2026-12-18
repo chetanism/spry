@@ -38,7 +38,7 @@
        "default": "None",
        "dest": "name",
        "flags": [],
-       "help": "the add-on: qa — QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore",
+       "help": "the add-on: qa — QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore; audit — a security audit or a pre-launch review, with a ledger of findings — /spry-audit:audit",
        "kind": "_StoreAction",
        "metavar": null,
        "nargs": "?",
@@ -1230,7 +1230,7 @@
            "default": "None",
            "dest": "name",
            "flags": [],
-           "help": "the add-on: qa — QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore",
+           "help": "the add-on: qa — QA scenarios and a seeded exploratory walk — /spry-qa:test-scenarios, /spry-qa:explore; audit — a security audit or a pre-launch review, with a ledger of findings — /spry-audit:audit",
            "kind": "_StoreAction",
            "metavar": null,
            "nargs": "?",
@@ -1279,7 +1279,7 @@
            "required": false
           }
          ],
-         "help": "take an add-on's process files into spry/process/: qa (the QA scenarios and explore)"
+         "help": "take an add-on's process files into spry/process/: qa (scenarios, explore) or audit"
         },
         "changed": {
          "args": [

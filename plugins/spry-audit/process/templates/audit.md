@@ -7,7 +7,7 @@ audience: 6
 ---
 # <title>
 
-<!-- guide: Reader: the team, including product. Audience 6/10 — name the screen, data or rule at risk; paths only in the Where column. Written by /spry:security-audit or /spry:prelaunch. A finding is never fixed here: it becomes a bug or task, and its ID goes in the Action column. -->
+<!-- guide: Reader: the team, including product. Audience 6/10 — name the screen, data or rule at risk; paths only in the Where column. Written by /spry-audit:audit, the audit add-on's. A finding is never fixed here: it becomes a bug or task, and its ID goes in the Action column. -->
 
 ## Scope
 
@@ -19,10 +19,10 @@ audience: 6
 
 ## Findings
 
-| # | Severity | Finding | Where | Rule | Action |
+| ID | Severity | Finding | Where | Rule | Action |
 |---|---|---|---|---|---|
 
-<!-- guide: Severity: blocker · major · minor. Rule: the SEC-n, PERF-n, decision or acceptance criterion it breaks, or — . Action: the B-n / T-n created, or `accepted` with who accepted it. -->
+<!-- guide: ID: the finding's AU-n in spry/knowledge/audits/ledger.md; a finding refuted there is not listed here. Severity: blocker · major · minor. Rule: the SEC-n, PERF-n, decision or acceptance criterion it breaks, or — . Action: the B-n / T-n created, or `accepted` with who accepted it. -->
 
 ## Checked and fine
 

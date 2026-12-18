@@ -18,6 +18,13 @@
       "description": "spry's QA add-on: scenarios QA follows by hand, and a seeded exploratory walk over an isolated instance. Needs spry.",
       "category": "workflow",
       "tags": ["process", "qa", "testing"]
+    },
+    {
+      "name": "spry-audit",
+      "source": "./plugins/spry-audit",
+      "description": "spry's audit add-on: a security audit or a pre-launch go / no-go that never fixes, each finding refuted by a new agent and kept in a ledger. Needs spry.",
+      "category": "workflow",
+      "tags": ["process", "audit", "security"]
     }
   ]
 }
