@@ -439,8 +439,8 @@ def vendor_diff(root: str) -> list:
             source["process/" + rel] = os.path.join(folder, "process", rel)
     lines = [f"changed: {f}" + (vendor_tool_said(plugin, target) if f == "tool/spry.py" else "")
              for f in sorted(ours & theirs)
-             if not (read(source[f]) == read(mine(f)) if mine(f) != os.path.join(target, f)   # line ends aside
-                     else filecmp.cmp(source[f], mine(f), shallow=False))]
+             if not (read(source[f]) == read(mine(f)) if mine(f) != os.path.join(target, f) or source[f] != os.path.join(plugin, f)
+                     else filecmp.cmp(source[f], mine(f), shallow=False))]   # line ends aside: a checkout's, or spry's writes
     lines += [f"new in spry: {f}" for f in sorted(ours - theirs)]
     lines += [f"only in project: {f}" for f in sorted(theirs - ours)]
     return lines
