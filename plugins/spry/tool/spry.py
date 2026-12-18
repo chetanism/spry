@@ -4147,9 +4147,12 @@ command("coverage", "defined vs done for the whole plan, and what is built but n
 
 
 def args_backlog(p):
-    p.add_argument("--section", action="append", metavar="NAME", help="only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone); repeatable")
+    p.add_argument("--section", action="append", metavar="NAME", help="only this section, by its first words (`in progress`, `slices`, `needs slicing`…; `ready` is the slices ready to build alone; `done` the finished items, newest first); repeatable")
     p.add_argument("--rows", type=int, metavar="N", help="at most N rows of each table")
     p.add_argument("--plain", action="store_true", help="links as their text alone, without the paths — for an agent choosing a slice")
+    p.add_argument("--write", action="store_true", help="write the backlog, coverage and done pages for this working "
+                   "tree to .spry/view/ (what `view` did)")
+    p.add_argument("--since", help="with --write: only when the plan or a test changed since this commit (for git hooks)")
 
 
 def claim_staleness(project: Project, fetch: bool = True):
@@ -4176,14 +4179,24 @@ def claim_staleness(project: Project, fetch: bool = True):
 
 
 def cmd_backlog(project, args) -> int:
+    if args.write:
+        if args.section or args.rows is not None or args.plain:
+            raise SystemExit("--write writes every page; --section, --rows and --plain go without it")
+        return cmd_view(project, args)
+    if args.since:
+        raise SystemExit("--since goes with --write")
     ready = any("ready to build".startswith(w.lower()) for w in args.section or [])
-    page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready,
-                         stale=claim_staleness(project))
+    done = [w for w in args.section or [] if w.lower() == "done"]
+    rest = [w for w in args.section or [] if w not in done]
+    page = "" if done and not rest else backlog_block(project, os.path.join(project.spry, "BACKLOG.md"),
+                                                      ready_only=ready, stale=claim_staleness(project))
+    if done:  # the finished items, what `done` printed, as the backlog's last section
+        page += "\n### Done\n\n" + done_block(project, os.path.join(project.spry, "DONE.md"))
     if args.section or args.rows is not None or args.plain:
         page = page_trim(page, args.section, args.rows, args.plain)
         if not page.strip():
             raise SystemExit("no such section — the backlog's: In progress, Slices (or Ready to build: the ready ones "
-                             "alone), Needs slicing, Needs planning")
+                             "alone), Needs slicing, Needs planning, Done")
     print(page)
     return 0
 
@@ -4196,7 +4209,8 @@ def cmd_done(project, args) -> int:
     return 0
 
 
-command("done", "finished stories, tasks and bugs, newest first, with the day each closed", None, cmd_done)
+command("done", "finished stories, tasks and bugs, newest first, with the day each closed (`backlog --section done`)",
+        None, cmd_done)
 
 
 def args_index(p):
@@ -7354,7 +7368,7 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
 
 
 def statusline_ours(command) -> bool:
-    return bool(re.search(r"spry\.py'?\s+statusline\b", str(command or "")))
+    return bool(re.search(r"spry\.py'?\s+(?:hook\s+)?statusline\b", str(command or "")))
 
 
 def statusline_install(project: Project, remove: bool = False) -> list:
@@ -15244,7 +15258,8 @@ def cmd_view(project, args) -> int:
     return 0
 
 
-command("view", "write the backlog, coverage and done pages for this working tree to .spry/view/", args_view, cmd_view)
+command("view", "write the backlog, coverage and done pages for this working tree to .spry/view/ (`backlog --write`)",
+        args_view, cmd_view)
 
 
 def args_serve(p):
@@ -22733,8 +22748,10 @@ COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-inclu
 
 
 # A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`,
-# and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait`.
-LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready|next)(?![\w-])([^;&|\n]*)")
+# and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait` — by its own
+# name or its group's (`slice step`, `slice merge-ready`).
+LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(?:slice\s+(?=step|merge-ready))?(gate|falsify\s+run|step|merge-ready|next)"
+                        r"(?![\w-])([^;&|\n]*)")
 
 
 def long_check(command: str, busy: bool = False, commits: bool = False) -> str | None:
@@ -22961,22 +22978,76 @@ COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "wo
                  "review-check"]
 
 
+# The names `spry --help` lists (DESIGN §3): a command, or a group of them, `spry <group> <name>`. Each group
+# lists its names and the command each runs. Every name in `COMMAND_ORDER` still parses, unlisted, so
+# vendored text that names one keeps working until 2.0 moves it onto these.
+TOP = ["check", "status", "config", "plan", "slice", "next", "gate", "falsify", "pace", "runs", "worktree",
+       "serve", "tests", "tidy", "memory-check", "hook", "kit", "draw"]
+GROUPS = {
+    "plan": ("the plan's items: create, link and order them; the backlog, coverage, issues and who built what",
+             [("new", "new"), ("link", "link"), ("order", "order"), ("backlog", "backlog"), ("coverage", "coverage"),
+              ("issues", "issues"), ("work", "work"), ("related", "related"), ("find", "find"), ("index", "index"),
+              ("qa-id", "qa-id")]),
+    "slice": ("one slice's bookkeeping, from its claim to its merge — `next` runs most of it",
+              [("claim", "claim"), ("release", "release"), ("brief", "brief"), ("take", "take"), ("step", "step"),
+               ("publish", "publish"), ("pr-body", "pr-body"), ("review-check", "review-check"),
+               ("merge-check", "merge-check"), ("merge-message", "merge-message"), ("merge-ready", "merge-ready"),
+               ("merge-finish", "merge-finish")]),
+    "tidy": ("what /spry:tidy reads, and the proofs a split or a test-only merge keeps the tests",
+             [("signals", "tidy-signals"), ("split", "tidy-split"), ("merge", "tidy-merge")]),
+    "hook": ("the hooks: Claude Code's agent hooks and status line, and the git hooks that refresh .spry/view/",
+             [("agent", "agent-hook"), ("statusline", "statusline"), ("git", "hooks")]),
+    "kit": ("spry's own files in a project: the vendored process and tool, its patches and overlays, the skills",
+            [("vendor", "vendor"), ("patch", "patch"), ("overlay", "overlay"), ("install", "install"), ("proc", "proc"),
+             ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed")]),
+}
+# Old names folded into another command's flags: `backlog --section done`, `backlog --write`.
+FOLDED = {"done": "plan backlog --section done", "view": "plan backlog --write"}
+
+
+def command_parser():
+    """The parser: the names in `TOP`, each group's names under it, and every old name, unlisted."""
+    parser = argparse.ArgumentParser(prog="spry", description="spry project tool — `spry <command> --help` for one; "
+                                     "a group's commands: `spry <group> --help`")
+    parser.add_argument("--root", help="project root (default: nearest folder holding spry/spry.config.json)")
+    parser.add_argument("--version", action="version", version=version_said())
+    sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    def add(into, name, key, listed=True):
+        c = COMMANDS[key]
+        p = into.add_parser(name, help=c.help) if listed else into.add_parser(name)
+        if c.args:
+            c.args(p)
+    for name in TOP:
+        if name in GROUPS:
+            text, names = GROUPS[name]
+            g = sub.add_parser(name, help=text, description=text)
+            gsub = g.add_subparsers(dest="grouped", required=True, metavar="<command>")
+            for new, key in names:
+                add(gsub, new, key)
+        else:
+            add(sub, name, name)
+    for name in COMMAND_ORDER:
+        if name not in TOP:
+            add(sub, name, name, listed=False)
+    return parser
+
+
+def command_key(args) -> str:
+    """The command a parse names: a group's name resolved to the command it runs."""
+    if args.command in GROUPS:
+        return dict(GROUPS[args.command][1])[args.grouped]
+    return args.command
+
+
 def main(argv=None) -> int:
     # a cp1252 console (Windows PowerShell) cannot print ✓ and ✗: speak UTF-8 whatever the console says.
     # Line by line even into a pipe, so a gate run in the background shows each step as it happens.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
-    parser = argparse.ArgumentParser(prog="spry", description="spry project tool")
-    parser.add_argument("--root", help="project root (default: nearest folder holding spry/spry.config.json)")
-    parser.add_argument("--version", action="version", version=version_said())
-    sub = parser.add_subparsers(dest="command", required=True)
-    for name in COMMAND_ORDER:
-        c = COMMANDS[name]
-        p = sub.add_parser(name, help=c.help)
-        if c.args:
-            c.args(p)
-    args = parser.parse_args(argv)
+    args = command_parser().parse_args(argv)
+    args.command = command_key(args)
     c = COMMANDS[args.command]
     needs = c.needs(args) if callable(c.needs) else c.needs
     if needs == "none":

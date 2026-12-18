@@ -276,8 +276,10 @@ COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-inclu
 
 
 # A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`,
-# and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait`.
-LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(gate|falsify\s+run|step|merge-ready|next)(?![\w-])([^;&|\n]*)")
+# and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait` — by its own
+# name or its group's (`slice step`, `slice merge-ready`).
+LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(?:slice\s+(?=step|merge-ready))?(gate|falsify\s+run|step|merge-ready|next)"
+                        r"(?![\w-])([^;&|\n]*)")
 
 
 def long_check(command: str, busy: bool = False, commits: bool = False) -> str | None:

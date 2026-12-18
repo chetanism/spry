@@ -636,7 +636,7 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
 
 
 def statusline_ours(command) -> bool:
-    return bool(re.search(r"spry\.py'?\s+statusline\b", str(command or "")))
+    return bool(re.search(r"spry\.py'?\s+(?:hook\s+)?statusline\b", str(command or "")))
 
 
 def statusline_install(project: Project, remove: bool = False) -> list:

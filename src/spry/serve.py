@@ -1132,7 +1132,8 @@ def cmd_view(project, args) -> int:
     return 0
 
 
-command("view", "write the backlog, coverage and done pages for this working tree to .spry/view/", args_view, cmd_view)
+command("view", "write the backlog, coverage and done pages for this working tree to .spry/view/ (`backlog --write`)",
+        args_view, cmd_view)
 
 
 def args_serve(p):

@@ -72,9 +72,12 @@ def count(root):
     invoked = [d for _, model, d in found if model]
     chars = sum(len(d) for d in invoked)
     config = re.search(r"\nCONFIG = \[(.*?)\n\]", tool, re.S)
-    usage = re.search(r"usage: spry[^{]*\{([^}]*)\}", subprocess.run(
-        [sys.executable, os.path.join(root, "plugins", "spry", "tool", "spry.py"), "--help"],
-        capture_output=True, text=True, cwd=root).stdout)
+    helped = subprocess.run([sys.executable, os.path.join(root, "plugins", "spry", "tool", "spry.py"), "--help"],
+                            capture_output=True, text=True, cwd=root).stdout
+    # The names `--help` lists: before the groups, every command in the usage's `{…}`; since, one per line
+    # under `<command>`, the old names parsing unlisted.
+    usage = None if "<command>" in helped else re.search(r"usage: spry[^{]*\{([^}]*)\}", helped)
+    listed = re.findall(r"(?m)^    ([a-z][\w-]*)", helped.split("<command>\n", 1)[1]) if "<command>\n" in helped else []
     c = concepts(root)
     return {
         "skills": len(found),
@@ -87,7 +90,7 @@ def count(root):
         "DESIGN budget": design_budget,
         "config keys (settable)": len([k for k in re.findall(r'^\s*\("[^"]+",\s*"([\w|]+)"', config.group(1), re.M)
                                      if k != "object"]) if config else None,
-        "commands": len(usage.group(1).split(",")) if usage else None,
+        "commands": len(usage.group(1).split(",")) if usage else len(listed) or None,
         "spry.py lines": lines(tool),
         "concepts, trial": None if c is None else c.get("Trial"),
         "concepts, full adopter": None if c is None else c.get("Full adopter"),
