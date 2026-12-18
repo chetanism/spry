@@ -306,6 +306,22 @@ def gate_keep_going(project: Project) -> str:
     return keep
 
 
+def gate_quick(project: Project) -> float:
+    quick = (project.config.get("gate") or {}).get("quick", default("gate.quick"))
+    if isinstance(quick, bool) or not isinstance(quick, (int, float)) or quick < 0:
+        raise SystemExit(f"spry.config.json: gate.quick is `{quick}` — seconds, or 0 to turn it off")
+    return float(quick)
+
+
+def quick_first(steps: list, usual: dict, quick: float) -> list:
+    """The fast checks with those usually done within `quick` seconds first, then those never timed, then
+    the slow ones, each in the order the project lists them. Untimed is not slow: one green run times it."""
+    def rank(step):
+        seconds = usual.get(step[0])
+        return 1 if seconds is None else 0 if seconds <= quick else 2
+    return sorted(steps, key=rank)
+
+
 def gate(project: Project, force: bool = False, say=print, fast: bool = False, full: bool = False,
          failed: bool = False, step_tests: list | None = None, related: str | None = None, pull: bool = False) -> int:
     """The gate, timed into the step log (§17). `pull`: a full gate pulls in the main branch first
@@ -559,7 +575,8 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
 def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: dict,
              step_tests: list | None = None, related: str | None = None) -> int:
     """`spry check`, then the fast checks, then the affected tests, then `tests.always`. A failed fast
-    check does not stop the other fast checks (`gate.keep_going`), and the tests do not run after one;
+    check does not stop the other fast checks (`gate.keep_going`) but those that usually take over
+    `gate.quick` seconds, which run last, and the tests do not run after one;
     a failed test step stops the gate. A red gate leaves its output in `.spry/gate/last.log` and does
     not run again on the same code. A branch that changed only test files runs those files instead of
     the affected tests, unless `full`: a test file breaks no other package's tests. A pass is stamped
@@ -626,8 +643,11 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         seen["skipped"] = "failed"
         return 1
     fast_count = len(project.config.get("checks", {}).get("fast") or [])
-    failed, left_out = [], False
+    failed, left_out, held = [], False, []
     usual = step_estimates(project, [name for name, *_ in steps])
+    quick = gate_quick(project) if keep == "fast" else 0
+    if quick:
+        steps[:fast_count] = quick_first(steps[:fast_count], usual, quick)
     timed = [name for name, *_ in steps if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
     known = sum(usual.values()) if all(name in usual for name in timed) else None
     seen.update({"expected": round(known)} if known else {})
@@ -642,6 +662,9 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             if failed and keep != "all" and (keep == "off" or n >= fast_count):
                 left_out = keep == "fast" and any(f[0] in {s[0] for s in steps[:fast_count]} for f in failed)
                 break
+            if failed and quick and n < fast_count and usual.get(name, 0) > quick:
+                held.append(name)   # a red already: this one's minutes would buy a report the fix makes stale
+                continue
             seen["tests"] = seen["tests"] or "test" in name
             later = [usual.get(s) for s, *_ in steps[n + 1:]]
             run_note(step=name, k=n + 1, n=len(steps), after=None if None in later else sum(later),
@@ -706,6 +729,9 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         red = {name: gate_rules(output) for name, _command, output in failed if name in checks}
         if any(red.values()):
             seen["red"] = {name: rules for name, rules in red.items() if rules}
+        if held:
+            seen["held_back"] = held
+            say(f"– {', '.join(held)} did not run: over {quick:g}s each, and a check above is red (`gate.quick`)")
         if left_out:
             say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
         output = "\n".join(o for _n, _c, o in failed)

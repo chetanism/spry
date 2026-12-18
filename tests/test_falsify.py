@@ -1810,6 +1810,45 @@ class Falsify(unittest.TestCase):
         self.assertEqual(said[-1], "✗ lint, types · full output .spry/gate/last.log")
         self.assertEqual(self.gate_state()["steps"], ["lint", "types"])
 
+    def timed_checks(self, red="copies", **gate):
+        """Four fast checks, the slow `lint` listed first; the step log knows every time but `fresh`'s."""
+        log = self.gate_config("echo lint >> LOG")
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        names = ["lint", "fresh", "copies", "types"]
+        config["checks"]["fast"] = [{"name": n, "run": f"echo {n} >> {log}" + ("; exit 1" if n == red else "")} for n in names]
+        config["gate"] = gate
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        os.makedirs(os.path.join(self.root, ".spry", "pace"), exist_ok=True)
+        with open(os.path.join(self.root, ".spry", "pace", "steps.jsonl"), "w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"command": "gate", "steps": [["lint", 90.0, True], ["copies", 4.0, True],
+                                                                  ["types", 20.0, True]]}) + "\n")
+        return log
+
+    def test_quick_checks_run_first_and_a_red_one_holds_back_the_slow(self):
+        """CH-233: a 4-second check failed after a 2-minute lint, 22 times in three days in one pilot."""
+        log = self.timed_checks()
+        code, said = self.gate()
+        self.assertEqual((code, self.ran(log)), (1, ["copies", "types", "fresh"]), "every quick check, and one never timed")
+        self.assertIn("– lint did not run: over 20s each, and a check above is red (`gate.quick`)", said)
+        self.assertEqual((self.gate_state()["steps"], self.last_step_line()["held_back"]), (["copies"], ["lint"]))
+        log = self.timed_checks(red=None)
+        self.assertEqual((self.gate()[0], self.ran(log)), (0, ["copies", "types", "fresh", "lint", "t"]), "green: all of them")
+        self.assertNotIn("held_back", self.last_step_line())
+
+    def test_quick_is_off_at_0_and_under_another_keep_going(self):
+        for gate, ran in [({"quick": 0}, ["lint", "fresh", "copies", "types"]), ({"keep_going": "off"}, ["lint", "fresh", "copies"]),
+                          ({"keep_going": "all"}, ["lint", "fresh", "copies", "types", "t"])]:
+            log = self.timed_checks(**gate)
+            rmtree(os.path.join(self.root, ".spry", "gate"), True)
+            self.assertEqual((self.gate()[0], self.ran(log)), (1, ran), gate)
+        self.timed_checks(quick="soon")
+        with self.assertRaises(SystemExit) as raised:
+            self.gate()
+        self.assertIn("gate.quick is `soon`", str(raised.exception))
+
     def test_keep_going_off_stops_at_the_first_failure_and_all_runs_the_tests_too(self):
         log = self.two_failing_fast_checks("off")
         self.assertEqual((self.gate()[0], self.ran(log)), (1, ["f"]))

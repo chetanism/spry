@@ -1412,6 +1412,18 @@ Format:
 
 ## 0.144.0 · 2026-12-18
 
+### CH-233 · Quick checks run first, and a red one holds back the slow ones
+
+- **Touches:** `process/slicing.md` (*While building*), `tool/spry.py` (`gate`; config `gate.quick`)
+- **Why:** every fast check ran after one failed, so in connect a 4-second clone check that failed 22
+  times in three days was told of only after a lint of about 2 minutes, which the fix then ran again.
+- **What changes:** the fast checks usually done within `gate.quick` seconds (default 20) run first,
+  whatever order `checks.fast` lists them in, and all report. Once a check is red, those slower do not
+  run; the gate names them, and the step log keeps them as `held_back`. A check's usual time is its median
+  in this machine's step log; one never timed runs. `keep_going: all` and `off` are as before.
+- **Adapt:** `gate.quick` in seconds; `0` runs every check in the order listed, as before.
+- **Migrate:** nothing. A check that needs another to have run first belongs in that one's command.
+
 ### Taken with the tool
 
 - CH-230 · A red gate is reported, not a crash — since 0.138.0 a test step that printed its load split

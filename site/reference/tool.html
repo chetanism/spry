@@ -115,8 +115,9 @@ written rules into rules that are actually enforced.</p>
 
 <h3 id="gate">gate</h3>
 <p>The one command that says "this code is good to go": <code>spry check</code>, then the fast checks
-(format, lint, types — cheapest first), then the affected tests. Every fast check runs even if one fails; a failing
-test step stops the gate. The checks and tests queue for a slot of <code>checks.lock</code>, in turn, with
+(format, lint, types — cheapest first), then the affected tests. The checks that usually take
+20 seconds or less (<code>gate.quick</code>) run first and all report, even if one fails; a red one holds back the
+slower checks and the tests. A failing test step stops the gate. The checks and tests queue for a slot of <code>checks.lock</code>, in turn, with
 the gates and falsify runs in other worktrees. A full gate first pulls in the main branch when it changed
 a file the branch changes, and stops if that rebase conflicts.</p>
 <pre><code>spry gate [--force] [--fast] [--full] [--failed] [--no-pull]</code></pre>
