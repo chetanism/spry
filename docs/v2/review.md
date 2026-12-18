@@ -1470,7 +1470,7 @@ logs, five days either side:
   0.139.0 address the load side.
 - **Trigger, counted per gate:** sized slices (0.136.0, 0.137.0) change a slice's size, so a count
   a slice does not compare across the update. `pace --compare` again once each pilot has 15 slices
-  on 0.144.0 (first set at 0.139.0; #166 left red gates out of the log until then); if connect's share of red full gates is above 25%, pulse-v2's share of red fast
+  on 0.144.1 (first set at 0.139.0; #166 left red gates out of the log until then); if connect's share of red full gates is above 25%, pulse-v2's share of red fast
   gates above 35%, or either's gates repeated on unchanged code above 15% of its gates, a release
   for them goes ahead of the next row. The figures are guesses the product owner may reset.
 - **Not a regression:** test lines a source line fell (connect 1.14 → 0.83, pulse-v2 1.93 → 0.68),
@@ -2552,11 +2552,12 @@ Merged on 2026-12-18, #170. 8b is done; M runs next, then 7.
   refuting agent rejects, against connect's `app-review` runs.
 - **Next:** M, spry against plain Claude Code on pulse-v2, then 7.
 
-### Gates that fail for no fault of the slice (0.144.0), as built
+### Gates that fail for no fault of the slice (0.144.0, 0.144.1), as built
 
 Merged on 2026-12-18, #172. Not in the plan, and ahead of *6f closed*'s trigger, which had not been
 read: both pilots are still on 0.138.0. The product owner asked why falsify takes long; the step logs
-said gates do. #166, filed the same day, joined it.
+said gates do. #166, filed the same day, joined it. 0.144.1, #174, merged the same day with the fixes of
+a review run only after the merge; neither pilot took 0.144.0.
 
 | Entry | What |
 |---|---|
@@ -2564,6 +2565,9 @@ said gates do. #166, filed the same day, joined it.
 | CH-231 | with the tool: a run queues only behind runs waiting for the same lock; the run file names its `lock`, and `runs` counts the same line |
 | CH-232 | with the tool: `tests.retry_files` covers a step's related tests too; a file that passes the second time is logged as `rescued` |
 | CH-233 | offered: the fast checks usually done within `gate.quick` seconds (20) run first and all report; a red one holds back the slower ones, named in the output and kept as `held_back`; `0` is off |
+| CH-234 | 0.144.1, with the tool: related tests are rescued only when `slices.steps.related` is one run of the test runner itself |
+| CH-235 | 0.144.1, with the tool: `gate --force` runs every fast check in the order listed; the gate names it when it holds one back |
+| CH-236 | 0.144.1, with the tool: the `long_checks` hook counts only runs under the same lock, which CH-231 had left out |
 
 - **What the logs said** (2026-12-15 to 18, both pilots from 0.133.0):
 
@@ -2594,16 +2598,32 @@ said gates do. #166, filed the same day, joined it.
   with three processes, before and after. The two timed lock tests fail locally under load, as on main,
   and pass with a longer hold. `Snapshot` fails on Python 3.15, on main too: argparse reports `nargs="*"`
   differently there.
-- **Review at close:** none by a fresh reviewer; the author read the diff.
+- **Review:** none before #172 merged; the author read the diff. A fresh reviewer then found:
+  - a Blocker in CH-232: a script that runs the tests once a package, as connect's `related.ts` does, could
+    lose a run that died, see the others' one flaky file pass, and the step was committed — CH-234;
+  - in CH-233, a quick check that needs what a slow one writes went red first, the slow one was held back,
+    and no gate could pass — CH-235; the hook of CH-236; three pages with the old rule.
+
+  A second one read 0.144.1 before its PR: no Blocker, 4 Should, 5 Nit. Fixed: a root script named `vitest`
+  passed for the runner itself, and `step --commit` gave the wrong reason on unchanged code. That last commit
+  had no review of its own; the suite (808 tests) found one mistake in it, fixed before the commit.
+- **Left open:**
+  - `tests.affected` through nx, lerna or a script that loops can hide a run that died: only turbo's totals
+    are checked. Older than 0.144.0; both pilots use turbo.
+  - vitest skips its coverage thresholds on a red run, so a rescued run never checked them.
+  - The timed lock tests hold a lock for 0.3 s, which a loaded machine misses.
 - **Not proved:** another gate was waiting in 7 of the 12 runs where connect's lock test failed; the other
   5 may be waits the log does not hold, or load.
-- **For the pilots:** both update; #166 breaks their red gates until then. `gate.quick` at 20 holds back
+- **For the pilots:** both go from 0.138.0 straight to 0.144.1; #166 breaks their red gates until then.
+  connect's related tests are never rescued, its command being a script; pulse-v2's are. Neither has a
+  quick check seen to read what a slow one writes, which could also pass on the last run's output. `gate.quick` at 20 holds back
   `secrets` and `lint` in connect, `lint` and `unused` in pulse-v2. Their own to do: a bug for pulse-v2's
   T-376 test, which fails though it waits 10 s, so the product may be at fault; new CVEs recorded by a
   daily job in connect, not met by a slice's gate.
-- **Counts:** skills 26 (+0); process lines 1,832 (+0); DESIGN 2,044 (+2) of 2,050; config keys 96 (+1,
-  `gate.quick`); commands listed 18 (+0); spry.py 23,299 lines (+33); concepts, full adopter 137 (+0).
-- **Measures:** *6f closed*'s trigger, read once each pilot has 15 slices on **0.144.0**, not 0.139.0: from
+- **Counts** at 0.144.1, against 0.143.0: skills 26 (+0); process lines 1,832 (+0); DESIGN 2,045 (+3) of
+  2,050; config keys 96 (+1, `gate.quick`); commands listed 18 (+0); spry.py 23,329 lines (+63); concepts,
+  full adopter 137 (+0).
+- **Measures:** *6f closed*'s trigger, read once each pilot has 15 slices on **0.144.1**, not 0.139.0: from
   0.138.0 until then #166 left red gates out of the step log, so no before and after crosses that line —
   the count of red gates rises at the update, and is no regression. With it, how often `held_back` and
   `rescued` appear, and which files are rescued twice.
