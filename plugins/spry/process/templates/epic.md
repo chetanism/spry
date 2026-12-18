@@ -9,7 +9,7 @@ related: []
 ---
 # E-<n> · <title>
 
-<!-- guide: Reader: everyone. Audience 2/10 — plain words. Define the epic only; its features come later with /spry:feature. -->
+<!-- guide: Reader: everyone. Audience 2/10 — plain words. Define the epic only; its features come later with /spry:plan feature. -->
 
 ## Why
 

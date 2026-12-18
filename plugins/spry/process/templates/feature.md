@@ -9,7 +9,7 @@ related: []
 ---
 # F-<n> · <title>
 
-<!-- guide: Reader: product, QA, designers, developers. Audience 3/10 — plain words; screens and fields may be named, nothing internal. Define the feature only; its stories come later with /spry:story. -->
+<!-- guide: Reader: product, QA, designers, developers. Audience 3/10 — plain words; screens and fields may be named, nothing internal. Define the feature only; its stories come later with /spry:plan story. -->
 
 ## Summary
 

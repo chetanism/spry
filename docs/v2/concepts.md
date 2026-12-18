@@ -127,10 +127,7 @@ Not built: release 7 writes this list, 10 or fewer.
 - `/spry:init`
 - `/spry:adopt`
 - `/spry:new`
-- `/spry:milestone`
-- `/spry:epic`
-- `/spry:feature`
-- `/spry:story`
+- `/spry:plan`
 - `/spry:slice`
 - `/spry:slice-open`
 - `/spry:slice-plan`

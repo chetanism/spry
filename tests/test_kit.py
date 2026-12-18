@@ -341,7 +341,25 @@ class Install(unittest.TestCase):
         with open(os.path.join(root, "AGENTS.md"), encoding="utf-8") as handle:
             agents = handle.read()
         self.assertEqual(agents.count("<!-- spry:skills -->"), 1, "a second install replaces the block")
-        self.assertIn("`/spry:story`", agents)
+        self.assertIn("`/spry:plan`", agents)
+
+    def test_a_skill_the_plugin_dropped_is_removed_and_a_projects_own_file_kept(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(rmtree, root)
+        spry.install(root)
+        skills = os.path.join(root, "spry", "skills")
+        agents = os.path.join(root, "AGENTS.md")
+        with open(agents, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(agents, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("\n<!-- /spry:skills -->", "\n- `/spry:story` — gone → `spry/skills/story.md`\n<!-- /spry:skills -->"))
+        for name in ("story.md", "ours.md"):
+            with open(os.path.join(skills, name), "w", encoding="utf-8") as handle:
+                handle.write("x")
+        said = spry.install(root)
+        self.assertIn("removed spry/skills/story.md", said)
+        self.assertFalse(os.path.exists(os.path.join(skills, "story.md")))
+        self.assertTrue(os.path.exists(os.path.join(skills, "ours.md")), "a file no install listed stays")
 
 
 class Codeowners(Base):
