@@ -46,6 +46,25 @@ differs from a file written whole.</p>
   </tbody>
 </table>
 
+<h3 id="groups">Grouped names</h3>
+<p><code>--help</code> lists eighteen names: the commands you run by name, and five groups, each with
+its own <code>--help</code>. Every command on this page also answers to the name it has always had — the
+skills and process files still use those — so <code>spry backlog</code> and <code>spry plan backlog</code>
+are one command.</p>
+<table>
+  <thead><tr><th>Group</th><th>Its commands</th></tr></thead>
+  <tbody>
+    <tr><td><code>plan</code></td><td><code>new</code>, <code>link</code>, <code>order</code>, <code>backlog</code>, <code>coverage</code>, <code>issues</code>, <code>work</code>, <code>related</code>, <code>find</code>, <code>index</code>, <code>qa-id</code></td></tr>
+    <tr><td><code>slice</code></td><td><code>claim</code>, <code>release</code>, <code>brief</code>, <code>take</code>, <code>step</code>, <code>publish</code>, <code>pr-body</code>, <code>review-check</code>, <code>merge-check</code>, <code>merge-message</code>, <code>merge-ready</code>, <code>merge-finish</code> — <a href="#next">next</a> runs most of them</td></tr>
+    <tr><td><code>tidy</code></td><td><code>signals</code>, <code>split</code>, <code>merge</code> (<code>tidy-signals</code>, <code>tidy-split</code>, <code>tidy-merge</code>)</td></tr>
+    <tr><td><code>hook</code></td><td><code>agent</code> (<code>agent-hook</code>), <code>statusline</code>, <code>git</code> (<code>hooks</code>)</td></tr>
+    <tr><td><code>kit</code></td><td><code>vendor</code>, <code>patch</code>, <code>overlay</code>, <code>install</code>, <code>proc</code>, <code>scrub</code>, <code>codeowners</code>, <code>changed</code></td></tr>
+  </tbody>
+</table>
+<p>The rest stand alone: <code>check</code>, <code>status</code>, <code>config</code>, <code>next</code>,
+<code>gate</code>, <code>falsify</code>, <code>pace</code>, <code>runs</code>, <code>worktree</code>,
+<code>serve</code>, <code>tests</code>, <code>memory-check</code> and <code>draw</code>.</p>
+
 <p>A few commands — <code>vendor</code> and <code>install</code> — are run from the plugin's copy,
 because they copy spry <em>into</em> a project. Everything else runs from the project's copy.</p>
 
@@ -227,23 +246,27 @@ bugs — and what is built but not proven. Prints the coverage page on any branc
 <em>Slices</em> (ready to build first, then blocked, each with what it waits on), <em>Needs slicing</em>
 and <em>Needs planning</em> — items with an <code>order:</code> first (<a href="#order">order</a>), then in
 plan order. A bug or task that a task absorbs is listed under the task.</p>
-<pre><code>spry backlog [--section NAME]… [--rows N] [--plain]</code></pre>
+<pre><code>spry backlog [--section NAME]… [--rows N] [--plain]
+spry backlog --write [--since SINCE]</code></pre>
 <p><code>--section NAME</code> — only that section, named by its first words (<code>slices</code>,
 <code>needs slicing</code>); repeat it for more. <code>ready</code> prints <em>Ready to build</em>: the
-ready slices alone, never a blocked one. <code>--rows N</code> — at most N rows of each table.
+ready slices alone, never a blocked one; <code>done</code> prints <em>Done</em> (<a href="#done">below</a>),
+which the backlog shows only when asked. <code>--write</code> writes the pages to
+<code>.spry/view/</code> (<a href="#view">below</a>). <code>--rows N</code> — at most N rows of each table.
 <code>--plain</code> — each link as its text alone. Most of a row is its links' paths: in a large plan the
 whole backlog runs to tens of thousands of tokens, and <code>/spry:slice-open</code> needs four rows.</p>
 
 <h3 id="done">done</h3>
 <p>Finished stories, tasks and bugs, newest first, with the day each closed (from the slices'
 <code>closed:</code> dates — never from git).</p>
-<pre><code>spry done</code></pre>
+<pre><code>spry backlog --section done</code></pre>
+<p><code>spry done</code>, its old name, prints the same table.</p>
 
 <h3 id="work">work</h3>
 <p>What one person built between two days: their slices closed in the range, under the story, task or
 bug each builds, newest first — with what else closed there and by whom — then their slices being built
 now. Closed slices it could not count (no owner, or no <code>closed:</code> date) are named. Read from the
-slice files alone, never git. <code>/spry:work-report</code> writes its report from this.</p>
+slice files alone, never git. <code>/spry:status work</code> writes its report from this.</p>
 <pre><code>spry work --since SINCE [--until UNTIL] [--json] owner</code></pre>
 <ul>
   <li><code>owner</code> — a <code>team.members</code> name or GitHub login, or the name in the slices' <code>owner:</code>.</li>
@@ -263,8 +286,9 @@ slice files alone, never git. <code>/spry:work-report</code> writes its report f
 <h3 id="view">view</h3>
 <p>Writes the backlog, coverage and done pages for this working tree to <code>.spry/view/</code>
 (gitignored) — fresh pages on a branch without touching the committed ones.</p>
-<pre><code>spry view [--since SINCE]</code></pre>
-<p><code>--since SINCE</code> — only when the plan or a test changed since this commit (used by the git hooks).</p>
+<pre><code>spry backlog --write [--since SINCE]</code></pre>
+<p><code>--since SINCE</code> — only when the plan or a test changed since this commit (used by the git
+hooks). <code>spry view</code>, its old name, does the same.</p>
 
 <h3 id="serve">serve</h3>
 <p>Browses the plan, knowledge and generated pages in a browser — read-only, on this machine only.
@@ -323,11 +347,12 @@ Claude Code sends on stdin; nothing when none runs. <code>--install</code> sets 
 (it runs first); <code>--remove</code> puts that back.</p>
 <pre><code>spry statusline [--install | --remove] [--after &lt;command&gt;]</code></pre>
 
-<h3 id="hooks">hooks</h3>
+<h3 id="hooks">hook git</h3>
 <p>Installs git hooks, per clone, that refresh <code>.spry/view/</code> after a checkout or pull
 that changed the plan or a test.</p>
-<pre><code>spry hooks [--remove]</code></pre>
-<p>These are git hooks. The Claude Code hooks are a different thing, run by <code>agent-hook</code>.</p>
+<pre><code>spry hook git [--remove]</code></pre>
+<p>Its old name is <code>spry hooks</code>. These are git hooks. The Claude Code hooks are a different
+thing, run by <code>hook agent</code> (<code>agent-hook</code>).</p>
 
 <h3 id="agent-hook">agent-hook</h3>
 <p>Answers one Claude Code hook call: the plugin's <code>hooks/hooks.json</code> runs it, with the

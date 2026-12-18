@@ -46,7 +46,7 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 |---|---|
 | `/spry:init`, `/spry:adopt` | Set up: interview → plan, knowledge, `AGENTS.md`, CI |
 | `/spry:new` | A new app from an idea: one interview → v1, its features, stories and conventions, every story ready to build |
-| `/spry:milestone`, `epic`, `feature`, `story` | Define one level, in plain words, checked for conflicts |
+| `/spry:plan <level>` | Define one milestone, epic, feature or story, in plain words, checked for conflicts |
 | `/spry:slice`, `slice-open`, `slice-plan`, `slice-build`, `slice-close` | Split a story; open a slice with its work order — or plan and build it in separate sessions; close it with falsified tests |
 | `/spry:review`, `/spry:merge` | A fresh pair of eyes on a slice, a plan or any PR, posted line by line with suggested changes; merge only when green, ready and current — then check the main branch |
 | `/spry:bug`, `/spry:task` | Record a bug against what it breaks; plan technical work no story asks for |
@@ -60,8 +60,7 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 | `/spry:memory-check` | Claude Code's memory of the project checked for stale facts: keep, update or delete each, applied only on your yes |
 | `/spry:security-audit`, `/spry:prelaunch` | Reviews that report and turn findings into bugs and tasks — never fix, never deploy |
 | `/spry:process-change` | Change the process in every file it touches, kept through updates |
-| `/spry:status`, `/spry:tone` | Where things stand, at your tone; how technical replies are for you |
-| `/spry:work-report` | What one person built between two dates: each story, task and bug with a short summary, and its slices |
+| `/spry:status`, `/spry:tone` | Where things stand, at your tone — or what one person built between two dates (`status work <person>`); how technical replies are for you |
 | `/spry:update`, `/spry:contribute` | Take what spry gained since; offer back what your project built |
 
 The design and every decision behind it: [`DESIGN.md`](DESIGN.md).

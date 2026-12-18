@@ -300,7 +300,7 @@ Tone (§7) sets the vocabulary; these set the shape, at every level.
 
 ## 10. Conflict check (`process/conflicts.md`)
 
-Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a document goes
+Run by `plan` at every level, `task` and `slice-open` before a document goes
 `ready` / `open`, and by `new` once, over the whole spec.
 
 1. **Gather** — `spry related <file>` lists candidates: the parent, siblings, items sharing glossary
@@ -496,7 +496,7 @@ Run by `milestone`, `epic`, `feature`, `story`, `task` and `slice-open` before a
 
 - **Anyone asks, anyone discusses.** People outside the team ask for work in GitHub issues, through
   plain-words forms (`templates/issue-forms/`). Once the discussion has settled it, a planning skill
-  takes the issue (`/spry:story #42`), reads it with its comments as the starting draft, leaves out
+  takes the issue (`/spry:plan story #42`), reads it with its comments as the starting draft, leaves out
   anything private, writes the item and names the issue in `issues:`. One issue may become several
   items, and part of one may wait — said on the issue.
 - **The plan is the record** from then on; a change asked for on the issue goes through the item's
@@ -1514,6 +1514,15 @@ of its block, and warns on a value of the wrong kind; a key a release retired ke
 until it is removed. `spry config --explain [KEY] [--all]` reads the same table: each key
 set, its value, its default when it differs, and what it means.
 
+**Grouped names.** `spry --help` lists eighteen names: the commands a person runs by name (`check`,
+`status`, `config`, `next`, `gate`, `falsify`, `pace`, `runs`, `worktree`, `serve`, `tests`,
+`memory-check`, `draw`) and five groups, each with its own `--help` — `plan` (`new`, `link`, `order`,
+`backlog`, `coverage`, `issues`, `work`, `related`, `find`, `index`, `qa-id`), `slice` (`claim` to
+`merge-finish`), `tidy` (`signals`, `split`, `merge`), `hook` (`agent`, `statusline`, `git`) and `kit`
+(`vendor`, `patch`, `overlay`, `install`, `proc`, `scrub`, `codeowners`, `changed`). Every name in the
+table below still parses, unlisted, so vendored text and a project's habits keep working; the hooks
+read both forms.
+
 | Command | Does |
 |---|---|
 | `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a story's `areas` and `critical`, a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
@@ -1521,10 +1530,9 @@ set, its value, its default when it differs, and what it means.
 | `status [--level] [--daily [--seen]]` | roll-up from §6; `--daily`, the daily list (§14), `--seen` marking it read |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
 | `coverage` | the coverage page (§13): defined vs done, built but not proven |
-| `backlog [--section]… [--rows] [--plain]` | the backlog page (§13): in progress, slices (ready, then blocked), needs slicing, needs planning — `ready` names the ready slices alone; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads |
-| `done` | the done page (§13): finished stories, tasks and bugs, newest first |
+| `backlog [--section]… [--rows] [--plain]` · `backlog --write [--since]` | the backlog page (§13): in progress, slices (ready, then blocked), needs slicing, needs planning — `ready` names the ready slices alone, `done` the done page (§13), finished stories, tasks and bugs, newest first, shown only when asked; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads. `--write`: the generated pages for the working tree in `.spry/view/` (§13) — `done` and `view` by their old names |
 | `work <owner> --since [--until] [--json]` | what one person built: their slices closed in the range under each story, task or bug, newest first; their slices being built now; closed slices with no owner or no date, named |
-| `view [--since]` · `hooks [--remove]` | the generated pages for the working tree in `.spry/view/`; git hooks that refresh them (§13) |
+| `hook git [--remove]` | git hooks that refresh `.spry/view/` after a checkout or a pull (§13) — `hooks` by its old name |
 | `serve [--port] [--no-open]` | browse the plan and knowledge in a browser, read-only, local only (§13) |
 | `index --restore <base>` | on a branch: put back the base's copy of each generated block it changed |
 | `related <file>` | conflict-check candidates (§10) |
@@ -1569,10 +1577,7 @@ set, its value, its default when it differs, and what it means.
 |---|---|---|
 | `init` | 3 | Interview: product context, team, IDs, stack, security, performance → config, roadmap of milestones, knowledge files, CI, `AGENTS.md` |
 | `new` | 3 | A new app from an idea in one interview (`process/quick.md`): set up as `init` does, asking only the stack; one milestone `v1`, its features, stories with `blocked_by`, `areas` and `critical`, and a convention page for each module boundary; one conflict check, one review by one agent and one approval over the whole spec, which takes every story `ready`; what `init` would have asked listed after with its defaults |
-| `milestone` | 2 | Interview to define one milestone (not its epics); conflict check |
-| `epic` | 2 | Interview to define one epic under a milestone; conflict check |
-| `feature` | 3 | Interview → feature spec (not its stories); conflict check |
-| `story` | 3 | Interview → stories with acceptance criteria; conflict check |
+| `plan <level>` | 2–3 | Interview to define one milestone, epic, feature (its numbered rules) or story (its acceptance criteria), never the level below; conflict check |
 | `slice` | 8 | Split a ready story / task / bug into `planned` slices: one slice is reviewable in one sitting and demos one visible change |
 | `slice-open` | 8 | `slice-plan` then `slice-build` in one session — the design review included — then stops for a fresh `slice-close` |
 | `slice-plan` | 8 | Work order (opening with a brief summary of what will be done), conflict check, a review of the work order by a new agent and its accepted fixes, branch, draft PR with the work order as its body; then stops before any code — asking first only for something hard to undo |
@@ -1581,8 +1586,7 @@ set, its value, its default when it differs, and what it means.
 | `review` | 8 | Fresh eyes — a new agent, never the author's session — on a slice PR (against its work order), a plan PR or item (against its parent, the code and the glossary), or any other PR; verified findings as blocker / should / nit, posted only on a yes as one inline comment per Blocker or Should with a suggested change for wording, the Nits in one collapsed list in the body; one reviewer for a slice of up to three steps; one fix wave, then one re-review of the fixes; `COMMENT` only on your own PR; on your own PR one answer can be *post, fix, then merge*, done by this session, never the reviewing agent (`process/reviewing.md`) |
 | `merge` | 8 | `merge-ready`, the ask — its `!` lines and the choices the work order took alone — then `merge-finish` — checks green and, under `ci.mode` light or off, the gate on the PR's head — or, when CI never started, the gate on the PR's head, accepted at the ask and named in a `CI:` trailer —, `merge-check`, PR body current, approval, base not moved → squash with trailers → waits for CI on main if main moved under the PR → progress tables written when CI left them stale → what is unblocked |
 | `bug` / `task` | 4 / 7 | Record one, attached to its parent |
-| `status` | reader's | Roll-up explained at the asker's tone |
-| `work-report` | reader's | What one person built between two dates: each story, task and bug with 2–3 lines on their part, written from the close summaries, and its slices by ID and title; what they are building now. Report only |
+| `status` | reader's | Roll-up explained at the asker's tone; `status work <person>`: what one person built between two dates — each story, task and bug with 2–3 lines on their part from the close summaries, its slices by ID and title, what they build now. Report only |
 | `tone` | — | Personal audience override |
 | `test-scenarios` | 4 | Scenarios in a story's `checks.md` from its ACs |
 | `record` | 6–7 | A decision, convention, pattern, test map or external behaviour, into the right index |
@@ -1600,11 +1604,11 @@ set, its value, its default when it differs, and what it means.
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 
-**Who starts a skill.** Twenty-one carry `disable-model-invocation`, so only a person starts them and
+**Who starts a skill.** Twenty carry `disable-model-invocation`, so only a person starts them and
 their descriptions stay out of every session: `init`, `new`, `adopt`, `update`, `contribute` and
 `prelaunch`, which set up, change the whole project or send something out; and the reports and
 settings a person wants when they want them — `pace`, `tidy`, `test-review`,
-`memory-check`, `work-report`, `explore`, `test-scenarios`, `security-audit` and `tone`; and the
+`memory-check`, `explore`, `test-scenarios`, `security-audit` and `tone`; and the
 six a process file once started by name, which a procedure now reads with `proc --for` (§26). The
 others the model may start too: a person names them in words, answers an ask with `1a`, or a
 subagent runs a slice; `test-all` stays with them because a project's catch-up mode starts it
@@ -1824,7 +1828,7 @@ planned slice that waits for a builder, is the one state nobody can see.
   rest to whoever holds them." `slice-build` with no ID and no slice on the current branch offers
   the first *needs a builder* row. `next --claim` names that row before it claims the first ready
   one, because a slice already planned costs nothing to plan again.
-- **`work-report`** counts slices planned (`planned_by`) and closed by someone other than the
+- **`status work`** counts slices planned (`planned_by`) and closed by someone other than the
   builder (`closed_by`) on their own lines. *Built* is still counted by `owner`, so earlier reports
   read the same.
 - **Step progress (*building · 2 of 4*) stays off the page.** It needs the branch's commits, so it is

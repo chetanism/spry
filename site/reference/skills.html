@@ -18,7 +18,7 @@
 <article>
 
 <h1>Skills</h1>
-<p class="lead">A skill is a command you type into your agent — <code>/spry:story</code>,
+<p class="lead">A skill is a command you type into your agent — <code>/spry:plan story</code>,
 <code>/spry:slice-close</code>. Each one runs one step of the work by following a process file in
 your project. This page lists all 34, grouped by when you reach for them.</p>
 
@@ -38,21 +38,21 @@ your project. This page lists all 34, grouped by when you reach for them.</p>
   <thead><tr><th>Group</th><th>Skills</th></tr></thead>
   <tbody>
     <tr><td>Set up</td><td><a href="#spryinit"><code>init</code></a>, <a href="#sprynew"><code>new</code></a>, <a href="#spryadopt"><code>adopt</code></a></td></tr>
-    <tr><td>Plan</td><td><a href="#sprymilestone"><code>milestone</code></a>, <a href="#spryepic"><code>epic</code></a>, <a href="#spryfeature"><code>feature</code></a>, <a href="#sprystory"><code>story</code></a>, <a href="#sprybug"><code>bug</code></a>, <a href="#sprytask"><code>task</code></a></td></tr>
+    <tr><td>Plan</td><td><a href="#spryplan"><code>plan</code></a>, <a href="#sprybug"><code>bug</code></a>, <a href="#sprytask"><code>task</code></a></td></tr>
     <tr><td>Build</td><td><a href="#spryslice"><code>slice</code></a>, <a href="#spryslice-open"><code>slice-open</code></a>, <a href="#spryslice-plan"><code>slice-plan</code></a>, <a href="#spryslice-build"><code>slice-build</code></a>, <a href="#spryslice-close"><code>slice-close</code></a>, <a href="#spryworktree"><code>worktree</code></a></td></tr>
     <tr><td>Review and merge</td><td><a href="#spryreview"><code>review</code></a>, <a href="#sprymerge"><code>merge</code></a></td></tr>
     <tr><td>QA and testing</td><td><a href="#sprytest-scenarios"><code>test-scenarios</code></a>, <a href="#sprytest-all"><code>test-all</code></a>, <a href="#sprytest-review"><code>test-review</code></a>, <a href="#spryexplore"><code>explore</code></a>, <a href="#sprysecurity-audit"><code>security-audit</code></a>, <a href="#spryprelaunch"><code>prelaunch</code></a></td></tr>
     <tr><td>Knowledge</td><td><a href="#spryrecord"><code>record</code></a>, <a href="#sprycompact"><code>compact</code></a>, <a href="#sprytidy"><code>tidy</code></a>, <a href="#sprymemory-check"><code>memory-check</code></a>, <a href="#sprypace"><code>pace</code></a></td></tr>
     <tr><td>Keeping spry current</td><td><a href="#spryprocess-change"><code>process-change</code></a>, <a href="#spryupdate"><code>update</code></a>, <a href="#sprycontribute"><code>contribute</code></a></td></tr>
-    <tr><td>Status and tone</td><td><a href="#sprystatus"><code>status</code></a>, <a href="#sprywork-report"><code>work-report</code></a>, <a href="#sprytone"><code>tone</code></a></td></tr>
+    <tr><td>Status and tone</td><td><a href="#sprystatus"><code>status</code></a>, <a href="#sprytone"><code>tone</code></a></td></tr>
   </tbody>
 </table>
 
-<p>Fifteen skills only run when you type them — the agent never starts them on its own:
+<p>Fourteen skills only run when you type them — the agent never starts them on its own:
 <code>init</code>, <code>new</code>, <code>adopt</code>, <code>update</code>, <code>contribute</code> and
 <code>prelaunch</code>, which set up, change the whole project or send something out; and
 <code>pace</code>, <code>tidy</code>, <code>test-review</code>,
-<code>memory-check</code>, <code>work-report</code>, <code>explore</code>,
+<code>memory-check</code>, <code>explore</code>,
 <code>test-scenarios</code>, <code>security-audit</code> and <code>tone</code>, the reports and
 settings you start when you want them. Their descriptions stay out of every session. The rest the
 agent may also start: when you name one in your own words, when you answer its question with
@@ -111,51 +111,20 @@ so it blocks nobody.</p>
 <!-- ============================================================ -->
 <h2>Plan</h2>
 
-<p>The four planning skills share one procedure: find the parent, read everything around it, create
-a draft, interview into it, run the conflict check, and mark it <code>ready</code> on your yes. Each
-defines its own level only — never the level below.</p>
+<p><code>/spry:plan</code> takes the level as its first word — <code>milestone</code>, <code>epic</code>,
+<code>feature</code> or <code>story</code> — and follows one procedure at every level: find the parent,
+read everything around it, create a draft, interview into it, run the conflict check, and mark it
+<code>ready</code> on your yes. It defines that level only — never the level below.</p>
 
-<h3 id="sprymilestone">/spry:milestone</h3>
-<p>Defines one milestone with the product owner: why it matters, what "done" looks like in terms a
-person can check, what is in and out of scope, and constraints. Does not define its epics.</p>
+<h3 id="spryplan">/spry:plan &lt;level&gt;</h3>
+<p>Defines one item with the product owner, at the level you name:</p>
 <ul>
-  <li><strong>When:</strong> planning the next big outcome.</li>
-  <li><strong>Arguments:</strong> a milestone ID to continue (for example one <code>init</code> drafted), or a title. Empty → it offers the roadmap's <em>Later</em> lines. Or a GitHub issue, <code>#42</code>, to plan from: it reads the discussion first and links the item to it (<a href="../guides/team.html#requests">Requests in GitHub issues</a>).</li>
-  <li><strong>Audience:</strong> 2.</li>
-  <li><strong>Writes:</strong> <code>spry/plan/M-n-&lt;slug&gt;/README.md</code>.</li>
-  <li><strong>Guide:</strong> <a href="../guides/planning.html">Plan the work</a>.</li>
-</ul>
-
-<h3 id="spryepic">/spry:epic</h3>
-<p>Defines one epic under a milestone: why, who it is for, done-when, and scope. Does not define its features.</p>
-<ul>
-  <li><strong>Arguments:</strong> the parent milestone ID and a title. Without a parent, it lists the milestones and asks. Or a GitHub issue, <code>#42</code>, to plan from: it reads the discussion first and links the item to it (<a href="../guides/team.html#requests">Requests in GitHub issues</a>).</li>
-  <li><strong>Audience:</strong> 2.</li>
-  <li><strong>Writes:</strong> <code>E-n-&lt;slug&gt;/README.md</code> inside the milestone's folder.</li>
-  <li><strong>Note:</strong> a small project can drop the epic level in its config; features then sit straight under milestones.</li>
-  <li><strong>Guide:</strong> <a href="../guides/planning.html">Plan the work</a>.</li>
-</ul>
-
-<h3 id="spryfeature">/spry:feature</h3>
-<p>Defines one feature: a summary, who uses it, how it works step by step, numbered rules
-(<code>R-1</code>, <code>R-2</code> …) that stories cite, and what is out of scope. Does not write its stories.</p>
-<ul>
-  <li><strong>Arguments:</strong> the parent epic (or milestone, without epics) and a title. Or a GitHub issue, <code>#42</code>, to plan from: it reads the discussion first and links the item to it (<a href="../guides/team.html#requests">Requests in GitHub issues</a>).</li>
-  <li><strong>Audience:</strong> 3.</li>
-  <li><strong>Writes:</strong> <code>F-n-&lt;slug&gt;/README.md</code> inside its parent's folder.</li>
-  <li><strong>Guide:</strong> <a href="../guides/planning.html">Plan the work</a>.</li>
-</ul>
-
-<h3 id="sprystory">/spry:story</h3>
-<p>Writes the stories of one feature with the product owner and QA. Each story has acceptance
-criteria in Given / When / Then form, each one something a person using the product can observe.
-It asks QA's question as it goes: "how would you check this by hand?"</p>
-<ul>
-  <li><strong>When:</strong> a feature is ready to be broken into stories.</li>
-  <li><strong>Arguments:</strong> the parent feature and a title. One run can write several stories — it offers the list of titles first. Or a GitHub issue, <code>#42</code>, to plan from: it reads the discussion first and links the item to it (<a href="../guides/team.html#requests">Requests in GitHub issues</a>).</li>
-  <li><strong>Audience:</strong> 3.</li>
-  <li><strong>Writes:</strong> <code>S-n-&lt;slug&gt;/README.md</code> per story. A story with more than six criteria is offered a split.</li>
-  <li><strong>Guide:</strong> <a href="../guides/criteria.html">Write acceptance criteria</a>.</li>
+  <li><strong>milestone</strong> — why it matters, what "done" looks like in terms a person can check, what is in and out of scope, and constraints. No parent: a milestone ID to continue (for example one <code>init</code> drafted) or a title; empty, it offers the roadmap's <em>Later</em> lines. Audience 2. Writes <code>spry/plan/M-n-&lt;slug&gt;/README.md</code>.</li>
+  <li><strong>epic</strong> — why, who it is for, done-when, and scope, under a milestone. Audience 2. Writes <code>E-n-&lt;slug&gt;/README.md</code> in the milestone's folder. A small project can drop the epic level in its config; features then sit straight under milestones.</li>
+  <li><strong>feature</strong> — a summary, who uses it, how it works step by step, numbered rules (<code>R-1</code>, <code>R-2</code> …) that stories cite, and what is out of scope, under an epic (or a milestone, without epics). Audience 3. Writes <code>F-n-&lt;slug&gt;/README.md</code>.</li>
+  <li><strong>story</strong> — the stories of one feature, with the product owner and QA, each with acceptance criteria in Given / When / Then form that a person using the product can observe; it asks QA's question as it goes: "how would you check this by hand?" One run can write several — it offers the titles first. Audience 3. Writes <code>S-n-&lt;slug&gt;/README.md</code> per story; one with more than six criteria is offered a split.</li>
+  <li><strong>Arguments:</strong> <code>&lt;level&gt; [#issue] [parent ID, or an ID to continue] [title]</code>. Without a parent, it lists the candidates and asks. A GitHub issue, <code>#42</code>, to plan from: it reads the discussion first and links the item to it (<a href="../guides/team.html#requests">Requests in GitHub issues</a>).</li>
+  <li><strong>Guide:</strong> <a href="../guides/planning.html">Plan the work</a>, <a href="../guides/criteria.html">Write acceptance criteria</a>.</li>
 </ul>
 
 <h3 id="sprybug">/spry:bug</h3>
@@ -173,7 +142,7 @@ reproduce it, where, its impact and severity (<code>blocker</code>, <code>major<
 <h3 id="sprytask">/spry:task</h3>
 <p>Records technical work no story asks for — set-up, upgrades, refactors, infrastructure — under the
 milestone or epic it serves: why, what changes, how to tell it is done, and the risks. If a user
-would notice the result, it offers <code>/spry:story</code> instead.</p>
+would notice the result, it offers <code>/spry:plan story</code> instead.</p>
 <ul>
   <li><strong>Arguments:</strong> the milestone or epic ID, and the work. Or a GitHub issue, <code>#42</code>, to plan from: it reads the discussion first and links the item to it (<a href="../guides/team.html#requests">Requests in GitHub issues</a>).</li>
   <li><strong>Audience:</strong> 7.</li>
@@ -473,23 +442,22 @@ words, emails, URLs), and files an issue on spry after you have read it and said
 
 <h3 id="sprystatus">/spry:status</h3>
 <p>Shows how far the project has got — done versus total at every level, open slices and open bugs —
-and what to pick up next, explained at your tone. Everything comes from the tool's output; it never
+and what to pick up next, explained at your tone; or what one person built between two dates. Everything comes from the tool's output; it never
 invents progress.</p>
 <ul>
-  <li><strong>Arguments:</strong> an ID for one branch of the plan, or a level such as <code>feature</code>.</li>
+  <li><strong>Arguments:</strong> an ID for one branch of the plan, or a level such as <code>feature</code>; or <code>work &lt;person&gt; [from] [to]</code> — see below.</li>
   <li><strong>Audience:</strong> yours. At tone 1–4 it is a few plain bullets per milestone; at 5–10, the tree as printed plus what stands out.</li>
   <li><strong>Writes:</strong> nothing. It reads <code>status</code>, and <code>coverage</code> or <code>backlog</code> when you ask what is proven or what to do next.</li>
   <li><strong>Guide:</strong> <a href="../design/pages.html">Generated pages</a>.</li>
 </ul>
 
-<h3 id="sprywork-report">/spry:work-report</h3>
+<h3 id="sprystatus-work">/spry:status work &lt;person&gt;</h3>
 <p>What one person built between two dates: each story, task and bug they worked on, with two or three
 lines on their part, and the slices under it by ID and title — then what they are building now. A slice
 counts for its <code>owner:</code>, the person who built it, and its <code>closed:</code> date, never
 git. The summaries are written from the slices' close summaries, not from the code.</p>
 <ul>
-  <li><strong>Arguments:</strong> <code>&lt;person&gt; [from] [to]</code> — a team member's name or GitHub login, and a range as dates or in words ("last week"). No range → the last 7 days.</li>
-  <li><strong>Audience:</strong> yours.</li>
+  <li><strong>Arguments:</strong> <code>work &lt;person&gt; [from] [to]</code> — a team member's name or GitHub login, and a range as dates or in words ("last week"). No range → the last 7 days. Asking in words works too.</li>
   <li><strong>Writes:</strong> nothing, unless you ask for a file — then <code>.spry/reports/</code>, never committed. It reads <code>spry.py work</code>.</li>
   <li><strong>Guide:</strong> <a href="../guides/team.html#who-built-what">Work as a team</a>.</li>
 </ul>
