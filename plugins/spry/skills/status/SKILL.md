@@ -1,12 +1,13 @@
 ---
 name: status
-description: Show how far the project has got and what to pick up next. Use when someone asks where things stand.
-argument-hint: "[ID, or a level such as feature]"
+description: Show how far the project has got, what to pick up next, or what one person built. Use when someone asks where things stand.
+argument-hint: "[ID, or a level such as feature] | work <person> [from YYYY-MM-DD] [to YYYY-MM-DD]"
 ---
 
 # spry — status
 
-1. Run `python3 spry/tool/spry.py status`, with `$ARGUMENTS` as given: an ID shows only that
+1. With `work` as the first word of `$ARGUMENTS`, go to step 6. Otherwise run
+   `python3 spry/tool/spry.py status`, with `$ARGUMENTS` as given: an ID shows only that
    item's branch, a level is `--level <level>`. A big plan is printed only as deep as fits; show it
    as printed, and offer one branch (`status <ID>`) for whatever the person asks about next — never
    `--all` unless they ask for everything.
@@ -26,4 +27,17 @@ argument-hint: "[ID, or a level such as feature]"
 5. When the person asks about requests or GitHub issues, run `python3 spry/tool/spry.py issues` and
    answer from it — each issue's stage and the items it became; any out of step → offer
    `issues --sync`.
-6. Never invent progress: everything comes from the tool's output.
+6. **What one person built** (`work <person>` in `$ARGUMENTS`, or asked in words): a person — their
+   `team.members` name or GitHub login — and a range, a range in words made two dates and said back;
+   no person → ask; no range → the last 7 days, to today. Run `python3 spry/tool/spry.py work <person> --since
+   <from> --until <to> --json`: their slices closed in the range under the item each builds, counted
+   by `owner:` and `closed:`, never git; what they build now; what it could not count.
+   - For each item read its `doc` and, for each of their slices, *Summary* and *What changed* under
+     *Close summary* — never the diff. A heading per item, `<ID> <title>` · type · its `progress`;
+     2–3 lines on what their slices let someone do or see (only their part where `others` is not
+     empty); a bullet per slice, `<SL-n> <title>` and the day it closed, nothing more. Then *In
+     progress now*.
+   - `[Note]` the `unowned` slices (they may be this person's — `spry.py link <slice> --owner <name>`)
+     and the `undated` ones, left out. Nothing at all → say so, and name the owners the tool lists.
+   - Write nothing to the repository; asked for a file → `.spry/reports/work-<person>-<from>-<to>.md`, and say where.
+7. Never invent progress or work: everything comes from the tool's output.

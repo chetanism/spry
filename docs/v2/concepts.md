@@ -151,7 +151,6 @@ Not built: release 7 writes this list, 10 or fewer.
 - `/spry:process-change`
 - `/spry:status`
 - `/spry:tone`
-- `/spry:work-report`
 - `/spry:update`
 - `/spry:contribute`
 - `/spry:worktree`

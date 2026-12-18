@@ -1900,7 +1900,7 @@ def args_work(p):
     p.add_argument("owner", help="a slice owner: a team.members name or GitHub login")
     p.add_argument("--since", required=True, help="first day, YYYY-MM-DD")
     p.add_argument("--until", help="last day, YYYY-MM-DD (default: today)")
-    p.add_argument("--json", action="store_true", help="for /spry:work-report: with each file's path")
+    p.add_argument("--json", action="store_true", help="for /spry:status work: with each file's path")
 
 
 def cmd_work(project, args) -> int:
