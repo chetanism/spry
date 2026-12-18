@@ -595,8 +595,8 @@ first so a slow one never runs only to be thrown away by a lint error.
   fewer, from 1 to 4; `true` is one slot, `false` turns it off. A run whose usual time — the gate's
   step medians, the falsify estimate — is `long` minutes or more, or unknown, takes only the first
   slot, so a short run never waits behind a long one and two long ones never run together.
-  - **In turn.** A waiting run writes `waiting_since` in its run file (below); a free slot goes to
-    the run that has waited longest among those that may take it, so a run arriving now never
+  - **In turn.** A waiting run writes `waiting_since` and the `lock` it waits for in its run file
+    (below); a free slot goes to the run that has waited longest for that lock among those that may take it, so a run arriving now never
     takes a slot from one already in line, and a long run waiting for the first slot never holds
     back a short one that can take another. Each waiter writes how many slots it may take
     (`may_take`); a file without it, an older spry's, counts as the first slot only. A waiter touches

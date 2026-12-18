@@ -7088,8 +7088,9 @@ def lock_slot(project: Project, what: str, say=print, seconds: float | None = No
     os.makedirs(native(os.path.dirname(paths[0])), exist_ok=True)
     handles = [os.fdopen(os.open(native(p), os.O_RDWR | os.O_CREAT, 0o666), "r+", encoding="utf-8") for p in paths]
     started, told, handle, path = time.time(), False, None, None
-    me = {"pid": os.getpid(), "waiting_since": round(started, 1)}
-    run_note(slots=slots, may_take=len(paths))
+    lock = os.path.realpath(paths[0])   # which lock this run queues for: a test's own is not the clone's
+    me = {"pid": os.getpid(), "waiting_since": round(started, 1), "lock": lock}
+    run_note(slots=slots, may_take=len(paths), lock=lock)
     try:
         while handle is None:
             ahead = queue_ahead(project, me)
@@ -7150,13 +7151,18 @@ def may_take(row: dict) -> int:
     return n if isinstance(n, int) and not isinstance(n, bool) and n >= 1 else 1
 
 
+def same_lock(a: dict, b: dict) -> bool:
+    """Two runs queue for one lock. A file that names none — an older spry's — counts as the same."""
+    return not a.get("lock") or not b.get("lock") or a["lock"] == b["lock"]
+
+
 def queue_ahead(project: Project, me: dict, now: float | None = None) -> list:
-    """The runs waiting for the lock in this clone that came before `me` ({"pid", "waiting_since"}),
-    from their files in `.spry/runs/` — the order the lock hands out its slots in. A waiter that has
-    stopped polling (Ctrl-Z, a hang: its file older than `QUEUE_STALE`) is passed over, so it never
-    holds back a free slot."""
+    """The runs waiting in this clone for the lock `me` waits for ({"pid", "waiting_since", "lock"})
+    that came before it, from their files in `.spry/runs/` — the order the lock hands out its slots in.
+    A waiter that has stopped polling (Ctrl-Z, a hang: its file older than `QUEUE_STALE`) is passed
+    over, so it never holds back a free slot; so is one waiting for another lock (`checks.lock_path`)."""
     key, now = (me["waiting_since"], me["pid"]), time.time() if now is None else now
-    return [r for r in live_runs(project) if r.get("waiting") and r.get("pid") != me["pid"]
+    return [r for r in live_runs(project) if r.get("waiting") and r.get("pid") != me["pid"] and same_lock(r, me)
             and now - float(r.get("at") or 0) <= QUEUE_STALE
             and (float(r.get("waiting_since") or 0), r.get("pid") or 0) < key]
 
@@ -7269,7 +7275,7 @@ def queue_place(row: dict, rows: list, now: float) -> tuple:
     """A waiting run's (place in line, seconds until it starts or None). The start is worked out as the
     lock would hand out its slots: each run ahead, in turn, takes the slot that frees first among those
     it may take, and holds it for its usual time. Unknown as soon as one time on the way is."""
-    slots = int(row.get("slots") or 1)
+    slots, rows = int(row.get("slots") or 1), [r for r in rows if same_lock(r, row)]
     me = (float(row.get("waiting_since") or 0), row.get("pid") or 0)
     ahead = sorted((r for r in rows if r.get("waiting") and r is not row and r.get("pid") != row.get("pid")
                     and now - float(r.get("at") or 0) <= QUEUE_STALE
