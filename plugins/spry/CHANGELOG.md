@@ -1451,3 +1451,5 @@ Format:
 - CH-235 · `gate --force` runs every fast check in the order listed — with CH-233 a quick check that needs
   what a slow one writes ran first and went red, the slow one was held back, and no run of the gate could
   pass. The gate names `--force` when it holds a check back. Its time left no longer counts what is held back.
+- CH-236 · The `long_checks` hook counts only runs under the same lock — CH-231 left it out, so it refused a
+  foreground `gate --fast` because of a run under another `checks.lock_path`, with this project's lock free.
