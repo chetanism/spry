@@ -11167,6 +11167,13 @@ def install(root: str, agent: str = "generic") -> list:
              "and follow it. `$ARGUMENTS` in a skill means what they wrote after the command.\n\n"
              + "\n".join(listing))
     text = read(agents_md) if os.path.isfile(native(agents_md)) else "# AGENTS.md\n"
+    # A skill the plugin no longer has: its file goes, if the last install listed it, so nothing of a
+    # project's own in spry/skills/ is touched.
+    old = re.search(r"<!-- spry:skills -->\n(.*?)<!-- /spry:skills -->", text, re.S)
+    for gone in sorted(set(re.findall(r"→ `(spry/skills/[\w-]+\.md)`", old.group(1) if old else "")) - set(written)):
+        if os.path.isfile(native(os.path.join(root, gone))):
+            os.remove(native(os.path.join(root, gone)))
+            written.append(f"removed {gone}")
     new = replace_block(text, "skills", block)
     if new is None:
         new = text.rstrip("\n") + "\n\n## spry skills\n\n<!-- spry:skills -->\n" + block + "\n<!-- /spry:skills -->\n"

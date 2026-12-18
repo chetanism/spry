@@ -5,7 +5,7 @@ audience: 7
 ---
 # Planning
 
-Run by `milestone`, `epic`, `feature` and `story`. Each skill names its level; everything else is
+Run by `/spry:plan <level>`: milestone, epic, feature or story. Only the level differs; the rest is
 here. Interview rules: `interview.md`. Tone: the template's `audience` (2–3) — the person is
 usually not technical.
 
@@ -68,7 +68,7 @@ instead: read it, then interview only for its empty sections.
 ## 5. Finish
 
 `interview.md` → *Finishing*: conflict check, a review by fresh eyes, summary, `ready`, `spry check`, commit. Then offer the
-next step in one line: the level below (`/spry:epic`, `/spry:feature`, `/spry:story`), or for a
+next step in one line: the level below (`/spry:plan epic`, `feature` or `story`), or for a
 ready story, `/spry:slice`. **What comes first** is the owner's call: `spry.py order S-3 T-9 B-2`
 puts those first in the backlog, in that order, and the rest keep theirs (`order:`, read from the
 item or above it); with none, the backlog is in plan order.
@@ -102,8 +102,8 @@ Run by `bug` and `task`. Same interview rules; neither counts toward its parent'
 ## From a GitHub issue
 
 Anyone — people outside the team too — may ask for work in a GitHub issue (`templates/issue-forms/`),
-and anyone may discuss it there. Once it is agreed, a planning skill takes it: `/spry:feature #42`,
-`/spry:story #42`, `/spry:bug #42`, `/spry:task #42`, `/spry:epic #42` or `/spry:milestone #42`.
+and anyone may discuss it there. Once it is agreed, a planning skill takes it: `/spry:plan feature #42`,
+`/spry:plan story #42`, `/spry:bug #42`, `/spry:task #42`, or `/spry:plan` at another level.
 
 1. **Read it all:** `gh issue view <n> --comments`. The issue and its discussion are the starting
    draft: a question they settled is not asked again; one they left open is.

@@ -1,6 +1,6 @@
 # Written by /spry:init or /spry:update into .github/ISSUE_TEMPLATE/. A form for anyone — no knowledge
 # of the code or the plan needed. Once the request is agreed in its comments, a planning skill takes
-# it (`/spry:feature #<n>`, `/spry:story #<n>` …) and spry labels it as the work moves
+# it (`/spry:plan feature #<n>`, `/spry:bug #<n>` …) and spry labels it as the work moves
 # (spry/process/planning.md → From a GitHub issue). `enhancement` is one of GitHub's default labels.
 name: Ask for something new
 description: A new feature, or a change to how something works

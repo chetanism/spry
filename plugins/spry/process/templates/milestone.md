@@ -10,7 +10,7 @@ related: []
 ---
 # M-<n> · <title>
 
-<!-- guide: Reader: everyone, including people who never read code. Audience 2/10 — plain words, no technical terms, no paths. Define the milestone only; its epics come later, one at a time, with /spry:epic. -->
+<!-- guide: Reader: everyone, including people who never read code. Audience 2/10 — plain words, no technical terms, no paths. Define the milestone only; its epics come later, one at a time, with /spry:plan epic. -->
 
 ## Why
 
