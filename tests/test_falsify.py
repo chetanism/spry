@@ -1676,6 +1676,14 @@ class Falsify(unittest.TestCase):
         self.assertEqual(takes()[0], lock + ".2", "an older spry's waiter: the first slot only")
         waiting(may_take=2, at=time.time() - 60)
         self.assertEqual(takes()[0], lock, "a waiter that stopped polling loses its place")
+        waiting(may_take=2, lock=lock + "-other")
+        self.assertEqual(takes(), (lock, []), "CH-231: a run waiting for another lock is not in this line")
+        waiting(may_take=2, lock=os.path.realpath(lock))
+        self.assertIsNone(takes()[0], "one waiting for this lock still comes first")
+        row = {"pid": 1, "waiting": "x", "waiting_since": now, "slots": 2, "may_take": 2, "lock": "/a"}
+        ahead = {"pid": 2, "waiting": "x", "waiting_since": now - 9, "at": now, "slots": 2, "lock": "/b"}
+        self.assertEqual(spry.queue_place(row, [ahead, row], now)[0], 1, "`runs` counts the same line")
+        self.assertEqual(spry.queue_place(row, [{**ahead, "lock": "/a"}, row], now)[0], 2)
         waiting(may_take=1)
         with spry.heavy_lock(project, "gate", lambda _x: None, 60):
             with open(os.path.join(folder, f"{os.getpid()}.json"), encoding="utf-8") as handle:

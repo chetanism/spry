@@ -1418,3 +1418,7 @@ Format:
   (CH-219) and then failed ended in `AttributeError: 'float' object has no attribute 'search'`: no
   `last.json`, so `gate --failed` had nothing to rerun, and no step-log line, so `pace` has counted too few
   red gates since (#166).
+- CH-231 · A run queues only behind runs waiting for the same lock — since 0.124.0 (CH-178) the line held
+  every waiting run of the clone, so one with a `checks.lock_path` of its own waited behind another
+  session's gate with its lock free: connect's tests of its own lock script timed out in full gates while
+  another worktree waited. `runs` counts the same line.
