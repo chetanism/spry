@@ -2737,6 +2737,43 @@ test failed on an assertion, but a passing `src/guardrails/timeout.test.ts`, and
 - **Next:** the cost proposal, every cut behind a setting; then the pilots turn the cuts on and M is run
   again: pulse-v2's spry arm on the same ten tickets, and connect, both arms, on about five.
 
+### The first cost cuts after M (0.145.0), as built
+
+Merged on 2026-12-20, #179. Not in the plan: the product owner's test after M was that spry either costs
+less or pays for its cost in sturdier work, and where it is only as sturdy the cost comes down. Every cut is
+a setting with the default unchanged; a later release turns them on for every project if the next measure
+supports it. Four were proposed; two were dropped on M's own figures before building.
+
+| Entry | What |
+|---|---|
+| CH-239 | offered: `falsify.enabled: false` — `falsify suggest` and `run` do nothing, and `merge-check` asks for no Falsify table and no controls, so `next` goes from the review to the gate |
+| CH-240 | offered: `checks.generate` — when the branch changed a generated file, the full gate runs its command after the checks, documents alone included, and is red if the files then differ |
+
+- **Where the time went,** from the step logs of tickets 2, 4 and 7 (209 minutes): building the steps 34%,
+  gates 20%, the close review 20%, falsify 14%, the work order and design review 9%. Money follows model
+  calls: 2.4 times plain's.
+- **Dropped:**
+  - the design review only above a break-even size: M's eight design reviews found 3 Blockers, each a
+    decision for a person (one, ticket 6's consent at registration, would have been built and redone), and
+    50 Shoulds, some of them faults before any code, for about 3 minutes a ticket;
+  - `next` handing out several steps at once: of M's 222 `next` calls, about 84 handed out a stage and the
+    rest committed a step or were refused (12 on the harness's git name); merging neighbours saves about 3
+    calls a ticket, about 2% of the cost.
+- **Kept, not cut:** the close review, the gates and the conventions, which the blind read credited.
+  `slices.steps.one_reviewer` already gives one reviewer at close on every slice when set to 5.
+- **`checks.generate` sits in the gate, not merge-check:** `next` runs merge-check on every call of the
+  close, so the generator would run again each time.
+- **Checked:** the suite (812 tests, two new); CI on Linux and Windows.
+- **Review:** none; the author read the diff.
+- **Left open:** pace does not count slices merged with falsify off; the measure counts them in its harness.
+- **For the pilots:** pulse-v2 turns falsify off, widens `tests.retry` to its integration tests (0.144.2) and
+  lists its generators; both set `slices.steps.one_reviewer: 5`.
+- **Counts** at 0.145.0, against 0.144.2: skills 26 (+0); process lines 1,833 (+0); DESIGN 2,049 (+3) of
+  2,050; config keys 98 (+2); commands listed 18 (+0); spry.py 23,418 lines (+46); concepts, full adopter
+  136 (+0).
+- **Next:** the pilots take 0.145.0 and turn the cuts on; then M again: pulse-v2's spry arm on the same ten
+  tickets, plain's results reused, and connect, both arms, on about five closed tickets.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
