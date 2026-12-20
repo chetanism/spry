@@ -547,9 +547,10 @@ first so a slow one never runs only to be thrown away by a lint error.
   runs `check` alone when the branch — working tree included — changed only `checks.docs` since
   its merge base with `origin/<main>`, so a rebase onto others' code, or a fresh worktree, does not
   re-run steps on code the branch never touched; unsure means it runs them. When the
-  affected tests fail on a timeout (`tests.retry_when`) and `tests.retry` is set, the gate runs that
-  once — the same tests with no parallelism — so load on a busy machine is not a red gate; a real
-  failure fails both runs. With `tests.retry_files` (opt-in), a red affected run — or a step's related
+  affected tests fail on a timeout (`tests.retry_when`, on a line that is not a passed test) and `tests.retry`
+  is set, the gate runs that once — the same tests with no parallelism — so load on a busy machine is not a
+  red gate; a real failure fails both runs. A retry that passes without running every file — and, under a
+  task runner, every task — that failed first leaves the gate red, naming them. With `tests.retry_files` (opt-in), a red affected run — or a step's related
   tests, when their command is the test runner itself — that provably finished reruns only the test files it named, through their falsify runners, whatever the
   failure: the summaries' count of failed files equals the files named — per failed task, when a
   task runner's totals account for every task — and every summary adds up to its total (a bail

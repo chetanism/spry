@@ -11,6 +11,7 @@ STACK_MODULES.append(StackModule(
     words=("go test", "go.mod"),
     markers=("go.mod",),
     failed=(r"\s*--- FAIL: ",),
+    passed_line=(r"^\s*--- PASS: ", r"^ok\s+\S"),
     skip_lines=(r"\bt\.Skip\w*\(",),
     suppressions=(r"//\s*nolint\b", r"//\s*lint:ignore\b"),
     reasoned=(r"//\s*nolint:[\w,-]+", r"//\s*lint:ignore\s+\w+"),

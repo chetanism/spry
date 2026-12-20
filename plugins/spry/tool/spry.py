@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.144.1"
+VERSION = "0.144.2"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -194,7 +194,7 @@ CONFIG = [
     ("tests.match", "list", ["**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*.py", "**/tests/**"],
      "globs that find test files"),
     ("tests.affected", "text", "", "runs only the tests the working tree affects"),
-    ("tests.retry", "text", "", "the affected tests again, once, with no parallelism, after a timeout"),
+    ("tests.retry", "text", "", "the affected tests again, once, with no parallelism, after a timeout — every kind they run"),
     ("tests.retry_when", "text", r"timed? ?out|timeout|ETIMEDOUT", "a pattern in the output that marks a timeout"),
     ("tests.retry_files", "bool", False, "after a red affected or related run that provably finished, rerun only its failed files"),
     ("tests.retry_max", "whole", 8, "the most failed files tests.retry_files reruns"),
@@ -674,7 +674,7 @@ def tokens(text: str):
 # always on; anything that ever picks a module picks it per runner, never per project (DESIGN §19).
 STACK_FIELDS = {
     "markers": (), "skip_dirs": (), "test_files": (), "expect_files": (), "failed": (), "broken": (),
-    "failing_file": (), "ran_file": (), "check_rules": (), "check_rules_last": (), "skip_lines": (),
+    "failing_file": (), "ran_file": (), "passed_line": (), "check_rules": (), "check_rules_last": (), "skip_lines": (),
     "not_run": (), "assertions": (), "name_format": (), "share": (), "worktree_env": {}, "pace": {},
     "suppressions": (), "reasoned": (), "floor_files": (), "public_lines": (), "dependencies": None,
     "files": {}, "drivers": {}, "warm": {}, "hints": {}, "summaries": (), "incomplete": (), "no_tests": (),
@@ -1393,6 +1393,8 @@ STACK_MODULES.append(StackModule(
               r"(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b)?",
               r"\b(?:PASS|FAIL)\s+(?:[\w@./-]+\s+)??([^\s:>|]+\.[A-Za-z]{1,5})"
               r"(?:\s+\((\d+(?:\.\d+)?)\s*(ms|s)\))?\s*$"),
+    # a test or file that passed (`✓ times out after 5s`, `PASS src/timeout.test.ts`)
+    passed_line=(r"[✓✔]\s", r"\bPASS\s"),
     # oxlint (`error unicorn(no-array-sort):`, `× eslint(no-var):`), tsc (`error TS2741`), eslint's own
     # report (`3:7  error  …  no-var`); biome (`lint/style/noVar`) matches inside a path too, so it
     # goes after every module's precise rows
@@ -1505,6 +1507,7 @@ STACK_MODULES.append(StackModule(
     # `path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`
     ran_file=(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)",
               r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"),
+    passed_line=(r"\bPASSED\b", r"^[^\s:]+\.py\s+\.+(?:\s+\[\s*\d+%\])?\s*$"),
     # ruff and flake8 (`a.py:1:1: F401`, `F401 [*] …`), mypy (`error: … [arg-type]`)
     check_rules=(r":\d+:\d+:\s+([A-Z]{1,4}\d{2,4})\b",
                  r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S",
@@ -1540,6 +1543,7 @@ STACK_MODULES.append(StackModule(
     words=("go test", "go.mod"),
     markers=("go.mod",),
     failed=(r"\s*--- FAIL: ",),
+    passed_line=(r"^\s*--- PASS: ", r"^ok\s+\S"),
     skip_lines=(r"\bt\.Skip\w*\(",),
     suppressions=(r"//\s*nolint\b", r"//\s*lint:ignore\b"),
     reasoned=(r"//\s*nolint:[\w,-]+", r"//\s*lint:ignore\s+\w+"),
@@ -1585,6 +1589,7 @@ STACK_MODULES.append(StackModule(
     public_lines=(r"^\s*pub\s+(?:async\s+)?(?:unsafe\s+)?(?:fn|struct|enum|trait|type|const|static)\s+(\w+)",),
     dependencies=lambda name, text: rust_dependencies(name, text),
     failed=(r"test result: FAILED\.",),
+    passed_line=(r"\.\.\. ok$",),
     pace={"test_heads": ("cargo",)},
 ))
 # module: stacks/ruby/stack.py
@@ -1671,6 +1676,8 @@ FAILING_FILE = tuple(re.compile(p) for p in stack_rows(
     "FAILING_FILE", "failing_file", (r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)",)))
 # A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed them.
 RAN_FILE = tuple(re.compile(p) for p in stack_rows("RAN_FILE", "ran_file"))
+# A line for a test or a file that passed: a timeout's words on it are a name, not a timeout.
+PASSED_LINE = stack_regex("PASSED_LINE", "passed_line")
 # A task runner's `@pulse/ui:test: ` in front of a line: the package, then the task.
 TASK_LINE = re.compile(r"^([\w@./-]+):([\w:-]+): ")
 # What a red run prints once, counting the test files that failed (group 1) — what proves the run
@@ -17868,7 +17875,7 @@ def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: 
         write(os.path.join(gate_dir(project), "last.json"),
               json.dumps({"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), "fast": fast,
                           "steps": [n for n, _c, _o in failed], "commands": [c for _n, c, _o in failed], "files": files,
-                          "load": bool(load.search(ANSI.sub("", output)))}) + "\n")
+                          "load": load_signed(load, output)}) + "\n")
     except OSError:
         pass
 
@@ -17917,6 +17924,31 @@ def gate_load(project: Project) -> re.Pattern:
     `tests.load_when`, which replaces the built-in list of other signs."""
     tests = project.config.get("tests", {})
     return re.compile((tests.get("retry_when") or DEFAULT_RETRY_WHEN) + "|" + (tests.get("load_when") or LOAD_FAILURE), re.I)
+
+
+def load_signed(pattern: re.Pattern, output: str) -> bool:
+    """Whether `pattern`, a timeout or another sign of load, is on a line of the output that is not a
+    passed test or file: a passing `timeout.test.ts`, or a test named for a time out of range, is a name."""
+    for line in ANSI.sub("", output).split("\n"):
+        line = TASK_LINE.sub("", line)
+        if pattern.search(line) and not PASSED_LINE.search(line):
+            return True
+    return False
+
+
+def retry_missed(project: Project, first: str, again: str) -> list:
+    """What the first run failed that a passing quiet retry never ran: each test file it named as
+    failed, and each failed task, when both runs went through a task runner. A retry that ran other
+    tests passes without them, so the gate stays red. Empty when the first run named nothing failed."""
+    ran = ran_files(again, dirs_for(project, again))
+    missed = [f for f in failing_files(first, dirs_for(project, first))
+              if not any(r == f or r.endswith("/" + f) or f.endswith("/" + r) for r in ran)]
+    lines = ANSI.sub("", first).split("\n")
+    runs = next((r for m in STACK_MODULES if m.task_runs and (r := m.task_runs(lines, TASK_LINE.match)) is not None), None)
+    tasks = {t.groups() for line in ANSI.sub("", again).split("\n") if (t := TASK_LINE.match(line))}
+    if runs and tasks:
+        missed += [f"{package}#{task}" for package, task in runs["failed"] if (package, task) not in tasks]
+    return missed
 
 
 def red_steps(last: dict) -> list:
@@ -18332,15 +18364,26 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 say(f"{'✓' if not bad else '✗'} {name}, the failed files again · {seen['rerun']}s")
             elif why:
                 say(f"  – not only the failed files again: {why}")
-            if done.returncode != 0 and not files and name == "affected tests" and retry and retry_when.search(done.stdout + done.stderr):
+            if (done.returncode != 0 and not files and name == "affected tests" and retry
+                    and load_signed(retry_when, done.stdout + done.stderr)):
                 # A test that times out under load and passes on a quiet machine is load, not code.
-                # A real failure fails both runs, so the retry never turns red into green.
+                # A real failure fails both runs — when the retry runs it: one that ran other tests
+                # passes without it, so the gate stays red until every file that failed has run again.
                 say(f"  timed out under load — once more, quietly: {retry}")
                 seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
                 started = time.time()
                 done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
                                       encoding="utf-8", errors="replace")
-                say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
+                missed = retry_missed(project, first, done.stdout + done.stderr) if done.returncode == 0 else []
+                if missed:
+                    seen["retry_missed"] = missed
+                    still = [m for m in missed if "#" not in m] or None
+                    done = subprocess.CompletedProcess(done.args, 1, first + f"\n== quiet retry · {retry}\n"
+                                                       + done.stdout + done.stderr, "")
+                    say(f"✗ {name}, quiet retry · {time.time() - started:.1f}s — it passed, but never ran what "
+                        f"failed the first time: {', '.join(missed)} (`tests.retry` must run those too)")
+                else:
+                    say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
             if name in PICKED_STEPS:   # the files the runner chose: what `pace` ranks by picks and time

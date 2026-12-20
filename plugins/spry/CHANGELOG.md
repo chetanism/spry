@@ -1455,3 +1455,24 @@ Format:
   pass. The gate names `--force` when it holds a check back. Its time left no longer counts what is held back.
 - CH-236 · The `long_checks` hook counts only runs under the same lock — CH-231 left it out, so it refused a
   foreground `gate --fast` because of a run under another `checks.lock_path`, with this project's lock free.
+
+## 0.144.2 · 2026-12-20
+
+### CH-237 · A quiet retry clears the gate only when it reran what failed
+
+- **Touches:** tool, `process/slicing.md` (Build)
+- **Why:** a passing `tests.retry` made the gate green whatever it ran. In pulse-v2 the affected tests
+  run unit and integration tests and the retry only the unit ones, so a failed integration test passed
+  the gate on a timeout's words and reached review (M trial, tickets 10 and 6).
+- **What changes:** a retry that passes without running every test file that failed the first time —
+  and, when both runs go through a task runner, every task that failed — leaves the gate red and names
+  them; `gate --failed` reruns those files. The step log keeps them as `retry_missed`.
+- **Adapt:** make `tests.retry` run every kind of test `tests.affected` runs, quietly.
+- **Migrate:** nothing.
+
+### Taken with the tool
+
+- CH-238 · A timeout's words in a passing test's name are not a timeout — `tests.retry_when` and
+  `tests.load_when` matched any line, so a passing `src/guardrails/timeout.test.ts`, or a test named
+  "will not send a time outside 1 to 480 minutes", sent an assertion failure to the quiet retry and
+  marked the red as load. They now count only on a line that is not a passed test or file.

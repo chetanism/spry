@@ -103,8 +103,11 @@ after them, whatever code changed — and so does CI on a pull request.</p>
 <h3>Timeouts on a busy machine</h3>
 <p>With <code>tests.retry</code> set, affected tests that fail on a timeout (<code>tests.retry_when</code>,
 by default matching "timed out", "timeout" or "ETIMEDOUT") run once more, quietly, with no
-parallelism. A machine under load is not a red gate; a real failure fails both runs. So the agent never
-re-runs the gate to get past a timeout.</p>
+parallelism. A machine under load is not a red gate; a real failure fails both runs. The words count only
+on a line that is not a passed test, so a passing <code>timeout.test.ts</code> is not a timeout. A retry that
+passes without running every test file that failed the first time — and, under a task runner, every task
+that failed — leaves the gate red, naming them for <code>gate --failed</code>: a <code>tests.retry</code> that runs
+only the unit tests cannot clear a failed integration test. So the agent never re-runs the gate to get past a timeout.</p>
 
 <h3>Rerunning only the files that failed</h3>
 <p>With <code>tests.retry_files</code> on, a red affected run — and the related tests a step's commit runs

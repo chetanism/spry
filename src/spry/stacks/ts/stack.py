@@ -348,6 +348,8 @@ STACK_MODULES.append(StackModule(
               r"(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)\b)?",
               r"\b(?:PASS|FAIL)\s+(?:[\w@./-]+\s+)??([^\s:>|]+\.[A-Za-z]{1,5})"
               r"(?:\s+\((\d+(?:\.\d+)?)\s*(ms|s)\))?\s*$"),
+    # a test or file that passed (`✓ times out after 5s`, `PASS src/timeout.test.ts`)
+    passed_line=(r"[✓✔]\s", r"\bPASS\s"),
     # oxlint (`error unicorn(no-array-sort):`, `× eslint(no-var):`), tsc (`error TS2741`), eslint's own
     # report (`3:7  error  …  no-var`); biome (`lint/style/noVar`) matches inside a path too, so it
     # goes after every module's precise rows

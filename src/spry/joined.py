@@ -58,6 +58,8 @@ FAILING_FILE = tuple(re.compile(p) for p in stack_rows(
     "FAILING_FILE", "failing_file", (r"\bFAIL(?:ED)?\s+(?:\|[^|\s]+\|\s+|[\w.-]+\s+)?([^\s:>|]+\.[A-Za-z]{1,5})(?=[\s>:]|$)",)))
 # A test file the runner ran, passed or failed, as it printed it, with its seconds when it printed them.
 RAN_FILE = tuple(re.compile(p) for p in stack_rows("RAN_FILE", "ran_file"))
+# A line for a test or a file that passed: a timeout's words on it are a name, not a timeout.
+PASSED_LINE = stack_regex("PASSED_LINE", "passed_line")
 # A task runner's `@pulse/ui:test: ` in front of a line: the package, then the task.
 TASK_LINE = re.compile(r"^([\w@./-]+):([\w:-]+): ")
 # What a red run prints once, counting the test files that failed (group 1) — what proves the run

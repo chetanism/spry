@@ -42,7 +42,7 @@ CONFIG = [
     ("tests.match", "list", ["**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*.py", "**/tests/**"],
      "globs that find test files"),
     ("tests.affected", "text", "", "runs only the tests the working tree affects"),
-    ("tests.retry", "text", "", "the affected tests again, once, with no parallelism, after a timeout"),
+    ("tests.retry", "text", "", "the affected tests again, once, with no parallelism, after a timeout — every kind they run"),
     ("tests.retry_when", "text", r"timed? ?out|timeout|ETIMEDOUT", "a pattern in the output that marks a timeout"),
     ("tests.retry_files", "bool", False, "after a red affected or related run that provably finished, rerun only its failed files"),
     ("tests.retry_max", "whole", 8, "the most failed files tests.retry_files reruns"),
