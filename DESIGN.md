@@ -670,6 +670,8 @@ first so a slow one never runs only to be thrown away by a lint error.
 - **`tests.always`** — commands that run after the tests on every gate that runs tests, whatever code
   changed, and after the affected tests in CI: checks that read the whole code tree (banned words,
   licences), which the affected run picks up only when their own package changes.
+- **`checks.generate`** — `{files, run}`: when the branch changed one of `files`, the full gate runs `run` after
+  the checks — documents alone included — and is red if `files` then differ from what is committed.
 - **`gate --fast`** runs `check` and `checks.fast` only, and stamps nothing — for each change while
   building, and for review fixes at close. It runs each `fix` in `checks.fast` on the files changed
   since `HEAD` first, as `step --commit` does, and names the files it changed. The full gate never
@@ -881,7 +883,8 @@ three decisions): nothing checked that a choice it took without asking really wa
 
 ## 16. Falsify (kept, optimised)
 
-Purpose: prove a slice's tests notice its safeguards — remove each, expect a failure.
+Purpose: prove a slice's tests notice its safeguards — remove each, expect a failure. A project can turn
+it off (`falsify.enabled: false`): `suggest` and `run` do nothing and `merge-check` asks for no controls.
 
 - **Plan drafted by `/spry:slice-close` from the diff**, not by hand: guards, validation,
   authorisation and error branches the slice added. A person can edit it before it runs.

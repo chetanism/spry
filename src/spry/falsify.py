@@ -3159,8 +3159,18 @@ def args_falsify(p):
     q.add_argument("--slot", type=int, default=1, help="the slot number its environment gets (default 1)")
 
 
+def falsify_off(project: Project) -> bool:
+    """`falsify.enabled: false`: the project has turned falsify off."""
+    conf = project.config.get("falsify")
+    return isinstance(conf, dict) and conf.get("enabled") is False
+
+
 def cmd_falsify(project, args) -> int:
     try:
+        if args.action in ("suggest", "run") and falsify_off(project):
+            print("falsify is off in this project (`falsify.enabled: false`): nothing to run, and merge-check "
+                  "asks for no controls — go on to the gate")
+            return 0
         if args.action == "estimate":
             print("\n".join(falsify_estimate_tests(project, args.tests)))
             return 0

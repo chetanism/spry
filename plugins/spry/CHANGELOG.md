@@ -1476,3 +1476,29 @@ Format:
   `tests.load_when` matched any line, so a passing `src/guardrails/timeout.test.ts`, or a test named
   "will not send a time outside 1 to 480 minutes", sent an assertion failure to the quiet retry and
   marked the red as load. They now count only on a line that is not a passed test or file.
+
+## 0.145.0 · 2026-12-20
+
+### CH-239 · Falsify can be turned off
+
+- **Touches:** tool, `process/slicing.md` (Close step 6)
+- **Why:** measured against plain Claude Code on ten pulse-v2 tickets, falsify took about 14% of the spry
+  arm's hours, caught 68 of 71 controls the first time and changed no test. A project that finds the same
+  can stop paying for it.
+- **What changes:** `falsify.enabled`, default `true`. With `false`, `falsify suggest` and `falsify run`
+  print that it is off and exit 0, and `merge-check` passes a slice with no Falsify table and asks for no
+  controls, so `next` goes from the review straight to the gate.
+- **Adapt:** `"falsify": {"enabled": false}` to turn it off; leave it out to keep falsify.
+- **Migrate:** nothing.
+
+### CH-240 · A hand edit to a generated file turns the full gate red
+
+- **Touches:** tool
+- **Why:** plain Claude Code hand-edited generated docs on every ticket M's blind read covered; spry kept
+  them right only by convention and the close review, which costs a reading on every slice.
+- **What changes:** `checks.generate`, a list of `{"files": [globs], "run": "command", "name"}`, empty by
+  default. When the branch changed one of `files`, the full gate runs the command after the fast checks
+  (even when only documents changed) and is red if those files then differ from what is committed.
+- **Adapt:** list each generator: pulse-v2's for `docs/documentation/**` and `docs/reference/ROUTES.md`,
+  connect's for `docs/reference/**`.
+- **Migrate:** nothing.

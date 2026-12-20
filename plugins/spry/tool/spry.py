@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.144.2"
+VERSION = "0.145.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -184,6 +184,7 @@ CONFIG = [
     ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
     ("checks.docs", "list", ["spry/**", "**/*.md"], "globs of files whose change never needs a test run"),
     ("checks.generated", "list", [], "globs of files a command writes"),
+    ("checks.generate", "list", [], "{files: [globs], run: command, name?}: a branch that changes these files has the full gate run the command; red when they then differ"),
     ("checks.baselines", "list", [], "a tool's own ratchet files (a clone or unused baseline): the floor guard refuses a branch that adds to one"),
     ("checks.lock", "bool|object", {"slots": "auto", "long": 15},
      "heavy runs queue for a slot across the clone's worktrees; false is off, true one slot"),
@@ -228,6 +229,7 @@ CONFIG = [
     ("explore.down", "text", None, "stops it"),
     ("explore.fixture", "text", None, "creates the starting data"),
     ("falsify", "object", None, "proving a slice's tests notice its safeguards"),
+    ("falsify.enabled", "bool", True, "false: no falsify — `falsify suggest` and `run` do nothing, and merge-check asks for no controls"),
     ("falsify.parallel", "bool|whole", False, "false, true, or how many worktrees run controls at once"),
     ("falsify.timeout", "number", 600, "seconds before a test run is stopped"),
     ("falsify.share", "list", [], "extra folders linked into each worktree"),
@@ -9912,8 +9914,18 @@ def args_falsify(p):
     q.add_argument("--slot", type=int, default=1, help="the slot number its environment gets (default 1)")
 
 
+def falsify_off(project: Project) -> bool:
+    """`falsify.enabled: false`: the project has turned falsify off."""
+    conf = project.config.get("falsify")
+    return isinstance(conf, dict) and conf.get("enabled") is False
+
+
 def cmd_falsify(project, args) -> int:
     try:
+        if args.action in ("suggest", "run") and falsify_off(project):
+            print("falsify is off in this project (`falsify.enabled: false`): nothing to run, and merge-check "
+                  "asks for no controls — go on to the gate")
+            return 0
         if args.action == "estimate":
             print("\n".join(falsify_estimate_tests(project, args.tests)))
             return 0
@@ -15625,6 +15637,8 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
                                  f"`falsify suggest {item.id} --whole`, then `falsify run … --before {base} --record {item.id}`)"))
     elif not rows and base and not added_or_none(project, base):
         out.append(("ok", "falsify: the branch adds no source lines — nothing to falsify"))
+    elif not rows and falsify_off(project):
+        out.append(("ok", "falsify: off in this project (`falsify.enabled: false`)"))
     elif not rows:
         out.append(("block", "no falsify results — run `falsify run … --record` at close"))
     for cells in rows:
@@ -15655,7 +15669,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("warn", f"falsify: `{control}` was not run, because \"{reason}\" — a person accepts this at the merge, or it is run"))
         elif result.lower().startswith("unreliable"):
             out.append(("warn", f"falsify: `{control}` unreliable — its tests never ran green; say why or re-run"))
-    if base:
+    if base and not falsify_off(project):
         out += required_controls(project, item, rows, base)
         out += criteria_and_code(project, item, base)
         out += loosened_lines(project, base)
@@ -18274,10 +18288,12 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
     changes = branch_changes(project)
     if changes and documents_only(project, changes[1]) and not force:
         say(f"– {', '.join(n for n, *_ in steps)} skipped: only documents changed since {changes[0]}")
-        seen["skipped"] = "documents"
-        return 0
+        if fast or not generate_steps(project, changes[1]):
+            seen["skipped"] = "documents"
+            return 0
+        steps = []   # a generated document changed: its command still runs (`checks.generate`)
     mode = None
-    if changes and not fast and not full:
+    if changes and not fast and not full and steps:
         files, why_not = tests_only(project, changes[1])
         if files is not None and why_not:
             say(f"– the branch changes only test files, but {why_not} — running the affected tests")
@@ -18308,6 +18324,9 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         seen["skipped"] = "failed"
         return 1
     fast_count = len(project.config.get("checks", {}).get("fast") or [])
+    generated = {} if fast or not changes else {name: globs for name, *_c, globs in generate_steps(project, changes[1])}
+    if generated:   # after the checks, before the tests: a stale file is told of before minutes of tests
+        steps[fast_count:fast_count] = [(n, c, d) for n, c, d, _g in generate_steps(project, changes[1])]
     failed, left_out, held = [], False, []
     usual = step_estimates(project, [name for name, *_ in steps])
     # `--force` keeps the order listed and holds nothing back: the way out for a check that needs a slower one first.
@@ -18341,6 +18360,11 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             started = time.time()
             done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace")
+            drift = generated_drift(project, generated[name]) if done.returncode == 0 and name in generated else ""
+            if drift:
+                done = subprocess.CompletedProcess(done.args, 1, done.stdout + done.stderr + "\n" + drift + "\n"
+                                                   f"these differ from what `{command}` writes — a hand edit, or code "
+                                                   "changed after it last ran: commit what it wrote (`git diff` shows it)\n", "")
             say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
             first = done.stdout + done.stderr
             files, why = rerun_plan(project, command, cwd, first, direct=name == STEP_RELATED) if (
@@ -18558,6 +18582,28 @@ def branch_changes(project: Project):
     paths = set(filter(None, done.stdout.split("\n")))
     paths |= {p for p in filter(None, new.stdout.split("\n")) if not SKIP_DIRS.intersection(p.split("/")[:-1])}
     return main, sorted(paths)
+
+
+GENERATED_STEP = "generated: "
+
+
+def generate_steps(project: Project, paths: list) -> list:
+    """[(name, command, cwd, globs)] — each `checks.generate` entry whose files the branch changed: the
+    full gate runs its command, and is red when those files then differ from what is committed."""
+    found = []
+    for n, entry in enumerate(project.config.get("checks", {}).get("generate") or []):
+        globs, run = list(entry.get("files") or []), str(entry.get("run") or "").strip()
+        if not globs or not run:
+            raise SystemExit(f"spry.config.json: checks.generate[{n}] needs `files` and `run`")
+        if any(glob_regex(g).match(p) for g in globs for p in paths):
+            found.append((GENERATED_STEP + str(entry.get("name") or run), run, project.root, globs))
+    return found
+
+
+def generated_drift(project: Project, globs: list) -> str:
+    """What `git status` says of the generated files after their command ran: empty when they are as
+    committed."""
+    return git(project.root, "status", "--porcelain", "--", *[":(glob)" + g for g in globs]).stdout.strip()
 
 
 def documents_only(project: Project, paths: list) -> bool:

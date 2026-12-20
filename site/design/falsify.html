@@ -317,6 +317,10 @@ its own baseline; the merge still wants a row for every control. <a href="../gui
 tests notice the safeguards <em>this slice added</em>. It does not prove your whole suite is good, and
 it can't run a control that needs a real clock or network — those are written down and accepted by a
 person rather than silently passed.</p>
+<p>Measured against plain Claude Code on ten pulse-v2 tickets, falsify caught 68 of 71 controls the first
+time and changed no test: the tests it checked were already good. So a project can turn it off with
+<code>falsify.enabled: false</code>. <code>falsify suggest</code> and <code>run</code> then do nothing, and
+<code>merge-check</code> asks for no controls. The review at close still reads the tests against the criteria.</p>
 
 </article>
 </main>
