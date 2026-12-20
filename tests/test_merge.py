@@ -1,4 +1,8 @@
 """Tests of merge-check and the merge; `python3 tests/test_spry.py` runs every file."""
+import argparse
+import contextlib
+import io
+
 from common import *  # noqa: F401,F403
 
 
@@ -53,6 +57,19 @@ class Merge(Base):
 
     def test_no_falsify_results_blocks(self):
         self.assertIn("no falsify results", " ".join(self.blocks(self.check(""))))
+
+    def test_falsify_turned_off_asks_for_no_results(self):
+        """`falsify.enabled: false`: merge-check passes a slice with no Falsify table, and `falsify` does nothing."""
+        off = {**CONFIG, "falsify": {**CONFIG.get("falsify", {}), "enabled": False}}
+        lines = self.check("", **{"spry__spry.config.json": json.dumps(off)})
+        self.assertEqual(self.blocks(lines), [])
+        self.assertIn(("ok", "falsify: off in this project (`falsify.enabled: false`)"), lines)
+        project = self.tree(**{"spry__spry.config.json": json.dumps(off)}).project()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = spry.cmd_falsify(project, argparse.Namespace(action="suggest"))
+        self.assertEqual(code, 0)
+        self.assertIn("falsify is off", out.getvalue())
 
     def design(self, section):
         """merge-check's design-review lines for a slice whose work order ends with `section`."""

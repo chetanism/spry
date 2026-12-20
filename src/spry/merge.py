@@ -112,6 +112,8 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
                                  f"`falsify suggest {item.id} --whole`, then `falsify run … --before {base} --record {item.id}`)"))
     elif not rows and base and not added_or_none(project, base):
         out.append(("ok", "falsify: the branch adds no source lines — nothing to falsify"))
+    elif not rows and falsify_off(project):
+        out.append(("ok", "falsify: off in this project (`falsify.enabled: false`)"))
     elif not rows:
         out.append(("block", "no falsify results — run `falsify run … --record` at close"))
     for cells in rows:
@@ -142,7 +144,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("warn", f"falsify: `{control}` was not run, because \"{reason}\" — a person accepts this at the merge, or it is run"))
         elif result.lower().startswith("unreliable"):
             out.append(("warn", f"falsify: `{control}` unreliable — its tests never ran green; say why or re-run"))
-    if base:
+    if base and not falsify_off(project):
         out += required_controls(project, item, rows, base)
         out += criteria_and_code(project, item, base)
         out += loosened_lines(project, base)

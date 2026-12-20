@@ -2209,6 +2209,33 @@ class Falsify(unittest.TestCase):
         self.gate()
         self.assertEqual(self.ran(log), ["f", "t", "f"] + ["f", "t"] * 3, "a committed code change runs everything")
 
+    def test_a_generated_file_edited_by_hand_turns_the_full_gate_red(self):
+        """`checks.generate`: a branch that changes a file a command writes has the full gate run it."""
+        self.origin_main()
+        log = self.gate_config("true")
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config["checks"]["generate"] = [{"name": "docs", "files": ["docs/gen/**"], "run": "python3 gen.py"}]
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        self.write({"gen.py": "import os\nos.makedirs('docs/gen', exist_ok=True)\nopen('docs/gen/api.md', 'w').write('# written\\n')\n"})
+        self.commit("the generator")
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("fetch", "-q", "origin")
+        self.write({"docs/gen/api.md": "# edited by hand\n"})
+        self.commit("a hand edit")
+        code, said = self.gate()
+        self.assertEqual(code, 1, said)
+        self.assertTrue(any("generated: docs" in x and "✗" in x for x in said), said)
+        self.assertIn("docs/gen/api.md", "\n".join(said))
+        self.assertEqual(self.ran(log), [], "a document alone: the generator runs, never the tests")
+        self.commit("what the generator writes")
+        code, said = self.gate()
+        self.assertEqual(code, 0, said)
+        self.assertFalse(spry.gate(spry.Project(self.root), fast=True, say=lambda *_: None),
+                         "the fast gate never runs it")
+
     def origin_main(self):
         remote = os.path.join(tempfile.mkdtemp(), "remote.git")
         self.addCleanup(rmtree, os.path.dirname(remote))

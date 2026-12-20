@@ -100,6 +100,13 @@ only when its own package changes, so a banned word in another package passes th
 main branch red. List them in <code>tests.always</code>: whenever the gate runs tests, it runs these
 after them, whatever code changed — and so does CI on a pull request.</p>
 
+<h3>Files a command writes</h3>
+<p>A generated file — an API reference, a routes page — is right only as its command writes it. List
+each in <code>checks.generate</code>, with the command: when a branch changes one of its files, the full
+gate runs the command after the checks, even when nothing but documents changed, and goes red if those
+files then differ from what is committed — a hand edit, or code changed after the command last ran. The
+fast gate never runs it.</p>
+
 <h3>Timeouts on a busy machine</h3>
 <p>With <code>tests.retry</code> set, affected tests that fail on a timeout (<code>tests.retry_when</code>,
 by default matching "timed out", "timeout" or "ETIMEDOUT") run once more, quietly, with no
