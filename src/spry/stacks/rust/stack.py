@@ -28,5 +28,6 @@ STACK_MODULES.append(StackModule(
     public_lines=(r"^\s*pub\s+(?:async\s+)?(?:unsafe\s+)?(?:fn|struct|enum|trait|type|const|static)\s+(\w+)",),
     dependencies=lambda name, text: rust_dependencies(name, text),
     failed=(r"test result: FAILED\.",),
+    passed_line=(r"\.\.\. ok$",),
     pace={"test_heads": ("cargo",)},
 ))

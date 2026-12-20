@@ -2371,6 +2371,41 @@ class Falsify(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertFalse(any("quiet retry" in x for x in said), "an assertion or syntax error is not retried")
 
+    def quiet_retry_config(self, first: str, retry: str):
+        """The affected tests print `first` and fail; `tests.retry` prints `retry` and passes, counting
+        its runs as `r`. Returns the log."""
+        log = self.gate_config("true")
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        self.write({"aff.py": f"import sys\nprint({first!r})\nsys.exit(1)\n",
+                    "quiet.py": f"open({log!r}, 'a').write('r\\n')\nprint({retry!r})\n"})
+        config["tests"].update({"affected": "python3 aff.py", "retry": "python3 quiet.py"})
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        return log
+
+    def test_a_quiet_retry_that_never_ran_the_failed_file_stays_red(self):
+        failed = " FAIL  tests/test_limit.py > refuses a fourth\nTest timed out in 5000ms"
+        log = self.quiet_retry_config(failed, " ✓ tests/test_other.py (3 tests) 12ms")
+        code, said = self.gate()
+        self.assertEqual((code, self.ran(log)), (1, ["r"]), "the retry ran, passed, and ran other tests: still red")
+        self.assertTrue(any("never ran what failed the first time: tests/test_limit.py" in x for x in said), said)
+        self.assertEqual(self.last_step_line()["retry_missed"], ["tests/test_limit.py"])
+        self.assertIn("tests/test_limit.py", spry.gate_failure(spry.Project(self.root))["files"],
+                      "`gate --failed` reruns the file the retry left out")
+        self.quiet_retry_config(failed, " ✓ tests/test_limit.py (3 tests) 12ms")
+        code = spry.gate(spry.Project(self.root), force=True, say=lambda *_: None)
+        self.assertEqual(code, 0, "a retry that ran the failed file again, and passed, is green")
+
+    def test_a_timeout_s_words_in_a_passing_test_s_name_are_not_load(self):
+        log = self.quiet_retry_config(" ✓ src/timeout.test.ts (5 tests) 31ms\n"
+                                      "   ✓ [S-133/AC-1] will not send a time outside 1 to 480 minutes 371ms\n"
+                                      " FAIL  tests/test_limit.py > refuses a fourth", "")
+        code, said = self.gate()
+        self.assertEqual((code, self.ran(log)), (1, []), "an assertion failure beside a passing timeout.test.ts is not retried")
+        self.assertFalse(spry.gate_failure(spry.Project(self.root))["load"], "nor counted as load")
+
     def retry_files_config(self, summary="Test Files  1 failed | 1 passed (2)"):
         """`tests.retry_files` on; the affected tests print a vitest red naming tests/test_limit.py and
         count their runs as `r`. Returns the log."""

@@ -42,6 +42,7 @@ STACK_MODULES.append(StackModule(
     # `path ....  [ 50%]`, `path::test PASSED`, xdist's `PASSED path::test`
     ran_file=(r"^([^\s:]+\.py)(?:\s+[.sSFExX]+(?:\s+\[\s*\d+%\])?\s*$|::\S+\s+(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b)",
               r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s+([^\s:]+\.py)::"),
+    passed_line=(r"\bPASSED\b", r"^[^\s:]+\.py\s+\.+(?:\s+\[\s*\d+%\])?\s*$"),
     # ruff and flake8 (`a.py:1:1: F401`, `F401 [*] …`), mypy (`error: … [arg-type]`)
     check_rules=(r":\d+:\d+:\s+([A-Z]{1,4}\d{2,4})\b",
                  r"^([A-Z]{1,4}\d{2,4})\s+(?:\[\*\]\s+)?\S",

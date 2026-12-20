@@ -241,7 +241,7 @@ def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: 
         write(os.path.join(gate_dir(project), "last.json"),
               json.dumps({"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), "fast": fast,
                           "steps": [n for n, _c, _o in failed], "commands": [c for _n, c, _o in failed], "files": files,
-                          "load": bool(load.search(ANSI.sub("", output)))}) + "\n")
+                          "load": load_signed(load, output)}) + "\n")
     except OSError:
         pass
 
@@ -290,6 +290,31 @@ def gate_load(project: Project) -> re.Pattern:
     `tests.load_when`, which replaces the built-in list of other signs."""
     tests = project.config.get("tests", {})
     return re.compile((tests.get("retry_when") or DEFAULT_RETRY_WHEN) + "|" + (tests.get("load_when") or LOAD_FAILURE), re.I)
+
+
+def load_signed(pattern: re.Pattern, output: str) -> bool:
+    """Whether `pattern`, a timeout or another sign of load, is on a line of the output that is not a
+    passed test or file: a passing `timeout.test.ts`, or a test named for a time out of range, is a name."""
+    for line in ANSI.sub("", output).split("\n"):
+        line = TASK_LINE.sub("", line)
+        if pattern.search(line) and not PASSED_LINE.search(line):
+            return True
+    return False
+
+
+def retry_missed(project: Project, first: str, again: str) -> list:
+    """What the first run failed that a passing quiet retry never ran: each test file it named as
+    failed, and each failed task, when both runs went through a task runner. A retry that ran other
+    tests passes without them, so the gate stays red. Empty when the first run named nothing failed."""
+    ran = ran_files(again, dirs_for(project, again))
+    missed = [f for f in failing_files(first, dirs_for(project, first))
+              if not any(r == f or r.endswith("/" + f) or f.endswith("/" + r) for r in ran)]
+    lines = ANSI.sub("", first).split("\n")
+    runs = next((r for m in STACK_MODULES if m.task_runs and (r := m.task_runs(lines, TASK_LINE.match)) is not None), None)
+    tasks = {t.groups() for line in ANSI.sub("", again).split("\n") if (t := TASK_LINE.match(line))}
+    if runs and tasks:
+        missed += [f"{package}#{task}" for package, task in runs["failed"] if (package, task) not in tasks]
+    return missed
 
 
 def red_steps(last: dict) -> list:
@@ -705,15 +730,26 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
                 say(f"{'✓' if not bad else '✗'} {name}, the failed files again · {seen['rerun']}s")
             elif why:
                 say(f"  – not only the failed files again: {why}")
-            if done.returncode != 0 and not files and name == "affected tests" and retry and retry_when.search(done.stdout + done.stderr):
+            if (done.returncode != 0 and not files and name == "affected tests" and retry
+                    and load_signed(retry_when, done.stdout + done.stderr)):
                 # A test that times out under load and passes on a quiet machine is load, not code.
-                # A real failure fails both runs, so the retry never turns red into green.
+                # A real failure fails both runs — when the retry runs it: one that ran other tests
+                # passes without it, so the gate stays red until every file that failed has run again.
                 say(f"  timed out under load — once more, quietly: {retry}")
                 seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
                 started = time.time()
                 done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
                                       encoding="utf-8", errors="replace")
-                say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
+                missed = retry_missed(project, first, done.stdout + done.stderr) if done.returncode == 0 else []
+                if missed:
+                    seen["retry_missed"] = missed
+                    still = [m for m in missed if "#" not in m] or None
+                    done = subprocess.CompletedProcess(done.args, 1, first + f"\n== quiet retry · {retry}\n"
+                                                       + done.stdout + done.stderr, "")
+                    say(f"✗ {name}, quiet retry · {time.time() - started:.1f}s — it passed, but never ran what "
+                        f"failed the first time: {', '.join(missed)} (`tests.retry` must run those too)")
+                else:
+                    say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
                 seen["retried"] = True
             seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
             if name in PICKED_STEPS:   # the files the runner chose: what `pace` ranks by picks and time
