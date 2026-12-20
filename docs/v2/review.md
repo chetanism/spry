@@ -2691,6 +2691,51 @@ run again on each change. Every arm brought its pull request to ready.
   developer runs by hand. Two things follow: a gate must name what it didn't run, and the overhead
   must come down until it is paid for. The opening's line on cost (§2) can't claim a saving.
 - **Next:** decided with the product owner before 7.
+- **A lean trial** (tickets 10 and 6, spry arm only, with falsify off and the light lane open) took
+  2.9 h and $32, against M's 2.3 h and $34 for the same tickets: the cuts mostly didn't apply.
+  Ticket 10 touches `packages/db`, which is on the never-list; ticket 6 changes a published contract,
+  which forces the full lane and six reviewers; and merge-check's safeguards list still asked for
+  falsify's controls. Ticket 10's gate went green again on the stale integration test, this time
+  after a quiet retry — the hole 0.144.2 closes.
+- **The code itself, read blind** on tickets 2, 4, 7 and 10 by a reviewer told neither arm: spry's was
+  better on 3 (by a small, a clear and a small gap), plain's on ticket 10 (small). Spry's reused what was
+  there, kept to the repo's conventions (tests named for criteria, generated docs never edited by hand)
+  and stayed in scope. Plain hand-edited generated docs on all four, added to the duplicate and
+  unused-export ignore lists instead of fixing, and added features nobody asked for. The defects were
+  even across all ten. Spry's close review fixed 9 Shoulds on ticket 2, 4 on ticket 4, and a Blocker and
+  3 Shoulds on ticket 7. So spry buys code that is easier to keep, not fewer bugs; what it costs must
+  come down to match.
+
+### A quiet retry that reran too little (0.144.2), as built
+
+Merged on 2026-12-20, #177. Not in the plan: the lean trial above found it. Ticket 10's integration
+test failed on an assertion, but a passing `src/guardrails/timeout.test.ts`, and a passing test named
+"will not send a time outside 1 to 480 minutes", matched `tests.retry_when`. So the gate ran
+`tests.retry`, which in pulse-v2 runs unit tests only, it passed, and the gate was green.
+
+| Entry | What |
+|---|---|
+| CH-237 | offered: a quiet retry that passes without running every test file, and under a task runner every task, that failed first leaves the gate red and names them for `gate --failed`; kept as `retry_missed` |
+| CH-238 | with the tool: a timeout's or load's words count only on a line no stack marks as passed (`passed_line`, a new stack row for ts, py, go and rust) |
+
+- **Checked:** on the trial's own first-run log, no retry runs now; a unit-only retry would have named
+  `packages/domain/src/appointments/outcomes.integration.test.ts` and `@pulse/domain#test:integration`;
+  one that ran the file finds nothing missing. The suite (810 tests, two new) locally; CI on Linux and
+  Windows, where the new tests' scripts first failed on printing `✓` through cp1252 and now write UTF-8.
+- **Review:** none; the author read the diff.
+- **Left open:**
+  - A retry that names its files only by a path relative to its package can match a same-named file in
+    another package; under turbo the task check catches it.
+  - A first run that names no failed file and no task, a run that died, is cleared by any passing retry,
+    as before.
+  - ruby has no `passed_line`: its runners print dots.
+- **For the pilots:** pulse-v2's `tests.retry` must run the integration tests too, or a timeout in one now
+  leaves the gate red. connect's `tests.retry` is its `tests.affected` run again, so nothing changes there.
+- **Counts** at 0.144.2, against 0.144.1: skills 26 (+0); process lines 1,833 (+1); DESIGN 2,046 (+1) of
+  2,050; config keys 96 (+0); commands listed 18 (+0); spry.py 23,372 lines (+43); concepts, full
+  adopter 136 (−1).
+- **Next:** the cost proposal, every cut behind a setting; then the pilots turn the cuts on and M is run
+  again: pulse-v2's spry arm on the same ten tickets, and connect, both arms, on about five.
 
 ## 8. Open
 
