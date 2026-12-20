@@ -2630,13 +2630,75 @@ a review run only after the merge; neither pilot took 0.144.0.
   `rescued` appear, and which files are rescued twice.
 - **Next:** M, spry against plain Claude Code on pulse-v2, then 7, as before.
 
+### M, spry against plain Claude Code on pulse-v2, as measured
+
+Run from 2026-12-18 to 2026-12-20, on spry 0.144.1. Ten closed pulse-v2 tickets, each built twice
+from the commit just before its slice merged: the **spry arm** by `/spry:slice-open` and the skills
+it led to, and the **plain arm** by plan mode and then a build. Both arms ran Opus 5.5 at medium
+effort, as pulse-v2 is built. A blind judge at high effort read each change against the ticket and
+the pitfalls: bugs filed after the merge, rewritten without their fix. Where a bug had a check, it was
+run again on each change. Every arm brought its pull request to ready.
+
+| | spry | plain |
+|---|---|---|
+| hours (the sessions' own time) | 9.4 | 6.0 |
+| cost (API list price) | $139 | $79 |
+| pitfalls handled / missed (of 11) | 7 / 4 | 8 / 3 |
+| defects the judge found, major / minor | 4 / 19 | 5 / 11 |
+| bugs' checks passed | 5 of 6 | 6 of 6 |
+| model calls | 1,360 | 564 |
+
+- **Spry was never cheaper.** It tied on hours on two tickets and took 1.3 to 2.7 times as long on
+  the others. On cost, it was 1.0 to 1.6 times plain's on the half-hour tickets and 1.6 to 2.3 times
+  on the larger ones. Its overhead grows with the slice, so it isn't a fixed cost per slice.
+- **Where the cost goes:** spry's opening (work order, design review, branch) took 3.4 h and $57, its
+  build 2.4 h and $23, and its close (review, falsify, gate) 3.6 h and $59. Each call read less
+  context than plain's (about 119k tokens against 165k), so cost tracks the number of calls:
+  - 212 `next` calls and about 300 other spry commands;
+  - 46 reviewer runs, a quarter of the arm's model calls;
+  - falsify, which on the three tickets kept in full caught 68 of 71 controls first time; the 3
+    survivors were each written off as "no behaviour differs", so falsify changed no test.
+- **Pitfalls went the same way for both arms on 10 of 11.** Both arms missed the same three, on
+  tickets 5, 6 and 8: a receipt that opens the wrong form, a future date of birth the server
+  accepts, and a menu count that goes stale after a queue action. Each needed knowledge that wasn't
+  in the ticket, and spry checks the change against its own work order.
+- **The one difference is a gate that said less than it seemed to.** On ticket 10 the spry arm
+  updated one statement-count test and left a second one stale. pulse-v2's `tests.affected` runs
+  unit and statement tests only, so the gate printed `✓ affected tests` without running the
+  integration test that failed. Following the process, the spry arm took the green gate as the
+  proof. The plain arm ran the integration tests itself (3.6 h of test runs against spry's 2.0 h)
+  and fixed the test. On ticket 3 too, the gate passed without reporting three criteria tests that
+  fail at the pin.
+- **The review found real faults, but not reliably.** On ticket 7 the close review found a Blocker
+  (the department's version not read again after a save), which was fixed. On ticket 4 it listed,
+  as a Nit, a refused save after a tab switch that nobody is told about, and the judge then counted
+  it as a defect. Spry's ticket 4 change also added more draft states than plain's, and had 6 minor
+  defects to plain's 2.
+- **Limits:**
+  - 11 pitfalls show a direction, not a rate. One judge pass read each change, and on ticket 10 it
+    read some files only in part.
+  - The spry arm started from an already sliced plan, so slicing isn't counted.
+  - The pin and the starting point differ from §2's protocol.
+  - Ticket 8's pitfall was reworded to what could happen at its pin.
+  - B-253 was dropped from ticket 4, because only the spry arm could read it.
+  - Seven tickets were rebuilt from their session transcripts after their folders were deleted by
+    mistake, with each arm's cost taken as run.log's whole-dollar figure.
+  - Ticket 4's spry arm was rerun, second, after a harness bug: the clone took the slice's `<name>`
+    placeholder as its git name, so the claim read as another person's.
+  - The arm that went first alternated by ticket.
+- **What it says:** on these tickets spry bought no robustness for 1.6 times the hours and 1.75 times
+  the cost. The only pitfall it lost, it lost to a gate whose green covered less than a careful
+  developer runs by hand. Two things follow: a gate must name what it didn't run, and the overhead
+  must come down until it is paid for. The opening's line on cost (§2) can't claim a saving.
+- **Next:** decided with the product owner before 7.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
 2026-12-09, each settled by the release that needs it:
 
-- **The measure against plain Claude Code (M):** which tickets — the agent proposes about 10
-  closed pulse-v2 ones with their gotchas, the product owner confirms (§2 has the protocol).
+- **The measure against plain Claude Code (M):** run on 2026-12-20, *M … as measured* in §6; what
+  follows from it is open.
 - **Trial's four toggles:** tried on someone who has never seen spry before release 7 ships.
 - **The code map's worth:** shipped only on a gain in helpers written again, files read or tokens.
 - **A conventions budget an area,** so the page costs less than it saves.
