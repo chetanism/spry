@@ -2378,8 +2378,9 @@ class Falsify(unittest.TestCase):
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
-        self.write({"aff.py": f"import sys\nprint({first!r})\nsys.exit(1)\n",
-                    "quiet.py": f"open({log!r}, 'a').write('r\\n')\nprint({retry!r})\n"})
+        utf8 = "import sys\nsys.stdout.reconfigure(encoding='utf-8')\n"   # Windows' console encoding has no ✓
+        self.write({"aff.py": f"{utf8}print({first!r})\nsys.exit(1)\n",
+                    "quiet.py": f"{utf8}open({log!r}, 'a').write('r\\n')\nprint({retry!r})\n"})
         config["tests"].update({"affected": "python3 aff.py", "retry": "python3 quiet.py"})
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
