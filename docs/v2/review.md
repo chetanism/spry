@@ -2774,6 +2774,28 @@ supports it. Four were proposed; two were dropped on M's own figures before buil
 - **Next:** the pilots take 0.145.0 and turn the cuts on; then M again: pulse-v2's spry arm on the same ten
   tickets, plain's results reused, and connect, both arms, on about five closed tickets.
 
+### Falsify off kept the other checks off too (0.145.1), as built
+
+Merged on 2026-12-21, #180. Not in the plan: a fresh read of M2's runs found that with
+`falsify.enabled: false`, `merge-check --base` skipped every check that needs the base, not just falsify's.
+
+| Entry | What |
+|---|---|
+| CH-241 | with the tool: turning falsify off drops its controls only; a criterion changed without its owner, a loosened test and the steps' commits are checked again, and `no --base` is no longer said |
+
+- **Checked:** a new test changes a criterion without its owner and loosens a test with falsify off; it
+  fails on 0.145.0 and passes now. The suite locally; CI on Linux and Windows.
+- **Review:** none; the author read the diff.
+- **For the pilots:** take 0.145.1 if falsify is off.
+- **M2,** pulse-v2's spry arm again on M's ten tickets with the cuts on: 8.6 hours and $126 against plain's
+  6.0 and $79 (1.43 and 1.60 times), pitfalls 8 handled and 3 missed, as plain; 3 major defects against
+  plain's 5. The cuts saved about 9%, short of the 1.25 times bar.
+- **Counts** at 0.145.1, against 0.145.0: skills 26 (+0); process lines 1,833 (+0); DESIGN 2,049 (+0) of
+  2,050; config keys 98 (+0); commands listed 18 (+0); spry.py 23,420 lines (+2); concepts, full adopter
+  136 (+0).
+- **Next:** connect's run, both arms, on five closed tickets; a proposal on the open session, which builds
+  its first step past `slices.fresh_context` before handing off, and on a brief over the inline limit.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
