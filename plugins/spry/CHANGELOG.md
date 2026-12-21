@@ -1502,3 +1502,11 @@ Format:
 - **Adapt:** list each generator: pulse-v2's for `docs/documentation/**` and `docs/reference/ROUTES.md`,
   connect's for `docs/reference/**`.
 - **Migrate:** nothing.
+
+## 0.145.1 · 2026-12-21
+
+### Taken with the tool
+
+- CH-241 · Turning falsify off drops its controls only — with `falsify.enabled: false`, `merge-check --base`
+  also skipped the checks of a criterion changed without its owner, a loosened test and the steps' commits,
+  and said `no --base`. They run again; only the controls falsify would ask for are left out.
