@@ -774,6 +774,28 @@ class Falsify(unittest.TestCase):
         lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
         self.assertTrue(any(s == "ok" and "approved by Asha" in x for s, x in lines), lines)
 
+    def test_falsify_off_still_checks_the_criteria_the_tests_and_the_steps(self):
+        """CH-241: with `falsify.enabled: false`, merge-check against a base asks for no controls, but still
+        blocks a criterion changed without its owner and warns on a loosened test — and never says `no --base`."""
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config["falsify"]["enabled"] = False
+        story = os.path.join(self.root, "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md")
+        with open(story, encoding="utf-8") as handle:
+            text = handle.read()
+        self.write({"spry/spry.config.json": json.dumps(config),
+                    "spry/plan/M-1-m/E-1-e/F-1-f/S-1-s/README.md":
+                        text.replace("state: draft\n", "state: draft\nowner: Asha\n").replace("| AC-2 | a | b | c |", "| AC-2 | a | b | anything |"),
+                    "tests/test_limit.py": TEST_LIMIT.replace('== "limit"', 'in ("limit", "ok")')})
+        self.commit("criteria and a test loosened, falsify off")
+        lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
+        said = " ".join(x for _s, x in lines)
+        self.assertNotIn("no --base", said)
+        self.assertFalse(any("was not run" in x for _s, x in lines), "no controls are asked for")
+        self.assertTrue(any(s == "block" and "criteria changed" in x for s, x in lines), lines)
+        self.assertTrue(any(s == "warn" and "may loosen a test" in x for s, x in lines), lines)
+
     def test_a_test_may_gain_never_lose(self):
         """CH-98: an assertion removed or changed, a test switched off, a criterion no test cites now —
         each a `!` a person reads at the merge; an added or moved assertion is none."""

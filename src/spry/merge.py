@@ -144,8 +144,10 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
             out.append(("warn", f"falsify: `{control}` was not run, because \"{reason}\" — a person accepts this at the merge, or it is run"))
         elif result.lower().startswith("unreliable"):
             out.append(("warn", f"falsify: `{control}` unreliable — its tests never ran green; say why or re-run"))
-    if base and not falsify_off(project):
-        out += required_controls(project, item, rows, base)
+    if base:
+        # CH-241: turning falsify off drops its controls only, never the checks of the criteria, the tests and the steps.
+        if not falsify_off(project):
+            out += required_controls(project, item, rows, base)
         out += criteria_and_code(project, item, base)
         out += loosened_lines(project, base)
         if slice_steps(item.text):
