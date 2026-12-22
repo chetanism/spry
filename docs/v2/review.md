@@ -2796,6 +2796,37 @@ Merged on 2026-12-21, #180. Not in the plan: a fresh read of M2's runs found tha
 - **Next:** connect's run, both arms, on five closed tickets; a proposal on the open session, which builds
   its first step past `slices.fresh_context` before handing off, and on a brief over the inline limit.
 
+### Stop after the plan, a brief that fits, waits on something built (0.146.0), as built
+
+Merged on 2026-12-22, #182. Not in the plan: what a read of M2's transcripts left of a proposal on where the
+spry arm's cost goes. Both cost settings are off until a measure says otherwise.
+
+| Entry | What |
+|---|---|
+| CH-242 | offered: `slices.stop_after_plan` — `publish open --build`, and `next`, stop once the work order is pushed when the session is past `slices.fresh_context` |
+| CH-243 | offered: `brief.max_chars`, `brief.related_min` — a brief over the limit leaves out as little as fits, each part named with its command |
+| CH-244 | `check` warns on, and the brief lists, a line that waits (*until*, *once*) for an item whose slices are all closed |
+| CH-245 | with the tool: the config template drops the retired `run` key |
+
+- **Not as proposed:**
+  - CH-243 has a fifth cut, the procedure as a call of its own: with the four proposed, a pulse-v2
+    `slice-open` brief stayed at about 33,500 characters against a limit of 28,000.
+  - CH-244 does not read *after*: both matches on the pilots told what had happened.
+- **Dropped before building:** a short work order, knowledge pages inside the brief, a close drafted by the
+  tool, and three of four risk questions. The transcripts showed little to save, and fresh build sessions
+  read the work order that the first would have cut.
+- **Checked:** the 28,000 limit on ten slices, five a pilot, at open, build and close: every brief fits, from
+  up to 64,000. CH-244 on both pilots: one line on pulse-v2, three on connect. CI on Linux and Windows.
+- **Review:** none; the author read the diff.
+- **For the pilots:** nothing yet. The settings wait for the next measure, a chain of five dependent tickets
+  on each pilot, both arms; CH-244 comes with their next update.
+- **Counts** at 0.146.0, against 0.145.1: skills 26 (+0); process lines 1,833 (+0); DESIGN 2,049 (+0) of
+  2,050; config keys 101 (+3); commands listed 18 (+0); spry.py 23,562 lines (+142); concepts, full adopter
+  136 (+0).
+- **Connect's run,** both arms on Opus 5.5, was stopped with three of five tickets clean: 2.2 hours and $28
+  against plain's 1.6 and $19 (1.38 and 1.47 times), pitfalls handled 2 against 1, major defects 3 against 2.
+  The same answer as on pulse-v2: about as sturdy, at about 1.5 times the cost.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
