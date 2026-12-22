@@ -913,6 +913,30 @@ class Publish(unittest.TestCase):
         self.assertIn("✓ draft PR #12 opened", out)
         self.assertEqual(self.git("status", "--porcelain", "--", ".", ":!.spry"), "")
 
+    def test_past_the_context_limit_open_build_stops_when_the_project_says_so(self):
+        """`slices.stop_after_plan`: the work order is out, so step 1 starts in a fresh session."""
+        config = os.path.join(self.root, "spry", "spry.config.json")
+        with open(config, encoding="utf-8") as handle:
+            conf = json.load(handle)
+        conf["slices"] = {**conf.get("slices", {}), "stop_after_plan": True}
+        with open(config, "w", encoding="utf-8") as handle:
+            json.dump(conf, handle)
+        with unittest.mock.patch.object(spry, "session_context", return_value=200_000):
+            code, out = self.run_tool("publish", "SL-2", "open", "--build")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fm()["owner"], "Tess", "the builder is named: the next session takes nothing over")
+        self.assertIn("! this session carries 200k tokens of context", out)
+        self.assertIn("then `/spry:slice-build SL-2`", out.splitlines()[-1])
+        self.assertNotIn("next: build", out)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "origin/sl-2-b"), "pushed first")
+
+    def test_open_build_goes_on_by_default_and_under_the_limit(self):
+        with unittest.mock.patch.object(spry, "session_context", return_value=200_000):
+            code, out = self.run_tool("publish", "SL-2", "open", "--build")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("this session carries", out, "off unless set")
+        self.assertIn("next: build SL-2", out)
+
     def test_open_refuses_code_and_a_work_order_check_refuses(self):
         with open(os.path.join(self.root, "src", "a.test.ts"), "a", encoding="utf-8") as handle:
             handle.write("// more\n")

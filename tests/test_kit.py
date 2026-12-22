@@ -903,6 +903,56 @@ class Proc(Base):
         self.assertNotIn("## Close —", review)
 
 
+    def fitted(self, p, skill, limit, ident="SL-2"):
+        p.config["brief"] = {"max_chars": limit}
+        return spry.brief(p, ident, skill=skill)
+
+    def test_a_brief_over_its_limit_leaves_out_the_least_first_and_names_each(self):
+        """`brief.max_chars`: the fewest cuts that fit, in order, each with the command that prints it; off, the
+        brief is as it was."""
+        t = self.tree(**{f"{S}__SL-2-b.md": slice_("SL-2", state="planned")})
+        p = t.project()
+        feature = next(a for a in p.items["SL-2"].ancestors() if a.type == "feature")
+        feature.text += "\n## Rules\n\n- R-1: four books at most.\n\n## How it works\n\n" + "A long story. " * 300 + "\n"
+        rel = "## Similar text\n- S-8 Near (ready) — a.md · 0.51\n" + "".join(
+            f"- S-{n} Far, and named at some length (ready) — spry/plan/far/S-{n}/README.md · 0.12\n" for n in range(9, 14))
+        with unittest.mock.patch.object(spry, "related", lambda *a, **k: rel):
+            whole = self.fitted(p, "slice-open", 0)
+            self.assertNotIn("Left out", whole)
+            self.assertEqual(self.fitted(p, "slice-open", len(whole)), whole, "one that fits is whole")
+            out = self.fitted(p, "slice-open", len(whole) - 1)
+            self.assertTrue(out.startswith("Left out to fit `brief.max_chars`"), out[:200])
+            self.assertIn("- 5 scored below 0.35 left out: `spry.py related ", out)
+            out = self.fitted(p, "slice-open", len(whole) - 3000)
+            self.assertIn("S-8 Near", out)
+            self.assertNotIn("S-9 Far", out)
+            self.assertIn('`spry.py proc slicing "Build" "While building"`', out)
+            self.assertNotIn("## Build — `/spry:slice-build", out)
+            self.assertIn("## Plan — `/spry:slice-plan", out, "the stage this session is at stays")
+            self.assertIn("A long story.", out, "no more cut than needed")
+            out = self.fitted(p, "slice-open", 9000)
+            self.assertLessEqual(len(out), 9000)
+            self.assertIn("`spry.py proc --for slice-plan`; then, when you build, `spry.py proc --for slice-build`", out)
+            self.assertNotIn("# Slicing", out)
+            tight = self.fitted(p, "slice-open", 1)
+            self.assertNotIn("A long story.", tight)
+            self.assertIn("- R-1: four books at most.", tight, "a feature keeps its rules")
+            self.assertIn(f"read `{F}/README.md`", tight)
+        close = self.fitted(p, "slice-close", 100, "SL-1")
+        self.assertIn("`spry.py proc --for slice-close`", close)
+        self.assertNotIn("Left out", spry.brief(p, "SL-1", diff=True, skill="slice-close"), "a reviewer's is never cut")
+
+    def test_a_brief_cut_to_its_first_guide_names_the_rest(self):
+        t = self.tree()
+        item = t.project().items["SL-1"]
+        guides = "## Conventions\n\nMatched.\n\n- One — `a.md`\n- Two — `b.md`\n- Three — `c.md`\n"
+        cut = spry.brief_guides_cut(item, guides)
+        self.assertIn("- One — `a.md`\n- 2 more, left out here", cut)
+        self.assertIn("`spry.py brief SL-1 --guides`", cut)
+        self.assertNotIn("Two", cut)
+        self.assertIsNone(spry.brief_guides_cut(item, "## Conventions\n\n- One — `a.md`\n"))
+
+
 class Grouped(Base):
     """The names `--help` lists: a few top-level commands and groups, each command under one name, every
     old name parsing unlisted to the same command, and `done`, `view` and `hooks` folded."""

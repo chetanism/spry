@@ -252,6 +252,24 @@ class Next(unittest.TestCase):
         self.assertIn("SL-2 · stop — every step is committed", out)
         self.assertIn("/spry:slice-close SL-2", out)
 
+    def test_an_open_past_the_context_limit_stops_once_the_work_order_is_out(self):
+        self.assertEqual(self.next("SL-2", "--as", "slice-open", "--claim")[0], 0)
+        with open(self.doc, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(self.doc, "w", encoding="utf-8") as handle:
+            handle.write(text.split("## Work order")[0] + WORK_ORDER + DESIGN)
+        self.assertIn("show the summary", self.next("SL-2")[1])
+        config = os.path.join(self.root, "spry", "spry.config.json")
+        with open(config, encoding="utf-8") as handle:
+            conf = json.load(handle)
+        with open(config, "w", encoding="utf-8") as handle:
+            json.dump({**conf, "slices": {"stop_after_plan": True}}, handle)
+        with unittest.mock.patch.object(spry, "session_context", return_value=200_000):
+            code, out = self.next("SL-2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("then `/spry:slice-build SL-2`", out.rstrip().splitlines()[-1], "nothing is printed after the stop")
+        self.assertNotIn("step 1", out)
+
     def test_a_summary_shown_in_an_earlier_session_is_shown_again(self):
         """`--as` starts a session: what an earlier one was told holds nothing, so nothing is published
         before this session's person has seen the plan."""

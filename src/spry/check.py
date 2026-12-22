@@ -210,6 +210,9 @@ def check(project: Project):
             project.problem(item.doc, 1, f"`tidy: {kind}` — on a task, one of {', '.join(TIDY_KINDS)}: which side a "
                             "cleanup moves (§28)" if item.type == "task" else "`tidy:` is a task's field (§28)")
     for item in project.items.values():
+        for n, word, dep, closed in waits_built(project, item):
+            project.problem(item.doc, n, f"{waits_text(word, dep, closed)}: what it waits for is built — say what holds now", "warning")
+    for item in project.items.values():
         level = str(item.fm.get("rigor", "")).strip()
         if level and level not in {str(n) for n in RIGOR_LEVELS}:
             project.problem(item.doc, 1, f"`rigor: {level}` — 0 (light where a slice fits `slices.light`) or 1; levels 2–5 are not built (§25)")

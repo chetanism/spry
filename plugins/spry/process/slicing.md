@@ -91,8 +91,8 @@ named first (`/spry:slice-build`).
    called stale is taken only on a yes (`claim --take-stale`). Not opened after all → `release SL-<n>`.
 1. **Read** the brief `next --as <skill>` printed (by hand `brief SL-<n> --as <skill>`; `<skill>`
    is the one running, `slice-plan` or `slice-open`) — the slice, the criteria it covers, its parent and feature, what
-   the conflict check starts from, and this procedure. Do not open those again. When it says the
-   session's context is past `slices.fresh_context`, stop: `[Run] /clear`, then that skill again.
+   the conflict check starts from, and this procedure. Do not open those again; a part it left out to
+   fit has its command there. Context past `slices.fresh_context` → stop: `[Run] /clear`, then that skill again.
    Then the pages its *Conventions and patterns* lists, the other knowledge the change could touch
    (decisions, external behaviour, security, performance) and the code — known files in one call.
 2. **Write the work order** — every `###` under `## Work order`:
@@ -157,11 +157,11 @@ named first (`/spry:slice-build`).
    its own commit. Then `spry.py publish SL-<n> open` — `--build` under `slice-open`; `--owner
    <name>` when the builder is known; neither → the backlog shows it *needs a builder*. It sets
    `state: open`, `branch:`, `planned_by:`; refuses, changing nothing, when `check` does; commits
-   `docs(slice): SL-<n> work order` before any code; pushes; opens a **draft** pull request `SL-<n>
-   <title>` with the body from `pr-body`; links, commits and pushes its number. It commits only files
-   under `spry/`, and refuses while code is uncommitted.
+   `docs(slice): SL-<n> work order` before any code; pushes; opens a **draft** pull request with the body
+   from `pr-body`; links its number. It commits only files under `spry/`, and refuses uncommitted code.
 7. **Stop.** Under `slice-plan`: `[Run] /clear`, then `/spry:slice-build SL-<n>` — anyone's, on any
-   model; the work order is the hand-off. Under `slice-open`: *Build* from its step 2, in this session.
+   model; the work order is the hand-off. Under `slice-open`: *Build* from its step 2, in this session,
+   unless publishing printed a `!` to stop (`slices.stop_after_plan`).
 
 ## Test kinds
 

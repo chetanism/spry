@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.145.1"
+VERSION = "0.146.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -266,6 +266,7 @@ CONFIG = [
     ("memory.stale_days", "whole", 30, "days after which a project memory is noted"),
     ("slices", "object", None, "how slices are built"),
     ("slices.fresh_context", "whole", 150_000, "tokens of context above which a skill starts fresh; 0 is off"),
+    ("slices.stop_after_plan", "bool", False, "past slices.fresh_context, publish open --build stops: the build starts fresh"),
     ("slices.light", "object", None, "slices at rigor 0"),
     ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change, tests not counted"),
     ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
@@ -277,6 +278,9 @@ CONFIG = [
     ("slices.steps.tests", "bool", False, "step --commit runs the test files the step changed"),
     ("slices.steps.tests_skip", "list", [], "globs of test files step --commit does not run"),
     ("slices.steps.related", "text", "", "the runner's related-tests command, with {files}"),
+    ("brief", "object", None, "what brief --as prints"),
+    ("brief.max_chars", "whole", 0, "characters above which brief --as leaves parts out, each named with its command; 0 is off"),
+    ("brief.related_min", "number", 0.35, "over brief.max_chars, similar items scored below this are left out first"),
     ("rigor", "whole", 1, "the level every slice works at: 0 or 1"),
     ("main_branch", "text", "main", "the repository's default branch"),
     ("mint", "text", "local", "where IDs are taken and slices claimed: local or main"),
@@ -2592,6 +2596,9 @@ def check(project: Project):
         if kind and (item.type != "task" or kind not in TIDY_KINDS):
             project.problem(item.doc, 1, f"`tidy: {kind}` — on a task, one of {', '.join(TIDY_KINDS)}: which side a "
                             "cleanup moves (§28)" if item.type == "task" else "`tidy:` is a task's field (§28)")
+    for item in project.items.values():
+        for n, word, dep, closed in waits_built(project, item):
+            project.problem(item.doc, n, f"{waits_text(word, dep, closed)}: what it waits for is built — say what holds now", "warning")
     for item in project.items.values():
         level = str(item.fm.get("rigor", "")).strip()
         if level and level not in {str(n) for n in RIGOR_LEVELS}:
@@ -6008,20 +6015,118 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
         out.append(f"## Changed\n\n{base} is not known here — `git fetch`\n")
     if diff:   # a reviewer: the checks it runs, in the call that gave it the diff
         out.append("## Procedure\n\n" + proc_for(project, "review-slice", item))
+    if not diff and item.state in ("planned", "open"):
+        waits = brief_waits(project, [item, *([item.parent] if item.parent else [])])
+        if waits:
+            out.append(waits)
     if named and not stop:
+        parts = [("", text, None) for text in out]   # (cut, whole, what stands for it when it is left out)
         rigor = brief_rigor(project, item, named, base if known else None, head)
         if rigor:
-            out.append(rigor)
+            parts.append(("", rigor, None))
         if named in ("slice-plan", "slice-open"):
-            out.append(brief_plan(project, item))
+            parts += brief_plan(project, item)
         if named in ("slice-plan", "slice-open", "slice-build"):
-            out.append(brief_guides(project, item))
+            guides = brief_guides(project, item)
+            parts.append(("guides", guides, brief_guides_cut(item, guides)))
         if named == "slice-close" and known:
-            out.append(brief_close(project, base))
+            parts.append(("", brief_close(project, base), None))
         if named in ("slice-build", "slice-open"):
-            out.append(brief_red_rules(project))
-        out.append("## Procedure\n\n" + proc_for(project, named, item))
+            parts.append(("", brief_red_rules(project), None))
+        return brief_fit(project, parts, named, "## Procedure\n\n" + proc_for(project, named, item))
     return "\n".join(out)
+
+
+# What `brief.max_chars` leaves out, in the order it goes, and how the brief's own line names it. An
+# agent's shell shows about 30,000 characters of one command: a longer brief is saved to a file and read
+# back a page a call, and every call reads the session's whole context again.
+BRIEF_CUTS = {"related": "similar items scored low", "stage": "the build's procedure", "feature": "the feature's prose",
+              "guides": "every convention page and pattern past the first", "procedure": "the procedure, a call of its own"}
+# `slice-open` plans first: what it builds by is not needed until the work order is published.
+BRIEF_LATER = ("Build", "While building")
+
+
+def brief_fit(project: Project, parts: list, skill: str, procedure: str) -> str:
+    """A brief for a skill, within `brief.max_chars`: whole when it fits or the setting is 0, else with the
+    fewest cuts that fit, taken in BRIEF_CUTS's order. When the four together do not fit, the procedure
+    leaves for a call of its own and the others come back, as many as fit."""
+    given = (project.config.get("brief") or {}).get("max_chars", default("brief.max_chars"))
+    limit = given if isinstance(given, int) and not isinstance(given, bool) and given > 0 else 0
+    stage = None
+    if limit and skill == "slice-open":
+        stage = ("## Procedure\n\n" + proc_for(project, skill, without=BRIEF_LATER).rstrip("\n") + "\n\nLeft out, for when "
+                 "you build: `spry.py proc slicing " + " ".join(f'"{s}"' for s in BRIEF_LATER) + "`\n")
+    apart = "## Procedure\n\nNot printed here. Read it now, before anything else: "
+    apart += ("`spry.py proc --for slice-plan`; then, when you build, `spry.py proc --for slice-build`\n" if skill == "slice-open"
+              else f"`spry.py proc --for {skill}`\n")
+    parts = parts + [("stage", procedure, stage)]
+    can = [c for c in ("related", "stage", "feature", "guides") if any(cut == c and short is not None for cut, _whole, short in parts)]
+
+    def page(cuts: list) -> str:
+        texts = [short if cut in cuts and short is not None else whole for cut, whole, short in parts]
+        if "procedure" in cuts:
+            texts[-1] = apart
+        note = [f"Left out to fit `brief.max_chars` ({limit}): " + "; ".join(BRIEF_CUTS[c] for c in cuts)
+                + ". The command for each is where it was.\n"] if cuts else []
+        return "\n".join(note + texts)
+
+    whole = page([])
+    if not limit or len(whole) <= limit:
+        return whole
+    rest = [c for c in can if c != "stage"]
+    tries = [can[:n] for n in range(1, len(can) + 1)] + [rest[:n] + ["procedure"] for n in range(len(rest) + 1)]
+    shown = whole
+    for cuts in tries:
+        shown = page(cuts)
+        if len(shown) <= limit:
+            break
+    return shown
+
+
+WAITS_FOR = re.compile(r"\b(until|once)\s+(?:the\s+)?\[?`?([A-Z]{1,4}-\d+)\b", re.I)
+
+
+def waits_built(project: Project, item: Item) -> list:
+    """[(line, word, the item waited for, its closed slices)] for each line of an unbuilt story, task, bug
+    or slice that waits — *until* or *once* — on an item whose slices are all closed: it is built, and the
+    line is out of date. *After* is not read: it tells what happened far more often than what is awaited.
+    Nor is the conflict check's dated *Checked* line, true the day it was written."""
+    if item.type not in ("story", "task", "bug", "slice") or item.state in ("closed", "done", "dropped"):
+        return []
+    mine = [c for c in item.children if c.type == "slice"]
+    if mine and all(c.state in ("closed", "dropped") for c in mine):
+        return []
+    own, out, fenced = {item.id, *(p.id for p in item.ancestors())}, [], False
+    text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), strip_blocks(item.text), flags=re.S)
+    for n, line in enumerate(text.split("\n"), 1):
+        if FENCE.match(line):
+            fenced = not fenced
+        if fenced or n <= item.body_start or re.match(r"\s*- Checked \d", line):
+            continue
+        for word, ident in WAITS_FOR.findall(line):
+            dep = project.items.get(ident.upper())
+            if dep is None or dep.id in own or dep.type not in ("story", "task", "bug", "slice"):
+                continue
+            slices = [dep] if dep.type == "slice" else [c for c in dep.children if c.type == "slice"]
+            closed = [s.id for s in slices if s.state == "closed"]
+            if closed and all(s.state in ("closed", "dropped") for s in slices) and not any(o[0] == n and o[2] is dep for o in out):
+                out.append((n, word.lower(), dep, closed))
+    return out
+
+
+def waits_text(word: str, dep: Item, closed: list) -> str:
+    if dep.type == "slice":
+        return f'says "{word} {dep.id}", and {dep.id} is closed'
+    ids = ", ".join(closed[:4]) + (f" and {len(closed) - 4} more" if len(closed) > 4 else "")
+    return f'says "{word} {dep.id}", and {dep.id}\'s slices are closed ({ids})'
+
+
+def brief_waits(project: Project, items: list) -> str:
+    """What the slice or its parent still waits for that is already built; empty when nothing is."""
+    rows = [f"- `{project.rel(i.doc)}:{n}` {waits_text(word, dep, closed)} — `{project.rel(dep.doc)}`"
+            for i in items for n, word, dep, closed in waits_built(project, i)]
+    return ("## Already built\n\nThese lines wait for something that is built. Build on it, not on what the line "
+            "says stands in until then, and correct the line:\n\n" + "\n".join(rows) + "\n") if rows else ""
 
 
 def brief_parent(project: Project, item: Item) -> str:
@@ -6031,13 +6136,15 @@ def brief_parent(project: Project, item: Item) -> str:
     caps = (f"`slices.steps.max_lines` {steps['max_lines']} code lines" if steps["max_lines"] else "no line cap") + \
            f", `slices.steps.max` {steps['max']} steps"
     return (f"**{item.label}** — `{project.rel(item.doc)}`\n\n- {estimate_line(project)}\n- caps: {caps}; pack by the "
-            f"corrected estimate, and record each slice's uncorrected sum as `estimate_lines`\n")
+            f"corrected estimate, and record each slice's uncorrected sum as `estimate_lines`\n"
+            + ("\n" + waits if (waits := brief_waits(project, [item])) else ""))
 
 
-def brief_plan(project: Project, item: Item) -> str:
+def brief_plan(project: Project, item: Item) -> list:
     """What a session about to write a work order reads next, so it asks for none of it one file at a
     time: the slice's parent and that parent's feature, whole but for their generated blocks, and
-    what the conflict check starts from (`related`)."""
+    what the conflict check starts from (`related`). As `brief_fit` takes them: the feature can shrink to
+    its rules, and `related` can drop the items scored below `brief.related_min`."""
     out, seen = [], set()
     feature = next((p for p in item.ancestors() if p.type == "feature"), None)
     for doc in (item.parent, feature):
@@ -6046,10 +6153,29 @@ def brief_plan(project: Project, item: Item) -> str:
         seen.add(doc.id)
         body = "\n".join(doc.text.split("\n")[doc.body_start:])
         body = re.sub(r"\n{3,}", "\n\n", strip_blocks(body)).strip()
-        out.append(f"## {doc.type.capitalize()} — `{project.rel(doc.doc)}`\n\n````markdown\n{body}\n````\n")
-    found = related(project, item.doc)
-    out.append("## Related — the conflict check starts here\n\n" + re.sub(r"^## ", "### ", found, flags=re.M))
-    return "\n".join(out)
+        head = f"## {doc.type.capitalize()} — `{project.rel(doc.doc)}`\n\n"
+        short = None
+        if doc is feature and doc is not item.parent:
+            kept = "\n\n".join(m.group(0).strip() for m in BRIEF_RULES.finditer(body))
+            short = (f"{head}**{doc.label}**\n\n" + (f"````markdown\n{kept}\n````\n\n" if kept else "")
+                     + f"Its other sections are left out: read `{project.rel(doc.doc)}`\n")
+            short = short if len(short) < len(head) + len(body) else None
+        out.append(("feature" if short else "", f"{head}````markdown\n{body}\n````\n", short))
+    found = "## Related — the conflict check starts here\n\n" + re.sub(r"^## ", "### ", related(project, item.doc), flags=re.M)
+    least = (project.config.get("brief") or {}).get("related_min", default("brief.related_min"))
+    least = least if isinstance(least, (int, float)) and not isinstance(least, bool) else default("brief.related_min")
+    low = [m.group(0) for m in re.finditer(r"^- .* · (\d\.\d\d)\n", found, flags=re.M) if float(m.group(1)) < least]
+    short = None
+    if low:
+        short = found
+        for line in low[1:]:
+            short = short.replace(line, "", 1)
+        short = short.replace(low[0], f"- {len(low)} scored below {least} left out: `spry.py related {project.rel(item.doc)}`\n", 1)
+    out.append(("related", found, short if short and len(short) < len(found) else None))
+    return out
+
+
+BRIEF_RULES = re.compile(r"^## (?:Rules|Acceptance criteria|Criteria)\b.*?(?=^## |\Z)", re.S | re.M)
 
 
 def slice_files(project: Project, item: Item) -> tuple:
@@ -6080,6 +6206,16 @@ def brief_guides(project: Project, item: Item) -> str:
             "No files named yet, so only the pages with no `applies_to`.")
     return ("## Conventions and patterns for these files\n\n" + head + " Read each before the step that touches "
             "its files; cite a pattern a step follows by its ID.\n\n" + ("\n".join(rows) or "- none") + "\n")
+
+
+def brief_guides_cut(item: Item, guides: str) -> str | None:
+    """The guides with their first row alone and the command that lists the rest; None with one or none."""
+    rows = re.findall(r"^- .*\n", guides, flags=re.M)
+    if len(rows) < 2:
+        return None
+    first = guides.index(rows[0]) + len(rows[0])
+    return (guides[:first] + f"- {len(rows) - 1} more, left out here and read as the first is: "
+            f"`spry.py brief {item.id} --guides`\n")
 
 
 RED_RULE_GATES, RED_RULE_RUNS, RED_RULE_ROWS = 400, 3, 6
@@ -11032,11 +11168,11 @@ PROC_FOR = {
 }
 
 
-def proc_for(project: Project, skill: str, item: Item | None = None) -> str:
+def proc_for(project: Project, skill: str, item: Item | None = None, without: tuple = ()) -> str:
     """Everything `skill` reads before it starts, in one call: the sections of its process file, then
     the files it reads beside it, whole. A project whose `slicing.md` is from before CH-88 still has
     a *Steps* section apart: it is added, as it was. One from before CH-200 has no *Test kinds*: it is
-    left out, never asked for."""
+    left out, never asked for. `without` names sections left out of the first file."""
     if skill not in PROC_FOR:
         raise SystemExit(f"no skill `{skill}` — proc --for takes: " + ", ".join(PROC_FOR))
     listed = proc(project, "slicing", [], listing=True).split("\n")
@@ -11047,6 +11183,7 @@ def proc_for(project: Project, skill: str, item: Item | None = None) -> str:
         wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
         if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
             wanted = [w for w in wanted if w != "Test kinds"]
+        wanted = [w for w in wanted if w not in without]
         out.append(proc(project, name, wanted).rstrip("\n"))
     return "\n\n".join(out) + "\n"
 
@@ -16865,6 +17002,11 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         fresh = Project(project.root)
         pace_record_estimate(fresh, slice_id)   # silent: a hint for people, never told to the agent
         built_by = owner_of(fresh.items[slice_id])
+        after = build and (project.config.get("slices") or {}).get("stop_after_plan") is True
+        stop = context_stop(project, f"/spry:slice-build {slice_id}") if after else None
+        if stop:   # the work order is committed and pushed, so the build loses nothing by starting fresh
+            say(f"! {stop}")
+            return 0
         say(f"next: build {slice_id}" + (f" — `step {slice_id}`" if slice_steps(item.text) else "")
             + ("" if built_by else f" — it needs a builder: `/spry:slice-build {slice_id}` takes it"))
         return 0

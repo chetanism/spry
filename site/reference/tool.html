@@ -514,6 +514,10 @@ that name none (<code>--guides</code> prints that list alone, for when the steps
 committed and how far the main branch has moved since the branch left it (it fetches first); for a build,
 the rules that failed this project's checks most often — up to six that turned a check red in three or
 more of the last 400 gates — so the code is written to them.</p>
+<p>With <a href="config.html"><code>brief.max_chars</code></a> set, a brief longer than it leaves parts out,
+as few as fit, and says at its top which: each is replaced by the command that prints it. A line of the
+slice or its parent that waits <em>until</em> or <em>once</em> an item is built, when every slice of that item is
+closed, is listed under <em>Already built</em>, and <code>check</code> warns about it.</p>
 
 <h3 id="pr-body">pr-body</h3>
 <p>A slice's pull request body: <em>For the reviewer</em> first (covered criteria in words, criteria
