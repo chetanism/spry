@@ -69,7 +69,8 @@ output can follow it.</p>
     <p>The brief <code>spry.py next SL-2 --as slice-open</code> prints first: one call for the slice, the criteria it
     covers, its story and feature, what the conflict check starts from, and the procedure itself. If the
     session is already past <code>slices.fresh_context</code> — it built and merged the last slice, say — it
-    stops and asks you to <code>/clear</code> and run <code>/spry:slice-open SL-2</code> again. Then the
+    stops and asks you to <code>/clear</code> and run <code>/spry:slice-open SL-2</code> again. A story that says
+    it waits "until S-5" for something S-5 has since built is named there, so the slice builds on it. Then the
     convention pages, patterns and test maps the brief lists — those whose <code>applies_to</code> matches the
     files the slice touches — the other knowledge the change could touch (decisions, how external services
     behave, security and performance rules), and the code. A step that follows a pattern cites its

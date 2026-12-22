@@ -1510,3 +1510,46 @@ Format:
 - CH-241 · Turning falsify off drops its controls only — with `falsify.enabled: false`, `merge-check --base`
   also skipped the checks of a criterion changed without its owner, a loosened test and the steps' commits,
   and said `no --base`. They run again; only the controls falsify would ask for are left out.
+
+## 0.146.0 · 2026-12-22
+
+### CH-242 · An open session past its context stops once the work order is out
+
+- **Touches:** tool, `process/slicing.md` (Plan steps 1, 6 and 7)
+- **Why:** on ten pulse-v2 tickets, 45% of what the open sessions cost came after the work order was
+  committed: step 1 was built at 150–330k tokens of context, then the step's commit sent the rest to a
+  fresh session anyway.
+- **What changes:** `slices.stop_after_plan`, default `false`. With `true`, `publish <slice> open --build`
+  — and `next`, which runs it — stops after the work order is pushed when the session is past
+  `slices.fresh_context`, naming `/spry:slice-build <slice>`. Under the limit it builds on, as now.
+- **Adapt:** `"slices": {"stop_after_plan": true}` to turn it on.
+- **Migrate:** nothing.
+
+### CH-243 · A brief can be kept short enough to be read in one call
+
+- **Touches:** tool, `process/slicing.md` (Plan step 1)
+- **Why:** an agent's shell shows about 30,000 characters of a command; a longer brief is saved to a file
+  and read back a page a call. pulse-v2's `slice-open` briefs run to 35,000–64,000.
+- **What changes:** `brief.max_chars`, default `0` (off). Over it, `brief --as` and `next --as` leave out,
+  only as far as needed: similar items scored under `brief.related_min` (default 0.35), the build's
+  procedure while planning, the feature's prose but not its rules, every convention page and pattern past
+  the first. When those do not fit it, the procedure becomes a call of its own (`proc --for`). Each part left
+  out is named with the command that prints it. A reviewer's `--diff` brief is never cut.
+- **Adapt:** `"brief": {"max_chars": 28000}` for Claude Code.
+- **Migrate:** nothing.
+
+### CH-244 · A line that waits for something already built is named
+
+- **Touches:** tool
+- **Why:** a pulse-v2 story said its button prints the plain receipt "until S-605 builds that sheet".
+  S-605 was built; the slice followed the line, and it became a bug.
+- **What changes:** `check` warns on a line of an unbuilt story, task, bug or slice that says *until* or
+  *once* and then an item whose slices are all closed, and the slice's brief lists it under *Already
+  built*. *After* is not read, nor a conflict check's dated *Checked* line: both tell what was.
+- **Adapt:** nothing.
+- **Migrate:** correct each line `check` names, or drop it.
+
+### Taken with the tool
+
+- CH-245 · A new project's config no longer has `run` — the key went with `spry.py run`, so a project set up
+  since then was warned about a key it never chose.

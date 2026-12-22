@@ -163,6 +163,7 @@ Not built: release 7 writes this list, 10 or fewer.
 - `tidy`
 - `glossary`
 - `always_check`
+- `brief`
 - `checks`
 - `tests`
 - `ci`
@@ -173,7 +174,6 @@ Not built: release 7 writes this list, 10 or fewer.
 - `pace`
 - `hooks`
 - `memory`
-- `run`
 - `rigor`
 - `slices`
 - `worktrees`

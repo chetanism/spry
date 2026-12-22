@@ -2,7 +2,7 @@
   "name": "spry-qa",
   "displayName": "spry QA",
   "description": "spry's QA add-on: the steps QA follows by hand for each acceptance criterion (/spry-qa:test-scenarios), and a seeded, replayable exploratory walk over a real, isolated instance (/spry-qa:explore). Needs the spry plugin.",
-  "version": "0.145.1",
+  "version": "0.146.0",
   "author": {
     "name": "Chetan Verma"
   },

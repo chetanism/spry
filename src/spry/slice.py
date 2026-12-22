@@ -95,6 +95,11 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         fresh = Project(project.root)
         pace_record_estimate(fresh, slice_id)   # silent: a hint for people, never told to the agent
         built_by = owner_of(fresh.items[slice_id])
+        after = build and (project.config.get("slices") or {}).get("stop_after_plan") is True
+        stop = context_stop(project, f"/spry:slice-build {slice_id}") if after else None
+        if stop:   # the work order is committed and pushed, so the build loses nothing by starting fresh
+            say(f"! {stop}")
+            return 0
         say(f"next: build {slice_id}" + (f" — `step {slice_id}`" if slice_steps(item.text) else "")
             + ("" if built_by else f" — it needs a builder: `/spry:slice-build {slice_id}` takes it"))
         return 0

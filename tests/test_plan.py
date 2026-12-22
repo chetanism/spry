@@ -415,6 +415,41 @@ class Related(Base):
         self.assertIn("## Parents\n- S-1", out)
 
 
+class WaitsBuilt(Base):
+    """A line that waits, *until* or *once*, for an item whose slices are all closed."""
+
+    STORY = S.rsplit("/", 1)[0] + "/S-9-waits"
+
+    def waiting(self, line, state="ready", **more):
+        head = f"---\nid: S-9\ntitle: Waits\nstate: {state}\nowner: A\naudience: 3\n---\n# S-9 · Waits\n\n"
+        files = {f"{self.STORY}/README.md": head + "## Notes\n\n" + line + "\n"}
+        p = self.tree(**{k.replace("/", "__"): v for k, v in {**files, **more}.items()}).project()
+        return p, [(w, d.id, closed) for _n, w, d, closed in spry.waits_built(p, p.items["S-9"])]
+
+    def test_until_and_once_a_built_item(self):
+        p, found = self.waiting("- The button prints today's receipt until S-1 Lend a book builds that sheet.")
+        self.assertEqual(found, [("until", "S-1", ["SL-1"])])
+        said = [q for q in spry.check(p) if "what it waits for is built" in str(q)]
+        self.assertEqual([q.level for q in said], ["warning"])
+        self.assertIn("says \"until S-1\", and S-1's slices are closed (SL-1)", str(said[0]))
+        self.assertIn("## Already built", spry.brief(p, "S-9"), "a story's own brief says it")
+        self.assertEqual(self.waiting("- Shown once SL-1 lands.")[1], [("once", "SL-1", ["SL-1"])])
+
+    def test_what_is_history_or_not_built_yet_is_left_alone(self):
+        for line in ("- Moved after S-1.", "- Checked 2026-10-20 against: S-7; no overlap once S-1 is done.",
+                     "```\nuntil S-1\n```", "- Until S-9 itself.", "- Until S-404 lands.", "<!-- until S-1 -->"):
+            self.assertEqual(self.waiting(line)[1], [], line)
+        self.assertEqual(self.waiting("- Until S-1 lands.", state="dropped")[1], [])
+        open_too = {f"{S}/SL-2-b.md": slice_("SL-2", state="open")}
+        self.assertEqual(self.waiting("- Until S-1 lands.", **open_too)[1], [], "one of its slices is still open")
+        mine = {f"{self.STORY}/SL-3-c.md": slice_("SL-3")}
+        self.assertEqual(self.waiting("- Until S-1 lands.", **mine)[1], [], "an item already built itself")
+
+    def test_a_slice_s_brief_reads_its_parent_too(self):
+        p, _found = self.waiting("- Plain until S-1 lands.", **{f"{self.STORY}/SL-3-c.md": slice_("SL-3", state="planned")})
+        self.assertIn(f"`{self.STORY}/README.md:", spry.brief(p, "SL-3", skill="slice-plan").split("## Already built")[1])
+
+
 class Next(Base):
     def test_a_folder_that_failed_to_load_keeps_its_number(self):
         t = self.tree(**{f"{F}/S-7-broken/notes.txt".replace("/", "__"): "x"})

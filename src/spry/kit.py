@@ -67,11 +67,11 @@ PROC_FOR = {
 }
 
 
-def proc_for(project: Project, skill: str, item: Item | None = None) -> str:
+def proc_for(project: Project, skill: str, item: Item | None = None, without: tuple = ()) -> str:
     """Everything `skill` reads before it starts, in one call: the sections of its process file, then
     the files it reads beside it, whole. A project whose `slicing.md` is from before CH-88 still has
     a *Steps* section apart: it is added, as it was. One from before CH-200 has no *Test kinds*: it is
-    left out, never asked for."""
+    left out, never asked for. `without` names sections left out of the first file."""
     if skill not in PROC_FOR:
         raise SystemExit(f"no skill `{skill}` — proc --for takes: " + ", ".join(PROC_FOR))
     listed = proc(project, "slicing", [], listing=True).split("\n")
@@ -82,6 +82,7 @@ def proc_for(project: Project, skill: str, item: Item | None = None) -> str:
         wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
         if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
             wanted = [w for w in wanted if w != "Test kinds"]
+        wanted = [w for w in wanted if w not in without]
         out.append(proc(project, name, wanted).rstrip("\n"))
     return "\n\n".join(out) + "\n"
 

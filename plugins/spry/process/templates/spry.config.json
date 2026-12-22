@@ -1,6 +1,6 @@
 {
-  "spry": "0.145.1",
-  "spry_baseline": "CH-241",
+  "spry": "0.146.0",
+  "spry_baseline": "CH-245",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -85,10 +85,11 @@
   "hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit",
             "session_end", "long_checks"],
   "memory": {"index_lines": 60, "index_bytes": 8000, "line_chars": 200, "stale_days": 30},
-  "run": {"command": ["claude"], "args": [], "models": {}, "review": "ask", "timeout": 90, "max_sessions": 12},
+  "brief": {"max_chars": 0, "related_min": 0.35},
   "rigor": 1,
   "slices": {
     "fresh_context": 150000,
+    "stop_after_plan": false,
     "light": {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]},
     "steps": {"max": 5, "one_reviewer": 3, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": ""}
   },
