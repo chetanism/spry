@@ -82,7 +82,9 @@ to the tests:</p>
 <pre><code>{"name": "scan", "run": "make scan", "inputs": ["spry/knowledge/scan-register.md"], "reuse": false}</code></pre>
 <ul>
   <li><code>inputs</code> — documents the step reads. Without it, a file under <code>checks.docs</code> never
-  makes a step run again. With it, changing one runs that step, and only that step.</li>
+  makes a step run again. With it, changing one runs that step, and only that step.
+  A check that reads the whole repository, such as a secret scan, needs all your documents here:
+  <code>["spry/**", "**/*.md"]</code>.</li>
   <li><code>reuse: false</code> — the answer can change while no file does: a vulnerability scan, a check that
   reads the tip of the main branch. Such a pass counts only as part of a wholly green gate, and a red one
   runs again without <code>--force</code>.</li>
