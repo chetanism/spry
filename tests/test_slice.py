@@ -338,6 +338,40 @@ class Steps(Base):
         self.assertNotIn("step tests", out, "a skipped file needs the stack: the gate runs it")
         self.assertIn("– left to the gate, no falsify runner takes them: lib/other.test.ts", out)
 
+    def test_the_step_tests_can_wait_for_the_last_step_and_then_cover_the_slice(self):
+        """`slices.steps.tests_at: "last"`: one pilot spent 8.9 h in a week on related tests at every step."""
+        self.on_branch()
+        self.step_tests_on(tests_at="last", related="echo related {files}")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 refuses a fifth", () => BROKEN)\n')
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertIn("– its tests wait for step 2, the last (`slices.steps.tests_at`)", out)
+        self.assertNotIn("→ step tests", out)
+        self.assertNotIn("→ related tests", out)
+        self.write("src/page.ts", "export const shown = true\n")
+        before = self.commits()
+        code, out = self.say(True, False, False)
+        self.assertEqual((code, self.commits()), (1, before), out)
+        self.assertIn("– the slice's tests: src/lend.test.ts", out, "the first step's test, not only this one's")
+        self.assertIn("– the tests related to 2 source files", out)
+        self.assertIn("a fault in an earlier step is mended here", out)
+        self.write("src/lend.test.ts", 'test("S-1/AC-1 refuses a fifth", () => {})\n')
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ related tests", out)
+
+    def test_a_step_is_not_committed_when_files_changed_under_its_checks(self):
+        self.on_branch()
+        path = os.path.join(self.t.root, "src", "lend.ts").replace(os.sep, "/")
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"fast": [{"name": "lint", "run": f"echo more >> {path}"}]}}))
+        self.run_git("commit", "-qam", "docs: a check that writes")
+        before = self.commits()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual((code, self.commits()), (1, before), out)
+        self.assertIn("step 1 not committed: files changed while its checks ran", out)
+
     def test_step_tests_without_a_runner_refuse_the_commit(self):
         self.on_branch()
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"steps": {"tests": True}}}))
@@ -490,14 +524,14 @@ class Steps(Base):
         """CH-142: `.spry/runs/<pid>.json` says the step, k of n and the time left, for `runs` and the status line."""
         self.on_branch()
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "checks": {"fast": [
-            {"name": "first", "run": "true"}, {"name": "peek", "run": "cat .spry/runs/*.json > peeked.json"}]}}))
+            {"name": "first", "run": "true"}, {"name": "peek", "run": "cat .spry/runs/*.json > .spry/peeked.json"}]}}))
         self.run_git("add", "spry/spry.config.json")
         self.run_git("commit", "-qm", "docs: checks")
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = spry.main(["--root", self.t.root, "gate", "--fast"])
         self.assertEqual(code, 0, buffer.getvalue())
-        row = json.loads(self.read("peeked.json"))
+        row = json.loads(self.read(".spry/peeked.json"))
         self.assertEqual((row["what"], row["step"], row["k"], row["n"], row["branch"], row["pid"]),
                          ("gate --fast", "peek", 2, 2, "sl-1-a", os.getpid()))
         self.assertIsNone(row["left"], "no green run timed yet: no estimate")
@@ -976,6 +1010,32 @@ class Publish(unittest.TestCase):
         self.assertEqual(self.calls[-1], ("pr", "ready", "12"))
         self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "origin/sl-2-b"))
 
+    def test_ready_posts_no_green_on_a_commit_a_check_of_commits_has_not_read(self):
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        for checks, posts in (([{"name": "messages", "run": "true", "reuse": "commit"}], 0), ([{"name": "lint", "run": "true"}], 1)):
+            with open(path, encoding="utf-8") as handle:
+                config = json.load(handle)
+            config.setdefault("checks", {})["fast"] = checks
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(config, handle)
+            with unittest.mock.patch.object(spry, "post_gate_status") as post:
+                code, out = self.run_tool("publish", "SL-2", "ready")
+            self.assertEqual((code, post.call_count), (0, posts), out)
+            self.assertEqual("`spry/gate` not posted" in out, not posts)
+
+    def test_ready_leaves_the_slice_open_when_files_changed_under_the_gate(self):
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+
+        def moved(*_args, seen=None, **_kwargs):
+            seen["moved"] = ["src/a.py"]
+            return 0
+        out = io.StringIO()
+        with unittest.mock.patch.object(spry, "gh_run", self.gh), unittest.mock.patch.object(spry, "gate", moved), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(spry.main(["--root", self.root, "publish", "SL-2", "ready"]), 1)
+        self.assertIn("files changed while the gate ran — SL-2 left open", out.getvalue())
+        self.assertEqual(self.fm()["state"], "open")
 
     def clone(self, name):
         """Another person's clone of the same remote, on the slice's branch."""

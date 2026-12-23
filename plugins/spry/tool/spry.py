@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.146.0"
+VERSION = "0.147.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -181,7 +181,7 @@ CONFIG = [
     ("tidy.falsify_cap", "number", 30, "minutes of falsify a code tidy task may need"),
     ("tidy.tests", "list", [], "globs of shared test code outside tests.match"),
     ("checks", "object", None, "the fast checks and what never needs a test run"),
-    ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
+    ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix, inputs, reuse}, cheapest first"),
     ("checks.docs", "list", ["spry/**", "**/*.md"], "globs of files whose change never needs a test run"),
     ("checks.generated", "list", [], "globs of files a command writes"),
     ("checks.generate", "list", [], "{files: [globs], run: command, name?}: a branch that changes these files has the full gate run the command; red when they then differ"),
@@ -202,7 +202,8 @@ CONFIG = [
     ("tests.load_when", "text", r"Failed to start forks worker|EADDRINUSE|EMFILE|ENOMEM|ECONNREFUSED|ECONNRESET"
                                 r"|ENOTFOUND|EAI_AGAIN|command not found",
      "a pattern in the output that marks the machine's failure, not the code's"),
-    ("tests.always", "list", [], "commands run after the tests whenever code changed"),
+    ("tests.always", "list", [], "commands run after the tests whenever code changed, as {name, run, inputs, reuse}; inputs: "
+     "globs of the documents it reads, reuse: false when its answer can change with no file changing, \"commit\" when it reads commits"),
     ("tests.all", "text", "", "every test, in parallel where the runner allows"),
     ("tests.junit", "text", "", "where the runner writes JUnit XML"),
     ("tests.file_seconds", "number", 0, "the run-time ceiling a test file; /spry:test-all names one over it (CH-222); 0 is off"),
@@ -276,6 +277,7 @@ CONFIG = [
     ("slices.steps.max_lines", "whole", 800, "lines of code one slice may change, tests not counted"),
     ("slices.steps.step_lines", "whole", 0, "lines of code one step's commit should change, tests not counted; 0 is off"),
     ("slices.steps.tests", "bool", False, "step --commit runs the test files the step changed"),
+    ("slices.steps.tests_at", "text", "each", "when the two kinds of step tests run: at each step's commit, or once at the last, over the whole slice"),
     ("slices.steps.tests_skip", "list", [], "globs of test files step --commit does not run"),
     ("slices.steps.related", "text", "", "the runner's related-tests command, with {files}"),
     ("brief", "object", None, "what brief --as prints"),
@@ -290,7 +292,8 @@ CONFIG = [
 ]
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
-CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full")}
+CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full"),
+                "slices.steps.tests_at": ("each", "last")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
@@ -16157,8 +16160,12 @@ def head_gate(project: Project, view: dict, base: str, on_branch: bool, head_her
     if posted and posted.get("state") == "success":   # a closer on another machine sees the gate that ran
         return [("ok", f"{why}; `{GATE_STATUS}` green on the PR's head — {posted.get('description') or 'posted'}"
                        + (f", {str(posted['updated_at'])[:16].replace('T', ' ')}" if posted.get("updated_at") else ""))]
-    if gate(project, say=lambda text: say("  " + text)) != 0:
+    seen: dict = {}
+    if gate(project, say=lambda text: say("  " + text), seen=seen) != 0:
         return [("block", f"{why}, and the gate on the PR's head is red — fix it as for red CI")]
+    if seen.get("moved"):
+        return [("block", f"{why}; files changed while it ran ({', '.join(seen['moved'][:3])}), so it did not test the PR's "
+                          f"head — run this again. {MOVED_ADVICE}")]
     return [("ok", f"{why}; gate green on the PR's head")]
 
 
@@ -16171,12 +16178,7 @@ def gate_green_on(project: Project, sha: str) -> bool:
     if git(project.root, "rev-parse", "HEAD").stdout.strip() != sha or \
             git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         return False
-    try:
-        stamp = json.loads(read(os.path.join(project.root, ".spry", "green")))
-    except (OSError, ValueError):
-        stamp = {}
-    code = code_fingerprint(project)
-    return bool(code) and (stamp.get("code") == code or any(g.get("code") == code for g in shared_greens(project)))
+    return green_stamp(project, code_state(project), branch_changes(project)) is not None
 
 
 def merge_ready(project: Project, given: str | None, say=print, wait: float | None = None) -> int:
@@ -17027,15 +17029,20 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         raise SystemExit(f"{slice_id} is {item.state} — only an open slice closes")
     before = item.text
     write(item.doc, set_fields(item.text, {"state": "closed", "closed": closed_on(item) or date.today().isoformat()}))
-    if gate(Project(project.root), say=lambda text: say("  " + text)) != 0:
+    seen: dict = {}
+    if gate(Project(project.root), say=lambda text: say("  " + text), seen=seen) != 0 or seen.get("moved"):
         write(item.doc, before)
-        say(f"✗ the gate is red — {slice_id} left open, nothing committed")
+        say(f"✗ {'files changed while the gate ran' if seen.get('moved') else 'the gate is red'} — {slice_id} left open, "
+            "nothing committed")
         return 1
     commit_docs(project, [p for p in tree_changes(project) if p == rel or p.startswith("spry/")],
                 f"docs(slice): {slice_id} close summary\n\nSlice: {slice_id}", say)
     push_branch(project, branch, say)
     # The gate ran with the slice file changed, so it could not post; the commit added only documents.
-    post_gate_status(project, 0, {"skipped": "stamp"}, 0, lambda text: say("  " + text))
+    if any(reuse == "commit" for _globs, reuse in step_options(project).values()):
+        say("  – `spry/gate` not posted: a check reads commits, and has not read this one — `merge-ready` runs it")
+    else:
+        post_gate_status(project, 0, {"skipped": "stamp"}, 0, lambda text: say("  " + text))
     refresh_body(pr, base)
     done = gh_run(project, "pr", "ready", pr)
     if done.returncode != 0:
@@ -17188,6 +17195,20 @@ def fast_fixes(project: Project) -> dict:
         if fix and not re.search(r"<[a-z][a-z ,/-]*>", fix):
             out[name] = fix
     return out
+
+
+def step_tests_wait(project: Project) -> bool:
+    """`slices.steps.tests_at: "last"`: a step's tests, and those related to its code, run once, at the last
+    step's commit, over every file the slice changed."""
+    return ((project.config.get("slices") or {}).get("steps") or {}).get("tests_at") == "last"
+
+
+def slice_paths(project: Project, base: str) -> list:
+    """Every file the branch changed since it left `base`, the working tree's included."""
+    done = git(project.root, "diff", "--relative", "--name-only", "--no-renames", fork_point(project, base), "--", ".")
+    if done.returncode != 0:
+        raise PlanError(f"git cannot say what the slice changed since {base}: {last_line(done)}")
+    return sorted(set(filter(None, done.stdout.split("\n"))) | set(step_paths(project)))
 
 
 def step_paths(project: Project) -> list:
@@ -17686,29 +17707,39 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     if documents_only(project, paths):
         say(f"only documents changed — step {k} changes code; commit documents as usual")
         return 1
+    waits = step_tests_wait(project) and (step_tests_on(project) or step_related_on(project))
+    if waits and k < total:
+        say(f"– its tests wait for step {total}, the last (`slices.steps.tests_at`)")
     try:
-        files, left = step_tests(project, paths)
+        tested = [] if waits and k < total else slice_paths(project, base) if waits else paths
+        files, left = step_tests(project, tested)
     except PlanError as e:
         say(f"step {k} not committed: `slices.steps.tests` is on, but {e}")
         return 2
     try:
-        related, sources = step_related(project, paths)
+        related, sources = step_related(project, tested)
     except PlanError as e:
         say(f"step {k} not committed: `slices.steps.related` is set, but {e}")
         return 2
     if files:
-        say(f"– the step's tests: {', '.join(files)}")
+        say(f"– the {'slice' if waits else 'step'}'s tests: {', '.join(files)}")
     if left:
         say(f"– left to the gate, no falsify runner takes them: {', '.join(left)}")
     if related:
         say(f"– the tests related to {len(sources)} source file{'s' if len(sources) != 1 else ''} (`slices.steps.related`)")
     step_fix_first(project, paths, say)
     said = []
-    code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related)
+    seen: dict = {}
+    code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related, seen=seen)
     if code and step_fix(project, paths, said, say):
         # Only what a `fix` can mend was red, and it changed files: the checks answer for the result.
         said.clear()
-        code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related)
+        seen.clear()
+        code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related, seen=seen)
+    if not code and seen.get("moved"):
+        say(f"step {k} not committed: files changed while its checks ran — commit it again. {MOVED_ADVICE}")
+        claim_touch(project)
+        return 1
     if code:
         red = gate_red(project, said)
         if any(name.startswith(STEP_TESTS) for name in red):
@@ -17720,6 +17751,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 + (f" — {', '.join(named)}" if named else f" — {GATE_LOG}"))
         else:
             say(f"step {k} not committed: the fast checks are red")
+        if waits and k == total and total > 1 and any(n.startswith((STEP_TESTS, STEP_RELATED)) for n in red):
+            say("the tests ran for the whole slice: a fault in an earlier step is mended here, in this step's commit")
         claim_touch(project)
         return code
     added = git(project.root, "add", "-A", "--", ".")
@@ -17792,35 +17825,130 @@ command("step", "a slice's next step, or --commit it after the fast checks", arg
 # module: gate.py
 # ---------------------------------------------------------------- gate
 
-def code_fingerprint(project: Project, base: str | None = None):
-    """A hash of every file a test result can depend on — tracked and untracked, minus `checks.docs`.
-    None outside git, so the gate always runs there."""
-    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
-    staged = git(project.root, "ls-files", "-s", "--", ".")
-    dirty = git(project.root, "ls-files", "-m", "-o", "--exclude-standard", "--", ".")
-    if staged.returncode != 0 or dirty.returncode != 0:
-        return None
-    changed = {line for line in dirty.stdout.split("\n") if line}
-    entries = {}
-    for line in staged.stdout.split("\n"):
-        meta, _, path = line.partition("\t")
-        if path and path not in changed:
-            entries[path] = meta.split()[1]
-    for path in changed:
-        full = os.path.join(project.root, path)
-        try:
-            with open(native(full), "rb") as handle:
-                entries[path] = hashlib.sha1(handle.read()).hexdigest()
-        except OSError:
-            entries[path] = "deleted"
-    digest = hashlib.sha256()
-    for path in sorted(entries):
-        # Untracked output a run leaves behind (`__pycache__`, `coverage`, `.spry/green` itself) is not code.
-        if path in changed and SKIP_DIRS.intersection(path.split("/")[:-1]):
-            continue
+@dataclass
+class CodeState:
+    """What the working tree holds: `files`, {path: "mode blob"} for every file git tracks or would add;
+    `code`, a hash of those outside `checks.docs`; `base`, the same of the commit the branch left the main
+    branch at, since what a run "affected" depends on it. `loose`: the size and time of each new file in a
+    folder of build output, which is not code until git has it. `head` is the commit, and `turns` how often
+    git put another tree here (a checkout, a stash), from HEAD's log."""
+    files: dict
+    code: str
+    base: str
+    loose: str = ""
+    head: str = ""
+    turns: int = 0
+
+
+def doc_globs(project: Project) -> list:
+    return [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
+
+
+def code_digest(project: Project, files: dict) -> str:
+    """The hash of the files outside `checks.docs`, by path, mode and content."""
+    docs, digest = doc_globs(project), hashlib.sha256()
+    for path in sorted(files):
         if not any(g.match(path) for g in docs):
-            digest.update(f"{path} {entries[path]}\n".encode())
+            digest.update(f"{path} {files[path]}\n".encode("utf-8", "replace"))
     return digest.hexdigest()
+
+
+LOOSE_DIRS = {"build", "dist", "target", "coverage"}   # of SKIP_DIRS, the names a source folder has too
+
+
+def loose_files(project: Project) -> str:
+    """New files in a folder of build output (`LOOSE_DIRS`) that git does not ignore, by size and time: what a run
+    leaves, or a source folder named `build`. No pass outlives a change to one, but a stamp does: once
+    committed they are in its key."""
+    new = git(project.root, "ls-files", "-z", "-o", "--exclude-standard", "--", ".")
+    said = []
+    for path in sorted(filter(None, new.stdout.split("\0"))):
+        if LOOSE_DIRS.intersection(path.split("/")[:-1]):
+            with contextlib.suppress(OSError):
+                was = os.lstat(native(os.path.join(project.root, path)))
+                said.append(f"{path} {was.st_size} {was.st_mtime_ns}")
+    return hashlib.sha256("\n".join(said).encode("utf-8", "replace")).hexdigest() if said else ""
+
+
+def head_turns(project: Project) -> int:
+    """How often HEAD's log says git changed the files here: every entry but a commit, which leaves them."""
+    done = git(project.root, "reflog", "show", "--format=%gs", "HEAD", "--")
+    return sum(1 for line in done.stdout.split("\n") if line and not line.startswith("commit")) if done.returncode == 0 else 0
+
+
+def tree_status(project: Project) -> str:
+    """What git says of the code not committed yet, staged apart from not: a check that compares with the commit
+    (`git diff --exit-code`) answers otherwise once it is."""
+    docs, prefix = doc_globs(project), git_prefix(project.root)
+    done = git(project.root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--", ".")
+    return "\n".join(x for x in done.stdout.split("\0") if x and not any(g.match(x[3:].removeprefix(prefix)) for g in docs)
+                     and not (x.startswith("??") and SKIP_DIRS.intersection(x[3:].split("/")[:-1])))   # what a run leaves
+
+
+def tree_files(project: Project) -> dict | None:
+    """{path: "mode blob"} — each file as git would commit it now, so the same content gives the same
+    answer before `git add`, after it, and once committed. None outside git, or when git cannot say: the
+    gate then runs. A deleted file is not there; untracked output a run leaves (`coverage`, `.spry`) is
+    not code."""
+    root = project.root
+    staged = git(root, "ls-files", "-z", "-s", "--", ".")
+    dirty = git(root, "ls-files", "-z", "-m", "--", ".")
+    new = git(root, "ls-files", "-z", "-o", "--exclude-standard", "--", ".")
+    if staged.returncode != 0 or dirty.returncode != 0 or new.returncode != 0:
+        return None
+    files = {}
+    for line in filter(None, staged.stdout.split("\0")):
+        meta, _, path = line.partition("\t")
+        files[path] = " ".join(meta.split()[:2])
+    changed = set(filter(None, dirty.stdout.split("\0")))
+    changed |= {p for p in filter(None, new.stdout.split("\0")) if not SKIP_DIRS.intersection(p.split("/")[:-1])}
+    if not changed:
+        return files
+    modes = os.name != "nt" and git(root, "config", "--type=bool", "--get", "core.fileMode").stdout.strip() != "false"
+    plain = []
+    for path in sorted(changed):
+        full, was = native(os.path.join(root, path)), files.pop(path, "").split(" ")[0]
+        if os.path.islink(full):
+            done = git(root, "hash-object", "--stdin", input=os.readlink(full))
+            if done.returncode != 0:
+                return None
+            files[path] = f"120000 {done.stdout.strip()}"
+        elif os.path.isdir(full):   # a submodule at another commit; an untracked repository inside this one is just named
+            head = git(full, "rev-parse", "HEAD").stdout.strip() if was == "160000" else "repository"
+            files[path] = f"160000 {head}"
+        elif os.path.isfile(full):
+            runs = os.stat(full).st_mode & 0o100 if modes else was == "100755"
+            plain.append((path, "100755" if runs else "100644"))
+    if plain:
+        if any("\n" in path or path.startswith('"') for path, _mode in plain):
+            return None
+        prefix = git_prefix(root)   # these paths git reads from the top of the repository, wherever it is asked
+        done = git(root, "hash-object", "--stdin-paths", input="".join(f"{prefix}{path}\n" for path, _mode in plain))
+        blobs = done.stdout.split()
+        if done.returncode != 0 or len(blobs) != len(plain):
+            return None
+        files.update({path: f"{mode} {blob}" for (path, mode), blob in zip(plain, blobs)})
+    return files
+
+
+def code_state(project: Project) -> CodeState | None:
+    """The working tree as the gate keys it, or None when git cannot say."""
+    files = tree_files(project)
+    if files is None:
+        return None
+    base, fork = "", git(project.root, "merge-base", f"{REMOTE}/{main_branch(project)}", "HEAD")
+    if fork.returncode == 0 and fork.stdout.strip():
+        listed = git(project.root, "ls-tree", "-r", "-z", fork.stdout.strip())
+        if listed.returncode != 0:
+            return None
+        there = {}
+        for line in filter(None, listed.stdout.split("\0")):
+            meta, _, path = line.partition("\t")
+            mode, _kind, blob = meta.split()
+            there[path] = f"{mode} {blob}"
+        base = code_digest(project, there)
+    return CodeState(files, code_digest(project, files), base, loose_files(project),
+                     git(project.root, "rev-parse", "HEAD").stdout.strip(), head_turns(project))
 
 
 def named_commands(entries, key: str, prefix: str = "") -> list:
@@ -17837,6 +17965,7 @@ STEP_TESTS = "step tests"
 STEP_RELATED = "related tests"
 # The test steps whose files the runner chooses, not spry: their files go in the step log (CH-103).
 PICKED_STEPS = ("affected tests", STEP_RELATED)
+TEST_FILE_STEPS = ("affected tests", "changed tests", STEP_TESTS, STEP_RELATED)
 
 
 def step_estimates(project: Project, names: list) -> dict:
@@ -17902,6 +18031,142 @@ def gate_steps(project: Project, fast: bool = False, changed_tests: list | None 
     if related:
         steps.append((STEP_RELATED, related, project.root))
     return steps
+
+
+def step_options(project: Project) -> dict:
+    """{(step, command): (input globs, reuse)} from `checks.fast` and `tests.always`. `inputs` are documents
+    the step reads: they count in its key, though `checks.docs` leaves them out of the code. `reuse:
+    false` marks one whose answer can change with no file changing (a scan against today's advisories);
+    `"commit"` one that reads commits (their messages, the history), whose pass is of one commit."""
+    out = {}
+    for entries, key, prefix in ((project.config.get("checks", {}).get("fast"), "checks.fast", ""),
+                                 (project.config.get("tests", {}).get("always"), "tests.always", "always: ")):
+        for (name, command, _key), entry in zip(named_commands(entries, key, prefix), entries or []):
+            if not isinstance(entry, dict):
+                continue
+            inputs, reuse = entry.get("inputs", []), entry.get("reuse", True)
+            if not isinstance(inputs, list) or not all(isinstance(g, str) and g for g in inputs):
+                raise SystemExit(f"spry.config.json: `inputs` of {key}'s `{name}` takes a list of globs")
+            if not isinstance(reuse, bool) and reuse != "commit":
+                raise SystemExit(f"spry.config.json: `reuse` of {key}'s `{name}` takes true, false or \"commit\"")
+            out[name, command] = (inputs, reuse)
+    return out
+
+
+@dataclass
+class GatePlan:
+    """What a gate would run: `steps` as [(name, command, cwd)], the first `checks` of them fast checks;
+    `inputs`, {step: the globs of documents its key counts}; `fresh`, the steps `reuse: false` marks;
+    `commits`, those whose pass is of one commit;
+    `generated`, the steps of `checks.generate`; `said`, what to print."""
+    steps: list
+    checks: int
+    mode: str | None
+    inputs: dict
+    fresh: set
+    commits: set
+    generated: dict
+    documents: bool
+    said: list
+
+
+def gate_plan(project: Project, changes, fast: bool = False, full: bool = False, step_tests: list | None = None,
+              related: str | None = None, force: bool = False) -> GatePlan:
+    """The steps for what the branch changed (`branch_changes`): all of them; the changed test files in place of
+    the affected tests when only tests changed; or, when only documents did, those that read one."""
+    steps = gate_steps(project, fast, changed_tests=step_tests or None, label=STEP_TESTS, related=related if fast else None)
+    checks, options = len(project.config.get("checks", {}).get("fast") or []), step_options(project)
+    paths, said, mode = changes[1] if changes else [], [], None
+    documents = bool(changes) and documents_only(project, paths) and not force
+    if documents:
+        def reads(step):
+            globs = [glob_regex(g) for g in options.get(step[:2], ((), True))[0]]
+            return any(g.match(p) for g in globs for p in paths)
+        kept = [reads(step) for step in steps]
+        left = [step[0] for step, keep in zip(steps, kept) if not keep]
+        said += [f"– {', '.join(left)} skipped: only documents changed since {changes[0]}"] if left else []
+        checks = sum(kept[:checks])
+        steps = [step for step, keep in zip(steps, kept) if keep]
+    elif changes and not fast and not full:
+        files, why_not = tests_only(project, paths)
+        if files is not None and why_not:
+            said.append(f"– the branch changes only test files, but {why_not} — running the affected tests")
+        elif files is not None:
+            mode = "tests-only"
+            steps = gate_steps(project, fast, changed_tests=files)
+            said.append(f"– tests-only: the branch changes only test files since {changes[0]} — "
+                        + (f"running {len(files)} of them" if files else "it only removed them, so none to run")
+                        + ", not the affected tests (`gate --full` runs those)")
+    generated = {} if fast or not changes else {(n, c): globs for n, c, _d, globs in generate_steps(project, paths)}
+    # after the checks, before the tests: a stale file is told of before minutes of tests
+    steps = steps[:checks] + [(n, c, project.root) for n, c in generated] + steps[checks:]
+    inputs = {step: options[step][0] for step in options if options[step][0]}
+    return GatePlan(steps, checks, mode, {**inputs, **generated}, {s for s in options if not options[s][1]},
+                    {s for s in options if options[s][1] == "commit"}, generated,
+                    documents, said)
+
+
+def step_keys(project: Project, state: CodeState | None, plan: GatePlan) -> list:
+    """One key a step: the code, the code where the branch began, the command and its folder, and the
+    documents it reads. Two runs with one key ask the same question. [None, …] outside git."""
+    if state is None:
+        return [None] * len(plan.steps)
+    keys = []
+    for name, command, cwd in plan.steps:
+        globs = [glob_regex(g) for g in plan.inputs.get((name, command), ())]
+        read_too = [f"{p} {state.files[p]}" for p in sorted(state.files) if any(g.match(p) for g in globs)] if globs else []
+        said = [state.code, state.base, os.path.relpath(cwd, project.root).replace(os.sep, "/"), command, *read_too]
+        said += ["at " + state.head] if (name, command) in plan.commits else []
+        keys.append(hashlib.sha256("\0".join(said).encode("utf-8", "replace")).hexdigest())
+    return keys
+
+
+def gate_key(keys: list) -> str | None:
+    """A whole gate's key: every step's. None when one has none."""
+    return None if None in keys else hashlib.sha256("\n".join(sorted(keys)).encode()).hexdigest()
+
+
+def moved_files(project: Project, plan: GatePlan, before: CodeState, after: CodeState | None) -> list:
+    """What changed under a run, of the code and the documents its steps read. ["?"] when git cannot say."""
+    if after is None:
+        return ["?"]
+    if after.turns != before.turns:   # put back since or not, some step may have read the other tree
+        return ["the whole tree (a checkout, stash or reset)"]
+    docs, globs = doc_globs(project), [glob_regex(g) for step in plan.steps for g in plan.inputs.get(step[:2], ())]
+    return [p for p in sorted(set(before.files) | set(after.files)) if before.files.get(p) != after.files.get(p)
+            and (not any(g.match(p) for g in docs) or any(g.match(p) for g in globs))]
+
+
+def passes_path(project: Project) -> str:
+    return os.path.join(project.root, ".spry", "gate", "passes.json")
+
+
+def step_id(project: Project, step) -> str:
+    return os.path.relpath(step[2], project.root).replace(os.sep, "/") + " " + step[1]
+
+
+def step_passes(project: Project) -> dict:
+    """{step: {"key", "at"}} — each step whose last run in this checkout was green, and what it ran on. The last
+    run alone, and per checkout: a step may read what another wrote (`types` after `build`), and those files
+    are of the last run here."""
+    try:
+        kept = json.loads(read(passes_path(project)))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in kept.items() if isinstance(v, dict) and v.get("key")} if isinstance(kept, dict) else {}
+
+
+def keep_passes(project: Project, drop: list, add: dict | None = None) -> None:
+    """Forget `drop`'s passes and keep `add`'s. A step's pass goes before it runs, so a killed run leaves none:
+    when it cannot be forgotten, the gate stops."""
+    kept = step_passes(project)
+    after = {**{k: v for k, v in kept.items() if k not in drop}, **(add or {})}
+    if after == kept:
+        return
+    path = passes_path(project)
+    os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+    write(path + ".new", json.dumps(after) + "\n")
+    os.replace(native(path + ".new"), native(path))
 
 
 DEFAULT_RETRY_WHEN = default("tests.retry_when")
@@ -18016,9 +18281,10 @@ def gate_failure(project: Project):
 
 
 def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: bool, load: re.Pattern,
-                        keep_files: list | None = None, files: list | None = None) -> None:
+                        keep_files: list | None = None, files: list | None = None, keys: list | None = None,
+                        tree: str = "") -> None:
     """The full output of every failed step in `.spry/gate/last.log`, and what a rerun needs in `last.json`
-    (`files`, when given, are the test files still failing). The first red since the last green is kept
+    (`files`, when given, are the test files still failing; `keys`, what each red step ran on, and `tree`, what was not committed then). The first red since the last green is kept
     in `first.log` too (CH-177): a rerun that fails another way, or a flaky test, never loses the
     output that started it. Never fails the gate."""
     output = "\n".join(o for _n, _c, o in failed)
@@ -18032,7 +18298,7 @@ def record_gate_failure(project: Project, failed: list, fingerprint: str, fast: 
                   f"{current_branch(project)}, {time.strftime('%Y-%m-%d %H:%M')}{' (fast gate)' if fast else ''}\n\n{log}")
         write(os.path.join(gate_dir(project), "last.json"),
               json.dumps({"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), "fast": fast,
-                          "steps": [n for n, _c, _o in failed], "commands": [c for _n, c, _o in failed], "files": files,
+                          "steps": [n for n, _c, _o in failed], "commands": [c for _n, c, _o in failed], "files": files, "keys": keys or [], "tree": tree,
                           "load": load_signed(load, output)}) + "\n")
     except OSError:
         pass
@@ -18116,6 +18382,18 @@ def red_steps(last: dict) -> list:
     return [(n, c) for n, c in zip(last.get("steps") or [], commands) if n not in (last.get("cleared") or [])]
 
 
+def red_held(project: Project, last: dict, plan: GatePlan, keys: list) -> bool:
+    """Whether every step the last gate left red would run on just what it was red on: a rerun is minutes for
+    the same answer. Not when the machine broke it, nor for a step `reuse: false` marks, nor once something was
+    committed or staged: that is how a stale generated file is mended."""
+    red = red_steps(last)
+    names, was = last.get("steps") or [], last.get("keys") or []
+    held = {k for (n, c, _d), k in zip(plan.steps, keys) if k and (n, c) not in plan.fresh}
+    left = [was[i] if i < len(was) else None for i, n in enumerate(names) if n not in (last.get("cleared") or [])]
+    return (bool(red) and not last.get("load") and all(k in held for k in left)
+            and last.get("tree", "") == hashlib.sha256(tree_status(project).encode("utf-8", "replace")).hexdigest())
+
+
 def gate_keep_going(project: Project) -> str:
     keep = str((project.config.get("gate") or {}).get("keep_going") or default("gate.keep_going"))
     if keep not in GATE_KEEP_GOING:
@@ -18141,11 +18419,14 @@ def quick_first(steps: list, usual: dict, quick: float) -> list:
 
 
 def gate(project: Project, force: bool = False, say=print, fast: bool = False, full: bool = False,
-         failed: bool = False, step_tests: list | None = None, related: str | None = None, pull: bool = False) -> int:
+         failed: bool = False, step_tests: list | None = None, related: str | None = None, pull: bool = False,
+         seen: dict | None = None) -> int:
     """The gate, timed into the step log (§17). `pull`: a full gate pulls in the main branch first
     (`pull_main`) — the command does, unless `--no-pull`; the gate on a PR's head standing in for CI
-    (`merge-ready`'s, merging.md step 1's) tests that exact commit."""
-    started, seen = time.time(), {"steps": []}
+    (`merge-ready`'s, merging.md step 1's) tests that exact commit. `seen`, when given, is filled with what
+    the step log keeps: `moved` says files changed under the run, so its green is of no one commit."""
+    started, seen = time.time(), {} if seen is None else seen
+    seen["steps"] = []
     if failed:
         code = rerun_failed(project, say, seen)
         pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=True,
@@ -18162,8 +18443,10 @@ def gate(project: Project, force: bool = False, say=print, fast: bool = False, f
         fork = git(project.root, "merge-base", f"{REMOTE}/{main_branch(project)}", "HEAD")
         if fork.returncode == 0 and fork.stdout.strip():
             seen["base"] = fork.stdout.strip()[:12]
+    head = "" if fast else git(project.root, "rev-parse", "HEAD").stdout
     code = run_gate(project, force, say, fast, full, seen, step_tests, related)
-    if not fast and not step_tests:
+    # a red also when files changed: it answers an older green. Never on a commit checked out meanwhile
+    if not fast and not step_tests and (code or not seen.get("moved")) and git(project.root, "rev-parse", "HEAD").stdout == head:
         post_gate_status(project, code, seen, time.time() - started - seen.get("waited", 0), say)
     # A wait for the lock is another run's time: `waited` records it, `seconds` leaves it out.
     pace_log(project, "gate", time.time() - started - seen.get("waited", 0), ok=code == 0, fast=fast, full=full,
@@ -18190,7 +18473,8 @@ def post_gate_status(project: Project, code: int, seen: dict, seconds: float, sa
     if not head or not git(project.root, "branch", "-r", "--contains", head).stdout.strip():
         return False
     state = "success" if code == 0 else "failure"
-    how = {"stamp": "green, stamped for this code", "documents": "only documents changed"}.get(seen.get("skipped"))
+    how = {"stamp": "green, stamped for this code", "documents": "only documents changed",
+           "passed": "green, each step passed on this code"}.get(seen.get("skipped"))
     said = how or (f"{'green' if code == 0 else 'red'}" + (f" ({seen['mode']})" if seen.get("mode") else "")
                    + f" in {duration(seconds)}")
     done = gh_run(project, "api", "-X", "POST", f"repos/{{owner}}/{{repo}}/statuses/{head}", "-f", f"state={state}",
@@ -18363,9 +18647,13 @@ def rerun_failed(project: Project, say, seen: dict) -> int:
     with heavy_lock(project, "gate --failed", say) as waited:
         if waited >= 0.1:
             seen["waited"] = round(waited, 1)
+        state = code_state(project)
         failed = run_test_files(project, groups, say, seen["steps"])
     if failed:
         # The record keeps the code and steps of the gate that went red: this run did not check the rest.
+        share_reds(project, [f"tests {state.code}"] if state else [])
+        forget_greens(project, last.get("code"))
+        forget_greens(project, state.code if state else None)
         still = [f for *_, group in failed for f in group]
         failed = [(n, c, o) for n, c, o, _g in failed]
         try:
@@ -18403,7 +18691,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
     a failed test step stops the gate. A red gate leaves its output in `.spry/gate/last.log` and does
     not run again on the same code. A branch that changed only test files runs those files instead of
     the affected tests, unless `full`: a test file breaks no other package's tests. A pass is stamped
-    with the code's fingerprint; while the code is unchanged, only `check` runs again.
+    with every step's key (`step_keys`); while none changes, only `check` runs again. A step whose last
+    run here was green on the same key does not run again either, whatever became of that gate.
     `fast` leaves out the tests, for each change while building, and stamps nothing; with `step_tests`
     it runs those files after the checks, as a step's commit does when `slices.steps.tests` is on."""
     started = time.time()
@@ -18414,191 +18703,264 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         for p in errors[:10]:
             say(f"  {p}")
         return 1
-    steps = gate_steps(project, fast, changed_tests=step_tests or None, label=STEP_TESTS, related=related if fast else None)
-    stamp_path = os.path.join(project.root, ".spry", "green")
-    fingerprint = code_fingerprint(project)
-    try:
-        stamp = json.loads(read(stamp_path))
-    except (OSError, ValueError):
-        stamp = {}
-    if fingerprint and stamp.get("code") != fingerprint:
-        stamp = next((g for g in shared_greens(project) if g.get("code") == fingerprint), stamp)
-    # A tests-only pass does not vouch for the affected tests `--full` asks for.
-    if fingerprint and stamp.get("code") == fingerprint and not force and not (full and stamp.get("mode")):
-        done = f"the {stamp['mode']} gate" if stamp.get("mode") else ", ".join(n for n, *_ in steps)
-        say(f"– {done} skipped: no code changed since it passed at {stamp.get('at', '?')}")
-        seen["skipped"] = "stamp"
-        return 0
-    changes = branch_changes(project)
-    if changes and documents_only(project, changes[1]) and not force:
-        say(f"– {', '.join(n for n, *_ in steps)} skipped: only documents changed since {changes[0]}")
-        if fast or not generate_steps(project, changes[1]):
+
+    def ready(quiet=False):
+        """(exit code, None) when nothing needs to run, else (None, what to run)."""
+        state, changes = code_state(project), branch_changes(project)
+        tell = (lambda _line: None) if quiet else say
+        if fast and state and state.loose:   # a new `src/build/x` is in no list of changes: run every check
+            changes = None
+        last, reds = None if force else gate_failure(project), dict(shared_reds(project))
+        # a red of the affected tests on this code is not answered by the changed test files alone
+        wide = full or bool(state and f"affected {state.code}" in reds)
+        plan = gate_plan(project, changes, fast, wide, step_tests, related, force)
+        keys = step_keys(project, state, plan)
+        seen.update({"code": state.code if state else None, "tests": False, **({"mode": plan.mode} if plan.mode else {})})
+        if force:   # what is asked again is no longer known, whatever becomes of this run
+            forget_greens(project, seen["code"])
+            keep_passes(project, list(step_passes(project)))
+        else:
+            stamp = green_stamp(project, state, changes, wide)
+            if stamp and not (fast and state.loose):
+                done = f"the {stamp['mode']} gate" if stamp.get("mode") else ", ".join(n for n, *_ in plan.steps) or "the gate"
+                say(f"– {done} skipped: no code changed since it passed at {stamp.get('at', '?')}")
+                seen["skipped"] = "stamp"
+                return 0, None
+        for line in plan.said:
+            tell(line)
+        if plan.documents and not plan.steps:
             seen["skipped"] = "documents"
-            return 0
-        steps = []   # a generated document changed: its command still runs (`checks.generate`)
-    mode = None
-    if changes and not fast and not full and steps:
-        files, why_not = tests_only(project, changes[1])
-        if files is not None and why_not:
-            say(f"– the branch changes only test files, but {why_not} — running the affected tests")
-        elif files is not None:
-            mode = "tests-only"
-            steps = gate_steps(project, fast, changed_tests=files)
-            say(f"– tests-only: the branch changes only test files since {changes[0]} — "
-                + (f"running {len(files)} of them" if files else "it only removed them, so none to run")
-                + ", not the affected tests (`gate --full` runs those)")
-    tests = project.config.get("tests", {})
-    retry_files = tests.get("retry_files") is True
-    still = None
-    retry = str(tests.get("retry") or "").strip()
-    retry_when = re.compile(tests.get("retry_when") or DEFAULT_RETRY_WHEN, re.I)
-    load = gate_load(project)
-    keep = gate_keep_going(project)
-    seen.update({"code": fingerprint, "tests": False, **({"mode": mode} if mode else {})})
-    names = {n for n, *_ in steps}
-    last = None if force else gate_failure(project)
-    red = red_steps(last) if last else []
-    if (red and fingerprint and last.get("code") == fingerprint and not last.get("load")
-            and {n for n, _c in red} <= names and {c for _n, c in red} <= {c for _n, c, _d in steps}):
-        # The same code, the same red. A rerun that cannot differ is minutes for the same answer.
-        say(f"– not run again: the code has not changed since the gate failed at {last.get('at', '?')}")
-        say("  `gate --failed` reruns the failing tests; `gate --force` runs it all again — if the cause was "
-            "outside the code (a service that was down, an install), or a flaky test")
-        say(gate_pointer([n for n, _c in red], last.get("files") or [], first=first_red_kept(project)))
-        seen["skipped"] = "failed"
-        return 1
-    fast_count = len(project.config.get("checks", {}).get("fast") or [])
-    generated = {} if fast or not changes else {name: globs for name, *_c, globs in generate_steps(project, changes[1])}
-    if generated:   # after the checks, before the tests: a stale file is told of before minutes of tests
-        steps[fast_count:fast_count] = [(n, c, d) for n, c, d, _g in generate_steps(project, changes[1])]
-    failed, left_out, held = [], False, []
-    usual = step_estimates(project, [name for name, *_ in steps])
-    # `--force` keeps the order listed and holds nothing back: the way out for a check that needs a slower one first.
-    quick = gate_quick(project) if keep == "fast" and not force else 0
-    if quick:
-        steps[:fast_count] = quick_first(steps[:fast_count], usual, quick)
-    timed = [name for name, *_ in steps if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
+            return 0, None
+        for step, globs in plan.inputs.items():
+            for g in globs if state and step in {s[:2] for s in plan.steps} and step not in plan.generated else ():
+                if not any(glob_regex(g).match(p) for p in state.files):
+                    tell(f"! {step[0]}: its `inputs` name `{g}`, which matches no file")
+        if last and red_held(project, last, plan, keys):
+            # The same code, the same red. A rerun that cannot differ is minutes for the same answer.
+            say(f"– not run again: the code has not changed since the gate failed at {last.get('at', '?')}")
+            say("  `gate --failed` reruns the failing tests; `gate --force` runs it all again — if the cause was "
+                "outside the code (a service that was down, an install), or a flaky test")
+            say(gate_pointer([n for n, _c in red_steps(last)], last.get("files") or [], first=first_red_kept(project)))
+            seen["skipped"] = "failed"
+            return 1, None
+        passed, kept = step_passes(project), []
+        todo = []
+        for n, (step, key) in enumerate(zip(plan.steps, keys)):
+            was = passed.get(step_id(project, step))
+            red_at = max(reds.get(key, 0), reds.get(f"tests {state.code}", 0) if state and step[0].startswith(TEST_FILE_STEPS) else 0)
+            stands = (key and was and was["key"] == key and was.get("loose", "") == state.loose
+                      and was.get("time", 0) > red_at)
+            if stands and step[:2] not in plan.fresh and not force:
+                kept.append((step[0], was.get("at", "?")))
+            else:
+                todo.append((n < plan.checks, step))
+        if kept:
+            tell(f"– {', '.join(n for n, _at in kept)} not run again: passed on this code at {max(at for _n, at in kept)}")
+            seen["reused"] = [n for n, _at in kept]
+        else:
+            seen.pop("reused", None)
+        return None, (state, plan, keys, todo)
+
+    code, work = ready()
+    if work is None:
+        return code
+    if not work[3]:
+        seen["skipped"] = "passed"
+        return gate_green(project, say, fast, seen, *work[:3], bool(step_tests or related))
+    every = [step for _check, step in work[3]]
+    usual = step_estimates(project, [name for name, *_ in every])
+    timed = [name for name, *_ in every if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
     known = sum(usual.values()) if all(name in usual for name in timed) else None
     seen.update({"expected": round(known)} if known else {})
     with heavy_lock(project, "gate --fast" if fast else "gate", say, known) as waited:
         if waited >= 0.1:
             seen["waited"] = round(waited, 1)
-        if usual:
-            untimed = [name for name, *_ in steps if name not in usual]
-            say(f"– about {duration(sum(usual.values()))} by the last green runs"
-                + (f", {', '.join(untimed)} not counted" if untimed else ""))
-        for n, (name, command, cwd) in enumerate(steps):
-            if failed and keep != "all" and (keep == "off" or n >= fast_count):
-                left_out = keep == "fast" and any(f[0] in {s[0] for s in steps[:fast_count]} for f in failed)
-                break
-            if failed and quick and n < fast_count and usual.get(name, 0) > quick:
-                held.append(name)   # a red already: this one's minutes would buy a report the fix makes stale
-                continue
-            seen["tests"] = seen["tests"] or "test" in name
-            # after a red, what is held back or never reached is no time left
-            later = [usual.get(s) for i, (s, *_) in enumerate(steps[n + 1:], n + 1) if not failed or keep == "all"
-                     or (i < fast_count and not (quick and usual.get(s, 0) > quick))]
-            run_note(step=name, k=n + 1, n=len(steps), after=None if None in later else sum(later),
-                     left=None if name not in usual or None in later else usual[name] + sum(later))
-            say(f"→ {name}" + (f" · usually {duration(usual[name])}" if name in usual else ""))
-            started = time.time()
-            done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
-            drift = generated_drift(project, generated[name]) if done.returncode == 0 and name in generated else ""
-            if drift:
-                done = subprocess.CompletedProcess(done.args, 1, done.stdout + done.stderr + "\n" + drift + "\n"
-                                                   f"these differ from what `{command}` writes — a hand edit, or code "
-                                                   "changed after it last ran: commit what it wrote (`git diff` shows it)\n", "")
-            say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
-            first = done.stdout + done.stderr
-            files, why = rerun_plan(project, command, cwd, first, direct=name == STEP_RELATED) if (
-                done.returncode != 0 and name in PICKED_STEPS and retry_files) else ([], "")
-            if files:
-                # Every other file passed in this run; only these failed. A flaky one passes now, a real
-                # failure fails again, so the retry never turns red into green.
-                say(f"  {len(files)} test file{'s' if len(files) > 1 else ''} failed — once more, only "
-                    f"{'those' if len(files) > 1 else 'that one'}: {', '.join(files)}")
-                again = time.time()
-                bad = run_test_files(project, group_files(project, files), lambda text: say("  " + text), [],
-                                     "the failed files")
-                seen["rerun"] = round(time.time() - again, 1)
-                if bad:
-                    still = [f for *_, group in bad for f in group]
-                    done = subprocess.CompletedProcess(done.args, 1, first + "".join(
-                        f"\n== {n} · {c}\n{o}" for n, c, o, _g in bad), "")
-                else:
-                    seen["rescued"] = files
-                    done = subprocess.CompletedProcess(done.args, 0, first, "")
-                say(f"{'✓' if not bad else '✗'} {name}, the failed files again · {seen['rerun']}s")
-            elif why:
-                say(f"  – not only the failed files again: {why}")
-            if (done.returncode != 0 and not files and name == "affected tests" and retry
-                    and load_signed(retry_when, done.stdout + done.stderr)):
-                # A test that times out under load and passes on a quiet machine is load, not code.
-                # A real failure fails both runs — when the retry runs it: one that ran other tests
-                # passes without it, so the gate stays red until every file that failed has run again.
-                say(f"  timed out under load — once more, quietly: {retry}")
-                seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
-                started = time.time()
-                done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
-                                      encoding="utf-8", errors="replace")
-                missed = retry_missed(project, first, done.stdout + done.stderr) if done.returncode == 0 else []
-                if missed:
-                    seen["retry_missed"] = missed
-                    still = [m for m in missed if "#" not in m] or None
-                    done = subprocess.CompletedProcess(done.args, 1, first + f"\n== quiet retry · {retry}\n"
-                                                       + done.stdout + done.stderr, "")
-                    say(f"✗ {name}, quiet retry · {time.time() - started:.1f}s — it passed, but never ran what "
-                        f"failed the first time: {', '.join(missed)} (`tests.retry` must run those too)")
-                else:
-                    say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
-                seen["retried"] = True
-            seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
-            if name in PICKED_STEPS:   # the files the runner chose: what `pace` ranks by picks and time
-                chose = picked(first if files else done.stdout + done.stderr, dirs_for(project, done.stdout + done.stderr))
-                if chose["n"]:
-                    seen.setdefault("picked", {})[name] = chose
-                # what the first run spent loading against testing (CH-219): never a retry's, which ran other files
-                for package, (loading, testing) in load_split(first).items():
-                    cell = seen.setdefault("load", {}).setdefault(package, [0.0, 0.0])
-                    cell[0], cell[1] = round(cell[0] + loading, 1), round(cell[1] + testing, 1)
-            if done.returncode != 0:
-                output = done.stdout + done.stderr
-                say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
-                failed.append((name, command, output))
-    if failed:
-        # after a rerun of only the failed files, the files still failing — and any other red step's
-        others = "\n".join(o for n, _c, o in failed if still is None or n not in PICKED_STEPS)
-        named = None if still is None else still + [f for f in failing_files(others, dirs_for(project, others))
-                                                    if f not in still]
-        record_gate_failure(project, failed, fingerprint, fast, load, files=named)
-        checks = {name for name, *_ in steps[:fast_count]}
-        red = {name: gate_rules(output) for name, _command, output in failed if name in checks}
-        if any(red.values()):
-            seen["red"] = {name: rules for name, rules in red.items() if rules}
-        if held:
-            seen["held_back"] = held
-            say(f"– {', '.join(held)} did not run: over {quick:g}s each, and a check above is red (`gate.quick`); "
-                f"`gate {'--fast ' if fast else ''}--force` runs them all in the order listed, for a check that needs a slower one first")
-        if left_out:
-            say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
-        output = "\n".join(o for _n, _c, o in failed)
-        say(gate_pointer([n for n, _c, _o in failed], named or failing_files(output, dirs_for(project, output)),
-                         first=first_red_kept(project)))
-        return 1
+            code, work = ready(quiet=True)   # the code may have changed in the wait, or passed in another worktree
+            if work is None:
+                return code
+        if work[3]:
+            code = run_steps(project, say, fast, seen, usual, force, *work)
+            if code:
+                return code
+        else:
+            seen["skipped"] = "passed"
+        return gate_green(project, say, fast, seen, *work[:3], bool(step_tests or related))
+
+
+MOVED_ADVICE = "A file the checks or tests write themselves belongs in .gitignore, or the gate never ends green"
+
+
+def gate_green(project: Project, say, fast: bool, seen: dict, state: CodeState | None, plan: GatePlan, keys: list,
+               tested: bool) -> int:
+    """Every step passed, now or before: forget the red it follows and, for a full gate, stamp it — unless a
+    file changed under the run, whose green is then of no one state of the code."""
+    if seen.get("moved"):
+        named = seen["moved"]
+        say(f"! {', '.join(named[:5])}{f' (+{len(named) - 5} more)' if len(named) > 5 else ''} changed while the gate ran — "
+            f"what passed is not this code, so nothing is {'kept' if fast else 'stamped'}: run the gate again. "
+            f"{MOVED_ADVICE}")
+        return 0
     if fast:
-        clear_gate_failure(project, names)
+        clear_gate_failure(project, {n for n, *_ in plan.steps})
         say("fast checks and the step's tests green — the affected tests not run; `spry.py gate` runs them"
-            if step_tests or related else "fast checks green — tests not run; `spry.py gate` runs them")
+            if tested else "fast checks green — tests not run; `spry.py gate` runs them")
         return 0
     clear_gate_failure(project)
-    if fingerprint:
-        os.makedirs(native(os.path.dirname(stamp_path)), exist_ok=True)
-        green = {"code": fingerprint, "at": time.strftime("%Y-%m-%d %H:%M"), **({"mode": mode} if mode else {})}
-        write(stamp_path, json.dumps(green) + "\n")
-        share_green(project, green)
-        say(f"green{' (' + mode + ')' if mode else ''} — stamped; until the code changes, the gate runs only `spry check`")
+    if state and gate_key(keys):
+        path = os.path.join(project.root, ".spry", "green")
+        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+        green = {"code": state.code, "gate": gate_key(keys), "at": time.strftime("%Y-%m-%d %H:%M"),
+                 **({"mode": plan.mode} if plan.mode else {})}
+        write(path, json.dumps({**green, **({} if share_green(project, green) else {"alone": True})}) + "\n")
+        say(f"green{' (' + plan.mode + ')' if plan.mode else ''} — stamped; until the code changes, the gate runs only `spry check`")
     return 0
+
+
+def run_steps(project: Project, say, fast: bool, seen: dict, usual: dict, force: bool, state: CodeState | None,
+              plan: GatePlan, keys: list, todo: list) -> int:
+    """Run the steps left to run, the lock held: 1 when one is red. Each green one is kept (`keep_passes`), but
+    those that run files of the moment (a step's tests), rewrite files (`checks.generate`) or answer for
+    today only (`reuse: false`)."""
+    tests = project.config.get("tests", {})
+    retry_files = tests.get("retry_files") is True
+    still = None
+    retry = str(tests.get("retry") or "").strip()
+    retry_when = re.compile(tests.get("retry_when") or DEFAULT_RETRY_WHEN, re.I)
+    load, keep = gate_load(project), gate_keep_going(project)
+    steps, fast_count = [step for _check, step in todo], sum(1 for is_check, _step in todo if is_check)
+    failed, red_ids, left_out, held, green, started_at = [], [], False, [], [], time.time()
+    # `--force` keeps the order listed and holds nothing back: the way out for a check that needs a slower one first.
+    quick = gate_quick(project) if keep == "fast" and not force else 0
+    if quick:
+        steps[:fast_count] = quick_first(steps[:fast_count], usual, quick)
+    key_of = {step_id(project, step): key for step, key in zip(plan.steps, keys)}
+    tree = hashlib.sha256(tree_status(project).encode("utf-8", "replace")).hexdigest()
+    if usual:
+        untimed = [name for name, *_ in steps if name not in usual]
+        say(f"– about {duration(sum(usual.get(name, 0) for name, *_ in steps))} by the last green runs"
+            + (f", {', '.join(untimed)} not counted" if untimed else ""))
+    for n, (name, command, cwd) in enumerate(steps):
+        if failed and keep != "all" and (keep == "off" or n >= fast_count):
+            left_out = keep == "fast" and any(f[0] in {s[0] for s in steps[:fast_count]} for f in failed)
+            break
+        if failed and quick and n < fast_count and usual.get(name, 0) > quick:
+            held.append(name)   # a red already: this one's minutes would buy a report the fix makes stale
+            continue
+        seen["tests"] = seen["tests"] or "test" in name
+        # after a red, what is held back or never reached is no time left
+        later = [usual.get(s) for i, (s, *_) in enumerate(steps[n + 1:], n + 1) if not failed or keep == "all"
+                 or (i < fast_count and not (quick and usual.get(s, 0) > quick))]
+        run_note(step=name, k=n + 1, n=len(steps), after=None if None in later else sum(later),
+                 left=None if name not in usual or None in later else usual[name] + sum(later))
+        say(f"→ {name}" + (f" · usually {duration(usual[name])}" if name in usual else ""))
+        keep_passes(project, [step_id(project, (name, command, cwd))])
+        started = time.time()
+        done = subprocess.run(**shell(command), cwd=cwd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        globs = plan.generated.get((name, command))
+        drift = generated_drift(project, globs) if done.returncode == 0 and globs else ""
+        if drift:
+            done = subprocess.CompletedProcess(done.args, 1, done.stdout + done.stderr + "\n" + drift + "\n"
+                                               f"these differ from what `{command}` writes — a hand edit, or code "
+                                               "changed after it last ran: commit what it wrote (`git diff` shows it)\n", "")
+        say(f"{'✓' if done.returncode == 0 else '✗'} {name} · {time.time() - started:.1f}s")
+        first = done.stdout + done.stderr
+        files, why = rerun_plan(project, command, cwd, first, direct=name == STEP_RELATED) if (
+            done.returncode != 0 and name in PICKED_STEPS and retry_files) else ([], "")
+        if files:
+            # Every other file passed in this run; only these failed. A flaky one passes now, a real
+            # failure fails again, so the retry never turns red into green.
+            say(f"  {len(files)} test file{'s' if len(files) > 1 else ''} failed — once more, only "
+                f"{'those' if len(files) > 1 else 'that one'}: {', '.join(files)}")
+            again = time.time()
+            bad = run_test_files(project, group_files(project, files), lambda text: say("  " + text), [],
+                                 "the failed files")
+            seen["rerun"] = round(time.time() - again, 1)
+            if bad:
+                still = [f for *_, group in bad for f in group]
+                done = subprocess.CompletedProcess(done.args, 1, first + "".join(
+                    f"\n== {n} · {c}\n{o}" for n, c, o, _g in bad), "")
+            else:
+                seen["rescued"] = files
+                done = subprocess.CompletedProcess(done.args, 0, first, "")
+            say(f"{'✓' if not bad else '✗'} {name}, the failed files again · {seen['rerun']}s")
+        elif why:
+            say(f"  – not only the failed files again: {why}")
+        if (done.returncode != 0 and not files and name == "affected tests" and retry
+                and load_signed(retry_when, done.stdout + done.stderr)):
+            # A test that times out under load and passes on a quiet machine is load, not code.
+            # A real failure fails both runs — when the retry runs it: one that ran other tests
+            # passes without it, so the gate stays red until every file that failed has run again.
+            say(f"  timed out under load — once more, quietly: {retry}")
+            seen["retry_lost"] = round(time.time() - started, 1)   # the first attempt's time, which bought nothing
+            started = time.time()
+            done = subprocess.run(**shell(retry), cwd=project.root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
+            missed = retry_missed(project, first, done.stdout + done.stderr) if done.returncode == 0 else []
+            if missed:
+                seen["retry_missed"] = missed
+                still = [m for m in missed if "#" not in m] or None
+                done = subprocess.CompletedProcess(done.args, 1, first + f"\n== quiet retry · {retry}\n"
+                                                   + done.stdout + done.stderr, "")
+                say(f"✗ {name}, quiet retry · {time.time() - started:.1f}s — it passed, but never ran what "
+                    f"failed the first time: {', '.join(missed)} (`tests.retry` must run those too)")
+            else:
+                say(f"{'✓' if done.returncode == 0 else '✗'} {name}, quiet retry · {time.time() - started:.1f}s")
+            seen["retried"] = True
+        seen["steps"].append([name, round(time.time() - started, 1), done.returncode == 0])
+        if name in PICKED_STEPS:   # the files the runner chose: what `pace` ranks by picks and time
+            chose = picked(first if files else done.stdout + done.stderr, dirs_for(project, done.stdout + done.stderr))
+            if chose["n"]:
+                seen.setdefault("picked", {})[name] = chose
+            # what the first run spent loading against testing (CH-219): never a retry's, which ran other files
+            for package, (loading, testing) in load_split(first).items():
+                cell = seen.setdefault("load", {}).setdefault(package, [0.0, 0.0])
+                cell[0], cell[1] = round(cell[0] + loading, 1), round(cell[1] + testing, 1)
+        if done.returncode != 0:
+            output = done.stdout + done.stderr
+            say("\n".join("  " + line for line in output.rstrip().split("\n")[-40:]))
+            failed.append((name, command, output))
+            red_ids.append(step_id(project, (name, command, cwd)))
+        else:
+            green.append((name, command, cwd))
+    after = code_state(project) if state else None
+    moved = moved_files(project, plan, state, after) if state else []
+    if moved:
+        seen["moved"] = moved
+    elif state:
+        at = time.strftime("%Y-%m-%d %H:%M")
+        keep_passes(project, [], {step_id(project, s): {"key": key_of[step_id(project, s)], "at": at, "time": started_at,
+                                                             **({"loose": state.loose} if state.loose else {})} for s in green
+                                  if s[:2] not in plan.fresh and s[:2] not in plan.generated
+                                  and not s[0].startswith((STEP_TESTS, STEP_RELATED))})
+    if not failed:
+        return 0
+    # after a rerun of only the failed files, the files still failing — and any other red step's
+    others = "\n".join(o for n, _c, o in failed if still is None or n not in PICKED_STEPS)
+    named = None if still is None else still + [f for f in failing_files(others, dirs_for(project, others))
+                                                if f not in still]
+    if state and not moved:
+        names = [n for n, _c, _o in failed]
+        share_reds(project, [key_of[i] for i in red_ids if key_of.get(i)]
+                   + ([f"tests {state.code}"] if any(n.startswith(TEST_FILE_STEPS) for n in names) else [])
+                   + ([f"affected {state.code}"] if "affected tests" in names else []))
+    forget_greens(project, seen["code"])   # a red says more than a pass before it on the same code
+    record_gate_failure(project, failed, seen["code"], fast, load, files=named,
+                        keys=[None if moved else key_of.get(i) for i in red_ids], tree=tree)
+    checks = {name for name, *_ in steps[:fast_count]}
+    red = {name: gate_rules(output) for name, _command, output in failed if name in checks}
+    if any(red.values()):
+        seen["red"] = {name: rules for name, rules in red.items() if rules}
+    if held:
+        seen["held_back"] = held
+        say(f"– {', '.join(held)} did not run: over {quick:g}s each, and a check above is red (`gate.quick`); "
+            f"`gate {'--fast ' if fast else ''}--force` runs them all in the order listed, for a check that needs a slower one first")
+    if left_out:
+        say("– the tests did not run: the checks above come first (`gate.keep_going: all` runs them anyway)")
+    output = "\n".join(o for _n, _c, o in failed)
+    say(gate_pointer([n for n, _c, _o in failed], named or failing_files(output, dirs_for(project, output)),
+                     first=first_red_kept(project)))
+    return 1
 
 
 SHARED_GREENS = 50
@@ -18619,15 +18981,104 @@ def shared_greens(project: Project) -> list:
     return [g for g in greens if isinstance(g, dict) and g.get("code")] if isinstance(greens, list) else []
 
 
-def share_green(project: Project, green: dict) -> None:
-    """Add `green` to the clone's stamps, keeping the last `SHARED_GREENS`. Never fails the gate."""
+SHARED_REDS = 200
+
+
+def shared_reds(project: Project) -> list:
+    """[[step key, when]] — the clone's last red steps. A pass older than a red on the same key counts nowhere.
+    `tests <code>` is a red of any test files on that code (`gate --failed`, a step's own), which no older pass of
+    the affected tests outlives; `affected <code>` one of the affected tests themselves."""
     try:
-        greens = [g for g in shared_greens(project) if g.get("code") != green["code"]] + [green]
-        path = shared_greens_path(project)
-        os.makedirs(native(os.path.dirname(path)), exist_ok=True)
-        write(path, json.dumps(greens[-SHARED_GREENS:]) + "\n")
+        reds = json.loads(read(os.path.join(pace_root(project), ".spry", "reds.json")))
+    except (OSError, ValueError):
+        return []
+    return [r for r in reds if isinstance(r, list) and len(r) == 2] if isinstance(reds, list) else []
+
+
+def share_reds(project: Project, keys: list) -> None:
+    """Add the red steps' keys. Never fails the gate, which is red already."""
+    if keys:
+        with contextlib.suppress(OSError):
+            with shared_open(os.path.join(pace_root(project), ".spry", "reds.json"), lambda: shared_reds(project), SHARED_REDS) as reds:
+                reds[:] = [r for r in reds if r[0] not in keys] + [[k, time.time()] for k in keys]
+
+
+@contextlib.contextmanager
+def shared_open(path: str, load, keep: int):
+    """A list of the clone's, to change alone: a stamp added while another gate forgets one must not bring it back."""
+    os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+    with open(native(path + ".lock"), "a+", encoding="utf-8") as handle:
+        for _ in range(200):   # held for one small write; 10 s, and then go on rather than fail the gate
+            if lock_try(handle):
+                break
+            time.sleep(0.05)
+        rows = load()
+        yield rows
+        write(f"{path}.{os.getpid()}", json.dumps(rows[-keep:]) + "\n")
+        os.replace(native(f"{path}.{os.getpid()}"), native(path))
+
+
+def greens_open(project: Project):
+    return shared_open(shared_greens_path(project), lambda: shared_greens(project), SHARED_GREENS)
+
+
+def share_green(project: Project, green: dict) -> bool:
+    """Add `green` to the clone's stamps, keeping the last `SHARED_GREENS`. False when they cannot be written: it
+    never fails the gate."""
+    try:
+        with greens_open(project) as greens:
+            greens[:] = [g for g in greens if g.get("gate") != green["gate"]] + [green]
     except OSError:
-        pass
+        return False
+    return True
+
+
+def own_green(project: Project) -> dict:
+    try:
+        stamp = json.loads(read(os.path.join(project.root, ".spry", "green")))
+    except (OSError, ValueError):
+        return {}
+    return stamp if isinstance(stamp, dict) else {}
+
+
+def green_stamp(project: Project, state: CodeState | None, changes, full: bool = False) -> dict | None:
+    """The green full gate, here or in another worktree, that asked just what one would ask now: the same
+    code, commands and documents read. `full`: one that ran the affected tests, never a tests-only pass."""
+    if state is None:
+        return None
+    # this checkout's own counts only while the clone's list has it: a red in another worktree took it from there
+    own = own_green(project)
+    own = [own] if own.get("alone") or not os.path.exists(native(shared_greens_path(project))) else []
+    greens = [g for g in own + shared_greens(project) if g.get("code") == state.code and g.get("gate")]
+    for wide in ((True,) if full else (False, True)) if greens else ():
+        try:
+            plan = gate_plan(project, changes, full=wide)
+        except SystemExit:   # `tests.affected` not set yet: a fast gate runs without it
+            return None
+        key = gate_key(step_keys(project, state, plan))
+        for green in greens:
+            if key and green["gate"] == key:
+                return green
+    return None
+
+
+def forget_greens(project: Project, code: str | None) -> None:
+    """Forget every stamp for this code, here and in the clone's: a run of it went red, or `--force` asks again."""
+    if not code:
+        return
+    if own_green(project).get("code") == code:
+        os.remove(native(os.path.join(project.root, ".spry", "green")))
+    if any(g.get("code") == code for g in shared_greens(project)):
+        try:
+            with greens_open(project) as greens:
+                greens[:] = [g for g in greens if g.get("code") != code]
+        except OSError as e:   # a sandbox: the red is still recorded and posted
+            print(f"! an older green of this code stays in {shared_greens_path(project)}: {e.strerror or e}", file=sys.stderr)
+
+
+def input_globs(project: Project) -> list:
+    """Every document a gate step reads (`inputs`): a change to one is not a change to documents alone."""
+    return [glob_regex(g) for globs, _reuse in step_options(project).values() for g in globs]
 
 
 FETCH_TIMEOUT = 60  # seconds a fetch before a heavy run may take; past it the run goes on without
@@ -18701,14 +19152,16 @@ def pull_main(project: Project, say) -> str:
 
 
 def code_changed_since(project: Project, base: str) -> bool:
-    """Did anything outside `checks.docs` change between `base` and the working tree? True when unsure."""
+    """Did anything outside `checks.docs`, or a document a gate step reads, change between `base` and the
+    working tree? True when unsure."""
     if git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode != 0:
         return True
     done = git(project.root, "diff", "--relative", "--name-only", "--no-renames", base, "--", ".")
     if done.returncode != 0:
         return True
-    docs = [glob_regex(g) for g in project.config.get("checks", {}).get("docs") or DEFAULT_DOCS]
-    return any(not any(g.match(path) for g in docs) for path in done.stdout.split("\n") if path)
+    docs, read_too = doc_globs(project), input_globs(project)
+    return any(not any(g.match(path) for g in docs) or any(g.match(path) for g in read_too)
+               for path in done.stdout.split("\n") if path)
 
 
 def branch_changes(project: Project):
@@ -18774,7 +19227,7 @@ def tests_only(project: Project, paths: list):
         if done.returncode not in (0, 1):
             return code, f"`git grep` failed on {path}"
         for other in filter(None, done.stdout.split("\n")):
-            if other not in code and not any(g.match(other) for g in docs):
+            if other not in code and not any(g.match(other) for g in docs) and not other.startswith(".spry/"):
                 return code, f"{other} mentions {path}"
     present = [p for p in code if os.path.isfile(native(os.path.join(project.root, p)))]
     try:
@@ -18904,11 +19357,83 @@ def cmd_gate(project, args) -> int:
         # A fault a `fix` can mend never turns the fast gate red. The full gate stays read-only:
         # it is the record that the code as committed passes.
         step_fix_first(project, step_paths(project), print)
-    return gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed, pull=not args.no_pull)
+    seen: dict = {}
+    code = gate(project, args.force, fast=args.fast, full=args.full, failed=args.failed, pull=not args.no_pull, seen=seen)
+    return code or int(bool(seen.get("moved")))   # `gate && …` must not go on from a green of no one state of the code
 
 
 command("gate", "spry check, fast checks, affected tests — skipped while no code changed since green",
         args_gate, cmd_gate)
+
+
+HEAVY_KEPT = 40   # the longest name a hand run gets from its command
+
+
+def heavy_usual(project: Project, name: str) -> float | None:
+    """The median of the last five green runs of this name, or None: a run never timed takes the first slot."""
+    times = [float(r["seconds"]) for r in pace_steps(project) if r.get("command") == "heavy" and r.get("name") == name
+             and r.get("ok") and isinstance(r.get("seconds"), (int, float))][-5:]
+    return sorted(times)[len(times) // 2] if times else None
+
+
+def heavy_run(project: Project, command: list, name: str = "", lock: bool = True) -> int:
+    """A heavy command run by hand — a test file, a typecheck, the tests after a merge — as the gate's are:
+    in the lock's line (`lock` false: only shown), named in `runs` and the status line, its time in the step
+    log. The command keeps the caller's folder, input and output; its exit code is this one's. On a stop, the
+    signal goes to every process it started, so none runs on without the lock."""
+    name = (name or " ".join(command)[:HEAVY_KEPT]).strip()
+    what, usual = f"by hand: {name}", heavy_usual(project, name)
+    say = lambda line: print(line, file=sys.stderr, flush=True)
+    seen, code = {}, 1
+    held = heavy_lock(project, what, say, usual) if lock else run_shown(project, what, usual)
+    with held as waited:
+        if waited and waited >= 0.1:
+            seen["waited"] = round(waited, 1)
+        started = time.time()
+        child, early, before = None, [], {}
+
+        def forward(signum, _frame):
+            if child is None:   # stopped while the command starts: passed on once it has
+                early.append(signum)
+                return
+            with contextlib.suppress(OSError):
+                os.killpg(child.pid, signum) if os.name != "nt" else child.terminate()
+        for signum in [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else []):
+            before[signum] = signal.signal(signum, forward)
+        try:
+            # On Windows many tools are a `.cmd`, which only its full path starts.
+            child = subprocess.Popen([shutil.which(command[0]) or command[0], *command[1:]], start_new_session=os.name != "nt")
+            for signum in early:
+                forward(signum, None)
+            code = child.wait()
+        except OSError as e:
+            say(f"✗ {command[0]} did not start: {e.strerror or e}")
+            code = 127
+        finally:
+            for signum, handler in before.items():
+                signal.signal(signum, handler)
+            code = 128 - code if code < 0 else code
+            pace_log(project, "heavy", time.time() - started, name=name, ok=code == 0, exit=code, **seen)
+    return code
+
+
+def args_heavy(p):
+    p.add_argument("--as", dest="name", default="", metavar="NAME", help="what `runs`, the status line and the step log call it "
+                   "(default: the command's first words)")
+    p.add_argument("--no-lock", action="store_true", help="show and log it, but take no place in line (it has a lock of its own)")
+    p.add_argument("run", nargs=argparse.REMAINDER, metavar="-- command …", help="the command and its arguments, run in this folder")
+
+
+def cmd_heavy(project, args) -> int:
+    words = args.run[1:] if args.run[:1] == ["--"] else args.run
+    if not words:
+        print("heavy needs a command: `spry.py heavy --as after-merge -- make test`", file=sys.stderr)
+        return 2
+    return heavy_run(project, words, args.name, lock=not args.no_lock)
+
+
+command("heavy", "a heavy command run by hand: in the lock's line, shown in `runs`, its time in the step log",
+        args_heavy, cmd_heavy)
 
 
 def args_changed(p):
@@ -20580,6 +21105,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                         rows.append(f"| {PACE_LABEL[k]} | {pace_time(kinds[k])} | {pace_share(kinds[k], total)} |")
     rows += pace_returned(chosen, conf["weights"])
     rows += pace_floor(project, chosen)
+    rows += pace_by_hand(project, chosen)
     changes = [compare] if compare else pace_merged(chosen, [c for c in pace_changes(project) if chosen[0]["first"] < c[0] < chosen[-1]["last"]])
     if not compare:   # the newest few, and every spry update however busy the day around it
         changes = [c for n, c in enumerate(changes) if n >= len(changes) - PACE_CHANGES_SHOWN or PACE_UPDATE + ":" in c[1]]
@@ -20784,7 +21310,7 @@ def pace_rescued(chosen: list) -> list:
 
 
 PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "Floor guard", "By size", "By level",
-                "Before and after each change", "Loading")
+                "Before and after each change", "Loading", "Runs by hand")
 
 
 def pace_floor(project: Project, chosen: list) -> list:
@@ -20802,6 +21328,26 @@ def pace_floor(project: Project, chosen: list) -> list:
             f"{sum(r.get('refused', 0) for r in rows)} refused and {sum(r.get('allowed', 0) for r in rows)} let through, "
             f"in {len(rows)} `check --base` runs" + (": " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()) if kinds else "")
             + ". A refusal counts again each time `check --base` finds it.", ""]
+
+
+def pace_by_hand(project: Project, chosen: list) -> list:
+    """The section *Runs by hand*: what `heavy` ran while the chosen slices were built — the tests after a merge,
+    a test file, a typecheck — by name, the most time first."""
+    if not chosen:
+        return []
+    start, end = min(s["first"] for s in chosen), max(s["last"] for s in chosen)
+    names = {}
+    for r in pace_steps(project):
+        if r.get("command") == "heavy" and start <= (r.get("at") or 0) <= end + DAY:
+            cell = names.setdefault(str(r.get("name")), [0, 0.0, 0, 0.0])
+            cell[0], cell[1], cell[2] = cell[0] + 1, cell[1] + (r.get("seconds") or 0), cell[2] + (not r.get("ok"))
+            cell[3] += r.get("waited") or 0
+    if not names:
+        return []
+    ranked = sorted(names.items(), key=lambda kv: (-kv[1][1], kv[0]))
+    return ["", "## Runs by hand", "", "Heavy commands run through `spry.py heavy`, outside every gate.", "",
+            "| run | times | red | time | waited |", "|---|---:|---:|---:|---:|"] + [
+            f"| {n.replace('|', '¦')} | {c[0]} | {c[2]} | {pace_time(c[1])} | {pace_time(c[3])} |" for n, c in ranked[:15]]
 
 
 def pace_returned(chosen: list, weights: dict) -> list:
@@ -23242,10 +23788,10 @@ FOLDS = re.compile(r"\s--(?:fixup(?!=(?:amend|reword):)|amend)\b")
 COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-include|-only)(?=\s|$)|\s--(?:\s|$)|\bgit\s+add\b")
 
 
-# A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`,
+# A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `heavy`, `step <slice> --commit`,
 # and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait` — by its own
 # name or its group's (`slice step`, `slice merge-ready`).
-LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(?:slice\s+(?=step|merge-ready))?(gate|falsify\s+run|step|merge-ready|next)"
+LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(?:slice\s+(?=step|merge-ready))?(gate|falsify\s+run|heavy|step|merge-ready|next)"
                         r"(?![\w-])([^;&|\n]*)")
 
 
@@ -23255,7 +23801,7 @@ def long_check(command: str, busy: bool = False, commits: bool = False) -> str |
     `commits`: the tree holds a step's code, so `next` commits it through the fast checks, as `step --commit` does."""
     for m in LONG_CHECK.finditer(command):
         verb, rest = m.group(1), m.group(2)
-        if ((verb == "gate" and ("--fast" not in rest or busy)) or verb.startswith("falsify") or verb == "merge-ready"
+        if ((verb == "gate" and ("--fast" not in rest or busy)) or verb.startswith("falsify") or verb in ("merge-ready", "heavy")
                 or (verb == "step" and "--commit" in rest) or (verb == "next" and commits)):
             return re.sub(r"\s+", " ", f"{verb}{rest}").strip()
     return None
@@ -23465,7 +24011,7 @@ command("agent-hook", "for Claude Code's hooks: one hook call, its payload on st
         args_agent_hook, cmd_agent_hook, needs="none")
 # module: main.py
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
-COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs",
+COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs", "heavy",
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "addon", "patch", "overlay", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
@@ -23477,7 +24023,7 @@ COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "wo
 # The names `spry --help` lists (DESIGN §3): a command, or a group of them, `spry <group> <name>`. Each group
 # lists its names and the command each runs. Every name in `COMMAND_ORDER` still parses, unlisted, so
 # vendored text that names one keeps working until 2.0 moves it onto these.
-TOP = ["check", "status", "config", "plan", "slice", "next", "gate", "falsify", "pace", "runs", "worktree",
+TOP = ["check", "status", "config", "plan", "slice", "next", "gate", "falsify", "pace", "runs", "heavy", "worktree",
        "serve", "tests", "tidy", "memory-check", "hook", "kit", "draw"]
 GROUPS = {
     "plan": ("the plan's items: create, link and order them; the backlog, coverage, issues and who built what",

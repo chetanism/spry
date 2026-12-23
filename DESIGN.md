@@ -538,15 +538,20 @@ first so a slow one never runs only to be thrown away by a lint error.
   step stops the gate. Under `fast`, the checks usually done within `gate.quick` seconds (20; 0 is off)
   run first, and once one check is red those slower do not run: the fix makes their answer stale. A
   check's usual time is its median in the step log; one never timed runs, after the quick ones. `--force` runs
-  them all in the order listed: the way out when a quick check needs what a slow one writes. A pass is stamped in `.spry/green` with a fingerprint of the
-  code (every file outside `checks.docs`, default `spry/**` and `**/*.md`); while it matches, the
-  gate runs `check` alone. The fingerprint hashes what the files hold, not where they are, so the
-  clone also keeps its last 50 green fingerprints in the main checkout's `.spry/greens.json`: a pass
-  in one worktree counts for the same code in another — the merge run from a second worktree, or a
-  branch checked out again after another was gated. So a document fixed after the tests never re-runs them. The gate also
-  runs `check` alone when the branch — working tree included — changed only `checks.docs` since
-  its merge base with `origin/<main>`, so a rebase onto others' code, or a fresh worktree, does not
-  re-run steps on code the branch never touched; unsure means it runs them. When the
+  them all in the order listed: the way out when a quick check needs what a slow one writes. **What passed does not
+  run again on the same question.** Each step has a key: every file outside `checks.docs` (default `spry/**`,
+  `**/*.md`) as git would commit it — so a commit changes nothing — the same of the commit where the branch
+  began, the command and its folder, and the documents it lists as `inputs`. A green full gate is stamped
+  with its steps' keys in `.spry/green` and the main checkout's `.spry/greens.json` (the last 50), so a pass in one
+  worktree counts in another; while no key changes the gate runs `check` alone. A red or fast gate's green steps count
+  too: a step whose last run in this checkout was green on its key is not run — the last run, here, since a step
+  may read what another wrote. Never kept: a run that files changed under, or a checkout or stash of the whole tree (the gate names
+  them, stamps nothing, exits 1), a step's own and related tests, `checks.generate`, and a step marked `reuse: false`,
+  whose answer can change with no file changing (a scan; a check of the main branch's tip) — that one counts
+  only inside a whole green, and its red runs again. `reuse: "commit"` is for one that reads commits: its pass is of one. A red
+  forgets the code's stamps and that key's passes in every worktree; `--force` forgets them before it starts. Not in a key: ignored files, the environment,
+  services, the main branch's tip, commit messages, edits inside a submodule, an edit undone before the run ends.
+  On a branch that changed only documents since its merge base, only the steps that read one run. When the
   affected tests fail on a timeout (`tests.retry_when`, on a line that is not a passed test) and `tests.retry`
   is set, the gate runs that once — the same tests with no parallelism — so load on a busy machine is not a
   red gate; a real failure fails both runs. A retry that passes without running every file — and, under a
@@ -613,8 +618,8 @@ first so a slow one never runs only to be thrown away by a lint error.
     skipped on its stamp never wait. spry orders the runs; worker counts stay the project's.
   - **Not between steps.** A long run is never paused for a short one: mid-step it still holds its
     database, ports and processes, and the `long` slot rule already keeps a slot for short runs.
-    Lock waits were under 1% of both pilots' time (2h26 and 1h56 over five weeks) when 4a was
-    built; a yield between steps waits on that rising.
+  - **By hand too.** `spry.py heavy [--as <name>] -- <command>` runs a test file, a typecheck or the tests
+    after a merge in the same line, shown in `runs`, and logs its name, result and seconds for `pace`.
 - **A heavy run says how far it has got.** While a gate (fast or full) or a falsify run lasts, it
   keeps `.spry/runs/<pid>.json` in the main checkout up to date: what it is, its branch, its step
   and *k of n* (falsify's controls), the time left — the usual time of the step and of those after
@@ -640,8 +645,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   always does. The changed tests get no quiet retry.
 - **The main branch first**. A full `gate` and `falsify run` fetch the main branch before
   they start and, when it changed a file the branch changes, rebase onto it — merging.md step 5's
-  own rule, applied before the run instead of sending the slice back after it. Main moves during the
-  review, its fixes and falsify; pulse-v2 ran 0.45 full gates a slice after a rebase. A fetch that
+  own rule, applied before the run instead of sending the slice back after it. A fetch that
   fails or takes over a minute, a branch that is the main one, or no remote: the run goes on. With
   uncommitted changes it says so and goes on, never stashing them. A rebase that conflicts is undone,
   and the run stops with what to do; one that fails another way (an untracked file in the way,
@@ -653,7 +657,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   and `last.json` (git-ignored, per checkout), and the **last line** the gate prints names the failing
   steps, the failing test files and the log — so `gate | tail -1` still shows the cause. Files are
   read from vitest, jest and pytest output as the runner printed them; any other runner gets the
-  path only. On the same code fingerprint and the same commands, the next gate does not run again:
+  path only. While the red steps' keys, and what is not committed, are the same, the next gate does not run again:
   it shows that failure and says `--force` runs it. An output that looks like the machine
   (`tests.retry_when`, and `tests.load_when` — default `Failed to start forks worker`, a port in use,
   a refused connection, a missing command) is marked `load` and does run again. The record is per
@@ -665,8 +669,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   through the falsify runners; it stamps nothing, so the full gate stays the proof. When every file
   passes it marks the test steps `cleared` — the full gate then runs on the same code — but a check
   that is still red stays red, and a named file it could not find (or a failing run) leaves the record
-  as the red gate made it. From connect (§17): 35 of 68 full gates failed, 31 in the affected tests; 46 of
-  the 47 failed gate outputs in its session logs had been cut by `tail`, and 12 reruns on unchanged code cost 55 minutes.
+  as the red gate made it. Its passes never count as the step's: it runs other commands, and tests it passed went red again in the next full gate.
 - **`tests.always`** — commands that run after the tests on every gate that runs tests, whatever code
   changed, and after the affected tests in CI: checks that read the whole code tree (banned words,
   licences), which the affected run picks up only when their own package changes.
@@ -696,11 +699,8 @@ first so a slow one never runs only to be thrown away by a lint error.
   services (`stack`) only when they are down and stopping only what it started. Report only.
   It records its total and each part's in the step log, with the number of test files, for the
   upkeep line (§28): `spry tests --record <part>=<seconds> …`.
-- Fewer conflicts come from §4 (one file per item) and §13 (no generated files on branches).
 
 ### Steps — one slice for a story, built in steps
-
-> From connect's "catch-up mode", which was an instruction the agent sometimes did not follow.
 
 Purpose: pay a slice's fixed costs once per story, not once per slice, while keeping one task in
 the agent's hands and in each reviewer's scope at a time. A slice pays the same costs whatever its
@@ -788,17 +788,17 @@ it grows with the guards a diff adds, not with the number of slices.
 - **A step's own tests, by a switch**. With `slices.steps.tests` on, `step --commit` runs
   the test files the step added or changed, after the fast checks and through their
   `falsify.runners`, as the step `step tests`. A red one refuses the commit and names the file,
-  and `gate --failed` reruns it. Only those files: not the affected set, and not a file matching
-  `slices.steps.tests_skip`, where a project lists the tests that need the stack. A file no
-  runner takes is left to the gate and named; no runners at all refuses the commit. Off by
-  default, so the next bullet holds unless a project chooses otherwise.
+  and `gate --failed` reruns it. Not a file matching `slices.steps.tests_skip`, where a project lists
+  the tests that need the stack. A file no runner takes is left to the gate and named; no runners at
+  all refuses the commit. Off by default.
 - **The tests related to a step's code, by a command**. The step's own tests miss the
   existing ones of the code it changed: in one project 43 of 53 red full gates were such tests.
   `slices.steps.related` is the runner's related-tests command with `{files}` (`vitest related
   --run`, `jest --findRelatedTests`). `step --commit` runs it on the step's changed source files —
   not test files, documents or `checks.generated` — as the step `related tests`, after the step's
   tests, timed apart so `pace` can weigh it. A red one refuses the commit. Empty by default: the
-  runner decides what is related, and a widely imported module can select most of the suite.
+  runner decides what is related, and a widely imported module can select most of the suite. With
+  `slices.steps.tests_at: "last"` both kinds run once, at the last step, over all the slice changed.
 - **Tests once per story.** Each step runs `gate --fast` (lint, types, no tests). The affected
   tests run while building only when their answer is needed, as today. The full gate and falsify
   run once, at close, on the whole slice. Pushes happen only at close — for the review, and at its
@@ -1152,7 +1152,7 @@ it never changes anything.
     ran, the branch, the command and its seconds. A gate's line also holds each step's seconds,
     the code's fingerprint, a full gate's fork point (so a gate after a rebase is counted apart, not
     as the slice's second; `pulled` when the gate did that rebase itself), whether it ran tests, and the outcome: passed, failed, skipped on the
-    stamp, docs only, tests only, or a quiet retry with the seconds its first attempt took
+    stamp, the steps not run as already passed (`reused`), files changed under it (`moved`), docs only, tests only, or a quiet retry with the seconds its first attempt took
     (`retry_lost`). For a fast check that failed it holds the rules the check's output named and
     how often (`red`), the twelve most frequent: `.spry/gate/last.log` has the whole output, but
     only until the next red gate; `held_back` names the slow checks that red kept from running. For the affected tests and a step's related tests — the steps whose
@@ -1528,8 +1528,8 @@ of its block, and warns on a value of the wrong kind; a key a release retired ke
 until it is removed. `spry config --explain [KEY] [--all]` reads the same table: each key
 set, its value, its default when it differs, and what it means.
 
-**Grouped names.** `spry --help` lists eighteen names: the commands a person runs by name (`check`,
-`status`, `config`, `next`, `gate`, `falsify`, `pace`, `runs`, `worktree`, `serve`, `tests`,
+**Grouped names.** `spry --help` lists nineteen names: the commands a person runs by name (`check`,
+`status`, `config`, `next`, `gate`, `falsify`, `pace`, `runs`, `heavy`, `worktree`, `serve`, `tests`,
 `memory-check`, `draw`) and five groups, each with its own `--help` — `plan` (`new`, `link`, `order`,
 `backlog`, `coverage`, `issues`, `work`, `related`, `find`, `index`, `qa-id`), `slice` (`claim` to
 `merge-finish`), `tidy` (`signals`, `split`, `merge`), `hook` (`agent`, `statusline`, `git`) and `kit`
@@ -1561,7 +1561,8 @@ read both forms.
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file |
 | `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). Test times are not its to say: `/spry:test-all` names them. |
 | `gate [--force] [--fast] [--full] [--failed]` | §15 |
-| `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25), and one *one reviewer reads the whole diff* line, then each step's commit, for a slice of up to `slices.steps.one_reviewer` steps. |
+| `heavy [--as <name>] [--no-lock] -- <command>` | any command in the gate's line, timed in the step log, ending with its own exit code (§15) |
+| `step <slice> [--commit] [--ranges [--head]] [--squash] [--base]` | steps (§15): the next step and its plan, from the branch's commits; `--commit` runs `gate --fast` — and, with `slices.steps.tests`, the test files the step added or changed — and commits it (unless files changed under the checks) with its `Step:` trailer, first running every `fix` in `checks.fast` on the step's files; `--ranges` each step's diff and the whole one, for the review; `--squash` folds `fixup!` commits into their steps `--ranges` prints one `light` line for a light slice (§25), and one *one reviewer reads the whole diff* line, then each step's commit, for a slice of up to `slices.steps.one_reviewer` steps. |
 | `changed --base <ref>` | for CI: `code=true` when anything outside `checks.docs` changed |
 | `review-check <payload> --diff [--own]` | would GitHub take this review? every anchor on lines the diff shows, suggestions closed, not overlapping and not a no-op, and only `COMMENT` on your own PR |
 | `merge-message <slice>` | the squash commit: subject, summary, `Slice:` / `Parent:` / `Covers:` trailers |

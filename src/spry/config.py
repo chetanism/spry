@@ -29,7 +29,7 @@ CONFIG = [
     ("tidy.falsify_cap", "number", 30, "minutes of falsify a code tidy task may need"),
     ("tidy.tests", "list", [], "globs of shared test code outside tests.match"),
     ("checks", "object", None, "the fast checks and what never needs a test run"),
-    ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix}, cheapest first"),
+    ("checks.fast", "list", [], "format, lint and type checks, as {name, run, fix, inputs, reuse}, cheapest first"),
     ("checks.docs", "list", ["spry/**", "**/*.md"], "globs of files whose change never needs a test run"),
     ("checks.generated", "list", [], "globs of files a command writes"),
     ("checks.generate", "list", [], "{files: [globs], run: command, name?}: a branch that changes these files has the full gate run the command; red when they then differ"),
@@ -50,7 +50,8 @@ CONFIG = [
     ("tests.load_when", "text", r"Failed to start forks worker|EADDRINUSE|EMFILE|ENOMEM|ECONNREFUSED|ECONNRESET"
                                 r"|ENOTFOUND|EAI_AGAIN|command not found",
      "a pattern in the output that marks the machine's failure, not the code's"),
-    ("tests.always", "list", [], "commands run after the tests whenever code changed"),
+    ("tests.always", "list", [], "commands run after the tests whenever code changed, as {name, run, inputs, reuse}; inputs: "
+     "globs of the documents it reads, reuse: false when its answer can change with no file changing, \"commit\" when it reads commits"),
     ("tests.all", "text", "", "every test, in parallel where the runner allows"),
     ("tests.junit", "text", "", "where the runner writes JUnit XML"),
     ("tests.file_seconds", "number", 0, "the run-time ceiling a test file; /spry:test-all names one over it (CH-222); 0 is off"),
@@ -124,6 +125,7 @@ CONFIG = [
     ("slices.steps.max_lines", "whole", 800, "lines of code one slice may change, tests not counted"),
     ("slices.steps.step_lines", "whole", 0, "lines of code one step's commit should change, tests not counted; 0 is off"),
     ("slices.steps.tests", "bool", False, "step --commit runs the test files the step changed"),
+    ("slices.steps.tests_at", "text", "each", "when the two kinds of step tests run: at each step's commit, or once at the last, over the whole slice"),
     ("slices.steps.tests_skip", "list", [], "globs of test files step --commit does not run"),
     ("slices.steps.related", "text", "", "the runner's related-tests command, with {files}"),
     ("brief", "object", None, "what brief --as prints"),
@@ -138,7 +140,8 @@ CONFIG = [
 ]
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
-CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full")}
+CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full"),
+                "slices.steps.tests_at": ("each", "last")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).

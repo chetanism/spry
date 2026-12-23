@@ -275,10 +275,10 @@ FOLDS = re.compile(r"\s--(?:fixup(?!=(?:amend|reword):)|amend)\b")
 COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-include|-only)(?=\s|$)|\s--(?:\s|$)|\bgit\s+add\b")
 
 
-# A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `step <slice> --commit`,
+# A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `heavy`, `step <slice> --commit`,
 # and `merge-ready`, which runs the gate when CI did not run and waits on CI with `--wait` — by its own
 # name or its group's (`slice step`, `slice merge-ready`).
-LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(?:slice\s+(?=step|merge-ready))?(gate|falsify\s+run|step|merge-ready|next)"
+LONG_CHECK = re.compile(r"spry\.py\b(?:\s+--root\s+\S+)?\s+(?:slice\s+(?=step|merge-ready))?(gate|falsify\s+run|heavy|step|merge-ready|next)"
                         r"(?![\w-])([^;&|\n]*)")
 
 
@@ -288,7 +288,7 @@ def long_check(command: str, busy: bool = False, commits: bool = False) -> str |
     `commits`: the tree holds a step's code, so `next` commits it through the fast checks, as `step --commit` does."""
     for m in LONG_CHECK.finditer(command):
         verb, rest = m.group(1), m.group(2)
-        if ((verb == "gate" and ("--fast" not in rest or busy)) or verb.startswith("falsify") or verb == "merge-ready"
+        if ((verb == "gate" and ("--fast" not in rest or busy)) or verb.startswith("falsify") or verb in ("merge-ready", "heavy")
                 or (verb == "step" and "--commit" in rest) or (verb == "next" and commits)):
             return re.sub(r"\s+", " ", f"{verb}{rest}").strip()
     return None

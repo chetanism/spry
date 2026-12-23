@@ -495,8 +495,12 @@ def head_gate(project: Project, view: dict, base: str, on_branch: bool, head_her
     if posted and posted.get("state") == "success":   # a closer on another machine sees the gate that ran
         return [("ok", f"{why}; `{GATE_STATUS}` green on the PR's head — {posted.get('description') or 'posted'}"
                        + (f", {str(posted['updated_at'])[:16].replace('T', ' ')}" if posted.get("updated_at") else ""))]
-    if gate(project, say=lambda text: say("  " + text)) != 0:
+    seen: dict = {}
+    if gate(project, say=lambda text: say("  " + text), seen=seen) != 0:
         return [("block", f"{why}, and the gate on the PR's head is red — fix it as for red CI")]
+    if seen.get("moved"):
+        return [("block", f"{why}; files changed while it ran ({', '.join(seen['moved'][:3])}), so it did not test the PR's "
+                          f"head — run this again. {MOVED_ADVICE}")]
     return [("ok", f"{why}; gate green on the PR's head")]
 
 
@@ -509,12 +513,7 @@ def gate_green_on(project: Project, sha: str) -> bool:
     if git(project.root, "rev-parse", "HEAD").stdout.strip() != sha or \
             git(project.root, "status", "--porcelain", "--untracked-files=no").stdout.strip():
         return False
-    try:
-        stamp = json.loads(read(os.path.join(project.root, ".spry", "green")))
-    except (OSError, ValueError):
-        stamp = {}
-    code = code_fingerprint(project)
-    return bool(code) and (stamp.get("code") == code or any(g.get("code") == code for g in shared_greens(project)))
+    return green_stamp(project, code_state(project), branch_changes(project)) is not None
 
 
 def merge_ready(project: Project, given: str | None, say=print, wait: float | None = None) -> int:

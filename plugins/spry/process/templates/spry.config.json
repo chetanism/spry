@@ -1,6 +1,6 @@
 {
-  "spry": "0.146.0",
-  "spry_baseline": "CH-245",
+  "spry": "0.147.0",
+  "spry_baseline": "CH-250",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -91,7 +91,7 @@
     "fresh_context": 150000,
     "stop_after_plan": false,
     "light": {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]},
-    "steps": {"max": 5, "one_reviewer": 3, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": ""}
+    "steps": {"max": 5, "one_reviewer": 3, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": "", "tests_at": "each"}
   },
   "worktrees": {
     "dir": ".claude/worktrees",

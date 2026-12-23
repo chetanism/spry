@@ -938,6 +938,51 @@
      ],
      "help": "spry check, fast checks, affected tests — skipped while no code changed since green"
     },
+    "heavy": {
+     "args": [
+      {
+       "choices": null,
+       "const": "None",
+       "default": "''",
+       "dest": "name",
+       "flags": [
+        "--as"
+       ],
+       "help": "what `runs`, the status line and the step log call it (default: the command's first words)",
+       "kind": "_StoreAction",
+       "metavar": "NAME",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "no_lock",
+       "flags": [
+        "--no-lock"
+       ],
+       "help": "show and log it, but take no place in line (it has a lock of its own)",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "run",
+       "flags": [],
+       "help": "the command and its arguments, run in this folder",
+       "kind": "_StoreAction",
+       "metavar": "-- command …",
+       "nargs": "...",
+       "required": true
+      }
+     ],
+     "help": "a heavy command run by hand: in the lock's line, shown in `runs`, its time in the step log"
+    },
     "hook": {
      "args": [
       {

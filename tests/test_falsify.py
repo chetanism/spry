@@ -1546,27 +1546,36 @@ class Falsify(unittest.TestCase):
             json.dump(config, handle)
         return lock
 
-    def hold(self, lock, seconds=None):
-        """Another run holds the lock; it lets go after `seconds`, or when the test ends."""
+    def hold(self, lock):
+        """Another run holds the lock, until the returned call, or the test's end."""
         import fcntl
         handle = open(lock, "w", encoding="utf-8")
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         handle.write(json.dumps({"pid": 4242, "what": "falsify run", "root": "/work/other", "at": time.time() - 125}))
         handle.flush()
         self.addCleanup(handle.close)
-        if seconds is not None:
-            timer = threading.Timer(seconds, handle.close)
-            timer.start()
-            self.addCleanup(timer.join)
+        return handle.close
+
+    def gate_until_it_waits(self, free):
+        """The gate, with the lock freed 0.3 s after it says it waits — not after it starts, which a busy machine outlasts."""
+        said = []
+
+        def say(line):
+            said.append(line)
+            if "waiting for the lock" in line:
+                timer = threading.Timer(0.3, free)
+                timer.start()
+                self.addCleanup(timer.join)
+        return spry.gate(spry.Project(self.root), say=say), said
 
     @unittest.skipIf(os.name == "nt", "holds the lock with flock")
     @unittest.skipIf(os.environ.get("SPRY_TESTS_POOL"), "timed: run alone after the pool (tests/test_spry.py)")
     def test_a_gate_waits_for_the_lock_and_says_who_holds_it(self):
         log = self.gate_config("echo f >> LOG")
         lock = self.lock_on()
-        self.hold(lock, 0.3)
+        free = self.hold(lock)
         with unittest.mock.patch.object(spry, "LOCK_POLL", 0.05):
-            code, said = self.gate()
+            code, said = self.gate_until_it_waits(free)
         self.assertEqual(code, 0, said)
         waiting = [x for x in said if "waiting for the lock" in x]
         self.assertEqual(len(waiting), 1, "one line, however long the wait")
@@ -1658,8 +1667,9 @@ class Falsify(unittest.TestCase):
                 with unittest.mock.patch.object(spry.time, "sleep", side_effect=TimeoutError):
                     with spry.heavy_lock(project, "falsify run", said.append, seconds):
                         pass
-            self.assertEqual(said, [f"– waiting for the lock: a long run ({why}) takes only the first slot — "
-                                        "falsify run in /work/other (pid 4242) has held it for 2m05"], said)
+            self.assertEqual([re.sub(r"2m\d\d$", "2m05", x) for x in said],
+                             [f"– waiting for the lock: a long run ({why}) takes only the first slot — "
+                              "falsify run in /work/other (pid 4242) has held it for 2m05"], said)
 
     def test_a_slot_goes_to_the_run_waiting_longest_that_may_take_it(self):
         """CH-178: slots go in turn. A run already waiting comes first, even for a slot free now; a long one
@@ -1716,9 +1726,9 @@ class Falsify(unittest.TestCase):
     def test_a_gate_of_unknown_time_waits_for_the_first_slot_and_a_short_one_goes_on(self):
         log = self.gate_config("echo f >> LOG")
         lock = self.lock_on({"slots": 2, "long": 5})
-        self.hold(lock, 0.3)
+        free = self.hold(lock)
         with unittest.mock.patch.object(spry, "LOCK_POLL", 0.05):
-            code, said = self.gate()
+            code, said = self.gate_until_it_waits(free)
         self.assertEqual(code, 0, said)
         self.assertTrue(any("a long run (no usual time yet) takes only the first slot" in x for x in said), said)
         rows = [{"command": "gate", "steps": [["spry check", 0.1, True], ["lint", 1.0, True], ["affected tests", 20.0, True]]}]
@@ -1784,7 +1794,7 @@ class Falsify(unittest.TestCase):
         self.assertEqual(self.ran(log)[4:], ["f", "r"], "changed code runs it")
         self.red_config(log, "FAIL  tests/test_limit.py > another")
         self.gate()
-        self.assertEqual(self.ran(log)[6:], ["f", "r"], "a changed command runs it too")
+        self.assertEqual(self.ran(log)[6:], ["r"], "a changed command runs it too, and `lint`, which passed on this code, does not")
 
     def test_a_red_gate_from_load_runs_again_on_the_same_code(self):
         log = self.gate_config("echo f >> LOG")
@@ -1792,7 +1802,7 @@ class Falsify(unittest.TestCase):
         self.gate()
         self.assertTrue(self.gate_state()["load"])
         self.gate()
-        self.assertEqual(self.ran(log), ["f", "r", "f", "r"], "the machine broke it, not the code")
+        self.assertEqual(self.ran(log), ["f", "r", "r"], "the machine broke it, not the code")
 
     def test_a_pass_forgets_the_red_before_it_and_a_fast_pass_only_its_own(self):
         log = self.gate_config("echo f >> LOG")
@@ -1941,7 +1951,7 @@ class Falsify(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "green")))
         self.assertEqual(self.gate_state()["cleared"], ["affected tests"], "the record stays, with the step marked cleared")
         self.gate()
-        self.assertEqual(self.ran(log)[2:], ["f", "r"], "so the full gate runs, though the code is the same")
+        self.assertEqual(self.ran(log)[2:], ["r"], "so the full gate runs the tests, though the code is the same")
 
     def on_main(self, files, message):
         """The main branch gains a commit on the remote, while sl-1 stays where it was. The rebase spry runs
@@ -2117,7 +2127,7 @@ class Falsify(unittest.TestCase):
         self.gate()
         self.assertTrue(self.gate_state()["load"], "a service that was down is not the code")
         self.gate()
-        self.assertEqual(self.ran(log), ["f", "r", "f", "r"])
+        self.assertEqual(self.ran(log), ["f", "r", "r"])
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
@@ -2181,9 +2191,9 @@ class Falsify(unittest.TestCase):
         self.assertTrue(any("tests not run" in x for x in said), said)
         self.assertFalse(os.path.exists(os.path.join(self.root, ".spry", "green")), "never stamped green")
         self.gate()
-        self.assertEqual(self.ran(log), ["f", "f", "t"], "the full gate still runs everything")
+        self.assertEqual(self.ran(log), ["f", "t"], "the full gate runs what the fast one did not")
         spry.gate(spry.Project(self.root), say=lambda *_: None, fast=True)
-        self.assertEqual(self.ran(log), ["f", "f", "t"], "green already covers the fast checks")
+        self.assertEqual(self.ran(log), ["f", "t"], "green already covers the fast checks")
 
     def test_gate_fast_from_the_command_line_and_its_failure(self):
         log = self.gate_config("echo f >> LOG && exit 3", affected="<affected tests command>")
@@ -2295,15 +2305,15 @@ class Falsify(unittest.TestCase):
         self.assertEqual(self.ran(log), ["f", "c", "a"], "stamped: nothing runs again")
         said = []
         self.assertEqual(spry.gate(spry.Project(self.root), say=said.append, full=True), 0)
-        self.assertEqual(self.ran(log), ["f", "c", "a", "f", "t", "a"], "--full runs the affected tests past a tests-only stamp")
+        self.assertEqual(self.ran(log), ["f", "c", "a", "t"], "--full runs the affected tests past a tests-only stamp")
         self.assertFalse(any("tests-only" in x for x in said), said)
         self.git("rm", "-q", "tests/test_overdue.py")
         self.git("commit", "-q", "-m", "a test removed")
         self.gate()
-        self.assertEqual(self.ran(log)[6:], ["f", "c", "a"], "a removed test file is not run; the changed one still is")
+        self.assertEqual(self.ran(log)[4:], ["f", "c", "a"], "a removed test file is not run; the changed one still is")
         self.write({"src/loans.py": LOANS_AFTER + "# changed\n"})
         self.gate()
-        self.assertEqual(self.ran(log)[9:], ["f", "t", "a"], "a source change runs the affected tests")
+        self.assertEqual(self.ran(log)[7:], ["f", "t", "a"], "a source change runs the affected tests")
 
     def test_gate_takes_the_long_way_when_another_file_mentions_a_changed_test(self):
         log = self.gate_config("echo f >> LOG")
@@ -2362,7 +2372,7 @@ class Falsify(unittest.TestCase):
         spry.gate(spry.Project(self.root), say=lambda *_: None, fast=True)
         self.assertEqual(self.ran(log), ["f"], "--fast runs no tests, so not tests.always either")
         code, said = self.gate()
-        self.assertEqual((code, self.ran(log)), (0, ["f", "f", "c", "a"]), said)
+        self.assertEqual((code, self.ran(log)), (0, ["f", "c", "a"]), said)
         self.write({"tests/test_more.py": TEST_LIMIT + "# again\n"})
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path, encoding="utf-8") as handle:

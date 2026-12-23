@@ -120,15 +120,20 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
         raise SystemExit(f"{slice_id} is {item.state} — only an open slice closes")
     before = item.text
     write(item.doc, set_fields(item.text, {"state": "closed", "closed": closed_on(item) or date.today().isoformat()}))
-    if gate(Project(project.root), say=lambda text: say("  " + text)) != 0:
+    seen: dict = {}
+    if gate(Project(project.root), say=lambda text: say("  " + text), seen=seen) != 0 or seen.get("moved"):
         write(item.doc, before)
-        say(f"✗ the gate is red — {slice_id} left open, nothing committed")
+        say(f"✗ {'files changed while the gate ran' if seen.get('moved') else 'the gate is red'} — {slice_id} left open, "
+            "nothing committed")
         return 1
     commit_docs(project, [p for p in tree_changes(project) if p == rel or p.startswith("spry/")],
                 f"docs(slice): {slice_id} close summary\n\nSlice: {slice_id}", say)
     push_branch(project, branch, say)
     # The gate ran with the slice file changed, so it could not post; the commit added only documents.
-    post_gate_status(project, 0, {"skipped": "stamp"}, 0, lambda text: say("  " + text))
+    if any(reuse == "commit" for _globs, reuse in step_options(project).values()):
+        say("  – `spry/gate` not posted: a check reads commits, and has not read this one — `merge-ready` runs it")
+    else:
+        post_gate_status(project, 0, {"skipped": "stamp"}, 0, lambda text: say("  " + text))
     refresh_body(pr, base)
     done = gh_run(project, "pr", "ready", pr)
     if done.returncode != 0:
@@ -281,6 +286,20 @@ def fast_fixes(project: Project) -> dict:
         if fix and not re.search(r"<[a-z][a-z ,/-]*>", fix):
             out[name] = fix
     return out
+
+
+def step_tests_wait(project: Project) -> bool:
+    """`slices.steps.tests_at: "last"`: a step's tests, and those related to its code, run once, at the last
+    step's commit, over every file the slice changed."""
+    return ((project.config.get("slices") or {}).get("steps") or {}).get("tests_at") == "last"
+
+
+def slice_paths(project: Project, base: str) -> list:
+    """Every file the branch changed since it left `base`, the working tree's included."""
+    done = git(project.root, "diff", "--relative", "--name-only", "--no-renames", fork_point(project, base), "--", ".")
+    if done.returncode != 0:
+        raise PlanError(f"git cannot say what the slice changed since {base}: {last_line(done)}")
+    return sorted(set(filter(None, done.stdout.split("\n"))) | set(step_paths(project)))
 
 
 def step_paths(project: Project) -> list:
@@ -779,29 +798,39 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     if documents_only(project, paths):
         say(f"only documents changed — step {k} changes code; commit documents as usual")
         return 1
+    waits = step_tests_wait(project) and (step_tests_on(project) or step_related_on(project))
+    if waits and k < total:
+        say(f"– its tests wait for step {total}, the last (`slices.steps.tests_at`)")
     try:
-        files, left = step_tests(project, paths)
+        tested = [] if waits and k < total else slice_paths(project, base) if waits else paths
+        files, left = step_tests(project, tested)
     except PlanError as e:
         say(f"step {k} not committed: `slices.steps.tests` is on, but {e}")
         return 2
     try:
-        related, sources = step_related(project, paths)
+        related, sources = step_related(project, tested)
     except PlanError as e:
         say(f"step {k} not committed: `slices.steps.related` is set, but {e}")
         return 2
     if files:
-        say(f"– the step's tests: {', '.join(files)}")
+        say(f"– the {'slice' if waits else 'step'}'s tests: {', '.join(files)}")
     if left:
         say(f"– left to the gate, no falsify runner takes them: {', '.join(left)}")
     if related:
         say(f"– the tests related to {len(sources)} source file{'s' if len(sources) != 1 else ''} (`slices.steps.related`)")
     step_fix_first(project, paths, say)
     said = []
-    code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related)
+    seen: dict = {}
+    code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related, seen=seen)
     if code and step_fix(project, paths, said, say):
         # Only what a `fix` can mend was red, and it changed files: the checks answer for the result.
         said.clear()
-        code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related)
+        seen.clear()
+        code = gate(project, fast=True, say=lambda line: (said.append(line), say(line))[1], step_tests=files, related=related, seen=seen)
+    if not code and seen.get("moved"):
+        say(f"step {k} not committed: files changed while its checks ran — commit it again. {MOVED_ADVICE}")
+        claim_touch(project)
+        return 1
     if code:
         red = gate_red(project, said)
         if any(name.startswith(STEP_TESTS) for name in red):
@@ -813,6 +842,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 + (f" — {', '.join(named)}" if named else f" — {GATE_LOG}"))
         else:
             say(f"step {k} not committed: the fast checks are red")
+        if waits and k == total and total > 1 and any(n.startswith((STEP_TESTS, STEP_RELATED)) for n in red):
+            say("the tests ran for the whole slice: a fault in an earlier step is mended here, in this step's commit")
         claim_touch(project)
         return code
     added = git(project.root, "add", "-A", "--", ".")

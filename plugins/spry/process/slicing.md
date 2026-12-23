@@ -193,10 +193,10 @@ Run on whichever model the person chose; the work order holds what this session 
 3. **Build one step at a time.** `spry.py step SL-<n>` names the next step and its plan, from the
    commits already made — so a new session, or one after a compaction, starts there. Build that
    step only, as *While building* says, then `spry.py step SL-<n> --commit`:
-   - it runs every `fix` in `checks.fast` (the formatter) on the step's files and says which
-     changed — never format by hand — then `gate --fast`, and with `slices.steps.tests` on, the
+   - it runs every `fix` in `checks.fast` on the step's files — never format by hand — then `gate --fast`, and with `slices.steps.tests` on, the
      test files the step added or changed (not those in `slices.steps.tests_skip`), and with
-     `slices.steps.related` set, the existing tests of the code it changed. Red → fix it in this step;
+     `slices.steps.related` set, the existing tests of the code it changed (`tests_at: "last"`: both
+     once, at the last step). Red → fix it in this step;
    - then one commit, `SL-<n> step <k>: <title>`, with the trailer `Step: SL-<n>/<k>`. **Never
      `git commit` code by hand** — the `step_commit` hook refuses it. Documents (the work order,
      the close summary) are committed as usual;
@@ -228,10 +228,10 @@ Run on whichever model the person chose; the work order holds what this session 
   tests — run it when a test's answer is what you need, not on every change: it costs minutes on a
   big project, and it runs once more at close, after the review, on the code that merges. Run the
   full gate in the background and tell the person how long it usually takes; it prints that first.
-- **The tool is the proof**, not the test commands by hand. The quick checks run first; a red one
-  holds back the slow ones and the tests. A failing test step stops the gate. A full pass is stamped against the code; while
-  only documents change it runs `check` alone. So fix lint before tests run, and write documents
-  after the gate, never the reverse. With `tests.retry` set, affected tests that fail on a timeout
+- **The tool is the proof**, not the test commands by hand; one you do need goes through `spry.py heavy
+  -- <command>`: queued, and timed. The quick checks run first; a red one holds back the slow ones and the
+  tests. What passed is not run again on the same code, even after a red step; do not edit while a gate
+  runs, or its passes do not count. With `tests.retry` set, affected tests that fail on a timeout
   run once more, quietly, red unless that reruns all that failed; with `tests.retry_files`, a red run
   that provably finished reruns only the files that failed. A real failure fails both runs, so never
   re-run the gate to get past either.
@@ -239,7 +239,7 @@ Run on whichever model the person chose; the work order holds what this session 
   or `grep`: its last line names the failing test files and `.spry/gate/last.log`, which holds the
   rest (`first.log`, the first red, when a rerun failed another way). Fix, rerun just those tests
   with `spry.py gate --failed`, and run the full gate once. On unchanged code the gate shows the
-  last failure instead of running again; `--force` is for a flaky test, a busy machine, or a check held back that another needs.
+  last failure instead of running again; `--force` is for a flaky test, a changed `.env` or service, or a check held back that another needs.
 - **Never run the full suite** (`tests.all`). CI runs it on the main branch and nightly;
   `/spry:test-all` runs it when a person asks.
 - **Push only at close:** once for the review, once when it ends. Each push runs CI again.
