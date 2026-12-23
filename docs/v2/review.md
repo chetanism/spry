@@ -2827,6 +2827,41 @@ spry arm's cost goes. Both cost settings are off until a measure says otherwise.
   against plain's 1.6 and $19 (1.38 and 1.47 times), pitfalls handled 2 against 1, major defects 3 against 2.
   The same answer as on pulse-v2: about as sturdy, at about 1.5 times the cost.
 
+### What passed is not run again (0.147.0), as built
+
+Merged on 2026-12-23, #184. Not in the plan: both pilots' step logs showed hours of gates repeating steps
+that had passed. connect repeated 77 of 232 full gates in two weeks (10.4 h), pulse-v2 15 in one. Reading the
+stamp for this found five ways it could stand for code or commands it had not seen.
+
+| Entry | What |
+|---|---|
+| CH-246 | offered: `inputs` and `reuse` on a step of `checks.fast` or `tests.always` — the documents it reads, or that its pass does not last (`false`) or is of one commit (`"commit"`) |
+| CH-247 | offered: `spry.py heavy -- <command>` — a command run by hand waits in the gate's line and is timed |
+| CH-248 | offered, off: `slices.steps.tests_at: "last"` — a step's own and related tests run once, at the last step |
+| CH-249 | with the tool: a green gate counts only for the code, commands and branch point it ran on; a run that files changed under is not stamped; a red takes back earlier greens in every worktree |
+| CH-250 | with the tool: a step that passed is not run again on the same code, after a red step or a fast gate |
+
+- **Not as proposed:** of eight items asked for, two are not in. `gate --failed` does not count towards the full
+  gate: 2 of connect's 8 full gates after a green one, on the same code, went red again. One queue order across
+  clones waits: `checks.lock_path` already shares the slots.
+- **Expected:** at most about 8 h of connect's 10.4 in two weeks, and 1 h a week on pulse-v2; `tests_at` up to about
+  4 h more each. Estimates from the logs, not measured.
+- **Review:** an independent one tried to get a false green, twice. The first round found a Blocker — a project in a
+  subfolder of its repository hashed another file of the same name — and eight Shoulds; the second, four
+  Shoulds in the fixes. The fixes to the second were tested, not reviewed again. connect then read the pull request and
+  found that a secret scan's pass would outlive a document edit, so CH-246 is to be taken with the update.
+- **Checked:** 862 tests, CI on Linux and Windows. No pilot has run it yet.
+- **Left open:** `merge-ready` ignores untracked files, so a green that needed one counts for the commit without it, as
+  before; `heavy` logs time only, not a command's own figures.
+- **For the pilots:** with the update, `inputs` covering `checks.docs` for a check that reads the whole repository,
+  `reuse: false` for scans, `reuse: "commit"` for a check of commit messages, and test reports in `.gitignore`. The first
+  gate runs in full. connect re-bases its `gate-says` patch. Compare the step logs two weeks before and after.
+- **Counts** at 0.147.0, against 0.146.0: skills 26 (+0); process lines 1,833 (+0); DESIGN 2,050 (+1) of
+  2,050; config keys 102 (+1); commands listed 19 (+1); spry.py 24,108 lines (+546); concepts, full adopter
+  136 (+0).
+- **The chain measure (M5)** was stopped on 2026-12-23 on 0.146.0, too early to say anything: one ticket was merged by
+  both arms. It is replaced by a new comparison on 0.147.0.
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
