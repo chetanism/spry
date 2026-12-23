@@ -424,6 +424,16 @@ class Reuse(Clone):
             self.assertEqual(spry.main(["--root", self.root, "gate", "--no-pull"]), 1)
         self.assertIn(".gitignore", out.getvalue())
 
+    def test_a_check_of_the_whole_repository_runs_after_any_document_changed(self):
+        """A secret scan: with `inputs` as wide as `checks.docs`, no document is edited behind its pass."""
+        secrets = {"name": "secrets", "run": self.step("secrets", " && ! grep -rq KEY= spry/knowledge src"), "inputs": ["spry/**", "**/*.md"]}
+        self.config(checks=[{"name": "lint", "run": self.step("lint")}, secrets])
+        self.assertEqual(self.gate(fast=True)[:2], (0, ["lint", "secrets"]))
+        self.write({"spry/knowledge/notes.txt": "KEY=abc\n"})
+        self.assertEqual(self.gate(fast=True)[:2], (1, ["secrets"]))
+        self.write({"src/a.py": "x = 1\n"})
+        self.assertEqual(self.gate()[:2], (1, ["secrets"]), "on a branch of documents alone too")
+
     def test_inputs_and_reuse_are_checked(self):
         self.config(scan={"inputs": ["spry/knowledge/regster.txt"]})
         self.assertTrue(any("`inputs` name `spry/knowledge/regster.txt`, which matches no file" in x for x in self.gate()[2]))

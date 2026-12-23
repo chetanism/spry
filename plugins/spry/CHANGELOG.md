@@ -1568,10 +1568,13 @@ Format:
   a check of the main branch's tip: its pass counts only inside a wholly green gate, and its red runs again
   without `--force`. `"reuse": "commit"` marks one that reads commits, such as a commit-message lint: its pass
   is of one commit.
-- **Adapt:** list, for each check that reads a file under `checks.docs`, that file in `inputs`; mark scans
-  `"reuse": false`, and a check of commit messages `"reuse": "commit"` — a commit alone no longer makes the gate
-  run again.
-- **Migrate:** nothing.
+- **Adapt:** list, for each check that reads a file under `checks.docs`, that file in `inputs`. A check that
+  reads the whole repository, such as a secret scan, lists all of them: `"inputs": ["spry/**", "**/*.md"]`, or
+  your own `checks.docs`. Mark scans of today's advisories `"reuse": false`, and a check of commit messages
+  `"reuse": "commit"` — a commit alone no longer makes the gate run again.
+- **Migrate:** do the above with the update, not later: from this release a check that passed is not run again
+  after a document edit (CH-250), so a secret pasted into a slice file would go unscanned. spry cannot tell what
+  a check reads.
 
 ### CH-247 · A heavy command run by hand waits its turn and is timed
 
@@ -1603,5 +1606,6 @@ Format:
   look new. A report the tests write must be in `.gitignore`. Stamps from before are not read, so the first gate
   after the update runs in full.
 - CH-250 · A step that passed is not run again on the same code — after a red step, or in the full gate after a
-  fast one. Only its last run in that checkout counts, and `gate --force` forgets it. Two pilots repeated 77 and
+  fast one. Only its last run in that checkout counts, and `gate --force` forgets it. **A check that reads
+  documents needs `inputs` (CH-246) with this update**, or its pass outlives an edit to them. Two pilots repeated 77 and
   15 full gates in the weeks before.
