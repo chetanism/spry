@@ -47,7 +47,7 @@ differs from a file written whole.</p>
 </table>
 
 <h3 id="groups">Grouped names</h3>
-<p><code>--help</code> lists eighteen names: the commands you run by name, and five groups, each with
+<p><code>--help</code> lists nineteen names: the commands you run by name, and five groups, each with
 its own <code>--help</code>. Every command on this page also answers to the name it has always had — the
 skills and process files still use those — so <code>spry backlog</code> and <code>spry plan backlog</code>
 are one command.</p>
@@ -62,8 +62,8 @@ are one command.</p>
   </tbody>
 </table>
 <p>The rest stand alone: <code>check</code>, <code>status</code>, <code>config</code>, <code>next</code>,
-<code>gate</code>, <code>falsify</code>, <code>pace</code>, <code>runs</code>, <code>worktree</code>,
-<code>serve</code>, <code>tests</code>, <code>memory-check</code> and <code>draw</code>.</p>
+<code>gate</code>, <code>falsify</code>, <code>pace</code>, <code>runs</code>, <code>heavy</code>,
+<code>worktree</code>, <code>serve</code>, <code>tests</code>, <code>memory-check</code> and <code>draw</code>.</p>
 
 <p>A few commands — <code>vendor</code> and <code>install</code> — are run from the plugin's copy,
 because they copy spry <em>into</em> a project. Everything else runs from the project's copy.</p>
@@ -122,11 +122,13 @@ the gates and falsify runs in other worktrees. A full gate first pulls in the ma
 a file the branch changes, and stops if that rebase conflicts.</p>
 <pre><code>spry gate [--force] [--fast] [--full] [--failed] [--no-pull]</code></pre>
 <ul>
-  <li>A pass is stamped in <code>.spry/green</code> against a fingerprint of the code. While the code
-  matches, the gate runs <code>check</code> alone — so fixing a document after the tests passed never
-  re-runs the tests.</li>
+  <li>A pass is stamped in <code>.spry/green</code> against the code and the commands. While both
+  match, the gate runs <code>check</code> alone — so fixing a document after the tests passed never
+  re-runs the tests. A step that passed inside a red or a fast gate is not run again either, on the same
+  code in the same checkout. <a href="../design/gate.html">What decides it</a>.</li>
+  <li>When files change while it runs, it names them, stamps nothing and exits 1.</li>
   <li>It also runs <code>check</code> alone when the branch changed only documents since its merge
-  base with the main branch.</li>
+  base with the main branch, plus the steps whose <code>inputs</code> name one of them.</li>
   <li>When the branch changed only test files, it runs those files — through the falsify runners —
   instead of the affected tests, says so, and stamps green marked <code>tests-only</code>. A changed
   file not named as a test, or one another file mentions, sends it the long way.</li>
@@ -137,7 +139,7 @@ a file the branch changes, and stops if that rebase conflicts.</p>
   <li>With <code>tests.retry</code> set, affected tests that fail on a timeout run once more with no
   parallelism. With <code>tests.retry_files</code>, a red run that provably finished — a step's related
   tests too, when their command is the test runner itself — reruns only the files it named. A real failure fails both runs.</li>
-  <li><code>--fast</code> — <code>check</code> and the fast checks only, no tests; stamps nothing. Each
+  <li><code>--fast</code> — <code>check</code> and the fast checks only, no tests; no stamp. Each
   <code>fix</code> in <code>checks.fast</code> runs first on the files changed since <code>HEAD</code>,
   and the files it changed are named. Used for each change while building.</li>
   <li>A red gate keeps the failing steps&rsquo; full output in <code>.spry/gate/last.log</code>, and its last
@@ -147,7 +149,7 @@ a file the branch changes, and stops if that rebase conflicts.</p>
   machine &mdash; a timeout, a worker that would not start, a port in use, a service that refused
   the connection (<code>tests.load_when</code> replaces that list) &mdash; runs again. The record is per
   checkout.</li>
-  <li><code>--force</code> — run everything even if the code is unchanged, or the last gate failed on this code. The fast
+  <li><code>--force</code> — forget every pass on this code, then run everything. The fast
   checks then all run, in the order listed, none held back.</li>
   <li><code>--failed</code> — only the test files the last red gate named, through the falsify runners.
   Stamps nothing. When they all pass it marks the test steps cleared so the full gate runs on the same
@@ -175,6 +177,8 @@ commits already on the branch, and the commit that finishes it.</p>
   <code>slices.steps.tests_skip</code>, and refuses when one fails, naming the file. With
   <code>slices.steps.related</code> set it also runs that command on the step's changed source files — the
   existing tests that import them — as the step <code>related tests</code>, timed apart in the step log.
+  With <code>slices.steps.tests_at</code> set to <code>"last"</code> both wait for the last step and cover the whole slice.
+  It also refuses when files changed while its checks ran.
   Before the checks it runs every <code>fix</code> in <code>checks.fast</code> — the formatter's write mode — on
   the step's files and names the files it changed, so formatting never turns a check red and the checks
   run once. A lint or type failure still refuses the commit; the files are already formatted.</li>
@@ -341,6 +345,13 @@ search is <code>find</code>; the <a href="#pace">pace</a> page is at <code>/-/pa
 and about how long is left, then the machine's load. Reads only. See
 <a href="../design/gate.html">the gate</a>.</p>
 <pre><code>spry runs</code></pre>
+
+<h3 id="heavy">heavy</h3>
+<p>Runs a command you would start by hand — one test file, a typecheck, the tests after a merge — in the
+queue of <code>checks.lock</code>, shows it in <code>runs</code>, and logs its name, result and time to the step
+log for <code>pace</code>. Ends with the command's exit code. <code>--as</code> names it in the log;
+<code>--no-lock</code> logs without queueing. A stop reaches everything the command started.</p>
+<pre><code>spry heavy [--as &lt;name&gt;] [--no-lock] -- &lt;command&gt;</code></pre>
 
 <h3 id="statusline">statusline</h3>
 <p>Claude Code's status line: the heavy run in the session's folder and how many others, from the JSON

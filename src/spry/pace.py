@@ -1624,6 +1624,7 @@ def pace_page(project: Project, slices: dict, since: str | None = None, last: in
                         rows.append(f"| {PACE_LABEL[k]} | {pace_time(kinds[k])} | {pace_share(kinds[k], total)} |")
     rows += pace_returned(chosen, conf["weights"])
     rows += pace_floor(project, chosen)
+    rows += pace_by_hand(project, chosen)
     changes = [compare] if compare else pace_merged(chosen, [c for c in pace_changes(project) if chosen[0]["first"] < c[0] < chosen[-1]["last"]])
     if not compare:   # the newest few, and every spry update however busy the day around it
         changes = [c for n, c in enumerate(changes) if n >= len(changes) - PACE_CHANGES_SHOWN or PACE_UPDATE + ":" in c[1]]
@@ -1828,7 +1829,7 @@ def pace_rescued(chosen: list) -> list:
 
 
 PACE_SUMMARY = ("Limits loosened or off", "Flags, counted", "What each step returned", "Floor guard", "By size", "By level",
-                "Before and after each change", "Loading")
+                "Before and after each change", "Loading", "Runs by hand")
 
 
 def pace_floor(project: Project, chosen: list) -> list:
@@ -1846,6 +1847,26 @@ def pace_floor(project: Project, chosen: list) -> list:
             f"{sum(r.get('refused', 0) for r in rows)} refused and {sum(r.get('allowed', 0) for r in rows)} let through, "
             f"in {len(rows)} `check --base` runs" + (": " + ", ".join(f"{k} {n}" for k, n in kinds.most_common()) if kinds else "")
             + ". A refusal counts again each time `check --base` finds it.", ""]
+
+
+def pace_by_hand(project: Project, chosen: list) -> list:
+    """The section *Runs by hand*: what `heavy` ran while the chosen slices were built — the tests after a merge,
+    a test file, a typecheck — by name, the most time first."""
+    if not chosen:
+        return []
+    start, end = min(s["first"] for s in chosen), max(s["last"] for s in chosen)
+    names = {}
+    for r in pace_steps(project):
+        if r.get("command") == "heavy" and start <= (r.get("at") or 0) <= end + DAY:
+            cell = names.setdefault(str(r.get("name")), [0, 0.0, 0, 0.0])
+            cell[0], cell[1], cell[2] = cell[0] + 1, cell[1] + (r.get("seconds") or 0), cell[2] + (not r.get("ok"))
+            cell[3] += r.get("waited") or 0
+    if not names:
+        return []
+    ranked = sorted(names.items(), key=lambda kv: (-kv[1][1], kv[0]))
+    return ["", "## Runs by hand", "", "Heavy commands run through `spry.py heavy`, outside every gate.", "",
+            "| run | times | red | time | waited |", "|---|---:|---:|---:|---:|"] + [
+            f"| {n.replace('|', '¦')} | {c[0]} | {c[2]} | {pace_time(c[1])} | {pace_time(c[3])} |" for n, c in ranked[:15]]
 
 
 def pace_returned(chosen: list, weights: dict) -> list:

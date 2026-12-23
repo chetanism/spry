@@ -1553,3 +1553,55 @@ Format:
 
 - CH-245 · A new project's config no longer has `run` — the key went with `spry.py run`, so a project set up
   since then was warned about a key it never chose.
+
+## 0.147.0 · 2026-12-23
+
+### CH-246 · A check can name the documents it reads, or say its pass does not last
+
+- **Touches:** tool, `spry.config.json`
+- **Why:** a file under `checks.docs` never makes a check run again. In connect the image scan reads a
+  register under `spry/`: mending it after a red scan needed `gate --force`, which repeated every test, and
+  breaking it after a green gate was not seen at all.
+- **What changes:** a step in `checks.fast` or `tests.always` may carry `inputs`, globs of documents. Changing
+  one runs that step again, alone, also on a branch that changed only documents, and `changed --base` then says
+  `code=true`. `"reuse": false` marks a step whose answer can change while no file does — a vulnerability scan,
+  a check of the main branch's tip: its pass counts only inside a wholly green gate, and its red runs again
+  without `--force`. `"reuse": "commit"` marks one that reads commits, such as a commit-message lint: its pass
+  is of one commit.
+- **Adapt:** list, for each check that reads a file under `checks.docs`, that file in `inputs`; mark scans
+  `"reuse": false`, and a check of commit messages `"reuse": "commit"` — a commit alone no longer makes the gate
+  run again.
+- **Migrate:** nothing.
+
+### CH-247 · A heavy command run by hand waits its turn and is timed
+
+- **Touches:** tool, `process/slicing.md` (While building)
+- **Why:** tests started by hand, and those run after a merge, ran beside the gates and left no record of
+  their time. connect wrote its own wrapper for this.
+- **What changes:** `spry.py heavy [--as <name>] [--no-lock] -- <command>` runs the command in the queue of
+  `checks.lock`, shows it in `runs` and the status line, logs its name, result and seconds, and ends with its
+  exit code. `pace` adds them up under *Runs by hand*. The `long_checks` hook sends it to the background.
+- **Adapt:** put it in front of the after-merge tests and of any wrapper of your own that takes the lock.
+- **Migrate:** nothing.
+
+### CH-248 · A slice's step tests can run once, at the last step
+
+- **Touches:** tool, `process/slicing.md` (Build step 3)
+- **Why:** with `slices.steps.related` on, every step's commit runs the tests related to its code: 8.9 hours in
+  one week in one pilot, much of it the same files again.
+- **What changes:** `slices.steps.tests_at`, default `"each"`. With `"last"`, the step's own and related tests
+  wait for the last step and then cover every file the slice changed. The fast checks still run at each step.
+  A break in step 1 is then found at the last step.
+- **Adapt:** `"slices": {"steps": {"tests_at": "last"}}` to turn it on.
+- **Migrate:** nothing.
+
+### Taken with the tool
+
+- CH-249 · A green gate counts only for what it ran — the stamp now holds the commands and where the branch
+  began as well as the code; code edited while the gate ran is not stamped, committed or marked ready, and the gate exits 1; any red,
+  a forced one too, takes back an earlier green in every worktree; and committing no longer makes the same code
+  look new. A report the tests write must be in `.gitignore`. Stamps from before are not read, so the first gate
+  after the update runs in full.
+- CH-250 · A step that passed is not run again on the same code — after a red step, or in the full gate after a
+  fast one. Only its last run in that checkout counts, and `gate --force` forgets it. Two pilots repeated 77 and
+  15 full gates in the weeks before.

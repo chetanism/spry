@@ -26,7 +26,7 @@ never thrown away by a lint error.</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Command</th><th>Runs</th><th>When</th></tr></thead>
 <tbody>
-<tr><td><code>gate --fast</code></td><td>Each <code>fix</code> in <code>checks.fast</code> (the formatter) on the changed files, then <code>spry check</code> → fast checks (format, lint, types, cheapest first). No tests, and it stamps nothing.</td><td>After each change while building, and for review fixes at close</td></tr>
+<tr><td><code>gate --fast</code></td><td>Each <code>fix</code> in <code>checks.fast</code> (the formatter) on the changed files, then <code>spry check</code> → fast checks (format, lint, types, cheapest first). No tests, and no stamp; a check that passed is not run again on the same code.</td><td>After each change while building, and for review fixes at close</td></tr>
 <tr><td><code>gate</code></td><td><code>spry check</code> → fast checks → <strong>affected</strong> tests. The quick checks run first and all report; a red one holds back the slower checks and the tests; a failing test step stops the gate</td><td>Once per slice, at close — or whenever a test's answer is what you need</td></tr>
 <tr><td>Full suite</td><td>Every test</td><td><code>/spry:test-all</code> on request; CI on the main branch and nightly under <code>ci.mode: full</code>. Never by the agent as a routine step.</td></tr>
 </tbody></table></div>
@@ -51,10 +51,11 @@ line is written the moment it is said, even into a pipe, so an agent can run the
 and read how far it has got.</p>
 
 <h2>The stamp</h2>
-<p>When <code>gate</code> passes, it writes a stamp in <code>.spry/green</code> with a fingerprint of the code:
-every file outside <code>checks.docs</code> (by default <code>spry/**</code> and <code>**/*.md</code>). While the
-fingerprint still matches, the gate runs <code>check</code> alone. The fingerprint hashes what the files
-hold, not where they are, so the clone also keeps its last 50 green fingerprints in the main checkout's
+<p>When <code>gate</code> passes, it writes a stamp in <code>.spry/green</code>: a key made of every file outside
+<code>checks.docs</code> (by default <code>spry/**</code> and <code>**/*.md</code>), the same for the commit your
+branch began from, and the commands it ran. While the key still matches, the gate runs <code>check</code> alone.
+The key holds what the files hold, not whether they are committed, so a commit changes nothing; a new or changed
+command does. The clone also keeps its last 50 green stamps in the main checkout's
 <code>.spry/greens.json</code>: a pass in one worktree counts for the same code in another, as when the
 merge runs from a different worktree, or a branch is checked out again after another was gated.</p>
 <p><strong>Why:</strong> after the tests pass you still write the close summary, fix a typo in the work
@@ -62,9 +63,38 @@ order, set the slice to closed. None of that can change a test result, so none o
 The habit this teaches the agent: fix lint before tests run, and write documents after the gate, never
 the reverse.</p>
 
+<h3>One step's pass</h3>
+<p>A red gate is rarely red everywhere. Each step that passed is remembered under its own key, so after a red
+scan the next gate does not repeat the tests, and a full gate after a green <code>gate --fast</code> goes straight
+to the tests:</p>
+<pre><code>– lint, types not run again: passed on this code at 14:02</code></pre>
+<p>A wrong reuse would hide a failure, so the rules are narrow:</p>
+<ul>
+  <li>Only a step's <strong>last</strong> run counts, and only in the same checkout: one step may read files another wrote.</li>
+  <li>If files changed while the gate ran, or git put another tree there (another branch, a stash of everything), nothing is stamped or
+  kept: the gate names what changed and exits 1. A step is not committed, and a slice not marked ready, on such a run.
+  A file your tests write themselves, such as a report, belongs in <code>.gitignore</code>.</li>
+  <li>Any red takes back an earlier green of the same code, in every worktree. <code>gate --force</code> forgets the stamp and every
+  step's pass before it starts, then runs everything.</li>
+  <li><code>gate --failed</code> never counts as a pass of the whole step.</li>
+</ul>
+<p>Two settings on a step in <code>checks.fast</code> or <code>tests.always</code> tell the gate what it cannot see:</p>
+<pre><code>{"name": "scan", "run": "make scan", "inputs": ["spry/knowledge/scan-register.md"], "reuse": false}</code></pre>
+<ul>
+  <li><code>inputs</code> — documents the step reads. Without it, a file under <code>checks.docs</code> never
+  makes a step run again. With it, changing one runs that step, and only that step.</li>
+  <li><code>reuse: false</code> — the answer can change while no file does: a vulnerability scan, a check that
+  reads the tip of the main branch. Such a pass counts only as part of a wholly green gate, and a red one
+  runs again without <code>--force</code>.</li>
+  <li><code>reuse: "commit"</code> — the check reads commits, such as their messages: its pass is good for one commit only.</li>
+</ul>
+<p>The key does not see files git ignores (<code>.env</code>, <code>node_modules</code>), environment variables,
+databases, services, edits inside a submodule, or an edit you undo before the run ends. After changing one of those, use <code>gate --force</code>.</p>
+
 <h3>A branch that changed only documents</h3>
 <p>The gate also runs <code>check</code> alone when the branch — working tree included — changed only
-documents since it forked from <code>origin/&lt;main&gt;</code>, stamp or no stamp. A rebase onto
+documents since it forked from <code>origin/&lt;main&gt;</code>, stamp or no stamp — plus any step whose
+<code>inputs</code> name one of them. A rebase onto
 other people's code, or a fresh worktree, then doesn't re-run tests on code the branch never touched.
 When the gate is unsure, it runs them.</p>
 
@@ -163,6 +193,13 @@ sets both by hand, <code>true</code> is one slot, and <code>false</code> turns t
 it would wait for a slot. Then the <code>long_checks</code> hook sends it to the background too, as it does a
 full gate, so a wait never runs into the agent's 10-minute limit on one call.</p>
 
+<h3>Runs by hand</h3>
+<p>A test file, a typecheck or the tests after a merge, started by hand, competes with the gates and leaves no
+trace of its cost. <code>spry.py heavy</code> puts any command in the same queue, shows it in
+<code>spry.py runs</code>, and logs its time, which <code>pace</code> adds up under <em>Runs by hand</em>:</p>
+<pre><code>python3 spry/tool/spry.py heavy --as after-merge -- pnpm test</code></pre>
+<p>It ends with the command's own exit code. <code>--no-lock</code> logs without queueing.</p>
+
 <h3>How far a run has got</h3>
 <p>A full gate or a falsify run goes in the background and says nothing until it ends, often ten minutes
 or more later. While it runs, it keeps a small file in <code>.spry/runs/</code> up to date: its step, how
@@ -190,7 +227,7 @@ answer. So:</p>
   green is kept as well, in <code>.spry/gate/first.log</code>, so a rerun that fails another way, or a
   flaky test, never loses the output that started it.</li>
   <li><strong>The same code is not run twice for the same red.</strong> If the code and the commands are
-  the same as when a gate failed, the gate shows that failure instead of running again.
+  the same as when a gate failed, and nothing was committed since, the gate shows that failure instead of running again.
   <code>gate --force</code> runs it all, for a flaky test, a busy machine, or a cause outside the code
   (a service that was down, an install). A failure that looks like the machine (a timeout, a worker
   that would not start, a port in use, a refused connection) is the exception: it runs again. The
