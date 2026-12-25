@@ -1609,3 +1609,35 @@ Format:
   fast one. Only its last run in that checkout counts, and `gate --force` forgets it. **A check that reads
   documents needs `inputs` (CH-246) with this update**, or its pass outlives an edit to them. Two pilots repeated 77 and
   15 full gates in the weeks before.
+
+## 0.148.0 · 2026-12-25
+
+### CH-251 · A whole story can be planned, built and closed as one slice
+
+- **Touches:** tool, `spry.config.json`, `process/whole.md` (new), `process/planning.md` (Finish), `process/slicing.md`
+  (Split), the `plan` and `slice` skills
+- **Why:** on ten stories built both ways, spry cost 3.5 times plain Claude Code for the same criteria met. A quarter
+  of its cost was splitting stories and writing a work order for each slice, in sessions that read the same code again.
+- **What changes:** `slices.story.whole`, default `false`. On, `/spry:plan story` ends with one slice that covers every
+  criterion, its steps written while the code is in view and reviewed with the story. `/spry:slice-open` then claims,
+  publishes and builds it in one session, with no second plan; its close has one reviewer and one gate. Its caps are
+  `slices.story.max_lines` (4000 lines of code) and `slices.story.max_steps` (10). `/spry:slice` splits a story only when
+  a part must ship first, two people build it at once, or it is over a cap. A story already split works as before.
+- **Adapt:** `"slices": {"story": {"whole": true}}` to turn it on. It is meant to go with `"fresh_context": 0`, so a
+  build is not stopped halfway, and `"steps": {"tests_at": "last"}` (CH-248). Pull requests get larger: one a story,
+  still one commit a step. Turn it off only when no such slice is open: the steps cap is then the slice's again.
+- **Migrate:** nothing. For every project: a closed slice over a steps cap is no longer an error, and at `rigor: 0`
+  a slice whose design was read is not said to be unread.
+
+### CH-252 · The design review can run for risky slices only
+
+- **Touches:** tool, `spry.config.json`, `process/slicing.md` (Plan step 4)
+- **Why:** a design review of every work order was about 7% of spry's cost on those ten stories. All eight Blockers it
+  found were in slices with a migration, or in the one that writes a workflow's values into live calls.
+- **What changes:** `slices.design_review`, default `"always"`. With `"risk"`, it runs for a slice that changes a file
+  under `slices.risk` (migrations and SQL) or a contract file, covers a `critical` criterion, or whose `risk:` — on the
+  slice, or the item it builds — names what is at stake. `risk: none` marks a routine one; with no `risk:` a slice is
+  risky. `merge-check` warns when a risky slice's design was not read, one planned as routine too, and its reviewer runs the design checks.
+- **Adapt:** `"slices": {"design_review": "risk"}`, and in `slices.risk` the paths that must always be read first: sign-in,
+  permissions, billing, the public API.
+- **Migrate:** nothing. A `slices.design_review` left from before 0.127.0 is read as `"always"`.

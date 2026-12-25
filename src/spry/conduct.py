@@ -40,7 +40,8 @@ def work_order_missing(project: Project, item: Item) -> list:
     """What the work order still lacks, as `check` and the build will see it — empty once written."""
     if "## Work order" not in item.text:
         return ["no `## Work order`"]
-    out = [f"`### {h}` is empty" for h in ("Summary", "Demo") if not section_body(item.text, h)]
+    # A whole story's demo is its criteria, in the item the slice holds.
+    out = [f"`### {h}` is empty" for h in (("Summary",) if whole(project, item) else ("Summary", "Demo")) if not section_body(item.text, h)]
     steps = slice_steps(item.text)
     if not steps:
         out.append("no `#### Step <k> · <title>` under `### Steps`")
@@ -49,6 +50,19 @@ def work_order_missing(project: Project, item: Item) -> list:
     if not section_body(item.text, "Choices taken"):
         out.append("`### Choices taken` is empty — `None.` when every choice was asked")
     return out
+
+
+def plan_was_shown(project: Project, item: Item) -> bool:
+    """Whether a whole story's work order is the one its planning left on the main branch, where the person
+    approved it with the story. One written or changed since, by any session, is shown before it is published."""
+    def order(text):
+        return "\n".join(line.rstrip() for line in text.partition("\n## Work order")[2].partition("\n## Close summary")[0].strip().split("\n"))
+    main = main_branch(project)
+    for ref in (f"{REMOTE}/{main}", main):
+        found = git(project.root, "show", f"{ref}:./{project.rel(item.doc)}")
+        if found.returncode == 0:
+            return bool(order(item.text)) and order(found.stdout) == order(item.text)
+    return False
 
 
 def close_notes_published(project: Project, item: Item, rec: dict) -> bool:
@@ -84,10 +98,10 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
         missing = work_order_missing(project, item)
         if missing:
             return "work order", "; ".join(missing)
-        lit = light(project, item)
-        if not (lit and lit[0]) and design_review(item.text) is None:
+        if design_due(project, item):
             return "design review", ""
-        return ("publish open" if rec.get("stage") == "summary" else "summary"), ""
+        shown = rec.get("stage") == "summary" or (whole(project, item) and plan_was_shown(project, item))
+        return ("publish open" if shown else "summary"), ""
     if skill == "slice-plan":
         return "planned", ""
     if not mine:
@@ -371,6 +385,7 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
         if told.startswith("! "):   # past `slices.fresh_context`: the brief said to stop
             return 0
         say("")
+        next_save(project, sid, rec)   # an act refused below leaves the session's skill for the next call
     stops: list = []
     for _ in range(NEXT_LOOPS):
         item = project.items[sid]
@@ -414,7 +429,8 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
 def next_wrong_skill(project: Project, item: Item, skill: str | None) -> str | None:
     """A session started for one phase never does another's work: a build never plans, a close never builds."""
     if skill == "slice-build" and item.state == "planned":
-        return f"{item.id} is still planned — `/spry:slice-plan {item.id}` comes first"
+        return (f"{item.id} is still planned — " + (f"`/spry:slice-open {item.id}` claims it and builds it: its work order came with the plan"
+                if whole(project, item) and not work_order_missing(project, item) else f"`/spry:slice-plan {item.id}` comes first"))
     if skill == "slice-build" and item.state in ("closed", "dropped"):
         return f"{item.id} is {item.state}"
     if skill in ("slice-plan", "slice-open") and item.state != "planned":

@@ -81,7 +81,7 @@ output can follow it.</p>
     <p>Against the story, its siblings, decisions — and every open slice, including which files each
     one touches. Findings and how each was resolved are written into the work order. See
     <a href="../design/conflicts.html">The conflict check</a>.</p></li>
-  <li><strong>Design review</strong> — when the project turned it on, and always under <code>/spry:slice-plan</code>.
+  <li><strong>Design review</strong> — unless the slice is light, or routine in a project that reviews only risky ones.
     <p>A new agent reads the work order and looks for choices that would be hard to undo. See
     <a href="#the-design-review">The design review</a> below.</p></li>
   <li><strong>Show the summary and the plan.</strong>
@@ -246,8 +246,14 @@ gate still run, and you still merge.</p>
 review at close comes too late for it: by then the code exists, and that review asks whether the code matches the
 work order, not whether the work order was right. So every work order is read before anything is
 built, under <code>/spry:slice-open</code> and <code>/spry:slice-plan</code> alike; only a
-<a href="#light-slices">light</a> slice skips it. Until 0.127.0 it was a switch,
-<code>slices.design_review</code>, off by default.</p>
+<a href="#light-slices">light</a> slice skips it.</p>
+
+<p>A project can keep it for risky slices: <code>"design_review": "risk"</code> under <code>slices</code> in the
+<a href="../reference/config.html">config</a>. A slice is risky when it changes a migration, SQL or another file under
+<code>slices.risk</code>, changes a contract other programs read, covers a <code>critical</code> criterion, or says
+what is at stake in <code>risk:</code> in its front-matter — personal data, money, permissions. <code>risk: none</code>
+marks a routine one; with nothing written it counts as risky. If a routine slice turns out risky once built,
+<code>merge-check</code> warns, and the reviewer at close reads its design too.</p>
 
 <ul>
   <li><strong>Who reads it.</strong> One new agent, which did not write the work order and is not told the

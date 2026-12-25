@@ -174,7 +174,7 @@ stops, for <code>/spry:slice-close</code> in a fresh session.</p>
 <ul>
   <li><strong>Arguments:</strong> a slice ID. Without one, it takes the first row of <em>Ready to build</em> (<code>next --claim</code>) and says why.</li>
   <li><strong>Audience:</strong> 8 — except the work order's summary, which anyone can read.</li>
-  <li><strong>Design review:</strong> a new agent reads the work order before any code, unless the slice is light, and a hard-to-undo choice it finds is asked first. See <a href="../guides/building.html#the-design-review">The design review</a>.</li>
+  <li><strong>Design review:</strong> a new agent reads the work order before any code, unless the slice is light (or routine, with <code>slices.design_review: "risk"</code>), and a hard-to-undo choice it finds is asked first. See <a href="../guides/building.html#the-design-review">The design review</a>.</li>
   <li><strong>Writes:</strong> the slice file's <em>Work order</em>, the branch <code>sl-n-&lt;slug&gt;</code>, and a draft PR whose body comes from the slice file. Then the code and tests.</li>
   <li><strong>Guide:</strong> <a href="../guides/building.html">Build a slice</a>.</li>
 </ul>
@@ -182,7 +182,7 @@ stops, for <code>/spry:slice-close</code> in a fresh session.</p>
 <h3 id="spryslice-plan">/spry:slice-plan</h3>
 <p>The first half of <code>slice-open</code>: claims the slice, writes the work order, runs the
 conflict check, has a new agent review the work order and fixes what is accepted, then creates the
-branch and the draft pull request — and stops before any code. The design review always runs here.</p>
+branch and the draft pull request — and stops before any code.</p>
 <ul>
   <li><strong>Arguments:</strong> as <code>slice-open</code>.</li>
   <li><strong>Audience:</strong> 8 — except the work order's summary, which anyone can read.</li>

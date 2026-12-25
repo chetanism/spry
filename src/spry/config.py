@@ -116,6 +116,12 @@ CONFIG = [
     ("slices", "object", None, "how slices are built"),
     ("slices.fresh_context", "whole", 150_000, "tokens of context above which a skill starts fresh; 0 is off"),
     ("slices.stop_after_plan", "bool", False, "past slices.fresh_context, publish open --build stops: the build starts fresh"),
+    ("slices.story", "object", None, "one slice for a whole story, task or bug"),
+    ("slices.story.whole", "bool", False, "planning an item ends with its one slice, steps written; /spry:slice only for one that must be split"),
+    ("slices.story.max_lines", "whole", 4000, "lines of code such a slice may change, tests not counted"),
+    ("slices.story.max_steps", "whole", 10, "the most steps such a slice may hold"),
+    ("slices.design_review", "text", "always", "always, or risk: only a slice that is risky has its work order read before the code"),
+    ("slices.risk", "list", ["**/migrations/**", "**/*.sql"], "globs whose change makes a slice risky, under design_review: risk"),
     ("slices.light", "object", None, "slices at rigor 0"),
     ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change, tests not counted"),
     ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
@@ -141,9 +147,9 @@ CONFIG = [
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full"),
-                "slices.steps.tests_at": ("each", "last")}
+                "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
-CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress", "run"}
+CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
 AGENT_HOOK_MEANS = {
     "session": "where things stand, at session start",

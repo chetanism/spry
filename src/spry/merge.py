@@ -283,14 +283,21 @@ def design_review_lines(project: Project, item: Item, base: str | None = None) -
     """A work order nobody read before the code is a warning (CH-190: the design review always runs),
     and so is a Blocker that was not asked. Never a block: the review is a reading, and the merge is the person's.
     A light slice (level 0) is not read before the code; one that outgrew light with no design review
-    is a warning whatever the config says."""
+    is a warning whatever the config says. Under `slices.design_review: risk` nor is a routine one."""
     found = design_review(item.text)
-    state = light(project, item, base, step_head(project, item, None) if base else None)
-    if state is not None and found is None:
+    head = step_head(project, item, None) if base else None
+    state = light(project, item, base, head)
+    risky = risk(project, item, base, head)
+    routine = found is None and risky is not None and not risky[0]
+    if state is not None and found is None and (state[0] or not routine):
         fits, why = state
         return [("ok", f"design review: not asked — light (level 0): {why}") if fits else
                 ("warn", f"design review: none — planned light (level 0), and it is not: {why}. Nobody read its "
                          "design before the code; the review at close is in full and reads the design too")]
+    if routine:
+        return [("ok", f"design review: not asked — routine: {risky[1]}")]
+    if found is None and risky:
+        return [("warn", f"design review: none — the slice is risky: {risky[1]}. Nobody read its design before the code")]
     if found is None:
         return [("warn", "design review: none recorded — the work order has no "
                          "`### Design review` with `<n> Blocker, <n> Should — <n> asked` (slicing.md *Open* step 4); "

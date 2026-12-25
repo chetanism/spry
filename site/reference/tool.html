@@ -198,7 +198,7 @@ commits already on the branch, and the commit that finishes it.</p>
 <h3 id="merge-check">merge-check</h3>
 <p>Is a closed slice ready to merge? Exits 1 if anything blocks it.</p>
 <pre><code>spry merge-check [--base BASE] slice</code></pre>
-<p>A light slice shows <code>design review: not asked — light</code>. One planned at <code>rigor: 0</code> that outgrew <code>slices.light</code> with no design review is a warning: nobody read its design before the code.</p>
+<p>A light slice shows <code>design review: not asked — light</code>. One planned at <code>rigor: 0</code> that outgrew <code>slices.light</code> with no design review is a warning: nobody read its design before the code. Under <code>slices.design_review: "risk"</code>, a risky slice nobody read warns the same way, one planned as routine too.</p>
 <p>It blocks (<code>✗</code>) when the slice is not closed or has no <code>closed:</code> date, owner or PR
 number, when a control the diff adds has no falsify row, when a survivor has no reason, when the branch
 changed a criterion and code together without <code>criteria_approved_by:</code> the story's owner,
@@ -206,7 +206,7 @@ when a slice built in steps has a step with no commit, one made twice or out of 
 without a <code>Step:</code> trailer, or a fixup not folded in, or when <code>check</code> is not clean. It warns (<code>!</code>) about things a person must accept
 at the merge — a survivor or skipped control with a reason, a covered criterion no test cites (QA
 checks it by hand after the merge), one whose latest manual check failed, a slice over
-<code>slices.steps.max_lines</code> or a step over <code>slices.steps.step_lines</code>, or a work order that is not light with no
+<code>slices.steps.max_lines</code> or a step over <code>slices.steps.step_lines</code>, or a work order that needed one with no
 <em>Design review</em> or with a Blocker that was not asked. Test times are never its warning: <code>/spry:test-all</code> names
 them. Tests, and lines in <code>checks.generated</code> files, are
 not part of the size; generated lines are printed beside it.</p>

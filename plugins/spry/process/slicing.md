@@ -47,7 +47,7 @@ missing. So open, build, test and close run as one piece of work.
 
 ## Split — `/spry:slice <story, task or bug>`
 
-1. The parent must be `ready`. Unfinished `blocked_by` → say which, and ask whether to plan anyway.
+1. The parent must be `ready`; under `slices.story.whole`, `whole.md` says when to split. Unfinished `blocked_by` → say which, and ask whether to plan anyway.
 2. `spry.py brief <ID>` (the caps; how far estimates here miss). Read the parent, its feature's
    rules, `spry/knowledge/conventions/INDEX.md`, decisions, and the code the change will touch.
 3. Propose the **steps** in one reply — a title, the criteria each covers, one line on the visible
@@ -63,7 +63,7 @@ missing. So open, build, test and close run as one piece of work.
    one slice; with `slices.steps.max: 1` every step is a slice.
 4. On approval, all at once: `spry.py new slice --parent <ID> --title "…" --title "…"` — numbered in
    the order given; with `mint: main` it takes the numbers on the main branch in one push (*IDs and
-   claims*), so the parent must be there. In each, fill only `Summary`, `covers`, `estimate_lines`
+   claims*), so the parent must be there. In each, fill only `Summary`, `covers`, `risk:` (*Plan* step 4), `estimate_lines`
    (its steps' sizes summed, uncorrected; set once), `blocked_by` with the earlier slices it needs
    (none when it only comes after one; the backlog lists a slice ready once those are closed, so
    nobody picks up a pair that cannot be built side by side), and under `### Steps` each step's
@@ -126,9 +126,9 @@ named first (`/spry:slice-build`).
    - `Demo`: copy-pasteable; no value to fill in by hand.
 3. **Conflict check** — `conflicts.md`, from the brief's *Related*; once the steps name their files,
    `spry.py related <slice file>` for open slices on them, and `brief SL-<n> --guides` for the pages they add.
-4. **Design review** — always, under `slice-open` as under `slice-plan`; **never for a light slice**
-   (its brief's *Rigor* section says so, *Light* below). The review at close asks whether the code is
-   what the work order said; this one asks whether the work order is right, while that costs nothing.
+4. **Design review** — always, under `slice-open` as under `slice-plan`; **never for a light slice**, or a
+   routine one under `slices.design_review: "risk"` (the brief's *Rigor* says so): the slice's
+   `risk:` is `none`, or what is at stake — personal data, money, permissions; empty reads as risky.
    - **One new agent** — the `spry:reviewer` agent in Claude Code — never a fork of this session, given only: the slice file, its parent and
      the parent's feature, `AGENTS.md`, the decisions and conventions indexes, the six checks
      below and *Test kinds*. It may read the code; it edits nothing. Leave out why the plan is as it is.

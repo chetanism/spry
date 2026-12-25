@@ -34,7 +34,7 @@ plugins/spry/                     # the process plugin
   hooks/hooks.json                # Claude Code hooks, each switched on in a project's config (§18)
   process/                        # rules every agent follows; vendored into each project
     chat.md  writing.md  conflicts.md  interview.md  planning.md  slicing.md  setup.md
-    merging.md  reviewing.md  testing.md  recording.md  changing.md  tidying.md  quick.md
+    merging.md  reviewing.md  testing.md  recording.md  changing.md  tidying.md  quick.md  whole.md
     compacting.md  updating.md  contributing.md
     templates/                    # every document type, one file each
   tool/spry.py                    # one file shipped, Python stdlib only, 3.10+ — built, never edited
@@ -778,13 +778,11 @@ it grows with the guards a diff adds, not with the number of slices.
   (`{files}`) **before** the fast gate, and names the files that changed: a fault the tool
   can mend never turns a check red, and the gate runs once. A red check without one (lint,
   types) refuses the commit as before — with the step's files already formatted; a `fix` that
-  fails is said and left to its check. No `fix`, no change: that is the switch. `gate` itself
-  never writes a file.
+  fails is said and left to its check. No `fix`, no change: that is the switch. `gate` never does.
 - **The rules that fail most are shown before the code is written**. `brief --as
   slice-build` and `--as slice-open` list up to six rules that turned a check red in three or
   more of the step log's newest 400 gates — `lint unicorn(consistent-function-scoping) — 44 red
-  gates`. The log already held them for `pace`; a rule the agent meets at the gate, slice
-  after slice, is one nobody told it.
+  gates`.
 - **A step's own tests, by a switch**. With `slices.steps.tests` on, `step --commit` runs
   the test files the step added or changed, after the fast checks and through their
   `falsify.runners`, as the step `step tests`. A red one refuses the commit and names the file,
@@ -808,10 +806,8 @@ it grows with the guards a diff adds, not with the number of slices.
   (3) has one reviewer for the whole diff: with that few, one reader sees each seam from both sides,
   and a two-step slice cost three agents for it. `step --ranges` then prints one
   *one reviewer* line and each step's commit, for a fix's `--fixup`. Above the number, `/spry:review` starts one fresh agent per
-  step, all in parallel. Each agent gets only its step's diff (its step's own commit), the step's plan, its criteria and the slice's `Must not`. One
-  more agent reads the whole diff for the **seams** only: what one step relies on from another
-  (an interface, the shape of data, ordering, shared state), which no single step's review can
-  see. `spry.py step SL-<n> --ranges` gives each agent its diff, from `origin/<branch>` when the
+  step, all in parallel. Each gets only its step's diff, plan and criteria, and the slice's `Must not`. One more reads the
+  whole diff for the **seams** only: what one step relies on from another. `spry.py step SL-<n> --ranges` gives each agent its diff, from `origin/<branch>` when the
   branch is not checked out, since a reviewer never switches branch. Findings are verified and merged
   into the usual single ask (`reviewing.md`). Nits are not posted inline: one collapsed list in the
   review's body, applied or left by the author without an ask, and kept apart in the count line —
@@ -820,8 +816,7 @@ it grows with the guards a diff adds, not with the number of slices.
   then one re-review of the fixes' diff alone; what still stands goes to the merge ask or a
   follow-up item, and a finding outside the slice's criteria is a follow-up at once.
   Accepted fixes are `git commit --fixup=<step commit>`.
-  So are tests added for falsify survivors. Never `--squash`: its message lands after the step's and
-  buries the `Step:` trailer. `spry.py step SL-<n> --squash` folds the fixups in (an autosquash
+  So are tests added for falsify survivors. Never `--squash`: it buries the `Step:` trailer. `spry.py step SL-<n> --squash` folds the fixups in (an autosquash
   rebase, undone if it stops) before the gate, so every step is still one clean commit when a
   person reviews the PR commit by commit. Falsify keys controls by file and line at `HEAD`, which
   the rebase leaves alone.
@@ -838,14 +833,20 @@ it grows with the guards a diff adds, not with the number of slices.
     slice touches (`spry.py related`).
   - Nothing reaches the main branch until the last step, so it is wrong for a story whose parts
     should ship separately.
-  - The agent holds one story in context for longer. The pace flag for compactions shows whether
-    the cap is too high.
+  - The agent holds one story in context for longer; pace's flag for compactions shows a cap too high.
+- **A whole story as one slice, by a switch** (`slices.story.whole`, `whole.md`). Planning a story ends
+  with its one slice, the steps written while the code is in view and read by the plan's reviewer. One
+  session claims, publishes and builds it, one closes it with one reviewer and one gate. Each slice costs
+  a work order, a review, a gate and a merge whatever its size, and its sessions read again what the last
+  ones read. `whole()` is read from the plan, never recorded: the item's only slice, covering every
+  criterion. Its caps are `slices.story.max_lines` and `max_steps`. Its work order was approved with the
+  plan, so one that differs from the main branch's is shown before it is published. Split only when a part ships first, two build at once, or a cap is passed.
 
 ### Design review — the work order read before any code
 
-> Always on but for a light slice (§25); `slices.design_review`, which once turned it on, is read
-> only to warn. From
-> issue #18. Both pilots had turned it on, and every answered Blocker in connect changed the plan.
+> On for every slice but a light one (§25), or with `slices.design_review: "risk"` for risky ones only.
+> `risk()` decides: a file under `slices.risk`, a contract file or a `critical` criterion always counts;
+> the rest is the planner's `risk:`, since no path shows personal data or money. Silence is risky.
 
 Purpose: find a wrong shape while changing it costs a line of the work order. The review at close
 asks "is this what the work order said", so a wrong data model or API shape is found after the
@@ -874,12 +875,11 @@ three decisions): nothing checked that a choice it took without asking really wa
   made without asking because it is easy to undo — what, the option not taken, why. `merge-ready`
   lists them before its ask, one a line, so the person who owns the merge can veto any.
   Both pilots wrote it by hand in every slice: 1,391 choices taken alone against 72 asked.
-- **The tool only reads the line.** `merge-check` warns, for a slice that is not light, when there is none
+- **The tool only reads the line.** `merge-check` warns, for a slice that needed one, when there is none
   and when fewer were asked than there were Blockers. It never blocks: the review is a reading,
   and its proof is the answers in the slice. `pace <slice>` prints the counts.
-- **Cost:** one agent and about five minutes a slice. On three slices of one project it found 11
-  Blockers and 44 Shoulds; each Blocker was a hard-to-undo shape taken as an easy one, and none of
-  the slices had a seams Blocker at close.
+- **Cost:** one agent and about five minutes a slice; each Blocker it finds is a hard-to-undo shape
+  taken as an easy one.
 
 ## 16. Falsify (kept, optimised)
 

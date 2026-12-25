@@ -1681,11 +1681,62 @@ def light_content(project: Project, fork: str, head: str) -> str | None:
     return None
 
 
+def risk(project: Project, item: Item, base: str | None = None, head: str | None = None) -> tuple | None:
+    """None unless `slices.design_review` is `risk`; then (risky, why) for a slice. The tool reads what it can —
+    a file under `slices.risk`, a contract file, a `critical` criterion — and that always wins. What no path
+    shows (personal data, money, permissions) is the planner's word, `risk:` on the slice or the item it
+    builds: `none`, or what is at stake. With no word the slice is risky: silence is not a judgement."""
+    if item.type != "slice" or (project.config.get("slices") or {}).get("design_review") != "risk":
+        return None
+    given = (project.config.get("slices") or {}).get("risk", default("slices.risk"))
+    globs = [str(g) for g in given] if isinstance(given, list) else default("slices.risk")
+    paths = set(plan_paths(item.text))
+    if base and head and item.state != "planned":
+        done = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{base}...{head}")
+        paths |= {p for p in done.stdout.split("\n") if p.strip()}
+    for wanted, what in ((globs, "is under `slices.risk`"), (CONTRACT_FILES, "is a contract other programs read")):
+        found = sorted(p for p in paths if any(glob_regex(g).match(p) for g in wanted))
+        if found:
+            return True, f"`{found[0]}`" + (f" and {len(found) - 1} more" if len(found) > 1 else "") + f" {what}"
+    named = item.parent.fm.get("critical") if item.parent is not None else None
+    covers = item.fm.get("covers") if isinstance(item.fm.get("covers"), list) else []
+    critical = [str(a) for a in named if a in covers] if isinstance(named, list) else []
+    if critical:
+        return True, f"it covers a `critical` criterion, {', '.join(critical)}"
+    for node in (item, item.parent):
+        said = unset_if_template(node.fm.get("risk")).strip() if node is not None else ""
+        if said:
+            return (False, "`risk: none`, and no file or criterion says otherwise") if said.lower() == "none" else (True, f"`risk: {said}`")
+    return True, "no `risk:` says it is routine"
+
+
+def risk_unread(project: Project, item: Item, base: str | None, head: str | None) -> str:
+    """Why a slice is risky, by its plan or by what its branch changed, when nobody read its design; else
+    empty. Whether it was planned as routine is not asked: a build corrects the plan it works from."""
+    found = risk(project, item, base, head) if design_review(item.text) is None else None
+    return found[1] if found and found[0] else ""
+
+
+def design_due(project: Project, item: Item, base: str | None = None, head: str | None = None) -> bool:
+    """Whether a slice's work order must still be read before the code: not when it was, nor for a light
+    slice, nor for a routine one under `slices.design_review: risk`."""
+    fits, risky = light(project, item, base, head), risk(project, item, base, head)
+    return design_review(item.text) is None and not (fits and fits[0]) and not (risky and not risky[0])
+
+
 def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head: str | None) -> str:
     """What level 0 changes for the skill about to start — printed only for a slice at level 0."""
     state = light(project, item, base, head)
+    if state is not None and not state[0] and (risk(project, item, base, head) or (True,))[0] is False:
+        state = None   # over the light limits, and routine: no design review either way
     if state is None:
-        return ""
+        read_first = risk(project, item)
+        if read_first is None or skill not in ("slice-plan", "slice-open") or design_review(item.text) is not None:
+            return ""
+        return "## Rigor\n\n" + (f"- **Risky:** {read_first[1]}. The design review runs (*Plan* step 4)." if read_first[0] else
+                                 f"- **Routine:** {read_first[1]}. No design review — skip *Plan* step 4 and write no "
+                                 "`### Design review`. The plan turns out to touch personal data, money, permissions, a "
+                                 "published interface or stored data → say so in `risk:`, and run it.") + "\n"
     fits, why = state
     conf = light_config(project)
     limits = (f"at most {conf['max_lines']} lines of code changed (`slices.light.max_lines`)"
@@ -1750,6 +1801,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
         if waits:
             out.append(waits)
     if named and not stop:
+        if named == "slice-open" and whole(project, item) and not work_order_missing(project, item) and not design_due(project, item):
+            named = "slice-build"   # its work order came with the plan: what is left to read is the build's
         parts = [("", text, None) for text in out]   # (cut, whole, what stands for it when it is left out)
         rigor = brief_rigor(project, item, named, base if known else None, head)
         if rigor:
@@ -1763,6 +1816,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
             parts.append(("", brief_close(project, base), None))
         if named in ("slice-build", "slice-open"):
             parts.append(("", brief_red_rules(project), None))
+        if named in ("slice-build", "slice-open", "slice-close") and whole(project, item):
+            parts.append(("", proc(project, "whole", ["Build and close"]), None))
         return brief_fit(project, parts, named, "## Procedure\n\n" + proc_for(project, named, item))
     return "\n".join(out)
 
@@ -1862,6 +1917,13 @@ def brief_waits(project: Project, items: list) -> str:
 def brief_parent(project: Project, item: Item) -> str:
     """`brief <story|task|bug>`, for /spry:slice's *Split* (CH-215): the caps the slices are packed
     under, and how far this project's estimates usually miss, so the steps are summed and corrected."""
+    story = story_config(project)
+    if story["whole"] and sum(c.type == "slice" and c.state != "dropped" for c in item.children) < 2:
+        return (f"**{item.label}** — `{project.rel(item.doc)}`\n\n- {estimate_line(project)}\n- one slice holds it whole "
+                f"(`slices.story.whole`), up to `slices.story.max_steps` {story['max_steps']} steps"
+                + (f" and `slices.story.max_lines` {story['max_lines']} code lines" if story["max_lines"] else "")
+                + " by the corrected estimate; when to split it instead: `spry.py proc whole`\n"
+                + ("\n" + waits if (waits := brief_waits(project, [item])) else ""))
     steps = steps_config(project)
     caps = (f"`slices.steps.max_lines` {steps['max_lines']} code lines" if steps["max_lines"] else "no line cap") + \
            f", `slices.steps.max` {steps['max']} steps"
