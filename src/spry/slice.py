@@ -219,6 +219,40 @@ STEP_DEFAULTS = defaults("slices.steps", "max", "max_lines", "step_lines")
 FIXUP_SUBJECT = ("fixup! ",)
 
 
+def story_config(project: Project) -> dict:
+    """`slices.story`, over its defaults: whether an item is built as one slice, and that slice's caps."""
+    given = (project.config.get("slices") or {}).get("story")
+    conf = defaults("slices.story", "whole", "max_lines", "max_steps")
+    if isinstance(given, dict):
+        conf["whole"] = given.get("whole") is True
+        for key, least in (("max_lines", 0), ("max_steps", 1)):
+            if type(given.get(key)) is int and given[key] >= least:
+                conf[key] = given[key]
+    return conf
+
+
+def whole(project: Project, item: Item) -> bool:
+    """A slice that holds a whole story, task or bug, under `slices.story.whole`: its item's only slice, and
+    for a story covering every criterion. Read from the plan, so a split or an added criterion ends it."""
+    if item.type != "slice" or item.parent is None or not story_config(project)["whole"]:
+        return False
+    if any(c.type == "slice" and c is not item and c.state != "dropped" for c in item.parent.children):
+        return False
+    if item.parent.type != "story":
+        return True
+    covers = item.fm.get("covers") if isinstance(item.fm.get("covers"), list) else []
+    return {a for a, v in item.parent.acs.items() if not v["dropped"]} <= set(covers) and bool(covers)
+
+
+def slice_caps(project: Project, item: Item) -> tuple:
+    """(most steps, its setting, most lines, its setting) for one slice."""
+    if whole(project, item):
+        conf = story_config(project)
+        return conf["max_steps"], "slices.story.max_steps", conf["max_lines"], "slices.story.max_lines"
+    conf = steps_config(project)
+    return conf["max"], "slices.steps.max", conf["max_lines"], "slices.steps.max_lines"
+
+
 def steps_config(project: Project) -> dict:
     """`slices.steps`, each value an integer, over the defaults. `max` is at least 1; a line cap of 0
     is off — `max_lines` for the whole slice, `step_lines` (off by default) for each step's commit."""
@@ -417,15 +451,19 @@ def step_plan_problems(project: Project, item: Item, steps: list) -> list:
     """[(line, message)] — what `check` refuses in a slice's `### Steps`."""
     if not steps:
         return []
-    out, limit = [], steps_config(project)["max"]
+    out, (limit, setting) = [], slice_caps(project, item)[:2]
     for s in steps:
         if s["n"] is None:
             out.append((s["line"], f"`#### {s['title']}` under `### Steps` is not `#### Step <k> · <title>`"))
     numbers = [s["n"] for s in steps if s["n"] is not None]
     if numbers and numbers != list(range(1, len(numbers) + 1)):
         out.append((steps[0]["line"], "steps are numbered 1, 2, 3 … in order — found " + ", ".join(map(str, numbers))))
-    if len(steps) > limit:
-        out.append((steps[0]["line"], f"{len(steps)} steps, over `slices.steps.max` ({limit}) — /spry:slice "
+    published = item.state == "open" and str(item.fm.get("pr", "")).lstrip("#").isdigit()
+    if published and story_config(project)["whole"]:   # a criterion or a slice added since does not split a build under way
+        most = story_config(project)["max_steps"]
+        limit, setting = (most, "slices.story.max_steps") if most > limit else (limit, setting)
+    if len(steps) > limit and item.state != "closed":   # nor does anything split what is merged
+        out.append((steps[0]["line"], f"{len(steps)} steps, over `{setting}` ({limit}) — /spry:slice "
                                       f"splits the story into more slices"))
     if item.state not in ("open", "closed"):
         return out
@@ -619,10 +657,10 @@ def step_merge_lines(project: Project, item: Item, base: str) -> list:
         over = step_size_line(project, c["step"], c["sha"])
         if over:
             out.append(("warn", f"steps: {over} — a person accepts the size at the merge, or the step is split"))
-    (lines, made), limit = code_lines(project, base), steps_config(project)["max_lines"]
+    (lines, made), (limit, setting) = code_lines(project, base), slice_caps(project, item)[2:]
     aside = uncounted(made)
     if limit and lines > limit:
-        out.append(("warn", f"steps: {lines} lines of code changed{aside}, over `slices.steps.max_lines` ({limit}) — a "
+        out.append(("warn", f"steps: {lines} lines of code changed{aside}, over `{setting}` ({limit}) — a "
                             f"person accepts the size at the merge, or it is split"))
     elif made:
         out.append(("ok", f"steps: {lines} lines of code changed{aside}"))
@@ -718,8 +756,12 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         # Each range leaves `checks.generated` out, as `brief --diff` does; the last line says what.
         spec = "".join(" " + shlex.quote(a) if a != "--" else " --" for a in generated_pathspec(project))
         left = generated_left_out(project, f"{fork[:12]}..{tip}")
+        unread = risk_unread(project, item, base, head)
+        unread = f"risky: {unread} — nobody read its design" if unread else ""
         if total == 1 and state["done"]:
             say(f"one step · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {state['steps'][0]['title']}")
+            if unread:
+                say(f"{unread}, so the reviewer also runs the checks of slicing.md *Plan* step 4")
             if left:
                 say(left)
             return 0
@@ -729,9 +771,12 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
             if left:
                 say(left)
             return 0
-        up_to = one_reviewer_steps(project)
-        if total <= up_to:  # CH-192: steps this few, one reader sees each seam with both sides
-            say(f"{total} steps · one reviewer reads the whole diff (up to {up_to}: `slices.steps.one_reviewer`) · "
+        up_to, story = one_reviewer_steps(project), whole(project, item)
+        if lit is not None and not design_due(project, item, base, head):
+            lit = None   # over the light limits, and routine: no design review was owed
+        if total <= up_to or story:  # CH-192: steps this few, one reader sees each seam with both sides
+            why = "`slices.story.whole`" if story else f"up to {up_to}: `slices.steps.one_reviewer`"
+            say(f"{total} step{'s' if total != 1 else ''} · one reviewer reads the whole diff ({why}) · "
                 f"git diff {fork[:12]} {tip}{spec}")
             missing = [str(s["n"]) for s in state["steps"] if s["n"] not in {c["step"] for c in state["done"]}]
             if missing:
@@ -739,6 +784,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
             if lit is not None:
                 say(f"not light: {lit[1]} — no design review was done, so the reviewer also runs the checks of "
                     "slicing.md *Plan* step 4")
+            elif unread:
+                say(f"{unread}, so the reviewer also runs the checks of slicing.md *Plan* step 4")
             for n, sha, title, _covers in step_ranges(project, item, base, head):
                 say(f"  step {n} is {sha[:12]} · {title} — a fix to it is `git commit --fixup={sha[:12]}`")
             if left:
@@ -747,6 +794,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         if lit is not None:
             say(f"not light: {lit[1]} — a reviewer for each step and one for the seams; no design review was done, "
                 "so the seams reviewer also runs the checks of slicing.md *Plan* step 4")
+        elif unread:
+            say(f"{unread}, so the seams reviewer also runs the checks of slicing.md *Plan* step 4")
         for n, sha, title, covers in step_ranges(project, item, base, head):
             say(f"step {n} · git diff {sha[:12]}^ {sha[:12]}{spec} · {title} · " + (", ".join(covers) or "—"))
         if not state["done"]:

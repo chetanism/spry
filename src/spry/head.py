@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.147.0"
+VERSION = "0.148.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -126,7 +126,7 @@ PLACEHOLDER = re.compile(r"<([a-zA-Z][a-zA-Z0-9 ,/|.'_-]*)>")
 FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "planned_by", "closed_by", "audience", "branch", "pr", "issue", "closed", "rigor", "tidy"}
+SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "planned_by", "closed_by", "audience", "branch", "pr", "issue", "closed", "rigor", "risk", "tidy"}
 # A citation on a comment line proves nothing: only a test's name says what the test checks.
 COMMENT_LINE = re.compile(r"^\s*(#|//|/\*|\*|--|;|<!--)")
 

@@ -216,10 +216,6 @@ def check(project: Project):
         level = str(item.fm.get("rigor", "")).strip()
         if level and level not in {str(n) for n in RIGOR_LEVELS}:
             project.problem(item.doc, 1, f"`rigor: {level}` — 0 (light where a slice fits `slices.light`) or 1; levels 2–5 are not built (§25)")
-    if "design_review" in (project.config.get("slices") or {}):
-        project.problem(os.path.join(project.spry, "spry.config.json"), 1,
-                        "`slices.design_review` is gone: every work order but a light slice's is read by a new agent "
-                        "before the build (CH-190) — remove the key", "warning")
     if "review" in (project.config.get("planning") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`planning.review` is gone: every new plan item is reviewed before it goes `ready` — remove the key",

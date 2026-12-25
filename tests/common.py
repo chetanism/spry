@@ -214,3 +214,64 @@ STEPS = ("### Steps\n\n#### Step 1 · Refuse a fifth book\n\nCovers: AC-1\n\n- `
 
 SETUP_SEEN = ("python3 -c \"import os; e = os.environ; open('.setup-seen', 'w').write("
               "e['SPRY_WORKTREE'] + ' ' + e['SPRY_WORKTREE_NAME'] + ' ' + e.get('SPRY_FALSIFY_SLOT', '-'))\"")
+
+
+class Conducted(unittest.TestCase):
+    """A clone with a remote, where `next` runs with GitHub and the gate stood in for."""
+
+    def files(self):
+        files = base()
+        files["spry/spry.config.json"] = json.dumps({**CONFIG, "main_branch": "main"})
+        files[".gitignore"] = ".spry/\n"
+        files[f"{S}/SL-2-b.md"] = slice_("SL-2", state="planned").replace("pr: 1\n", "").replace("owner: A\n", "")
+        files[f"{S}/SL-3-c.md"] = slice_("SL-3", state="planned").replace("pr: 1\n", "").replace("owner: A\n", "")
+        return files
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(rmtree, self.tmp, True)
+        self.remote = os.path.join(self.tmp, "remote.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", self.remote], check=True)
+        files = self.files()
+        seed = Tree(files).root
+        self.addCleanup(rmtree, seed, True)
+        git_repo(seed)("push", "-q", self.remote, "main")
+        self.root = os.path.join(self.tmp, "clone")
+        subprocess.run(["git", "clone", "-q", self.remote, self.root], check=True)
+        for key, value in (("user.email", "t@t"), ("user.name", "Tess")):
+            self.git("config", key, value)
+        self.doc = os.path.join(self.root, S, "SL-2-b.md")
+        self.calls = []
+        self.green, self.blocks, self.red = False, [], 0
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True, text=True).stdout.strip()
+
+    def gh(self, _project, *args, input=None):
+        self.calls.append(args)
+        out = "https://github.com/o/r/pull/12\n" if args[:2] == ("pr", "create") else ""
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    def next(self, *args):
+        out = io.StringIO()
+        with unittest.mock.patch.object(spry, "gh_run", self.gh), \
+                unittest.mock.patch.object(spry, "gate", lambda *a, **k: self.red), \
+                unittest.mock.patch.object(spry, "gate_green_on", lambda *a, **k: self.green), \
+                unittest.mock.patch.object(spry, "merge_check", lambda *a, **k: [("block", b) for b in self.blocks]), \
+                contextlib.redirect_stdout(out):
+            code = spry.main(["--root", self.root, "next", *args])
+        return code, out.getvalue()
+
+    def edit(self, old, new):
+        with open(self.doc, encoding="utf-8") as handle:
+            text = handle.read()
+        assert old in text, old
+        with open(self.doc, "w", encoding="utf-8") as handle:
+            handle.write(text.replace(old, new, 1))
+
+    def steps_logged(self):
+        path = os.path.join(self.root, ".spry", "pace", "steps.jsonl")
+        if not os.path.isfile(path):
+            return []
+        with open(path, encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle if '"next"' in line]

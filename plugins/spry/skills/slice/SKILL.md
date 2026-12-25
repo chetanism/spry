@@ -8,6 +8,8 @@ argument-hint: "<story, task or bug ID>"
 
 - **Procedure:** `spry/process/slicing.md` → *What a slice is* and *Split* — print only those:
   `python3 spry/tool/spry.py proc slicing "What a slice" Split`. Read `chat.md` beside it.
+- **`slices.story.whole` on?** Read `python3 spry/tool/spry.py proc whole "When to split" Plan` first: one
+  slice, as its *Plan* says, unless a reason there holds.
 - **Parent:** `$ARGUMENTS`; without one, list ready stories, tasks and bugs that have no slices yet
   (`python3 spry/tool/spry.py status`) and ask.
 - Every criterion of a story must be covered by its slices between them; say which slice covers each.

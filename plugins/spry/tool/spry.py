@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.147.0"
+VERSION = "0.148.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -126,7 +126,7 @@ PLACEHOLDER = re.compile(r"<([a-zA-Z][a-zA-Z0-9 ,/|.'_-]*)>")
 FENCE = re.compile(r"^\s*(```|~~~)")
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "planned_by", "closed_by", "audience", "branch", "pr", "issue", "closed", "rigor", "tidy"}
+SCALAR_KEYS = {"id", "title", "summary", "state", "owner", "planned_by", "closed_by", "audience", "branch", "pr", "issue", "closed", "rigor", "risk", "tidy"}
 # A citation on a comment line proves nothing: only a test's name says what the test checks.
 COMMENT_LINE = re.compile(r"^\s*(#|//|/\*|\*|--|;|<!--)")
 
@@ -268,6 +268,12 @@ CONFIG = [
     ("slices", "object", None, "how slices are built"),
     ("slices.fresh_context", "whole", 150_000, "tokens of context above which a skill starts fresh; 0 is off"),
     ("slices.stop_after_plan", "bool", False, "past slices.fresh_context, publish open --build stops: the build starts fresh"),
+    ("slices.story", "object", None, "one slice for a whole story, task or bug"),
+    ("slices.story.whole", "bool", False, "planning an item ends with its one slice, steps written; /spry:slice only for one that must be split"),
+    ("slices.story.max_lines", "whole", 4000, "lines of code such a slice may change, tests not counted"),
+    ("slices.story.max_steps", "whole", 10, "the most steps such a slice may hold"),
+    ("slices.design_review", "text", "always", "always, or risk: only a slice that is risky has its work order read before the code"),
+    ("slices.risk", "list", ["**/migrations/**", "**/*.sql"], "globs whose change makes a slice risky, under design_review: risk"),
     ("slices.light", "object", None, "slices at rigor 0"),
     ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change, tests not counted"),
     ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
@@ -293,9 +299,9 @@ CONFIG = [
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full"),
-                "slices.steps.tests_at": ("each", "last")}
+                "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
-CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "slices.design_review", "planning", "planning.review", "progress", "run"}
+CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
 AGENT_HOOK_MEANS = {
     "session": "where things stand, at session start",
@@ -2606,10 +2612,6 @@ def check(project: Project):
         level = str(item.fm.get("rigor", "")).strip()
         if level and level not in {str(n) for n in RIGOR_LEVELS}:
             project.problem(item.doc, 1, f"`rigor: {level}` — 0 (light where a slice fits `slices.light`) or 1; levels 2–5 are not built (§25)")
-    if "design_review" in (project.config.get("slices") or {}):
-        project.problem(os.path.join(project.spry, "spry.config.json"), 1,
-                        "`slices.design_review` is gone: every work order but a light slice's is read by a new agent "
-                        "before the build (CH-190) — remove the key", "warning")
     if "review" in (project.config.get("planning") or {}):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`planning.review` is gone: every new plan item is reviewed before it goes `ready` — remove the key",
@@ -5954,11 +5956,62 @@ def light_content(project: Project, fork: str, head: str) -> str | None:
     return None
 
 
+def risk(project: Project, item: Item, base: str | None = None, head: str | None = None) -> tuple | None:
+    """None unless `slices.design_review` is `risk`; then (risky, why) for a slice. The tool reads what it can —
+    a file under `slices.risk`, a contract file, a `critical` criterion — and that always wins. What no path
+    shows (personal data, money, permissions) is the planner's word, `risk:` on the slice or the item it
+    builds: `none`, or what is at stake. With no word the slice is risky: silence is not a judgement."""
+    if item.type != "slice" or (project.config.get("slices") or {}).get("design_review") != "risk":
+        return None
+    given = (project.config.get("slices") or {}).get("risk", default("slices.risk"))
+    globs = [str(g) for g in given] if isinstance(given, list) else default("slices.risk")
+    paths = set(plan_paths(item.text))
+    if base and head and item.state != "planned":
+        done = git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{base}...{head}")
+        paths |= {p for p in done.stdout.split("\n") if p.strip()}
+    for wanted, what in ((globs, "is under `slices.risk`"), (CONTRACT_FILES, "is a contract other programs read")):
+        found = sorted(p for p in paths if any(glob_regex(g).match(p) for g in wanted))
+        if found:
+            return True, f"`{found[0]}`" + (f" and {len(found) - 1} more" if len(found) > 1 else "") + f" {what}"
+    named = item.parent.fm.get("critical") if item.parent is not None else None
+    covers = item.fm.get("covers") if isinstance(item.fm.get("covers"), list) else []
+    critical = [str(a) for a in named if a in covers] if isinstance(named, list) else []
+    if critical:
+        return True, f"it covers a `critical` criterion, {', '.join(critical)}"
+    for node in (item, item.parent):
+        said = unset_if_template(node.fm.get("risk")).strip() if node is not None else ""
+        if said:
+            return (False, "`risk: none`, and no file or criterion says otherwise") if said.lower() == "none" else (True, f"`risk: {said}`")
+    return True, "no `risk:` says it is routine"
+
+
+def risk_unread(project: Project, item: Item, base: str | None, head: str | None) -> str:
+    """Why a slice is risky, by its plan or by what its branch changed, when nobody read its design; else
+    empty. Whether it was planned as routine is not asked: a build corrects the plan it works from."""
+    found = risk(project, item, base, head) if design_review(item.text) is None else None
+    return found[1] if found and found[0] else ""
+
+
+def design_due(project: Project, item: Item, base: str | None = None, head: str | None = None) -> bool:
+    """Whether a slice's work order must still be read before the code: not when it was, nor for a light
+    slice, nor for a routine one under `slices.design_review: risk`."""
+    fits, risky = light(project, item, base, head), risk(project, item, base, head)
+    return design_review(item.text) is None and not (fits and fits[0]) and not (risky and not risky[0])
+
+
 def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head: str | None) -> str:
     """What level 0 changes for the skill about to start — printed only for a slice at level 0."""
     state = light(project, item, base, head)
+    if state is not None and not state[0] and (risk(project, item, base, head) or (True,))[0] is False:
+        state = None   # over the light limits, and routine: no design review either way
     if state is None:
-        return ""
+        read_first = risk(project, item)
+        if read_first is None or skill not in ("slice-plan", "slice-open") or design_review(item.text) is not None:
+            return ""
+        return "## Rigor\n\n" + (f"- **Risky:** {read_first[1]}. The design review runs (*Plan* step 4)." if read_first[0] else
+                                 f"- **Routine:** {read_first[1]}. No design review — skip *Plan* step 4 and write no "
+                                 "`### Design review`. The plan turns out to touch personal data, money, permissions, a "
+                                 "published interface or stored data → say so in `risk:`, and run it.") + "\n"
     fits, why = state
     conf = light_config(project)
     limits = (f"at most {conf['max_lines']} lines of code changed (`slices.light.max_lines`)"
@@ -6023,6 +6076,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
         if waits:
             out.append(waits)
     if named and not stop:
+        if named == "slice-open" and whole(project, item) and not work_order_missing(project, item) and not design_due(project, item):
+            named = "slice-build"   # its work order came with the plan: what is left to read is the build's
         parts = [("", text, None) for text in out]   # (cut, whole, what stands for it when it is left out)
         rigor = brief_rigor(project, item, named, base if known else None, head)
         if rigor:
@@ -6036,6 +6091,8 @@ def brief(project: Project, slice_id: str, diff: bool = False, skill: str | None
             parts.append(("", brief_close(project, base), None))
         if named in ("slice-build", "slice-open"):
             parts.append(("", brief_red_rules(project), None))
+        if named in ("slice-build", "slice-open", "slice-close") and whole(project, item):
+            parts.append(("", proc(project, "whole", ["Build and close"]), None))
         return brief_fit(project, parts, named, "## Procedure\n\n" + proc_for(project, named, item))
     return "\n".join(out)
 
@@ -6135,6 +6192,13 @@ def brief_waits(project: Project, items: list) -> str:
 def brief_parent(project: Project, item: Item) -> str:
     """`brief <story|task|bug>`, for /spry:slice's *Split* (CH-215): the caps the slices are packed
     under, and how far this project's estimates usually miss, so the steps are summed and corrected."""
+    story = story_config(project)
+    if story["whole"] and sum(c.type == "slice" and c.state != "dropped" for c in item.children) < 2:
+        return (f"**{item.label}** — `{project.rel(item.doc)}`\n\n- {estimate_line(project)}\n- one slice holds it whole "
+                f"(`slices.story.whole`), up to `slices.story.max_steps` {story['max_steps']} steps"
+                + (f" and `slices.story.max_lines` {story['max_lines']} code lines" if story["max_lines"] else "")
+                + " by the corrected estimate; when to split it instead: `spry.py proc whole`\n"
+                + ("\n" + waits if (waits := brief_waits(project, [item])) else ""))
     steps = steps_config(project)
     caps = (f"`slices.steps.max_lines` {steps['max_lines']} code lines" if steps["max_lines"] else "no line cap") + \
            f", `slices.steps.max` {steps['max']} steps"
@@ -15948,14 +16012,21 @@ def design_review_lines(project: Project, item: Item, base: str | None = None) -
     """A work order nobody read before the code is a warning (CH-190: the design review always runs),
     and so is a Blocker that was not asked. Never a block: the review is a reading, and the merge is the person's.
     A light slice (level 0) is not read before the code; one that outgrew light with no design review
-    is a warning whatever the config says."""
+    is a warning whatever the config says. Under `slices.design_review: risk` nor is a routine one."""
     found = design_review(item.text)
-    state = light(project, item, base, step_head(project, item, None) if base else None)
-    if state is not None and found is None:
+    head = step_head(project, item, None) if base else None
+    state = light(project, item, base, head)
+    risky = risk(project, item, base, head)
+    routine = found is None and risky is not None and not risky[0]
+    if state is not None and found is None and (state[0] or not routine):
         fits, why = state
         return [("ok", f"design review: not asked — light (level 0): {why}") if fits else
                 ("warn", f"design review: none — planned light (level 0), and it is not: {why}. Nobody read its "
                          "design before the code; the review at close is in full and reads the design too")]
+    if routine:
+        return [("ok", f"design review: not asked — routine: {risky[1]}")]
+    if found is None and risky:
+        return [("warn", f"design review: none — the slice is risky: {risky[1]}. Nobody read its design before the code")]
     if found is None:
         return [("warn", "design review: none recorded — the work order has no "
                          "`### Design review` with `<n> Blocker, <n> Should — <n> asked` (slicing.md *Open* step 4); "
@@ -17128,6 +17199,40 @@ STEP_DEFAULTS = defaults("slices.steps", "max", "max_lines", "step_lines")
 FIXUP_SUBJECT = ("fixup! ",)
 
 
+def story_config(project: Project) -> dict:
+    """`slices.story`, over its defaults: whether an item is built as one slice, and that slice's caps."""
+    given = (project.config.get("slices") or {}).get("story")
+    conf = defaults("slices.story", "whole", "max_lines", "max_steps")
+    if isinstance(given, dict):
+        conf["whole"] = given.get("whole") is True
+        for key, least in (("max_lines", 0), ("max_steps", 1)):
+            if type(given.get(key)) is int and given[key] >= least:
+                conf[key] = given[key]
+    return conf
+
+
+def whole(project: Project, item: Item) -> bool:
+    """A slice that holds a whole story, task or bug, under `slices.story.whole`: its item's only slice, and
+    for a story covering every criterion. Read from the plan, so a split or an added criterion ends it."""
+    if item.type != "slice" or item.parent is None or not story_config(project)["whole"]:
+        return False
+    if any(c.type == "slice" and c is not item and c.state != "dropped" for c in item.parent.children):
+        return False
+    if item.parent.type != "story":
+        return True
+    covers = item.fm.get("covers") if isinstance(item.fm.get("covers"), list) else []
+    return {a for a, v in item.parent.acs.items() if not v["dropped"]} <= set(covers) and bool(covers)
+
+
+def slice_caps(project: Project, item: Item) -> tuple:
+    """(most steps, its setting, most lines, its setting) for one slice."""
+    if whole(project, item):
+        conf = story_config(project)
+        return conf["max_steps"], "slices.story.max_steps", conf["max_lines"], "slices.story.max_lines"
+    conf = steps_config(project)
+    return conf["max"], "slices.steps.max", conf["max_lines"], "slices.steps.max_lines"
+
+
 def steps_config(project: Project) -> dict:
     """`slices.steps`, each value an integer, over the defaults. `max` is at least 1; a line cap of 0
     is off — `max_lines` for the whole slice, `step_lines` (off by default) for each step's commit."""
@@ -17326,15 +17431,19 @@ def step_plan_problems(project: Project, item: Item, steps: list) -> list:
     """[(line, message)] — what `check` refuses in a slice's `### Steps`."""
     if not steps:
         return []
-    out, limit = [], steps_config(project)["max"]
+    out, (limit, setting) = [], slice_caps(project, item)[:2]
     for s in steps:
         if s["n"] is None:
             out.append((s["line"], f"`#### {s['title']}` under `### Steps` is not `#### Step <k> · <title>`"))
     numbers = [s["n"] for s in steps if s["n"] is not None]
     if numbers and numbers != list(range(1, len(numbers) + 1)):
         out.append((steps[0]["line"], "steps are numbered 1, 2, 3 … in order — found " + ", ".join(map(str, numbers))))
-    if len(steps) > limit:
-        out.append((steps[0]["line"], f"{len(steps)} steps, over `slices.steps.max` ({limit}) — /spry:slice "
+    published = item.state == "open" and str(item.fm.get("pr", "")).lstrip("#").isdigit()
+    if published and story_config(project)["whole"]:   # a criterion or a slice added since does not split a build under way
+        most = story_config(project)["max_steps"]
+        limit, setting = (most, "slices.story.max_steps") if most > limit else (limit, setting)
+    if len(steps) > limit and item.state != "closed":   # nor does anything split what is merged
+        out.append((steps[0]["line"], f"{len(steps)} steps, over `{setting}` ({limit}) — /spry:slice "
                                       f"splits the story into more slices"))
     if item.state not in ("open", "closed"):
         return out
@@ -17528,10 +17637,10 @@ def step_merge_lines(project: Project, item: Item, base: str) -> list:
         over = step_size_line(project, c["step"], c["sha"])
         if over:
             out.append(("warn", f"steps: {over} — a person accepts the size at the merge, or the step is split"))
-    (lines, made), limit = code_lines(project, base), steps_config(project)["max_lines"]
+    (lines, made), (limit, setting) = code_lines(project, base), slice_caps(project, item)[2:]
     aside = uncounted(made)
     if limit and lines > limit:
-        out.append(("warn", f"steps: {lines} lines of code changed{aside}, over `slices.steps.max_lines` ({limit}) — a "
+        out.append(("warn", f"steps: {lines} lines of code changed{aside}, over `{setting}` ({limit}) — a "
                             f"person accepts the size at the merge, or it is split"))
     elif made:
         out.append(("ok", f"steps: {lines} lines of code changed{aside}"))
@@ -17627,8 +17736,12 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         # Each range leaves `checks.generated` out, as `brief --diff` does; the last line says what.
         spec = "".join(" " + shlex.quote(a) if a != "--" else " --" for a in generated_pathspec(project))
         left = generated_left_out(project, f"{fork[:12]}..{tip}")
+        unread = risk_unread(project, item, base, head)
+        unread = f"risky: {unread} — nobody read its design" if unread else ""
         if total == 1 and state["done"]:
             say(f"one step · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {state['steps'][0]['title']}")
+            if unread:
+                say(f"{unread}, so the reviewer also runs the checks of slicing.md *Plan* step 4")
             if left:
                 say(left)
             return 0
@@ -17638,9 +17751,12 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
             if left:
                 say(left)
             return 0
-        up_to = one_reviewer_steps(project)
-        if total <= up_to:  # CH-192: steps this few, one reader sees each seam with both sides
-            say(f"{total} steps · one reviewer reads the whole diff (up to {up_to}: `slices.steps.one_reviewer`) · "
+        up_to, story = one_reviewer_steps(project), whole(project, item)
+        if lit is not None and not design_due(project, item, base, head):
+            lit = None   # over the light limits, and routine: no design review was owed
+        if total <= up_to or story:  # CH-192: steps this few, one reader sees each seam with both sides
+            why = "`slices.story.whole`" if story else f"up to {up_to}: `slices.steps.one_reviewer`"
+            say(f"{total} step{'s' if total != 1 else ''} · one reviewer reads the whole diff ({why}) · "
                 f"git diff {fork[:12]} {tip}{spec}")
             missing = [str(s["n"]) for s in state["steps"] if s["n"] not in {c["step"] for c in state["done"]}]
             if missing:
@@ -17648,6 +17764,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
             if lit is not None:
                 say(f"not light: {lit[1]} — no design review was done, so the reviewer also runs the checks of "
                     "slicing.md *Plan* step 4")
+            elif unread:
+                say(f"{unread}, so the reviewer also runs the checks of slicing.md *Plan* step 4")
             for n, sha, title, _covers in step_ranges(project, item, base, head):
                 say(f"  step {n} is {sha[:12]} · {title} — a fix to it is `git commit --fixup={sha[:12]}`")
             if left:
@@ -17656,6 +17774,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         if lit is not None:
             say(f"not light: {lit[1]} — a reviewer for each step and one for the seams; no design review was done, "
                 "so the seams reviewer also runs the checks of slicing.md *Plan* step 4")
+        elif unread:
+            say(f"{unread}, so the seams reviewer also runs the checks of slicing.md *Plan* step 4")
         for n, sha, title, covers in step_ranges(project, item, base, head):
             say(f"step {n} · git diff {sha[:12]}^ {sha[:12]}{spec} · {title} · " + (", ".join(covers) or "—"))
         if not state["done"]:
@@ -21855,7 +21975,8 @@ def work_order_missing(project: Project, item: Item) -> list:
     """What the work order still lacks, as `check` and the build will see it — empty once written."""
     if "## Work order" not in item.text:
         return ["no `## Work order`"]
-    out = [f"`### {h}` is empty" for h in ("Summary", "Demo") if not section_body(item.text, h)]
+    # A whole story's demo is its criteria, in the item the slice holds.
+    out = [f"`### {h}` is empty" for h in (("Summary",) if whole(project, item) else ("Summary", "Demo")) if not section_body(item.text, h)]
     steps = slice_steps(item.text)
     if not steps:
         out.append("no `#### Step <k> · <title>` under `### Steps`")
@@ -21864,6 +21985,19 @@ def work_order_missing(project: Project, item: Item) -> list:
     if not section_body(item.text, "Choices taken"):
         out.append("`### Choices taken` is empty — `None.` when every choice was asked")
     return out
+
+
+def plan_was_shown(project: Project, item: Item) -> bool:
+    """Whether a whole story's work order is the one its planning left on the main branch, where the person
+    approved it with the story. One written or changed since, by any session, is shown before it is published."""
+    def order(text):
+        return "\n".join(line.rstrip() for line in text.partition("\n## Work order")[2].partition("\n## Close summary")[0].strip().split("\n"))
+    main = main_branch(project)
+    for ref in (f"{REMOTE}/{main}", main):
+        found = git(project.root, "show", f"{ref}:./{project.rel(item.doc)}")
+        if found.returncode == 0:
+            return bool(order(item.text)) and order(found.stdout) == order(item.text)
+    return False
 
 
 def close_notes_published(project: Project, item: Item, rec: dict) -> bool:
@@ -21899,10 +22033,10 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
         missing = work_order_missing(project, item)
         if missing:
             return "work order", "; ".join(missing)
-        lit = light(project, item)
-        if not (lit and lit[0]) and design_review(item.text) is None:
+        if design_due(project, item):
             return "design review", ""
-        return ("publish open" if rec.get("stage") == "summary" else "summary"), ""
+        shown = rec.get("stage") == "summary" or (whole(project, item) and plan_was_shown(project, item))
+        return ("publish open" if shown else "summary"), ""
     if skill == "slice-plan":
         return "planned", ""
     if not mine:
@@ -22186,6 +22320,7 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
         if told.startswith("! "):   # past `slices.fresh_context`: the brief said to stop
             return 0
         say("")
+        next_save(project, sid, rec)   # an act refused below leaves the session's skill for the next call
     stops: list = []
     for _ in range(NEXT_LOOPS):
         item = project.items[sid]
@@ -22229,7 +22364,8 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
 def next_wrong_skill(project: Project, item: Item, skill: str | None) -> str | None:
     """A session started for one phase never does another's work: a build never plans, a close never builds."""
     if skill == "slice-build" and item.state == "planned":
-        return f"{item.id} is still planned — `/spry:slice-plan {item.id}` comes first"
+        return (f"{item.id} is still planned — " + (f"`/spry:slice-open {item.id}` claims it and builds it: its work order came with the plan"
+                if whole(project, item) and not work_order_missing(project, item) else f"`/spry:slice-plan {item.id}` comes first"))
     if skill == "slice-build" and item.state in ("closed", "dropped"):
         return f"{item.id} is {item.state}"
     if skill in ("slice-plan", "slice-open") and item.state != "planned":

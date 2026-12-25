@@ -68,8 +68,8 @@ instead: read it, then interview only for its empty sections.
 ## 5. Finish
 
 `interview.md` → *Finishing*: conflict check, a review by fresh eyes, summary, `ready`, `spry check`, commit. Then offer the
-next step in one line: the level below (`/spry:plan epic`, `feature` or `story`), or for a
-ready story, `/spry:slice`. **What comes first** is the owner's call: `spry.py order S-3 T-9 B-2`
+next step in one line: the level below (`/spry:plan epic`, `feature` or `story`), or for a ready
+story, `/spry:slice` — with `slices.story.whole`, its slice is written here, first: `whole.md`. **What comes first** is the owner's call: `spry.py order S-3 T-9 B-2`
 puts those first in the backlog, in that order, and the rest keep theirs (`order:`, read from the
 item or above it); with none, the backlog is in plan order.
 
@@ -97,7 +97,7 @@ Run by `bug` and `task`. Same interview rules; neither counts toward its parent'
 - **Small work batched:** a task may absorb small bugs and tasks — `absorbs: [B-7, T-9]` — and its
   slices fix them all. Each keeps its folder and parent, has no slices of its own, and is done when
   the task is; the backlog lists it under the task.
-- **Finish** as `interview.md` → *Finishing*, then offer `/spry:slice <ID>`.
+- **Finish** as `interview.md` → *Finishing*, then offer `/spry:slice <ID>` (`whole.md` instead, as in §5).
 
 ## From a GitHub issue
 

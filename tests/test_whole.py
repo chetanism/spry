@@ -1,0 +1,253 @@
+"""Tests of one slice for a whole story and of design review by risk; `python3 tests/test_spry.py` runs every file."""
+from common import *  # noqa: F401,F403
+
+WHOLE = {"slices": {"story": {"whole": True}, "design_review": "risk"}}
+WORK_ORDER = """## Work order
+
+### Summary
+
+- A fifth book is refused.
+
+### Steps
+
+#### Step 1 · Refuse a fifth book
+
+Covers: AC-1
+
+- `src/lend.ts` — `lend(member, book): Loan | AtLimit`
+
+#### Step 2 · Show the limit
+
+Covers: AC-2
+
+- `src/page.ts` — the limit
+
+### Conflict check
+
+- Checked 2026-10-01 against: S-1, checked with these files in view
+
+### Choices taken
+
+None.
+"""
+
+
+def whole_slice(risk="risk: none\n", covers="[AC-1, AC-2]", order=WORK_ORDER):
+    return (f"---\nid: SL-1\ntitle: Lend\nstate: planned\naudience: 8\ncovers: {covers}\n{risk}---\n# SL-1\n\n{order}")
+
+
+def key(path):
+    return path.replace("/", "__")
+
+
+class WholeTree(Base):
+    def project(self, conf=WHOLE, **changes):
+        files = {key(f"{S}/README.md"): story("S-1", acs=("AC-1", "AC-2")), key(f"{S}/SL-1-a.md"): whole_slice(),
+                 "src__a.test.ts": 'test("S-1/AC-1 one", () => {})\n',
+                 "spry__spry.config.json": json.dumps({**CONFIG, **conf}), **changes}
+        self.t = self.tree(**files)
+        return self.t.project()
+
+
+class Whole(WholeTree):
+    def test_a_slice_is_whole_only_while_it_holds_all_of_its_item_alone(self):
+        project = self.project()
+        self.assertTrue(spry.whole(project, project.items["SL-1"]))
+        project = self.project(conf={})
+        self.assertFalse(spry.whole(project, project.items["SL-1"]), "off unless the project turns it on")
+        project = self.project(**{key(f"{S}/SL-1-a.md"): whole_slice(covers="[AC-1]")})
+        self.assertFalse(spry.whole(project, project.items["SL-1"]), "a criterion is left to another slice")
+        project = self.project(**{key(f"{S}/SL-2-b.md"): slice_("SL-2", state="planned")})
+        self.assertFalse(spry.whole(project, project.items["SL-1"]), "the story was split")
+        project = self.project(**{key(f"{S}/SL-2-b.md"): slice_("SL-2", state="dropped")})
+        self.assertTrue(spry.whole(project, project.items["SL-1"]), "a dropped slice splits nothing")
+
+    def test_its_own_caps_hold_and_a_split_story_keeps_the_slice_s(self):
+        many = "## Work order\n\n### Steps\n\n" + "".join(f"#### Step {k} · s{k}\n\nCovers: AC-1, AC-2\n\n" for k in range(1, 8))
+        self.project(**{key(f"{S}/SL-1-a.md"): whole_slice(order=many)})
+        self.assertEqual(self.t.problems(), [], "seven steps, under slices.story.max_steps")
+        self.project(conf={"slices": {"story": {"whole": True, "max_steps": 6}}}, **{key(f"{S}/SL-1-a.md"): whole_slice(order=many)})
+        self.assertTrue(any("7 steps, over `slices.story.max_steps` (6)" in p for p in self.t.problems()), self.t.problems())
+        self.project(conf={}, **{key(f"{S}/SL-1-a.md"): whole_slice(order=many)})
+        self.assertTrue(any("7 steps, over `slices.steps.max` (5)" in p for p in self.t.problems()), self.t.problems())
+
+    def test_a_plan_that_changes_later_leaves_a_published_slice_green(self):
+        many = WORK_ORDER.split("### Steps")[0] + "### Steps\n\n" + "".join(f"#### Step {k} · s{k}\n\nCovers: AC-1, AC-2\n\n" for k in range(1, 8)) \
+            + "### Conflict check\n\n- Checked 2026-10-01 against: S-1\n"
+        for state in ("state: open\nowner: A\nbranch: sl-1-a\npr: 1\n", "state: closed\nowner: A\nbranch: sl-1-a\npr: 1\nclosed: 2026-10-01\n"):
+            text = whole_slice(order=many).replace("state: planned\n", state)
+            grown = {key(f"{S}/SL-1-a.md"): text, key(f"{S}/README.md"): story("S-1", acs=("AC-1", "AC-2", "AC-3"))}
+            project = self.project(**grown)
+            self.assertFalse(spry.whole(project, project.items["SL-1"]))
+            self.assertEqual(self.t.problems(), [], state)
+        self.project(conf={}, **grown)
+        self.assertEqual(self.t.problems(), [], "merged, and the setting turned off")
+
+    def test_the_brief_of_an_item_says_one_slice(self):
+        said = spry.brief(self.project(), "S-1")
+        self.assertIn("one slice holds it whole (`slices.story.whole`), up to `slices.story.max_steps` 10 steps", said)
+        self.assertIn("caps: `slices.steps.max_lines`", spry.brief(self.project(conf={}), "S-1"))
+
+
+class Risk(WholeTree):
+    def risk(self, conf=WHOLE, **changes):
+        project = self.project(conf, **changes)
+        return spry.risk(project, project.items["SL-1"])
+
+    def slice(self, **given):
+        return {key(f"{S}/SL-1-a.md"): whole_slice(**given)}
+
+    def test_what_makes_a_slice_risky(self):
+        self.assertIsNone(self.risk(conf={}), "the design review always runs, by default")
+        self.assertEqual(self.risk(), (False, "`risk: none`, and no file or criterion says otherwise"))
+        self.assertEqual(self.risk(**self.slice(risk="")), (True, "no `risk:` says it is routine"))
+        self.assertEqual(self.risk(**self.slice(risk="risk: <none, or what>\n"))[0], True, "a placeholder is no word")
+        self.assertEqual(self.risk(**self.slice(risk="risk: personal data\n")), (True, "`risk: personal data`"))
+        sql = WORK_ORDER.replace("src/lend.ts", "db/migrations/0001_lend.sql")
+        self.assertEqual(self.risk(**self.slice(order=sql)), (True, "`db/migrations/0001_lend.sql` is under `slices.risk`"))
+        api = WORK_ORDER.replace("src/lend.ts", "api/openapi.json")
+        self.assertEqual(self.risk(**self.slice(order=api)), (True, "`api/openapi.json` is a contract other programs read"))
+        critical = story("S-1", acs=("AC-1", "AC-2")).replace("state: ready\n", "state: ready\ncritical: [AC-2]\n")
+        self.assertEqual(self.risk(**{key(f"{S}/README.md"): critical}), (True, "it covers a `critical` criterion, AC-2"))
+
+    def test_the_item_s_word_stands_for_its_slice(self):
+        routine = story("S-1", acs=("AC-1", "AC-2")).replace("state: ready\n", "state: ready\nrisk: none\n")
+        self.assertFalse(self.risk(**self.slice(risk=""), **{key(f"{S}/README.md"): routine})[0])
+
+    def test_a_routine_slice_that_turned_risky_is_a_warning_and_its_reviewer_is_told(self):
+        project = self.project(**{key(f"{S}/SL-1-a.md"): whole_slice().replace("state: planned\n", "state: open\nowner: A\nbranch: sl-1-a\n"),
+                                  ".gitignore": ".spry/\n"})
+        run = git_repo(self.t.root)
+        run("checkout", "-qb", "sl-1-a")
+        self.assertEqual(spry.design_review_lines(project, project.items["SL-1"], "main"),
+                         [("ok", "design review: not asked — routine: `risk: none`, and no file or criterion says otherwise")])
+        os.makedirs(os.path.join(self.t.root, "db", "migrations"))
+        with open(os.path.join(self.t.root, "db", "migrations", "1.sql"), "w", encoding="utf-8") as handle:
+            handle.write("SELECT 1;\n")
+        run("add", "-A")
+        run("commit", "-qm", "SL-1 step 1: Refuse a fifth book\n\nStep: SL-1/1")
+        project = self.t.project()
+        (status, said), = spry.design_review_lines(project, project.items["SL-1"], "main")
+        self.assertEqual(status, "warn")
+        self.assertIn("the slice is risky: `db/migrations/1.sql` is under `slices.risk`", said)
+        lines = []
+        spry.step_command(project, "SL-1", "main", False, True, False, say=lines.append)
+        self.assertIn("2 steps · one reviewer reads the whole diff (`slices.story.whole`)", lines[0])
+        self.assertTrue(any("nobody read its design, so the reviewer also runs the checks" in line for line in lines), lines)
+
+    def test_a_one_step_slice_s_reviewer_is_told_too(self):
+        one = WORK_ORDER.split("#### Step 2")[0].replace("Covers: AC-1", "Covers: AC-1, AC-2")
+        self.project(**{key(f"{S}/SL-1-a.md"): whole_slice(risk="risk: money\n", order=one).replace("state: planned\n", "state: open\nowner: A\nbranch: sl-1-a\n"),
+                        ".gitignore": ".spry/\n"})
+        run = git_repo(self.t.root)
+        run("checkout", "-qb", "sl-1-a")
+        with open(os.path.join(self.t.root, "src", "lend.ts"), "w", encoding="utf-8") as handle:
+            handle.write("export const limit = 4\n")
+        run("add", "-A")
+        run("commit", "-qm", "SL-1 step 1: Refuse a fifth book\n\nStep: SL-1/1")
+        lines = []
+        spry.step_command(self.t.project(), "SL-1", "main", False, True, False, say=lines.append)
+        self.assertTrue(lines[0].startswith("one step · one reviewer"), lines)
+        self.assertIn("risky: `risk: money` — nobody read its design", lines[1])
+
+    def test_a_routine_slice_over_the_light_limits_owes_no_design_review(self):
+        project = self.project(conf={**WHOLE, "rigor": 0, "slices": {**WHOLE["slices"], "light": {"never": ["src/**"]}}})
+        item = project.items["SL-1"]
+        self.assertFalse(spry.light(project, item)[0])
+        self.assertFalse(spry.design_due(project, item))
+        self.assertEqual(spry.design_review_lines(project, item)[0][0], "ok")
+        self.assertIn("**Routine:**", spry.brief_rigor(project, item, "slice-open", None, None))
+
+    def test_the_old_switch_is_read_as_always(self):
+        project = self.project(conf={"slices": {"design_review": True}})
+        self.assertIsNone(spry.risk(project, project.items["SL-1"]))
+        said = [str(p) for p in spry.check(project) if "design_review" in str(p)]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("it takes text", said[0])
+
+
+class WholeClone(Conducted):
+    """A story whose planning left its one slice, work order written."""
+
+    conf = WHOLE
+    risk = "risk: none\n"
+
+    def files(self):
+        files = super().files()
+        files["spry/spry.config.json"] = json.dumps({**CONFIG, **self.conf, "main_branch": "main"})
+        files[f"{S}/README.md"] = story("S-1", acs=("AC-1", "AC-2"))
+        for name in ("SL-1-a", "SL-2-b", "SL-3-c"):
+            files.pop(f"{S}/{name}.md", None)
+        files[f"{S}/SL-2-b.md"] = whole_slice(risk=self.risk).replace("SL-1", "SL-2")
+        return files
+
+    def write(self, rel, text):
+        with open(os.path.join(self.root, rel), "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+
+class WholeRoutine(WholeClone):
+    """One session claims, publishes and builds it, and shows nothing twice."""
+
+    def test_from_the_plan_to_the_review(self):
+        code, out = self.next("SL-2", "--claim", "--as", "slice-open")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ draft PR #12 opened", out)
+        self.assertIn("SL-2 · build step 1", out)
+        self.assertNotIn("show the summary", out, "it was shown with the plan")
+        self.assertNotIn("the design review", out.split("SL-2 · ")[-1])
+        self.assertIn("## Build and close", out)
+        self.assertNotIn("## Plan — ", out, "the work order is written: the session does not read how to write one")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.assertIn("SL-2 · build step 2", self.next()[1])
+        self.write("src/page.ts", "export const shown = true\n")
+        self.assertIn("SL-2 · stop — every step is committed", self.next()[1])
+        code, out = self.next("--as", "slice-close")
+        self.assertIn("## Build and close", out)
+        self.assertIn("SL-2 · write the close notes", out)
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n## Close summary\n\n### What changed\n\n- Nothing.\n")
+        code, out = self.next()
+        self.assertIn("SL-2 · the review", out)
+        self.assertIn("2 steps · one reviewer reads the whole diff (`slices.story.whole`)", out)
+
+    def test_a_work_order_planning_did_not_leave_is_shown_in_a_later_session_too(self):
+        with open(self.doc, encoding="utf-8") as handle:
+            text = handle.read()
+        self.write(os.path.relpath(self.doc, self.root), text.replace("### Choices taken\n\nNone.\n", "### Choices taken\n"))
+        self.git("commit", "-qam", "plan")
+        self.git("push", "-q", "origin", "main")
+        self.assertIn("SL-2 · write the work order", self.next("SL-2", "--claim", "--as", "slice-open")[1])
+        self.write(os.path.relpath(self.doc, self.root), text)
+        code, out = self.next("SL-2", "--as", "slice-open")
+        self.assertIn("SL-2 · show the summary and the plan", out)
+        self.assertFalse(self.calls, "nothing published")
+
+    def test_a_refused_first_act_keeps_the_session_s_phase(self):
+        with unittest.mock.patch.object(spry, "publish", lambda *a, **k: 1):
+            self.assertEqual(self.next("SL-2", "--claim", "--as", "slice-open")[0], 1)
+        self.assertEqual(spry.next_record(spry.Project(self.root), "SL-2")["skill"], "slice-open")
+
+    def test_a_build_session_is_sent_to_open_it(self):
+        code, out = self.next("SL-2", "--as", "slice-build")
+        self.assertEqual(code, 1)
+        self.assertIn("`/spry:slice-open SL-2` claims it and builds it: its work order came with the plan", out)
+
+
+class WholeRisky(WholeClone):
+    risk = "risk: personal data\n"
+
+    def test_from_the_plan_to_the_review(self):
+        """A risky one nobody read stops for the design review, then shows what the review changed."""
+        code, out = self.next("SL-2", "--claim", "--as", "slice-open")
+        self.assertIn("SL-2 · the design review", out)
+        self.assertIn("**Risky:** `risk: personal data`", out)
+        self.assertIn("## Test kinds", out, "the review's own rules are printed, not the build's alone")
+        self.assertFalse(self.calls, "nothing published")
+        self.edit("None.\n", "None.\n\n### Design review\n\n- 0 Blocker, 0 Should — 0 asked\n")
+        self.assertIn("SL-2 · show the summary and the plan", self.next()[1])
+        self.assertIn("SL-2 · build step 1", self.next()[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

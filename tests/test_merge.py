@@ -98,12 +98,6 @@ class Merge(Base):
         self.assertEqual(status, "warn")
         self.assertIn("2 went unasked", said)
 
-    def test_the_design_review_switch_is_gone(self):
-        t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "slices": {"design_review": True}})})
-        problems = [str(p) for p in spry.check(t.project())]
-        self.assertTrue(any("`slices.design_review` is gone" in p and "remove the key" in p for p in problems), problems)
-        self.assertFalse(any("not a spry setting" in p for p in problems), "a retired key is not an unknown one")
-
     def test_planning_review_and_slices_pick_are_gone(self):
         def warned(config):
             t = self.tree(**{"spry__spry.config.json": json.dumps(config)})

@@ -213,6 +213,22 @@ Covers: AC-2
   the fixed costs.</p>
 </div>
 
+<h2 id="a-whole-story-as-one-slice">A whole story as one slice</h2>
+
+<p>Each slice costs a work order, a review, a gate and a merge, whatever its size. A project that would rather pay
+that once a story turns on <code>slices.story.whole</code> in the <a href="../reference/config.html">config</a>:</p>
+
+<ol>
+  <li><code>/spry:plan story</code> ends with one slice that covers every criterion. Its steps are written while the
+  code is in view, and one reviewer reads the story and the steps together. You approve both at once.</li>
+  <li><code>/spry:slice-open</code> claims the slice, opens the draft pull request and builds every step, with no second plan.</li>
+  <li><code>/spry:slice-close</code> closes it with one reviewer and one gate, and you merge one pull request.</li>
+</ol>
+
+<p>Run <code>/spry:slice</code> only when a part must ship before the rest, two people will build it at the same
+time, or the story is over <code>slices.story.max_lines</code> or <code>slices.story.max_steps</code>. The price is a larger
+pull request; it still has one commit a step. A story you split works as described above.</p>
+
 <h2>What can go wrong</h2>
 
 <ul>
