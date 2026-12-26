@@ -1623,6 +1623,9 @@ Format:
   publishes and builds it in one session, with no second plan; its close has one reviewer and one gate. Its caps are
   `slices.story.max_lines` (4000 lines of code) and `slices.story.max_steps` (10). `/spry:slice` splits a story only when
   a part must ship first, two people build it at once, or it is over a cap. A story already split works as before.
+- **Recommended at the update:** take it and leave it **off**. On six stories built this way the cost was less than half,
+  but one build left a sign-out that a kind of token survived, which the split way had closed. CH-254 is the first
+  answer to that; it is not yet proven on a story.
 - **Adapt:** `"slices": {"story": {"whole": true}}` to turn it on. It is meant to go with `"fresh_context": 0`, so a
   build is not stopped halfway, and `"steps": {"tests_at": "last"}` (CH-248). Pull requests get larger: one a story,
   still one commit a step. Turn it off only when no such slice is open: the steps cap is then the slice's again.
@@ -1639,6 +1642,8 @@ Format:
   that code, and records the times as `/spry:test-all` does. With `slices.story.test_all` on, default `false`, the close of a
   whole story asks for it after the gate. `merge-check` blocks until it ran on the slice's branch, and again when it
   failed and the code changed since; a test that still fails is a `!` line for a person to accept.
+- **Recommended at the update:** take it and leave it **off** while `slices.story.whole` is off: it acts on whole stories
+  only. `spry.py tests --all` works by hand either way.
 - **Adapt:** `"slices": {"story": {"test_all": true}}` where CI does not run every test on a pull request. It costs the
   suite's time once a story. Each part's `run` must work from a plain shell at the repository's root.
 - **Migrate:** nothing.
@@ -1652,6 +1657,8 @@ Format:
   under `slices.risk` (migrations and SQL) or a contract file, covers a `critical` criterion, or whose `risk:` — on the
   slice, or the item it builds — names what is at stake. `risk: none` marks a routine one; with no `risk:` a slice is
   risky. `merge-check` warns when a risky slice's design was not read, one planned as routine too, and its reviewer runs the design checks.
+- **Recommended at the update:** take it and leave it at **`"always"`**, for the reason CH-251 gives. Listing the
+  project's risky paths in `slices.risk` now is safe: nothing reads them until it is `"risk"`.
 - **Adapt:** `"slices": {"design_review": "risk"}`, and in `slices.risk` the paths that must always be read first: sign-in,
   permissions, billing, the public API.
 - **Migrate:** nothing. A `slices.design_review` left from before 0.127.0 is read as `"always"`.
