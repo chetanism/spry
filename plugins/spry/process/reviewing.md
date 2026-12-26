@@ -8,13 +8,11 @@ audience: 8
 Run by `review`. Tone of this file: 8. Tone of what is posted: §6.
 
 **The reviewer is a mate, not a tool.** Every review is done by fresh eyes: an agent that did not
-write what it reads and carries nothing from the session that did. Solo, it is the second pair of
-eyes there is no teammate for. On a team, it reads before a teammate does, or for them.
+write what it reads and carries nothing from the session that did. Solo, it stands in for a teammate.
 
-**It reads and comments.** The reviewing agent never checks a branch out, edits one, pushes,
-approves unless told to, or merges. The one change it makes is a solo plan item's accepted fixes
-(§5). Fixing what it found, and merging, is the session that ran the review — and only on the
-person's answer (§5a), or as `merge.ask: "full"` allows (`merging.md` step 6).
+**It reads and comments.** It never checks a branch out, edits one, pushes, approves unless told to, or
+merges; its one change is a solo plan item's accepted fixes (§5). Fixing and merging are for the session that
+ran it, on the person's answer (§5a) or as `merge.ask: "full"` allows (`merging.md` step 6).
 
 ## 1. What is reviewed
 
@@ -33,8 +31,7 @@ together. With no argument, the current branch's PR.
 - **The PR:** `gh pr view <n> --json number,headRefName,headRefOid,author,files,body`, and
   `gh pr diff <n>`.
 - **Its files:** `git fetch origin <branch>`, then `git show origin/<branch>:<path>`. **Never check
-  the branch out**: the session may be mid-slice or in a worktree, and a review must leave nothing
-  behind.
+  the branch out**: the session may be mid-slice, and a review leaves nothing behind.
 - Skip what is generated: `INDEX.md` files, `spry/BACKLOG.md`, `spry/COVERAGE.md`, `spry/DONE.md`, and marker
   blocks.
 
@@ -46,9 +43,8 @@ together. With no argument, the current branch's PR.
   where the plugin's is not installed.
 - **Its prompt holds only:**
   - the target and its kind;
-  - for a general-purpose agent, the command that prints its part of this file (about half):
-    `spry.py proc --for review-slice`, `review-plan` or `review-other` (§3). The `spry:reviewer`
-    agent runs it unasked, and for a slice `brief --diff` ends with it;
+  - for a general-purpose agent, the command that prints its part of this file: `spry.py proc --for
+    review-slice`, `review-plan` or `review-other` (§3). The `spry:reviewer` agent runs it unasked;
   - the output shape in §4.
 - **Leave out why the work was written as it was.** That reasoning is what the review is testing.
 - **A slice's reviewer starts with `spry.py brief SL-<n> --diff`:** the work order, the criteria in
@@ -56,7 +52,10 @@ together. With no argument, the current branch's PR.
   what the diff does not show. Never paste the brief into its prompt — the session would pay to write it.
 - **One agent for a slice of up to `slices.steps.one_reviewer` steps (3)**, a light one or one from
   before steps, started with `brief SL-<n> --diff`; above that, one per step and one for the seams,
-  in parallel (§3a). `spry.py step SL-<n> --ranges` says which: *one reviewer reads the whole diff*.
+  in parallel (§3a). `spry.py step SL-<n> --ranges` says which: *one reviewer reads the whole diff*. It
+  also says the effort to start each at (`slices.review_effort`), and with `slices.break_review` names **one more
+  agent, who only tries to break it** (§3a) from `brief SL-<n> --break`, never the work order: a reader who has
+  the plan trusts it. Merge the findings, each once; `### Review` gets `- Break review: <n> found by it alone`.
 - **An agent with no subagents:** ask the person to run `/spry:review <target>` in a new session.
 - **One fix wave.** After the accepted fixes, one re-review by a new agent, given the findings and
   `git diff <the head reviewed> HEAD` alone: which findings still stand, and what the fixes broke.
@@ -70,13 +69,7 @@ together. With no argument, the current branch's PR.
 Two questions, in this order: does it break for the people who use it, and is it what the work order
 said, with nothing it said not to do. A work order can be wrong or silent: a fault it planned is still one.
 
-1. **Break it,** from the criteria and the diff, before weighing the plan. Say what you tried.
-   - Each value from outside — an answer, a file, a token, what a person typed: of the wrong type or
-     form, empty, too large, twice, late, never. What happens, and is anyone told?
-   - What the change ends, blocks or hides: search the code for each other way to it — another kind of
-     token, another route, a job, an open connection, a log.
-   - What a person typed or chose: lost, or saved after they dropped it. That, or a way left open, is
-     at least a **Should**, however rare.
+1. **Break it,** as below, from the criteria and the diff, before weighing the plan.
 2. **Plan.** Every file it named changed as described; any other is explained in `What changed`. *For the
    reviewer*, atop the PR body, says which criteria changed and what QA checks by hand.
 3. **Must not.** Each linked rule still holds in the diff.
@@ -107,6 +100,16 @@ scope stays one step per reviewer, and one more reads the seams between them:
   shared state, a name one step changes and another still uses — and at checks 5 and 7. It does
   not repeat what a step's reviewer would find.
 - Their findings are verified and reported together (§4), each naming its step.
+
+#### Break it
+
+Say what you tried.
+- Each value from outside — an answer, a file, a token, what a person typed: of the wrong type or
+  form, empty, too large, twice, late, never. What happens, and is anyone told?
+- What the change ends, blocks or hides: search the code for each other way to it — another kind of
+  token, another route, a job, an open connection, a log.
+- What a person typed or chose: lost, or saved after they dropped it. That, or a way left open, is
+  at least a **Should**, however rare.
 
 ### b. Plan
 
@@ -270,17 +273,14 @@ The session that ran the review does this, not the reviewing agent.
 
 ## 6. How comments read
 
-Comments go out under the reviewer's name, to the author. **Their tone is the reviewed document's
-`audience`** (`chat.md`), not the reviewer's own. A story PR reads in plain words; a slice PR names
-paths.
+To the author, under the reviewer's name, **in the tone of the reviewed document's `audience`** (`chat.md`):
+a story PR reads in plain words; a slice PR names paths.
 
-- **Say what is wrong.** If the product works differently from the document, say so plainly, and
-  say what it does.
+- **Say what is wrong:** where the product differs from the document, say so, and what it does.
 - **Say why** it is that way, in one line.
 - **Recommend one way, in one line:** the product or the document — which is right, and why.
 - **At audience 6 or below:** no paths, function names or internals. An ID may stay, with its title.
-- **Keep it short, but complete.** Use short sentences, and bullets when there are several points.
-  The reader must not need to know the code to follow it. No scene-setting, and no hedging.
+- **Keep it short, but complete,** for a reader who does not know the code: short sentences, bullets, no hedging.
 
 | Instead of | Write |
 |---|---|

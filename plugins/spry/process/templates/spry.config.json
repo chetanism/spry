@@ -1,6 +1,6 @@
 {
-  "spry": "0.148.0",
-  "spry_baseline": "CH-254",
+  "spry": "0.149.0",
+  "spry_baseline": "CH-256",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {
@@ -93,6 +93,8 @@
     "story": {"whole": false, "max_lines": 4000, "max_steps": 10, "test_all": false},
     "design_review": "always",
     "risk": ["**/migrations/**", "**/*.sql"],
+    "review_effort": "session",
+    "break_review": "never",
     "light": {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]},
     "steps": {"max": 5, "one_reviewer": 3, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": "", "tests_at": "each"}
   },

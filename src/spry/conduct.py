@@ -141,6 +141,8 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
         return ("publish review" if rec.get("stage") == "close notes" else "close notes"), ""
     if close_review(item.text) is None:
         return "review", ""
+    if break_found(item.text) is None and break_due(project, item, base, "HEAD"):
+        return "review", "no `- Break review: <n>` line under `### Review`: the reviewer who tries to break it did not run"
     blocks = [line for level, line in merge_check(project, item.id, base)
               if level == "block" and ("falsify" in line or line.startswith("tidy-merge"))]
     if blocks:
@@ -213,8 +215,10 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
             lines.append(f"! not written yet: {detail}")
         return "write the work order", lines, again
     if stage == "design review":
+        effort = slices_word(project, "review_effort")
         return ("the design review", ["Plan step 4: one new `spry:reviewer` agent reads the work order, given only "
-                                      "what the step names; verify each finding, then record `### Design review`."], again)
+                                      "what the step names; verify each finding, then record `### Design review`."]
+                + ([f"Start it at effort `{effort}` (`slices.review_effort`)."] if effort != "session" else []), again)
     if stage == "summary":
         return ("show the summary and the plan",
                 ["Plan step 5: show them; ask to approve only when the plan does something hard to undo, departs "
@@ -253,11 +257,19 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                  "replaced; the PR stays a draft."], again)
     if stage == "review":
         said = []
+        if detail:   # the others are done and recorded: this one alone is left
+            said = reviewer_lines(project, item, main, "HEAD")
+            return ("the break review", ["! " + detail + ".", "The other reviewers are done: start none of them again. One new `spry:reviewer` "
+                                         "agent, given only its line below; verify each finding on its line, fix the accepted ones with `git "
+                                         "commit --fixup=<its step's commit>`, and add `- Break review: <n> found by it alone` under "
+                                         "`### Review`."] + said, again)
         step_command(project, sid, None, False, True, False, say=said.append)
         return ("the review", ["Close step 5: a new `spry:reviewer` agent for each line below — never this session "
                                "or a fork of it — given only its target. Verify every finding on its line, show them, "
                                "and record `### Review` in the close summary. Each fix is `git commit --fixup=<its "
                                "step's commit>`."] + said
+                + (["Record the one who breaks it under `### Review` too: `- Break review: <n> found by it alone`."]
+                   if any(line.startswith("break it") for line in said) else [])
                 + ["The review's own steps: `spry.py proc --for review`."], again)
     if stage == "falsify":
         lines = ["Close step 6: `spry.py falsify suggest " + sid + "`, keep every control it drafts and narrow each "

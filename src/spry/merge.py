@@ -96,6 +96,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     out.append(("ok", f"PR #{item.fm['pr']}") if str(item.fm.get("pr", "")).isdigit()
                else ("block", "no `pr:` number in the slice"))
     out += design_review_lines(project, item, base)
+    out += break_review_lines(project, item, base)
     out += suite_lines(project, item, base)
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
@@ -224,7 +225,7 @@ def close_review(text: str) -> dict | None:
     out = {"reviews": 0, "blockers": 0, "shoulds": 0, "nits": 0, "fixed": 0, "rejected": 0}
     for _i, line in section_lines(text, "Review") or []:
         m = CLOSE_REVIEW.search(line)
-        if not m:
+        if not m or BREAK_REVIEW.match(line.strip()):   # its findings are in the count line already
             continue
         apart = NITS_APART.search(line[m.end() - len("fixed"):])
         b, s, fixed = int(m.group(1)), int(m.group(2)), int(m.group(4))
@@ -307,6 +308,27 @@ def design_review_lines(project: Project, item: Item, base: str | None = None) -
         return [("warn", f"design review: {design_review_said(found)} — every Blocker is an ask before any code; "
                          f"{found['blockers'] - found['asked']} went unasked")]
     return [("ok", f"design review: {design_review_said(found)}")]
+
+
+BREAK_REVIEW = re.compile(r"^[-*]\s+\**Break review\**\s*(?::|·|—|–|-)\**\s*(\d+|none|no)\b", re.I)
+
+
+def break_found(text: str) -> int | None:
+    """How many findings only the break reviewer had — `- Break review: <n> …` under `### Review`. None when
+    the close does not say one ran."""
+    found = [BREAK_REVIEW.match(line.strip()) for _i, line in section_lines(text, "Review") or []]
+    counts = [int(m.group(1)) if m.group(1).isdigit() else 0 for m in found if m]
+    return sum(counts) if counts else None
+
+
+def break_review_lines(project: Project, item: Item, base: str | None = None) -> list:
+    """Whether the reviewer `slices.break_review` asks for ran. A warning, never a block, as for the design review."""
+    found = break_found(item.text)
+    if found is not None:
+        return [("ok", f"break review: {found} finding{'s' if found != 1 else ''} no other reviewer had")]
+    why = break_due(project, item, base, step_head(project, item, None) if base else None)
+    return [("warn", f"break review: none recorded — {why}. `### Review` has no `- Break review: <n>` line "
+                     "(reviewing.md §2)")] if why else []
 
 
 def added_or_none(project: Project, base: str) -> bool:
