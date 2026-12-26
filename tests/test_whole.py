@@ -1,4 +1,6 @@
 """Tests of one slice for a whole story and of design review by risk; `python3 tests/test_spry.py` runs every file."""
+import shlex
+
 from common import *  # noqa: F401,F403
 
 WHOLE = {"slices": {"story": {"whole": True}, "design_review": "risk"}}
@@ -232,6 +234,126 @@ class WholeRoutine(WholeClone):
         code, out = self.next("SL-2", "--as", "slice-build")
         self.assertEqual(code, 1)
         self.assertIn("`/spry:slice-open SL-2` claims it and builds it: its work order came with the plan", out)
+
+
+PART = """import os, sys
+print(open("out.txt").read() if os.path.exists("out.txt") else "all passed")
+sys.exit(1 if os.path.exists("out.txt") else 0)
+"""
+
+
+class WholeSuite(WholeClone):
+    """`slices.story.test_all`: every test once before the merge."""
+
+    conf = {"slices": {"story": {"whole": True, "test_all": True}, "design_review": "risk", "steps": {"step_lines": 1}},
+            "falsify": {"runners": [{"match": ["**/*.test.ts"], "command": "true {files}"}]},
+            "tests": {**CONFIG.get("tests", {}), "parts": [{"name": "unit", "run": f"{shlex.quote(sys.executable)} .spry/part.py"}]}}
+
+    def setUp(self):
+        super().setUp()
+        self.git("checkout", "-qb", "sl-2-lend")
+        self.edit("state: planned\n", "state: open\nbranch: sl-2-lend\nowner: Tess\npr: 12\n")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.write("src/b.test.ts", 'test("two", () => {})\n')
+        self.git("add", "-A")
+        self.git("commit", "-qm", "SL-2 step 1: Refuse a fifth book")
+        os.makedirs(os.path.join(self.root, ".spry"), exist_ok=True)
+        self.write(".spry/part.py", PART.replace("out.txt", ".spry/out.txt"))
+
+    def lines(self):
+        project = spry.Project(self.root)
+        return spry.suite_lines(project, project.items["SL-2"], "origin/main")
+
+    def suite(self, still=()):
+        """`still`: the files red the second time too. The runner stops at its first red, as `--bail 1` does."""
+        said, again = [], lambda _p, groups, *a: [("again", "x", "", [f]) for g in groups.values() for f in g if f in still][:1]
+        with unittest.mock.patch.object(spry, "run_test_files", again):
+            code = spry.whole_suite(spry.Project(self.root), said.append)
+        return code, "\n".join(said)
+
+    def test_it_blocks_until_it_ran_on_the_branch(self):
+        (level, line), = self.lines()
+        self.assertEqual(level, "block")
+        self.assertIn("every test: not run on this branch — `spry.py tests --all`", line)
+        code, said = self.suite()
+        self.assertEqual(code, 0, said)
+        self.assertEqual([level for level, _ in self.lines()], ["ok"])
+        self.assertIn("test-all", spry.read(os.path.join(self.root, ".spry", "pace", "steps.jsonl")))
+        self.write("src/lend.ts", "export const limit = 5\n")
+        (level, line), = self.lines()
+        self.assertEqual(level, "warn")
+        self.assertIn("the code changed since", line)
+
+    def test_a_failure_is_named_and_a_fix_asks_for_the_run_again(self):
+        self.write(".spry/out.txt", " FAIL  src/a.test.ts > S-1/AC-1 one\n FAIL  src/b.test.ts > two\n\n Test Files  2 failed (2)\n")
+        code, said = self.suite(still=["src/a.test.ts"])
+        self.assertEqual(code, 1, said)
+        self.assertIn("! src/b.test.ts failed, and passed when run again", said)
+        self.assertEqual(self.lines(), [("warn", "every test: `src/a.test.ts` fails — this change's to fix, unless it failed before it")])
+        self.write("src/lend.ts", "export const limit = 5\n")
+        (level, line), = self.lines()
+        self.assertEqual(level, "block")
+        self.assertIn("failed, and the code changed since", line)
+
+    def test_a_runner_that_stops_at_the_first_red_hides_no_other(self):
+        self.write(".spry/out.txt", " FAIL  src/a.test.ts > S-1/AC-1 one\n FAIL  src/b.test.ts > two\n\n Test Files  2 failed (2)\n")
+        said = self.suite(still=["src/a.test.ts", "src/b.test.ts"])[1]
+        self.assertIn("2 still fail", said)
+        self.assertNotIn("passed when run again", said)
+
+    def test_with_no_runner_nothing_runs_again_and_the_merge_is_told(self):
+        self.write(".spry/out.txt", " FAIL  src/b.test.ts > two\n\n Test Files  1 failed (1)\n")
+        project = spry.Project(self.root)
+        project.config.pop("falsify")
+        self.assertEqual(spry.whole_suite(project, lambda _line: None), 1)
+        self.assertEqual([line.split(" — ")[0] for _level, line in self.lines()],
+                         ["every test: `src/b.test.ts` fails", "every test: what failed was not run a second time"])
+
+    def test_a_part_that_names_no_file_still_fails(self):
+        self.write(".spry/out.txt", "command not found\n")
+        self.assertEqual(self.suite()[0], 1)
+        self.assertIn("`unit (exit 1, no test file named)` fails", self.lines()[0][1])
+
+    def test_off_or_documents_alone_it_asks_nothing(self):
+        project = spry.Project(self.root)
+        project.config["slices"]["story"]["test_all"] = False
+        self.assertEqual(spry.suite_lines(project, project.items["SL-2"], "origin/main"), [])
+        self.assertFalse(spry.suite_state(project, project.items["SL-2"])[0])
+        self.git("reset", "-q", "--hard", "origin/main")
+        self.edit("state: planned\n", "state: open\nbranch: sl-2-lend\npr: 12\n")
+        self.git("commit", "-qam", "plan")
+        self.assertEqual(self.lines(), [])
+
+    def test_the_stack_it_started_is_stopped(self):
+        project = spry.Project(self.root)
+        project.config["tests"]["parts"][0]["stack"] = True
+        project.config["stack"] = {"running": "false", "up": "echo up >> .spry/stack", "down": "echo down >> .spry/stack"}
+        spry.whole_suite(project, lambda _line: None)
+        self.assertEqual(spry.read(os.path.join(self.root, ".spry", "stack")).split(), ["up", "down"])
+        project.config["stack"]["up"] = "false"
+        said = []
+        self.assertEqual(spry.whole_suite(project, said.append), 1)
+        self.assertIn("✗ unit · not run: the stack did not start", said)
+
+    def test_a_step_too_large_names_the_story_s_own_cap(self):
+        project = spry.Project(self.root)
+        self.write("src/lend.ts", "export const limit = 4\nexport const more = 1\nexport const most = 2\n")
+        self.git("commit", "-qam", "more")
+        said = spry.step_size_line(project, 1, "HEAD", project.items["SL-2"])
+        self.assertIn("room to split it: a whole story holds up to 10 steps (`slices.story.max_steps`), this one has 2", said)
+
+    def test_next_asks_for_it_after_the_gate(self):
+        project, item = spry.Project(self.root), None
+        item = project.items["SL-2"]
+        with unittest.mock.patch.object(spry, "step_state", lambda *a: {"wrong": [], "next": 3, "fixups": []}), \
+                unittest.mock.patch.object(spry, "close_notes_published", lambda *a: True), \
+                unittest.mock.patch.object(spry, "close_review", lambda *a: {"blockers": 0}), \
+                unittest.mock.patch.object(spry, "tree_changes", lambda *a: []), \
+                unittest.mock.patch.object(spry, "gate_green_on", lambda *a: True), \
+                unittest.mock.patch.object(spry, "merge_check", lambda *a: []):
+            self.assertEqual(spry.next_stage(project, item, "slice-close", {})[0], "every test")
+            self.suite()
+            self.assertEqual(spry.next_stage(project, item, "slice-close", {})[0], "publish ready")
 
 
 class WholeRisky(WholeClone):

@@ -152,6 +152,8 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
     head = git(project.root, "rev-parse", "HEAD").stdout.strip()
     if not gate_green_on(project, head):
         return "gate", ""
+    if suite_state(project, item)[0] and code_changed(project, base):
+        return "every test", ""
     return "publish ready", ""
 
 
@@ -267,6 +269,12 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
     if stage == "gate":
         return ("the gate", ["Close step 7: `spry.py gate` — red → fix it (a fixup of its step), and run it again: "
                              "it repeats only what the fix could change."], again)
+    if stage == "every test":
+        usual = suite_usual(project)
+        return ("every test, once", ["`spry.py tests --all`, in the background" + (f", about {duration(usual)}" if usual else "")
+                                     + ": the gate runs only the tests the change affects. A test this change broke → fix it (a "
+                                     "fixup of its step). One that failed before the change → a line under `What changed`, and "
+                                     "the bug it is."], again)
     if stage == "wrong":
         return "the steps' commits are wrong", [f"✗ {line}" for line in detail.split("\n")], again
     if stage == "no steps":

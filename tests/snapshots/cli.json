@@ -4144,6 +4144,20 @@
       },
       {
        "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "all",
+       "flags": [
+        "--all"
+       ],
+       "help": "run every part of the suite once, the failed files a second time, and keep what still fails for this code: what merge-check asks under slices.story.test_all",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
        "const": "None",
        "default": "None",
        "dest": "junit",

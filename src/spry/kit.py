@@ -953,6 +953,8 @@ def args_tests(p):
                    "it spent loading against testing")
     p.add_argument("--hold", action="store_true", help="list the test files over tests.file_seconds and the packages "
                    "over tests.load_ratio in spry/baseline.json as they are today, so /spry:test-all names one only when it grows")
+    p.add_argument("--all", action="store_true", help="run every part of the suite once, the failed files a second time, and keep "
+                   "what still fails for this code: what merge-check asks under slices.story.test_all")
     p.add_argument("--junit", help="report file, folder or glob (default: tests.junit)")
     p.add_argument("--limit", type=int, default=10)
 
@@ -964,8 +966,10 @@ def cmd_tests(project, args) -> int:
     if args.hold:
         print(hold_slow_tests(project))
         return 0
+    if args.all:
+        return whole_suite(project)
     if not args.slowest:
-        raise SystemExit("tests --slowest, tests --hold, or tests --record part=seconds …")
+        raise SystemExit("tests --all, tests --slowest, tests --hold, or tests --record part=seconds …")
     print(slowest(project, args.junit, args.limit))
     return 0
 

@@ -272,6 +272,7 @@ CONFIG = [
     ("slices.story.whole", "bool", False, "planning an item ends with its one slice, steps written; /spry:slice only for one that must be split"),
     ("slices.story.max_lines", "whole", 4000, "lines of code such a slice may change, tests not counted"),
     ("slices.story.max_steps", "whole", 10, "the most steps such a slice may hold"),
+    ("slices.story.test_all", "bool", False, "every test runs once, `tests --all`, before such a slice merges"),
     ("slices.design_review", "text", "always", "always, or risk: only a slice that is risky has its work order read before the code"),
     ("slices.risk", "list", ["**/migrations/**", "**/*.sql"], "globs whose change makes a slice risky, under design_review: risk"),
     ("slices.light", "object", None, "slices at rigor 0"),
@@ -12121,6 +12122,8 @@ def args_tests(p):
                    "it spent loading against testing")
     p.add_argument("--hold", action="store_true", help="list the test files over tests.file_seconds and the packages "
                    "over tests.load_ratio in spry/baseline.json as they are today, so /spry:test-all names one only when it grows")
+    p.add_argument("--all", action="store_true", help="run every part of the suite once, the failed files a second time, and keep "
+                   "what still fails for this code: what merge-check asks under slices.story.test_all")
     p.add_argument("--junit", help="report file, folder or glob (default: tests.junit)")
     p.add_argument("--limit", type=int, default=10)
 
@@ -12132,8 +12135,10 @@ def cmd_tests(project, args) -> int:
     if args.hold:
         print(hold_slow_tests(project))
         return 0
+    if args.all:
+        return whole_suite(project)
     if not args.slowest:
-        raise SystemExit("tests --slowest, tests --hold, or tests --record part=seconds …")
+        raise SystemExit("tests --all, tests --slowest, tests --hold, or tests --record part=seconds …")
     print(slowest(project, args.junit, args.limit))
     return 0
 
@@ -14455,6 +14460,137 @@ def test_all_record(project: Project, parts: list, logs: list | None = None) -> 
             + (f"\ntests.file_seconds: not checked — {unread}" if unread else ""))
 
 
+def suites_path(project: Project) -> str:
+    return os.path.join(pace_root(project), ".spry", "suites.json")
+
+
+def suites(project: Project) -> list:
+    """The clone's last runs of every test (`tests --all`), newest last."""
+    try:
+        rows = json.loads(read(suites_path(project)))
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict) and r.get("code")] if isinstance(rows, list) else []
+
+
+def suite_usual(project: Project) -> float | None:
+    """How long every test took the last time it was timed here, or None."""
+    times = [float(r["seconds"]) for r in pace_steps(project) if r.get("command") == "test-all" and isinstance(r.get("seconds"), (int, float))]
+    return times[-1] if times else None
+
+
+def suite_part(project: Project, name: str, command: str, log: str, say) -> tuple:
+    """One part of the suite: (seconds, the files that fail, those that passed the second time, why none ran
+    again). A red part's failed files run once more, alone, where `rerun_plan` says that proves something: a test
+    that lost to the machine's load passes then. A part that names no failed file fails by its own name."""
+    started = time.time()
+    done = subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    seconds, output = time.time() - started, done.stdout + done.stderr
+    write(log, output)
+    if done.returncode == 0:
+        say(f"✓ {name} · {duration(seconds)}")
+        return seconds, [], [], ""
+    named = failing_files(output, dirs_for(project, output))
+    say(f"✗ {name} · {duration(seconds)} · {project.rel(log)}")
+    if not named:
+        say("\n".join("  " + line for line in output.rstrip().split("\n")[-20:]))
+        return seconds, [f"{name} (exit {done.returncode}, no test file named)"], [], ""
+    try:
+        files, why = rerun_plan(project, command, project.root, output)
+        if not files:
+            return seconds, named, [], why
+        # one at a time: a runner that stops at the first failure would leave the next file unrun, and say nothing of it
+        still = {f for f in files if run_test_files(project, group_files(project, [f]), say, [], f"{f} again")}
+    except PlanError as e:   # no runner says how to run a file alone
+        return seconds, named, [], str(e)
+    return seconds, [f for f in files if f in still], [f for f in files if f not in still], ""
+
+
+def whole_suite(project: Project, say=print) -> int:
+    """`tests --all`: every part of the suite once, in line for the machine as a gate is; what still fails is
+    listed and kept for this code, where `merge-check` reads it. 1 when a test fails."""
+    tests = project.config.get("tests", {})
+    parts = [p for p in tests.get("parts") or [] if isinstance(p, dict) and str(p.get("run") or "").strip()]
+    if not parts and str(tests.get("all") or "").strip():
+        parts = [{"name": "all", "run": tests["all"], "stack": True}]
+    if not parts:
+        raise SystemExit("tests --all: neither `tests.parts` nor `tests.all` is set")
+    state, stack, usual = code_state(project), project.config.get("stack") or {}, suite_usual(project)
+    if state is None:
+        raise SystemExit("tests --all: git cannot say what code this is")
+    folder = os.path.join(project.root, ".spry", "test-all")
+    os.makedirs(native(folder), exist_ok=True)
+    quiet = lambda command: subprocess.run(**shell(command), cwd=project.root, capture_output=True, text=True,
+                                           encoding="utf-8", errors="replace")
+    failed, flaky, once, times, logs, ours, down = [], [], [], {}, [], False, ""
+    with heavy_lock(project, "every test", say, usual):
+        say(f"– every test, {len(parts)} part{'s' if len(parts) != 1 else ''}" + (f", about {duration(usual)}" if usual else ""))
+        try:
+            for n, part in enumerate(parts, 1):
+                name = str(part.get("name") or f"part {n}")
+                if part.get("stack") and stack.get("running") and not ours and not down and quiet(stack["running"]).returncode != 0:
+                    up = quiet(stack["up"]) if stack.get("up") else None
+                    ours = up is not None
+                    down = "" if up is not None and up.returncode == 0 else "the stack did not start"
+                if part.get("stack") and down:
+                    say(f"✗ {name} · not run: {down}")
+                    failed.append(f"{name} (not run: {down})")
+                    continue
+                log = os.path.join(folder, re.sub(r"[^\w.-]+", "-", name) + ".log")
+                times[name], red, again, why = suite_part(project, name, str(part["run"]), log, say)
+                failed, flaky, logs = failed + red, flaky + again, logs + [f"{name}={log}"]
+                once += [f"{name}: {why}"] if why else []
+        finally:
+            if ours and stack.get("down"):
+                quiet(stack["down"])
+    if times:
+        test_all_record(project, [f"{k}={v:.1f}" for k, v in times.items()], logs)
+    now = code_state(project)
+    if now is None or now.code != state.code:
+        say("! the code changed while the tests ran — what they say is of no one state of it, so nothing is kept: run it again")
+        return 1
+    row = {"code": state.code, "branch": current_branch(project), "at": time.strftime("%Y-%m-%d %H:%M"),
+           "seconds": round(sum(times.values())), "failed": failed, "flaky": flaky, "once": once}
+    with shared_open(suites_path(project), lambda: suites(project), 40) as rows:
+        rows.append(row)
+    for path in flaky:
+        say(f"! {path} failed, and passed when run again")
+    for path in failed:
+        say(f"✗ {path}")
+    say(f"every test · {duration(row['seconds'])} · " + (f"{len(failed)} still fail" if failed else "green")
+        + (f" · not run a second time — {'; '.join(once)}" if once else ""))
+    return 1 if failed else 0
+
+
+def suite_state(project: Project, item: Item) -> tuple:
+    """(whether `tests --all` must run for this whole story's slice, its branch's last run or None, whether the
+    code changed since). Never due with `slices.story.test_all` off. A run that failed, and whose code was then
+    changed, is due again: nothing else says the fix holds."""
+    if not story_config(project)["test_all"] or not whole(project, item):
+        return False, None, False
+    mine = (branch_of(item), slice_branch(item))
+    row = next((r for r in reversed(suites(project)) if r.get("branch") in mine), None)
+    state = code_state(project) if current_branch(project) in mine else None
+    moved = bool(row and state and state.code != row["code"])
+    return row is None or bool(moved and row.get("failed")), row, moved
+
+
+def suite_lines(project: Project, item: Item, base: str | None = None) -> list:
+    """`merge-check`'s lines on the run of every test a whole story owes."""
+    due, row, moved = suite_state(project, item)
+    if (not due and row is None) or (base and not code_changed(project, base)):
+        return []
+    if due:
+        usual = suite_usual(project)
+        return [("block", "every test: " + ("not run on this branch" if row is None else "failed, and the code changed since")
+                 + " — `spry.py tests --all`" + (f", about {duration(usual)}" if usual else "") + " (`slices.story.test_all`)")]
+    out = [("warn", f"every test: `{f}` fails — this change's to fix, unless it failed before it") for f in row.get("failed") or []]
+    out += [("warn", f"every test: what failed was not run a second time — {why}") for why in row.get("once") or []]
+    if moved:
+        out.append(("warn", f"every test: green {row['at']}, and the code changed since — only the gate has run on it"))
+    return out or [("ok", f"every test: green {row['at']}")]
+
+
 DAY = 86400
 
 
@@ -15825,6 +15961,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     out.append(("ok", f"PR #{item.fm['pr']}") if str(item.fm.get("pr", "")).isdigit()
                else ("block", "no `pr:` number in the slice"))
     out += design_review_lines(project, item, base)
+    out += suite_lines(project, item, base)
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)
@@ -17202,9 +17339,9 @@ FIXUP_SUBJECT = ("fixup! ",)
 def story_config(project: Project) -> dict:
     """`slices.story`, over its defaults: whether an item is built as one slice, and that slice's caps."""
     given = (project.config.get("slices") or {}).get("story")
-    conf = defaults("slices.story", "whole", "max_lines", "max_steps")
+    conf = defaults("slices.story", "whole", "max_lines", "max_steps", "test_all")
     if isinstance(given, dict):
-        conf["whole"] = given.get("whole") is True
+        conf["whole"], conf["test_all"] = given.get("whole") is True, given.get("test_all") is True
         for key, least in (("max_lines", 0), ("max_steps", 1)):
             if type(given.get(key)) is int and given[key] >= least:
                 conf[key] = given[key]
@@ -17605,7 +17742,7 @@ def uncounted(made: int) -> str:
     return f" (tests and {made} generated lines not counted)" if made else " (tests not counted)"
 
 
-def step_size_line(project: Project, k: int, sha: str) -> str | None:
+def step_size_line(project: Project, k: int, sha: str, item: Item | None = None) -> str | None:
     """The warning for one step's commit over `slices.steps.step_lines`; None under it, or with it off."""
     limit = steps_config(project)["step_lines"]
     if not limit:
@@ -17613,7 +17750,12 @@ def step_size_line(project: Project, k: int, sha: str) -> str | None:
     lines, made = span_lines(project, f"{sha}^..{sha}")
     if lines <= limit:
         return None
-    return f"step {k}: {lines} lines of code changed{uncounted(made)}, over `slices.steps.step_lines` ({limit})"
+    said = f"step {k}: {lines} lines of code changed{uncounted(made)}, over `slices.steps.step_lines` ({limit})"
+    if item is None or not whole(project, item):
+        return said
+    most, now = story_config(project)["max_steps"], sum(1 for s in slice_steps(item.text) if s["n"])
+    return said + (f", with room to split it: a whole story holds up to {most} steps (`slices.story.max_steps`), this one has {now}"
+                   if now < most else f", and the story holds all of its {most} steps (`slices.story.max_steps`)")
 
 
 def step_merge_lines(project: Project, item: Item, base: str) -> list:
@@ -17884,7 +18026,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     sha = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip()
     after = f"step {k + 1}: `spry.py step {item.id}`" if k < total else "/spry:slice-close"
     say(f"committed step {k} of {total} as {sha} — next, {after}")
-    over = step_size_line(project, k, sha)
+    over = step_size_line(project, k, sha, item)
     if over:
         say(f"! {over} — split it before the next step (`git reset --soft HEAD^`), or a person accepts it at the merge")
     claim_touch(project)
@@ -22087,6 +22229,8 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
     head = git(project.root, "rev-parse", "HEAD").stdout.strip()
     if not gate_green_on(project, head):
         return "gate", ""
+    if suite_state(project, item)[0] and code_changed(project, base):
+        return "every test", ""
     return "publish ready", ""
 
 
@@ -22202,6 +22346,12 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
     if stage == "gate":
         return ("the gate", ["Close step 7: `spry.py gate` — red → fix it (a fixup of its step), and run it again: "
                              "it repeats only what the fix could change."], again)
+    if stage == "every test":
+        usual = suite_usual(project)
+        return ("every test, once", ["`spry.py tests --all`, in the background" + (f", about {duration(usual)}" if usual else "")
+                                     + ": the gate runs only the tests the change affects. A test this change broke → fix it (a "
+                                     "fixup of its step). One that failed before the change → a line under `What changed`, and "
+                                     "the bug it is."], again)
     if stage == "wrong":
         return "the steps' commits are wrong", [f"✗ {line}" for line in detail.split("\n")], again
     if stage == "no steps":

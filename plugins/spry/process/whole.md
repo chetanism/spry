@@ -43,9 +43,13 @@ After the item's own interview and conflict check, before the review in `intervi
 
 - **One session builds every step,** in order. Open a file when its step comes, not all of them first.
   *Build* step 0 does not stop you at `planned`: `next` publishes the work order before the first step.
+- **Its caps are `slices.story.max_steps` and `max_lines`,** wherever `slicing.md` names `slices.steps.max` or
+  `max_lines`. A step over `step_lines` is split while there is room for one more.
 - **A step the code proves wrong** is corrected in the slice file before it is built, and noted for `What
   changed`; this replaces *Build* step 4 and *Never edit the work order* there. A choice hard to undo,
   or one that departs from the item, is still an ask.
 - **One reviewer reads the whole diff** at the close. After the fixes, a second look only when a fix
   changed code: one whose fixes are tests or documents alone goes straight to the gate.
-- **One full gate,** after the last fix.
+- **One full gate,** after the last fix. With `slices.story.test_all` on, `next` then asks for `spry.py tests
+  --all`: every test once, in the background. A test this change broke is fixed; one that failed before
+  it is named under `What changed`, never edited to pass.

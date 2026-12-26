@@ -222,9 +222,9 @@ FIXUP_SUBJECT = ("fixup! ",)
 def story_config(project: Project) -> dict:
     """`slices.story`, over its defaults: whether an item is built as one slice, and that slice's caps."""
     given = (project.config.get("slices") or {}).get("story")
-    conf = defaults("slices.story", "whole", "max_lines", "max_steps")
+    conf = defaults("slices.story", "whole", "max_lines", "max_steps", "test_all")
     if isinstance(given, dict):
-        conf["whole"] = given.get("whole") is True
+        conf["whole"], conf["test_all"] = given.get("whole") is True, given.get("test_all") is True
         for key, least in (("max_lines", 0), ("max_steps", 1)):
             if type(given.get(key)) is int and given[key] >= least:
                 conf[key] = given[key]
@@ -625,7 +625,7 @@ def uncounted(made: int) -> str:
     return f" (tests and {made} generated lines not counted)" if made else " (tests not counted)"
 
 
-def step_size_line(project: Project, k: int, sha: str) -> str | None:
+def step_size_line(project: Project, k: int, sha: str, item: Item | None = None) -> str | None:
     """The warning for one step's commit over `slices.steps.step_lines`; None under it, or with it off."""
     limit = steps_config(project)["step_lines"]
     if not limit:
@@ -633,7 +633,12 @@ def step_size_line(project: Project, k: int, sha: str) -> str | None:
     lines, made = span_lines(project, f"{sha}^..{sha}")
     if lines <= limit:
         return None
-    return f"step {k}: {lines} lines of code changed{uncounted(made)}, over `slices.steps.step_lines` ({limit})"
+    said = f"step {k}: {lines} lines of code changed{uncounted(made)}, over `slices.steps.step_lines` ({limit})"
+    if item is None or not whole(project, item):
+        return said
+    most, now = story_config(project)["max_steps"], sum(1 for s in slice_steps(item.text) if s["n"])
+    return said + (f", with room to split it: a whole story holds up to {most} steps (`slices.story.max_steps`), this one has {now}"
+                   if now < most else f", and the story holds all of its {most} steps (`slices.story.max_steps`)")
 
 
 def step_merge_lines(project: Project, item: Item, base: str) -> list:
@@ -904,7 +909,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     sha = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip()
     after = f"step {k + 1}: `spry.py step {item.id}`" if k < total else "/spry:slice-close"
     say(f"committed step {k} of {total} as {sha} — next, {after}")
-    over = step_size_line(project, k, sha)
+    over = step_size_line(project, k, sha, item)
     if over:
         say(f"! {over} — split it before the next step (`git reset --soft HEAD^`), or a person accepts it at the merge")
     claim_touch(project)

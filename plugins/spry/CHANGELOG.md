@@ -1629,6 +1629,20 @@ Format:
 - **Migrate:** nothing. For every project: a closed slice over a steps cap is no longer an error, and at `rigor: 0`
   a slice whose design was read is not said to be unread.
 
+### CH-253 · Every test can run once before a whole story merges
+
+- **Touches:** tool, `spry.config.json`, `process/whole.md` (Build and close)
+- **Why:** the gate runs the tests a change affects. A story built whole broke an integration test that reads the source
+  as text, which nothing imports; the gate was green, and with `ci.mode` light nothing else would have run it.
+- **What changes:** `spry.py tests --all` runs each of `tests.parts`, or `tests.all`, once: in line for the machine as a
+  gate is, starting and stopping the stack when it was down, the failed files a second time where their runner can. It keeps what still fails for
+  that code, and records the times as `/spry:test-all` does. With `slices.story.test_all` on, default `false`, the close of a
+  whole story asks for it after the gate. `merge-check` blocks until it ran on the slice's branch, and again when it
+  failed and the code changed since; a test that still fails is a `!` line for a person to accept.
+- **Adapt:** `"slices": {"story": {"test_all": true}}` where CI does not run every test on a pull request. It costs the
+  suite's time once a story. Each part's `run` must work from a plain shell at the repository's root.
+- **Migrate:** nothing.
+
 ### CH-252 · The design review can run for risky slices only
 
 - **Touches:** tool, `spry.config.json`, `process/slicing.md` (Plan step 4)
