@@ -123,6 +123,8 @@ CONFIG = [
     ("slices.story.test_all", "bool", False, "every test runs once, `tests --all`, before such a slice merges"),
     ("slices.design_review", "text", "always", "always, or risk: only a slice that is risky has its work order read before the code"),
     ("slices.risk", "list", ["**/migrations/**", "**/*.sql"], "globs whose change makes a slice risky, under design_review: risk"),
+    ("slices.review_effort", "text", "session", "the reasoning effort a reviewer starts at: the session's, or low to max"),
+    ("slices.break_review", "text", "never", "never, risk or always: a second reviewer at close that only tries to break the code, with no work order"),
     ("slices.light", "object", None, "slices at rigor 0"),
     ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change, tests not counted"),
     ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
@@ -148,7 +150,9 @@ CONFIG = [
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full"),
-                "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk")}
+                "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk"),
+                "slices.review_effort": ("session", "low", "medium", "high", "xhigh", "max"),
+                "slices.break_review": ("never", "risk", "always")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).

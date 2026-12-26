@@ -722,6 +722,27 @@ def step_head(project: Project, item: Item, head: str | None) -> str | None:
     return None
 
 
+def item_at(project: Project, item: Item, head: str) -> Item:
+    """The item as `head` has it — its text, front-matter and parent — since this tree may be on another branch.
+    The item itself for `HEAD`, or where `head` does not hold it."""
+    if head == "HEAD":
+        return item
+    there = git(project.root, "show", f"{head}:./{project.rel(item.doc)}")
+    if there.returncode != 0:
+        return item
+    fm, start, _errors = parse_front_matter(there.stdout)
+    return replace(item, text=there.stdout, fm=fm or item.fm, body_start=start,
+                   parent=item_at(project, item.parent, head) if item.parent is not None else None)
+
+
+def reviewer_lines(project: Project, item: Item, base: str, head: str) -> list:
+    """What `step --ranges` says of the reviewers beside which diff each reads: the one who only tries to break
+    the slice (`slices.break_review`), and the effort they start at (`slices.review_effort`)."""
+    why, effort = break_due(project, item, base, head), slices_word(project, "review_effort")
+    return ([f"break it · one more reviewer, at the same time, given no work order: only `spry.py brief {item.id} --break` · {why}"]
+            if why else []) + ([f"start each reviewer at effort `{effort}` (`slices.review_effort`)"] if effort != "session" else [])
+
+
 def step_command(project: Project, slice_id: str, base: str | None, commit: bool, ranges: bool,
                  squash: bool, say=print, head: str | None = None) -> int:
     item = project.items.get(slice_id)
@@ -734,9 +755,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
             say(f"cannot find {item.id}'s branch here or on {REMOTE} — `git fetch {REMOTE}`, or pass --head <ref>")
             return 1
         if head != "HEAD":  # the slice as the branch has it: the work order there may differ from this tree's
-            there = git(project.root, "show", f"{head}:./{project.rel(item.doc)}")
-            if there.returncode == 0:
-                item = replace(item, text=there.stdout)
+            item = item_at(project, item, head)
     elif head:
         say("--head goes with --ranges; --commit and --squash work on the slice's branch, checked out")
         return 1
@@ -747,6 +766,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     if not slice_steps(item.text):
         say(f"{item.id} has no `### Steps` — a work order written before slices had steps: it is one step, committed by hand "
             "and read by one reviewer")
+        for line in reviewer_lines(project, item, step_base(project, base), head) if ranges else []:
+            say(line)
         return 1
     base = step_base(project, base)
     try:
@@ -762,6 +783,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         spec = "".join(" " + shlex.quote(a) if a != "--" else " --" for a in generated_pathspec(project))
         left = generated_left_out(project, f"{fork[:12]}..{tip}")
         unread = risk_unread(project, item, base, head)
+        extra = reviewer_lines(project, item, base, head)
         unread = f"risky: {unread} — nobody read its design" if unread else ""
         if total == 1 and state["done"]:
             say(f"one step · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {state['steps'][0]['title']}")
@@ -769,12 +791,16 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 say(f"{unread}, so the reviewer also runs the checks of slicing.md *Plan* step 4")
             if left:
                 say(left)
+            for line in extra:
+                say(line)
             return 0
         lit = light(project, item, base, head)
         if lit is not None and lit[0]:
             say(f"light · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {lit[1]}")
             if left:
                 say(left)
+            for line in extra:
+                say(line)
             return 0
         up_to, story = one_reviewer_steps(project), whole(project, item)
         if lit is not None and not design_due(project, item, base, head):
@@ -795,6 +821,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 say(f"  step {n} is {sha[:12]} · {title} — a fix to it is `git commit --fixup={sha[:12]}`")
             if left:
                 say(left)
+            for line in extra:
+                say(line)
             return 0
         if lit is not None:
             say(f"not light: {lit[1]} — a reviewer for each step and one for the seams; no design review was done, "
@@ -808,6 +836,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         say(f"seams · git diff {fork[:12]} {tip}{spec}")
         if left:
             say(left)
+        for line in extra:
+            say(line)
         return 0
     if squash:
         if not state["fixups"]:

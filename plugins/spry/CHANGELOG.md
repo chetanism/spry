@@ -1676,3 +1676,34 @@ Format:
   and the design review looks for the same gaps. It still has six checks: its first three became one, to make room.
 - **Adapt:** nothing. A project with its own list of what goes wrong there adds it under *Break it*.
 - **Migrate:** nothing. A project that edited these sections merges them at the update.
+
+## 0.149.0 · 2026-12-26
+
+### CH-255 · Reviewers can think harder than the session that builds
+
+- **Touches:** tool, `spry.config.json`, `process/reviewing.md` (§2), `process/slicing.md` (Plan step 4, Close step 5), the
+  `review` skill
+- **Why:** a review was run again on three built stories with 25 known defects, five of them major. At medium effort it
+  found 3 and 7 of them, and 1 and 2 of the major ones; at high effort 6 and 6, and 3 and 2, for about an eighth more. Before the
+  code, the design review found 5 at medium, none major, and 7 at high, one major, for about a third more. The rules of CH-254 were
+  partly written from these defects, so expect less on new code.
+- **What changes:** `slices.review_effort`, default `"session"`. Set to `low`, `medium`, `high`, `xhigh` or `max`, `next` and `step
+  --ranges` say to start each reviewer at it: the design review's, and those at close. The session that builds keeps its own.
+- **Recommended at the update:** `"high"` where sessions run at medium.
+- **Adapt:** `"slices": {"review_effort": "high"}`. An agent whose tool takes no effort starts its reviewers as before.
+- **Migrate:** nothing.
+
+### CH-256 · A second reviewer can try to break a slice without seeing its plan
+
+- **Touches:** tool, `spry.config.json`, `process/reviewing.md` (§2, §3a), `process/whole.md`, the `reviewer` agent, the `review` skill
+- **Why:** on the same three stories, one reviewer who was given only the request and the diff found 8 of the 25 at high effort, more
+  than any that also had the work order; the two together found 10. A reader who has the plan does not miss what it left out.
+- **What changes:** `slices.break_review`, default `"never"`. With `"risk"`, a risky slice (as CH-252 decides it, whatever
+  `slices.design_review` says) gets one more reviewer at close, at the same time as the others; with `"always"`, every slice but a light one.
+  It reads `spry.py brief SL-<n> --break`: what was asked, the diff outside `spry/` and the one check, *Break it*. `### Review` records
+  `- Break review: <n> found by it alone`; `next` waits for that line, and `merge-check` warns without it.
+- **Recommended at the update:** `"risk"`, with the project's sign-in, billing and personal-data paths in `slices.risk`. It adds
+  about one review's cost to a slice, and its findings are more to fix. A slice with no `risk:` counts as risky: write `risk: none` on
+  a routine one.
+- **Adapt:** `"slices": {"break_review": "risk"}`.
+- **Migrate:** nothing. *Break it* is now a heading of its own in `reviewing.md`; a project with an overlay on *Slice* merges it.

@@ -10,6 +10,8 @@ one target and its kind. You report findings; you change nothing.
 1. **Read your part of the procedure and the target in one call**, never one by one:
    - a slice: `python3 spry/tool/spry.py brief SL-<n> --diff` — the criteria in words, the work
      order, the whole diff, and the checks to run, under *Procedure*;
+   - a slice you are asked only to break: `python3 spry/tool/spry.py brief SL-<n> --break`, and nothing
+     of its plan or pull request;
    - one step, or the seams: `python3 spry/tool/spry.py proc --for review-slice; git diff <a> <b>`
      with the range you were given;
    - a plan item or a plan PR: `python3 spry/tool/spry.py proc --for review-plan`, with the item;

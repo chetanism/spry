@@ -220,6 +220,20 @@
        "required": false
       },
       {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "break_it",
+       "flags": [
+        "--break"
+       ],
+       "help": "for the reviewer who only tries to break it (slices.break_review): what was asked, the diff and that check — never the work order",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
        "choices": [
         "slice-open",
         "slice-plan",
@@ -1627,7 +1641,7 @@
            "flags": [
             "--for"
            ],
-           "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, review-slice, review-plan, review-other)",
+           "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, review-slice, review-break, review-plan, review-other)",
            "kind": "_StoreTrueAction",
            "metavar": null,
            "nargs": 0,
@@ -3006,7 +3020,7 @@
        "flags": [
         "--for"
        ],
-       "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, review-slice, review-plan, review-other)",
+       "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, review-slice, review-break, review-plan, review-other)",
        "kind": "_StoreTrueAction",
        "metavar": null,
        "nargs": 0,
@@ -3253,6 +3267,20 @@
             "--diff"
            ],
            "help": "for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "break_it",
+           "flags": [
+            "--break"
+           ],
+           "help": "for the reviewer who only tries to break it (slices.break_review): what was asked, the diff and that check — never the work order",
            "kind": "_StoreTrueAction",
            "metavar": null,
            "nargs": 0,

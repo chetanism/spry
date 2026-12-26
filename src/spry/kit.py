@@ -62,6 +62,7 @@ PROC_FOR = {
     "worktree": [("slicing", ["Worktrees"]), ("chat", [])],
     # A reviewer is a new agent: its part of reviewing.md, and nothing the reviewing session needs.
     "review-slice": [("reviewing", ["1. What", "a. Slice", "4. Findings", "6. How"])],
+    "review-break": [("reviewing", ["Break it", "4. Findings", "6. How"])],
     "review-plan": [("reviewing", ["1. What", "b. Plan", "4. Findings", "6. How"])],
     "review-other": [("reviewing", ["1. What", "c. Other", "4. Findings", "6. How"])],
 }
@@ -82,6 +83,8 @@ def proc_for(project: Project, skill: str, item: Item | None = None, without: tu
         wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
         if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
             wanted = [w for w in wanted if w != "Test kinds"]
+        if "Break it" in wanted and not any(line.strip().startswith("Break it · ") for line in proc(project, name, [], listing=True).split("\n")):
+            wanted = ["a. Slice" if w == "Break it" else w for w in wanted]   # a reviewing.md of the project's own, from before it
         wanted = [w for w in wanted if w not in without]
         out.append(proc(project, name, wanted).rstrip("\n"))
     return "\n\n".join(out) + "\n"
