@@ -243,8 +243,8 @@ gate still run, and you still merge.</p>
 <h2>The design review</h2>
 
 <p>The agent itself judges whether a choice is hard to undo, and nobody checks that judgement. The
-review at close comes too late for it: by then the code exists, and that review asks whether the code matches the
-work order, not whether the work order was right. So every work order is read before anything is
+review at close comes too late for it: by then the code exists, and putting a wrong shape right means building it
+again. So every work order is read before anything is
 built, under <code>/spry:slice-open</code> and <code>/spry:slice-plan</code> alike; only a
 <a href="#light-slices">light</a> slice skips it.</p>
 
@@ -262,9 +262,10 @@ marks a routine one; with nothing written it counts as risky. If a routine slice
   <li><strong>What it looks for.</strong>
     <ul>
       <li>A choice the plan makes without asking that would be hard to undo: a data model, the shape
-      of an API, where one module ends, who owns a record, what happens on failure.</li>
-      <li>Something the plan assumes that no story, feature or decision says.</li>
-      <li>An option that is harder to build and better for the product.</li>
+      of an API, where one module ends, who owns a record. With it, anything the plan assumes that no story or
+      decision says, and an option harder to build and better for the product.</li>
+      <li>A value from outside whose bad case the plan doesn't mention: wrong, empty, late, sent twice, or failing.</li>
+      <li>Another way to what the change ends, blocks or hides: a second kind of token, another route, a job.</li>
       <li>In a slice <a href="slicing.html#built-in-steps">built in steps</a>, what one step needs from an earlier one.</li>
       <li>Where each new guard lives, and which test reaches it: a guard in plain code that a unit test reaches is the cheapest to prove.</li>
       <li>Each name the plan would add, searched for in the code — a helper written again is a Should — and each

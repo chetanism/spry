@@ -848,9 +848,9 @@ it grows with the guards a diff adds, not with the number of slices.
 > `risk()` decides: a file under `slices.risk`, a contract file or a `critical` criterion always counts;
 > the rest is the planner's `risk:`, since no path shows personal data or money. Silence is risky.
 
-Purpose: find a wrong shape while changing it costs a line of the work order. The review at close
-asks "is this what the work order said", so a wrong data model or API shape is found after the
-code exists, or not at all. And the agent decides alone what counts as hard to undo (§22, the
+Purpose: find a wrong shape while changing it costs a line of the work order. The review at close asks
+"does it break", then "is this what the work order said": it finds a wrong data model or API shape only
+after the code exists. And the agent decides alone what counts as hard to undo (§22, the
 three decisions): nothing checked that a choice it took without asking really was easy to undo.
 
 - **Where:** `slice-plan` and `slice-open`, never for a light slice, after the work order and the
@@ -858,12 +858,11 @@ three decisions): nothing checked that a choice it took without asking really wa
 - **Who:** one new agent, as in every review (`reviewing.md` §2): never the session that wrote the
   work order, and told nothing of why it reads as it does. It gets the slice file, its parent and
   the parent's feature, `AGENTS.md`, and the decisions and conventions indexes. It edits nothing.
-- **What it checks:** each choice the plan takes without asking, against *When to stop and ask*;
-  what the plan assumes that no story, feature or decision says; for each choice, an option harder
-  to build and better for the product; what each step needs from an earlier one; where each new
-  guard lives and which test reaches it; each name the plan
-  would define, searched for in the code, and each step's tests against slicing.md's *Test kinds* —
-  a re-implemented helper or a test of one of those kinds is a Should. It is given *Test kinds*.
+- **What it checks:** each choice the plan takes without asking, against *When to stop and ask*, and what
+  it assumes; what it does not say of a value from outside; each other way to what it ends, blocks or
+  hides; what each step needs from an earlier one; where each new guard lives and which test reaches it;
+  each name it would define, searched for in the code, and each step's tests against slicing.md's *Test
+  kinds*, which it is given — a re-implemented helper or a test of one of those kinds is a Should.
 - **What comes of it:** Blocker / Should / Nit, each resting on a line. The opening agent verifies
   each. A Blocker that stands is an ask before any code — the third decision, found by a second
   reader. An accepted Should changes the work order then.

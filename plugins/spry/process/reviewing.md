@@ -67,13 +67,18 @@ together. With no argument, the current branch's PR.
 
 ### a. Slice
 
-The question is not "is this good code". It is "is this what the work order said, and nothing it
-said not to do".
+Two questions, in this order: does it break for the people who use it, and is it what the work order
+said, with nothing it said not to do. A work order can be wrong or silent: a fault it planned is still one.
 
-1. **Read *For the reviewer* first,** at the top of the PR body: the criteria in words and any that
-   changed, what falsify could not show, what QA checks by hand. Then the work order, then the diff.
-2. **Plan.** Every file the plan named changed as it described. Any other file that changed is
-   explained in `What changed`.
+1. **Break it,** from the criteria and the diff, before weighing the plan. Say what you tried.
+   - Each value from outside — an answer, a file, a token, what a person typed: of the wrong type or
+     form, empty, too large, twice, late, never. What happens, and is anyone told?
+   - What the change ends, blocks or hides: search the code for each other way to it — another kind of
+     token, another route, a job, an open connection, a log.
+   - What a person typed or chose: lost, or saved after they dropped it. That, or a way left open, is
+     at least a **Should**, however rare.
+2. **Plan.** Every file it named changed as described; any other is explained in `What changed`. *For the
+   reviewer*, atop the PR body, says which criteria changed and what QA checks by hand.
 3. **Must not.** Each linked rule still holds in the diff.
 4. **Tests.**
    - Each covered criterion cited by name (`<story>/AC-<n>`), in a new test or one extended.
@@ -82,9 +87,8 @@ said not to do".
    - Each asserts what the criterion's *Then* says, not something nearby.
    - A new or changed test imports a package's root for what one module of it exports, where that
      module can be imported by itself: a **Should**, naming the narrower path. A root loads it all.
-5. **Falsify.** Every row reads `caught`. A `survived` or `skipped` row needs a reason you accept.
-   A slice PR reviewed at close (`slicing.md` *Close* step 5) has no rows yet — falsify runs after the review, and
-   `merge-check` and the merge's ask cover its rows: skip this check, and say so.
+5. **Falsify.** Every row reads `caught`; a `survived` or `skipped` one needs a reason you accept. Reviewed
+   at close (`slicing.md` *Close* step 5), there are no rows yet: say so — the merge's ask covers them.
 6. **Conventions.** The areas the diff touches (`spry/knowledge/conventions/INDEX.md`). New code
    that re-implements a helper the repository has is a **Should**, naming both paths. A tidy's
    `### Tidy exceptions`: each file's change against its reason.
@@ -96,7 +100,7 @@ scope stays one step per reviewer, and one more reads the seams between them:
 - **One agent per step.** `spry.py step SL-<n> --ranges` prints each step's `git diff <a> <b>` — from
   the slice's branch on the remote when it is not checked out, so nothing is switched (`--head <ref>`
   names another). A step's agent gets only that diff, its step's heading, `Covers:` and plan, the
-  slice's `Must not`, and the criteria the step covers. It runs checks 2, 3, 4 and 6 above on its
+  slice's `Must not`, and the criteria the step covers. It runs checks 1, 2, 3, 4 and 6 above on its
   step alone: the plan is the step's, the tests are for the step's criteria.
 - **One agent for the seams.** It gets the whole diff (the `seams` line) and the list of steps. It
   looks only at what one step relies on from another — an interface, the shape of data, an order,
@@ -159,8 +163,6 @@ For a milestone, epic, feature, story, bug, task or `checks.md`.
 - **Verify every finding before the person sees it.**
   - Open the line the finding rests on — code, plan or knowledge — and read it.
   - An agent's claim is a lead, not evidence. Drop any finding you cannot point at.
-  - Example: a review once reported that the browser blocks a blank email. The input had no
-    `required`, so the browser did not block it. One look would have caught that.
 - **Report in `chat.md`'s shape:** one `[Found]` bullet per Blocker and per Should. **Nits are
   collapsed**: a count, and one list the author may apply or ignore without an ask (§5).
 - **Name what the merge will ask about**, from *For the reviewer*: falsify rows not `caught` but
