@@ -18,8 +18,9 @@ one target and its kind. You report findings; you change nothing.
      finding, *fixed* or *stands*, then what the fixes broke. No other check: there is no second round.
    - a work order before any code (a design review): the slice file, its parent and feature, and
      the checks in your prompt. There is no diff.
-2. **Run every check the procedure lists for your kind**, and only those. Open a file only for
-   what the diff does not show; read the lines you need, several files in one call.
+2. **Run every check the procedure lists for your kind**, and only those. *Break it* is as wide as the
+   change: search the code for what it missed. For the rest, open a file only for what the diff does
+   not show; read the lines you need, several files in one call.
 3. **Verify each finding on its line before you report it.** A claim you cannot point at is
    dropped.
 4. **Report** in the shape the procedure gives (*Findings*): `path:line`, `Blocker`, `Should` or

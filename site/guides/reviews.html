@@ -61,10 +61,13 @@ before a teammate does.</p>
 
 <h3>A slice</h3>
 <ol>
-  <li>It reads <em>For the reviewer</em> first — a short section the tool writes at the top of the PR body: the criteria in words, any that
-  changed, what falsify couldn't show, what QA checks by hand. Then the work order, then the diff.</li>
+  <li><strong>Break it:</strong> before weighing the plan, it looks for what goes wrong for the people using it. Each value
+  from outside that is wrong, empty, too large, late or sent twice; something a person typed that is lost, or saved
+  after they dropped it; and each other way to what the change ends, blocks or hides, such as a second kind of token.
+  A fault is a fault even when the work order planned it.</li>
   <li><strong>Plan:</strong> every file the plan named changed as described; any other file is explained in
-  <em>What changed</em>.</li>
+  <em>What changed</em>. <em>For the reviewer</em>, a short section the tool writes at the top of the PR body, says which
+  criteria changed, what falsify couldn't show and what QA checks by hand.</li>
   <li><strong>Must not:</strong> each rule the work order lists as one this change could break still holds.</li>
   <li><strong>Tests:</strong> at least one per covered criterion, each citing it, each asserting what the
   criterion's <em>Then</em> says — not something nearby.</li>

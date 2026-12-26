@@ -28,8 +28,8 @@ After the item's own interview and conflict check, before the review in `intervi
    personal data, a secret, sign-in or permissions, money, stored data, an interface others use, a call
    to an outside service. Unsure → name it; an empty one counts as risky.
 3. Under `## Work order`: `Summary`, 2–3 bullets; `Steps` as `slicing.md` *Plan* step 2 shapes them, tests
-   included — a title, `Covers:`, and for each file the names it adds, one line; `Choices taken`, or
-   `None.`; `Must not` when there is one. Delete `Demo`: the item's criteria are it. `Conflict check`:
+   included — a title, `Covers:`, and for each file, in a line, the names it adds and what a bad, empty or
+   late value from outside does; `Choices taken`, or `None.`; any `Must not`; no `Demo`. `Conflict check`:
    `- Checked <date> against: <ID>, checked with these files in view` — a bug's lists what was checked.
 4. **One review reads the item and its slice together** (a bug with replayable evidence has none). Where *Plan* step 4 of `slicing.md` asks for a
    design review, the same reviewer runs its checks too; record `### Design review` in the slice. A

@@ -1610,7 +1610,7 @@ Format:
   documents needs `inputs` (CH-246) with this update**, or its pass outlives an edit to them. Two pilots repeated 77 and
   15 full gates in the weeks before.
 
-## 0.148.0 · 2026-12-25
+## 0.148.0 · 2026-12-26
 
 ### CH-251 · A whole story can be planned, built and closed as one slice
 
@@ -1655,3 +1655,17 @@ Format:
 - **Adapt:** `"slices": {"design_review": "risk"}`, and in `slices.risk` the paths that must always be read first: sign-in,
   permissions, billing, the public API.
 - **Migrate:** nothing. A `slices.design_review` left from before 0.127.0 is read as `"always"`.
+
+### CH-254 · A review looks for what breaks, not only for what the plan said
+
+- **Touches:** `process/reviewing.md` (§3a, §4), `process/slicing.md` (Plan steps 2 and 4), `process/whole.md` (Plan),
+  the `reviewer` agent
+- **Why:** the review at close asked whether the code is what the work order said, and only that. In trial builds a
+  fault the plan had chosen, or never mentioned, passed it: a page of HTML read as an empty answer, a sign-out that one
+  kind of token survived. An edit lost on a slow save was seen, and left as a Nit.
+- **What changes:** a slice's review begins with *Break it*: each value from outside when it is wrong, empty, late or
+  sent twice; what a person typed, lost or saved against their wish; each other way to what the change ends, blocks or
+  hides. A lost input or a way left open is at least a Should. The work order says what a bad value from outside does,
+  and the design review looks for the same gaps. It still has six checks: its first three became one, to make room.
+- **Adapt:** nothing. A project with its own list of what goes wrong there adds it under *Break it*.
+- **Migrate:** nothing. A project that edited these sections merges them at the update.

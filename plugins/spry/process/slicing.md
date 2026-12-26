@@ -99,8 +99,8 @@ named first (`/spry:slice-build`).
    - `Summary` first: 2–4 bullets, readable by anyone — what will be done and what a person will see.
    - `Steps`: under each `#### Step <k> · <title>`, its `Covers:` line and one bullet per file — its
      contract, never the code in English: the names and shapes it adds (a signature, a type, an
-     invariant of that file) and the existing code it builds on — a pattern it follows by its `P-n` —
-     enough for another session on a smaller model. A test file is a file of its step: the criterion,
+     invariant), what a bad, empty or late value from outside does, and the code it builds on — a
+     pattern by its `P-n` — enough for another session on a smaller model. A test file is a file of its step: the criterion,
      its layer, and the test, table or fixture it joins; a new test file or a new start (app, database, server) says why:
 
      ```markdown
@@ -134,10 +134,10 @@ named first (`/spry:slice-build`).
      below and *Test kinds*. It may read the code; it edits nothing. Leave out why the plan is as it is.
    - It checks:
      1. each choice the plan makes without asking — is it truly easy to undo (*When to stop and
-        ask*)? A data model, an API or event shape, a module boundary, who owns a record, what
-        happens on failure;
-     2. what the plan assumes that no story, feature or decision says;
-     3. for each such choice, an option harder to build and better for the product;
+        ask*), and is one harder to build better for the product? A data model, an API or event
+        shape, a module boundary, who owns a record; what it assumes that no story or decision says;
+     2. what the plan does not say of a value from outside: wrong, empty, late, sent twice, or failing;
+     3. each other way to what it ends, blocks or hides: another token, route, job, open connection;
      4. what each step needs from an earlier one, and whether the plan names it;
      5. where each new guard lives, and which test reaches it — a guard in pure code, reached by a
         unit test, is where a falsify control costs least;
