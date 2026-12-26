@@ -855,7 +855,8 @@ block of <code>AGENTS.md</code>, which any agent that reads <code>AGENTS.md</cod
 <p>Test-suite reports from JUnit XML, and the whole suite's time for the upkeep line.</p>
 <pre><code>spry tests --slowest [--junit JUNIT] [--limit LIMIT]
 spry tests --record PART=SECONDS … [--log PART=FILE …]
-spry tests --hold</code></pre>
+spry tests --hold
+spry tests --all</code></pre>
 <ul>
   <li><code>--slowest</code> — the slowest tests and files.</li>
   <li><code>--hold</code> — list each test file over <code>tests.file_seconds</code> in the last report, and each
@@ -868,6 +869,9 @@ spry tests --hold</code></pre>
   output, read for what its tests spent loading code against testing it. It prints the run's findings as
   <code>!</code> lines — a test file over <code>tests.file_seconds</code>, a package over <code>tests.load_ratio</code> — and keeps
   them for <code>status --daily</code>.</li>
+  <li><code>--all</code> — run each of <code>tests.parts</code>, or <code>tests.all</code>, once, waiting its turn on the machine, and the failed
+  files a second time. It keeps what still fails for this code, which <code>merge-check</code> reads under
+  <code>slices.story.test_all</code>.</li>
   <li><code>--junit JUNIT</code> — a report file, folder or glob (default: <code>tests.junit</code>).</li>
 </ul>
 

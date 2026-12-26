@@ -96,6 +96,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     out.append(("ok", f"PR #{item.fm['pr']}") if str(item.fm.get("pr", "")).isdigit()
                else ("block", "no `pr:` number in the slice"))
     out += design_review_lines(project, item, base)
+    out += suite_lines(project, item, base)
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)

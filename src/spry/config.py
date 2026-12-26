@@ -120,6 +120,7 @@ CONFIG = [
     ("slices.story.whole", "bool", False, "planning an item ends with its one slice, steps written; /spry:slice only for one that must be split"),
     ("slices.story.max_lines", "whole", 4000, "lines of code such a slice may change, tests not counted"),
     ("slices.story.max_steps", "whole", 10, "the most steps such a slice may hold"),
+    ("slices.story.test_all", "bool", False, "every test runs once, `tests --all`, before such a slice merges"),
     ("slices.design_review", "text", "always", "always, or risk: only a slice that is risky has its work order read before the code"),
     ("slices.risk", "list", ["**/migrations/**", "**/*.sql"], "globs whose change makes a slice risky, under design_review: risk"),
     ("slices.light", "object", None, "slices at rigor 0"),

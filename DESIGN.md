@@ -836,11 +836,11 @@ it grows with the guards a diff adds, not with the number of slices.
   - The agent holds one story in context for longer; pace's flag for compactions shows a cap too high.
 - **A whole story as one slice, by a switch** (`slices.story.whole`, `whole.md`). Planning a story ends
   with its one slice, the steps written while the code is in view and read by the plan's reviewer. One
-  session claims, publishes and builds it, one closes it with one reviewer and one gate. Each slice costs
-  a work order, a review, a gate and a merge whatever its size, and its sessions read again what the last
-  ones read. `whole()` is read from the plan, never recorded: the item's only slice, covering every
-  criterion. Its caps are `slices.story.max_lines` and `max_steps`. Its work order was approved with the
-  plan, so one that differs from the main branch's is shown before it is published. Split only when a part ships first, two build at once, or a cap is passed.
+  session claims, publishes and builds it, one closes it with one reviewer and one gate: each slice costs
+  all four whatever its size, and reads again what the last one read. `whole()` is read from the plan,
+  never recorded: the item's only slice, covering every criterion. A work order that differs from the main
+  branch's is shown before it is published. Split only when a part ships first, two build at once, or a cap
+  is passed (`slices.story.max_lines`, `max_steps`). `test_all`: `tests --all` once before the merge, for a test the gate's affected run cannot see.
 
 ### Design review — the work order read before any code
 
