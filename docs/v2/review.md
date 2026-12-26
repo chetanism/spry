@@ -2862,6 +2862,43 @@ stamp for this found five ways it could stand for code or commands it had not se
 - **The chain measure (M5)** was stopped on 2026-12-23 on 0.146.0, too early to say anything: one ticket was merged by
   both arms. It is replaced by a new comparison on 0.147.0.
 
+### A whole story as one slice, and a review that tries to break it (0.148.0), as built
+
+Merged on 2026-12-26, #186. Not in the plan: ten stories built from the same words by spry 0.147.0 and by plain Claude
+Code, both on Opus 5.6 at medium effort, cost 3.5 times as much with spry for the same criteria met. A quarter of
+that went on splitting stories and on a work order for each slice.
+
+| Entry | What |
+|---|---|
+| CH-251 | offered, off: `slices.story.whole` — planning a story ends with one slice that covers it, built in one session, with one reviewer and one gate; caps of its own |
+| CH-252 | offered, `"always"`: `slices.design_review: "risk"` — only a risky slice's work order is read before the code; `slices.risk`, `risk:` |
+| CH-253 | offered, off: `spry.py tests --all`, and `slices.story.test_all` — every test runs once before a whole story merges |
+| CH-254 | offered: a review begins with *Break it*, before it weighs the plan; a work order says what a bad value from outside does |
+
+- **Measured,** six of the ten stories built again with the three settings on, and one judge a story reading all
+  three builds without knowing whose they were:
+
+  | six stories | plain | 0.147.0 | 0.148.0 |
+  |---|---|---|---|
+  | Cost | $63 | $235 | $101 |
+  | Major defects | 7 | 6 | 5 |
+  | Minor defects | 31 | 19 | 29 |
+
+- **Why the settings are off:** on the three sign-in stories it left one major defect and 0.147.0 none. A person signed
+  out everywhere kept a scoped token that worked for up to an hour; the plan never named that kind of token.
+- **Why CH-254:** `reviewing.md` told the reviewer to ask whether the code was what the work order said, and *not*
+  whether it was good. A fault the plan chose, or never mentioned, passed. CH-254 was written after both
+  measures, so no build has had it.
+- **Not as proposed:** CH-253 and CH-254 were not in the proposal; the trials asked for both.
+- **Limits:** one build of each story, one judge, and no defect reproduced by hand but the major one, which was read in
+  the code. A judge's first reading missed defects the other builds had too, so builds are compared side by side only.
+- **Checked:** 885 tests, CI on Linux and Windows. `tests --all` ran in three real closes, 14 to 16 minutes each, and
+  on pulse-v2 found the integration test that a green gate had missed.
+- **For the pilots:** take all four, and leave whole stories and risk-only design reviews off until 0.149.0 is measured.
+- **Counts** at 0.148.0, against 0.147.0: skills 26 (+0); process lines 1,890 (+57); DESIGN 2,049 (−1) of
+  2,050; config keys 108 (+6); commands listed 19 (+0); spry.py 24,394 lines (+286); concepts, full adopter
+  136 (+0).
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
