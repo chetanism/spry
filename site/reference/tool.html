@@ -182,7 +182,7 @@ commits already on the branch, and the commit that finishes it.</p>
   Before the checks it runs every <code>fix</code> in <code>checks.fast</code> — the formatter's write mode — on
   the step's files and names the files it changed, so formatting never turns a check red and the checks
   run once. A lint or type failure still refuses the commit; the files are already formatted.</li>
-  <li><code>--ranges</code> — each step's <code>git diff</code>, and the whole branch's, for the reviewers. For a <a href="../guides/building.html#light-slices">light</a> slice it prints one line — the whole diff, for one reviewer — and for a slice of up to <code>slices.steps.one_reviewer</code> steps (3) a <em>one reviewer reads the whole diff</em> line, then each step's commit, for a fix's <code>--fixup</code>.
+  <li><code>--ranges</code> — each step's <code>git diff</code>, and the whole branch's, for the reviewers. For a <a href="../guides/building.html#light-slices">light</a> slice it prints one line — the whole diff, for one reviewer — and for a slice of up to <code>slices.steps.one_reviewer</code> steps (3) a <em>one reviewer reads the whole diff</em> line, then each step's commit, for a fix's <code>--fixup</code>. A last line names the reviewer who only tries to break it (<code>slices.break_review</code>) and the effort to start each at (<code>slices.review_effort</code>), where the project asks for them.
   Off the slice's branch it reads <code>origin/&lt;branch&gt;</code>, so nothing is checked out;
   <code>--head REF</code> names another place.</li>
   <li><code>--squash</code> — folds <code>fixup!</code> commits (review fixes, falsify's new tests) into
@@ -507,7 +507,7 @@ and for a slice, every open slice and the files its plan touches.</p>
 order), then the files the branch changed. A session reads it instead of opening the slice, the story and
 <code>git diff</code> one by one. Every request to the model reads the whole session again, so one call in
 place of ten saves nine readings of it.</p>
-<pre><code>spry brief [--diff] [--as skill] slice
+<pre><code>spry brief [--diff | --break] [--as skill] slice
 spry brief story|task|bug</code></pre>
 <p>Given a story, task or bug instead — what <code>/spry:slice</code> runs before it proposes steps — it
 prints the caps and how far this project's estimates usually miss, with the multiplier to apply (see
@@ -516,6 +516,7 @@ prints the caps and how far this project's estimates usually miss, with the mult
 <p><code>--diff</code> — add the branch's whole diff and the reviewer's part of <code>reviewing.md</code>: what a slice's reviewer starts with. Files under <code>checks.generated</code> are left out of the diff and counted on one line beneath it; the list of changed files still names them. Without it,
 <code>brief</code> first says when this checkout's session carries more context than
 <code>slices.fresh_context</code> — the cue to <code>/clear</code> before the close.</p>
+<p><code>--break</code> — for the reviewer <a href="config.html"><code>slices.break_review</code></a> adds, who only tries to break the slice: what was asked, the whole diff and that one check. The work order and the rest of the plan are left out on purpose.</p>
 <p><code>--as slice-plan | slice-open | slice-build | slice-close</code> — the skill this session runs.
 The brief then ends with everything that skill reads before it starts, so the session asks for none of
 it in calls of its own: the procedure (<code>proc --for</code>, below); for a plan, the slice's parent
@@ -748,7 +749,7 @@ use it so the agent reads, say, <em>Open</em> and <em>While building</em> of <co
 <pre><code>spry proc [--list] file [section ...]
 spry proc --for skill</code></pre>
 <p><code>--list</code> — the headings and their sizes. With no section, the whole file.</p>
-<p><code>--for slice-open | slice-plan | slice-build | slice-close | merge | review-slice | review-plan | review-other</code> — everything that skill
+<p><code>--for slice-open | slice-plan | slice-build | slice-close | merge | review-slice | review-break | review-plan | review-other</code> — everything that skill
 reads before it starts, in one call: the sections of its process file, then the files it reads beside it
 (<code>chat.md</code>, <code>writing.md</code>, <code>conflicts.md</code>). The list lives in the tool, so a skill no longer
 names sections that a process file might rename.</p>

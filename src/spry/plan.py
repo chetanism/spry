@@ -1688,6 +1688,11 @@ def risk(project: Project, item: Item, base: str | None = None, head: str | None
     builds: `none`, or what is at stake. With no word the slice is risky: silence is not a judgement."""
     if item.type != "slice" or (project.config.get("slices") or {}).get("design_review") != "risk":
         return None
+    return risk_of(project, item, base, head)
+
+
+def risk_of(project: Project, item: Item, base: str | None = None, head: str | None = None) -> tuple:
+    """(risky, why) for a slice, whatever the settings ask of a risky one."""
     given = (project.config.get("slices") or {}).get("risk", default("slices.risk"))
     globs = [str(g) for g in given] if isinstance(given, list) else default("slices.risk")
     paths = set(plan_paths(item.text))
@@ -1724,6 +1729,58 @@ def design_due(project: Project, item: Item, base: str | None = None, head: str 
     return design_review(item.text) is None and not (fits and fits[0]) and not (risky and not risky[0])
 
 
+def slices_word(project: Project, key: str) -> str:
+    """A `slices` setting that takes one of a few words; one it does not take reads as the default."""
+    value = (project.config.get("slices") or {}).get(key)
+    return value if value in CONFIG_WORDS[f"slices.{key}"] else default(f"slices.{key}")
+
+
+def break_due(project: Project, item: Item, base: str | None = None, head: str | None = None) -> str:
+    """Why a second reviewer tries to break the slice at close, given no work order; empty when none does
+    (`slices.break_review`). Never for a light slice: one reading is what light means."""
+    asked = slices_word(project, "break_review")
+    if asked == "never" or item.type != "slice":
+        return ""
+    fits = light(project, item, base, head)
+    if fits is not None and fits[0]:
+        return ""
+    risky, why = risk_of(project, item, base, head)
+    return "`slices.break_review`: always" if asked == "always" else f"risky: {why}" if risky else ""
+
+
+def brief_break(project: Project, slice_id: str) -> str:
+    """What the reviewer who only tries to break a slice reads: what was asked, the diff, and that one check.
+    Never the work order, nor what the session wrote down of why: a reader who has it trusts what it says, and
+    does not miss what it leaves out."""
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    base, head, mine = step_base(project), step_head(project, item, None), project.rel(project.spry)
+    item = item_at(project, item, head) if head else item
+    out, asked = [f"**{item.label}** — you are given no work order on purpose. Open no slice file (`SL-*.md`), no decision or "
+                  f"other file this change adds under `{mine}/`, and not the pull request's body. A rule or criterion cited by its ID "
+                  f"is in that item's `README.md`, under `{mine}/plan`.\n"], item.parent
+    if asked is not None:
+        text = "\n".join(strip_blocks(asked.text).split("\n")[asked.body_start:])
+        text = re.sub(r"<!--.*?-->\n?", "", text, flags=re.S)
+        text = re.sub(r"^## (?:Conflict check|Slices|Children|Proof)\b.*?(?=^## |\Z)", "", text, flags=re.S | re.M | re.I)
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
+        covers = [str(c) for c in item.fm.get("covers") or []] if isinstance(item.fm.get("covers"), list) else []
+        out.append(f"## What was asked\n\n{text}\n" + (f"\nThis change covers {', '.join(covers)}. Another criterion is another slice's.\n"
+                                                         if covers and asked.type == "story" else ""))
+    if head is None:   # never an empty diff that reads as a clean one
+        out.append(f"## Diff\n\nThe slice's branch is not known here — `git fetch {REMOTE}`, then this command again\n")
+    elif git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode == 0:
+        done = git(project.root, "diff", f"{base}...{head}", *(generated_pathspec(project) or ["--", ":/"]), f":(exclude){mine}")
+        text, left = done.stdout.rstrip(), generated_left_out(project, f"{base}...{head}")
+        out.append((f"## Diff\n\n```diff\n{text}\n```\n" if text else "## Diff\n\nnothing yet\n")
+                   + f"\nLeft out: what the change writes under `{mine}/`.\n" + (f"\n{left}\n" if left else ""))
+    else:
+        out.append(f"## Diff\n\n{base} is not known here — `git fetch`\n")
+    return "\n".join(out + ["## Procedure\n\nDo *Break it*, and no other check. Report each finding as *Findings* says; the merge's "
+                            "questions and Ask 1 are not yours.\n\n" + proc_for(project, "review-break", item)])
+
+
 def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head: str | None) -> str:
     """What level 0 changes for the skill about to start — printed only for a slice at level 0."""
     state = light(project, item, base, head)
@@ -1731,8 +1788,16 @@ def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head
         state = None   # over the light limits, and routine: no design review either way
     if state is None:
         read_first = risk(project, item)
-        if read_first is None or skill not in ("slice-plan", "slice-open") or design_review(item.text) is not None:
+        if skill not in ("slice-plan", "slice-open") or design_review(item.text) is not None:
             return ""
+        if read_first is None:   # every design is read; whether one more reviewer comes at close is the plan's word too
+            if slices_word(project, "break_review") != "risk":
+                return ""
+            risky, why = risk_of(project, item)
+            return ("## Rigor\n\n" + (f"- **Risky:** {why}. One more reviewer tries to break it at close (`slices.break_review`). Nothing at "
+                                      "stake → write `risk: none`." if risky else
+                                      f"- **Routine:** {why}. No reviewer at close who only breaks it. The plan turns out to touch personal data, "
+                                      "money, permissions, a published interface or stored data → say so in `risk:`.") + "\n")
         return "## Rigor\n\n" + (f"- **Risky:** {read_first[1]}. The design review runs (*Plan* step 4)." if read_first[0] else
                                  f"- **Routine:** {read_first[1]}. No design review — skip *Plan* step 4 and write no "
                                  "`### Design review`. The plan turns out to touch personal data, money, permissions, a "
@@ -2311,6 +2376,8 @@ def args_brief(p):
     p.add_argument("slice", help="a slice; or the story, task or bug /spry:slice is splitting — its caps and how far "
                                  "estimates here usually miss")
     p.add_argument("--diff", action="store_true", help="for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)")
+    p.add_argument("--break", dest="break_it", action="store_true", help="for the reviewer who only tries to break it "
+                   "(slices.break_review): what was asked, the diff and that check — never the work order")
     p.add_argument("--as", dest="skill", choices=BRIEF_SKILLS, help="the skill this session runs: the context check names it, and the brief ends with what it reads "
                    "before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure")
     p.add_argument("--guides", action="store_true", help="only the convention pages and patterns for the slice's files — "
@@ -2324,7 +2391,9 @@ def cmd_brief(project, args) -> int:
             raise SystemExit(f"no slice {args.slice}")
         print(brief_guides(project, item), end="")
         return 0
-    print(brief(project, args.slice, args.diff, args.skill), end="")
+    if args.break_it and (args.diff or args.skill):
+        raise SystemExit("--break is a brief of its own: leave out --diff and --as")
+    print(brief_break(project, args.slice) if args.break_it else brief(project, args.slice, args.diff, args.skill), end="")
     return 0
 
 

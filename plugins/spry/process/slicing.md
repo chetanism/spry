@@ -129,7 +129,7 @@ named first (`/spry:slice-build`).
 4. **Design review** — always, under `slice-open` as under `slice-plan`; **never for a light slice**, or a
    routine one under `slices.design_review: "risk"` (the brief's *Rigor* says so): the slice's
    `risk:` is `none`, or what is at stake — personal data, money, permissions; empty reads as risky.
-   - **One new agent** — the `spry:reviewer` agent in Claude Code — never a fork of this session, given only: the slice file, its parent and
+   - **One new agent** — the `spry:reviewer` agent in Claude Code, at `slices.review_effort` — never a fork of this session, given only: the slice file, its parent and
      the parent's feature, `AGENTS.md`, the decisions and conventions indexes, the six checks
      below and *Test kinds*. It may read the code; it edits nothing. Leave out why the plan is as it is.
    - It checks:
@@ -277,7 +277,7 @@ that merges.
    (`proc --for review`), and the fixes accepted applied (`reviewing.md` §5a) — before falsify and the gate, so a
    fix costs neither a second time. One reviewer reads a slice of up to `slices.steps.one_reviewer`
    steps, or a light one; above that, one a step and one for the seams (`reviewing.md` §3a) —
-   `spry.py step SL-<n> --ranges` says which and gives each its diff, from any branch. **Each fix, and
+   `spry.py step SL-<n> --ranges` says which, each one's diff and effort, and whether one more only breaks it. **Each fix, and
    each test falsify adds, is `git commit --fixup=<its step's commit>`** — the step the code belongs
    to; never `--squash`. The review reads no Falsify rows yet; `merge-check` and the merge's ask
    cover them. The close waits for the review's Ask 1; on *c* or *d* it goes on to *Falsify* with nothing fixed.

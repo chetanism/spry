@@ -13,7 +13,8 @@ disable-model-invocation: true
   prompt holds the target and its kind, and no reasons; the agent knows how to start (§2).
 - **A slice:** `spry.py step SL-n --ranges` first. *One reviewer reads the whole diff* → one agent
   (up to `slices.steps.one_reviewer` steps). A line for each step → one new agent per step, given
-  only that step's diff, and one for the seams between them (§3a).
+  only that step's diff, and one for the seams between them (§3a). A *break it* line → one more agent, given
+  only `brief SL-n --break`; an *effort* line → start each agent at it.
 - Verify every finding on its line before showing it; post only on a yes, after
   `spry.py review-check` prints `ready to post`.
 - Ask 1 offers *post, fix, then merge* as one answer on your own PR; on that answer this session —

@@ -168,6 +168,145 @@ class Risk(WholeTree):
         self.assertIn("it takes text", said[0])
 
 
+class BreakReview(WholeTree):
+    """CH-255 and CH-256: the effort a reviewer starts at, and the one who only tries to break a slice."""
+
+    def built(self, slices, **more):
+        self.project(conf={"slices": {"story": {"whole": True}, **slices}, **more.pop("conf", {})}, **{
+            key(f"{S}/SL-1-a.md"): whole_slice(risk=more.pop("risk", "risk: none\n")).replace(
+                "state: planned\n", "state: open\nowner: A\nbranch: sl-1-a\n"), ".gitignore": ".spry/\n"})
+        run = git_repo(self.t.root)
+        run("update-ref", "refs/remotes/origin/main", "HEAD")
+        run("checkout", "-qb", "sl-1-a")
+        with open(os.path.join(self.t.root, "src", "lend.ts"), "w", encoding="utf-8") as handle:
+            handle.write("export const limit = 4\n")
+        with open(os.path.join(self.t.root, S, "SL-1-a.md"), "a", encoding="utf-8") as handle:
+            handle.write("\n## Close summary\n\n### What changed\n\n- THE-REASON.\n")
+        run("add", "-A")
+        run("commit", "-qm", "SL-1 step 1: Refuse a fifth book\n\nStep: SL-1/1")
+        return self.t.project()
+
+    def ranges(self, project):
+        lines = []
+        spry.step_command(project, "SL-1", "main", False, True, False, say=lines.append)
+        return "\n".join(lines)
+
+    def test_neither_is_said_until_a_project_asks(self):
+        project = self.built({})
+        self.assertNotIn("break it", self.ranges(project))
+        self.assertNotIn("effort", self.ranges(project))
+        self.assertEqual(spry.break_review_lines(project, project.items["SL-1"], "main"), [])
+
+    def test_risk_asks_for_it_on_a_risky_slice_whatever_the_design_review_does(self):
+        project = self.built({"break_review": "risk"})
+        self.assertIsNone(spry.risk(project, project.items["SL-1"]), "every design is read: `design_review` is always")
+        self.assertNotIn("break it", self.ranges(project), "routine")
+        said = self.ranges(self.built({"break_review": "risk", "review_effort": "high"}, risk="risk: money\n"))
+        self.assertIn("break it · one more reviewer, at the same time, given no work order: only `spry.py brief SL-1 --break` "
+                      "· risky: `risk: money`", said)
+        self.assertIn("start each reviewer at effort `high`", said)
+
+    def test_always_asks_for_it_but_not_on_a_light_slice(self):
+        self.assertIn("break it · one more reviewer", self.ranges(self.built({"break_review": "always"})))
+        project = self.built({"break_review": "always"}, conf={"rigor": 0})
+        self.assertTrue(spry.light(project, project.items["SL-1"], "main", "HEAD")[0])
+        self.assertNotIn("break it", self.ranges(project))
+
+    def test_its_brief_holds_the_request_and_the_diff_and_never_the_plan(self):
+        project = self.built({"break_review": "always"})
+        out = spry.brief_break(project, "SL-1")
+        self.assertIn("This change covers AC-1, AC-2.", out)
+        self.assertIn("+export const limit = 4", out)
+        self.assertIn("#### Break it", out)
+        for word in ("Loan | AtLimit", "THE-REASON", "### Steps", "Must not", "**Plan.**", "SL-1-a.md"):
+            self.assertNotIn(word, out)
+
+    def commit(self, rel, text, note="docs"):
+        path = os.path.join(self.t.root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        for args in (["add", "-A"], ["commit", "-qm", note]):
+            subprocess.run(["git", *args], cwd=self.t.root, check=True, capture_output=True)
+        return self.t.project()
+
+    def test_what_the_session_wrote_of_its_reasons_is_left_out(self):
+        self.built({"break_review": "always"})
+        self.commit("spry/knowledge/decisions/D-9-x.md", "## Rejected\n\n- WHY-REJECTED\n")
+        out = spry.brief_break(self.commit("spry/baseline.json", '{"a": "WHY-SURVIVED"}\n'), "SL-1")
+        self.assertNotIn("WHY-", out)
+        self.assertIn("Left out: what the change writes under `spry/`.", out)
+        self.assertIn("+export const limit = 4", out)
+
+    def test_from_another_branch_it_reads_the_slice_and_the_story_as_the_branch_has_them(self):
+        self.built({"break_review": "risk"})
+        self.commit(f"{S}/README.md", story("S-1", acs=("AC-1", "AC-2")).replace("| AC-1 | x |", "| AC-1 | The new words |"))
+        self.commit("db/migrations/1.sql", "SELECT 1;\n", "SL-1 step 2: Show the limit\n\nStep: SL-1/2")
+        for args in (["update-ref", "refs/remotes/origin/sl-1-a", "HEAD"], ["checkout", "-q", "main"]):
+            subprocess.run(["git", *args], cwd=self.t.root, check=True, capture_output=True)
+        with open(os.path.join(self.t.root, S, "SL-1-a.md"), "w", encoding="utf-8") as handle:   # as main has it: planned
+            handle.write(whole_slice().replace("state: planned\n", "state: planned\nbranch: sl-1-a\n"))
+        project = self.t.project()
+        self.assertIn("break it · one more reviewer", self.ranges(project), "risky by what the branch changed")
+        self.assertIn("The new words", spry.brief_break(project, "SL-1"))
+
+    def test_a_work_order_with_no_steps_names_its_second_reviewer_too(self):
+        project = self.built({"break_review": "always"})
+        item = project.items["SL-1"]
+        item.text = item.text.replace("### Steps", "### Plan").replace("#### Step", "#### Part")
+        self.assertIn("break it · one more reviewer", self.ranges(project))
+
+    def test_its_line_is_read_however_it_is_written_and_never_counted_twice(self):
+        count = "### Review\n\n- 0 Blocker, 3 Should — 3 fixed · 0 Nit\n"
+        for line, n in (("- **Break review:** 2 found by it alone", 2), ("- Break review: none", 0), ("- Break review — 1 found", 1),
+                        ("- Break review: 0 Blocker, 2 Should — 2 fixed", 0)):
+            self.assertEqual(spry.break_found(count + line + "\n"), n, line)
+            self.assertEqual(spry.close_review(count + line + "\n")["shoulds"], 3, line)
+
+    def test_the_brief_tells_the_planner_what_no_risk_line_costs(self):
+        project = self.project(conf={"slices": {"break_review": "risk"}}, **{key(f"{S}/SL-1-a.md"): whole_slice(risk="")})
+        self.assertIn("One more reviewer tries to break it at close", spry.brief_rigor(project, project.items["SL-1"], "slice-plan", None, None))
+        project = self.project(conf={"slices": {"break_review": "risk"}})
+        self.assertIn("**Routine:**", spry.brief_rigor(project, project.items["SL-1"], "slice-plan", None, None))
+
+    def test_a_branch_it_cannot_find_is_said_and_never_an_empty_diff(self):
+        project = self.built({"break_review": "always"})
+        subprocess.run(["git", "checkout", "-q", "--detach"], cwd=self.t.root, check=True, capture_output=True)
+        self.assertIn("The slice's branch is not known here", spry.brief_break(project, "SL-1"))
+
+    def test_generated_files_and_the_plan_are_both_left_out(self):
+        project = self.built({"break_review": "always"}, conf={"checks": {"generated": ["src/lend.ts"]}})
+        out = spry.brief_break(project, "SL-1")
+        self.assertNotIn("+export const limit", out)
+        self.assertNotIn("THE-REASON", out)
+        self.assertIn("generated (`checks.generated`), left out of the diff: 1 file", out)
+
+    def test_merge_check_warns_until_the_close_records_it(self):
+        project = self.built({"break_review": "always"})
+        (level, said), = spry.break_review_lines(project, project.items["SL-1"], "main")
+        self.assertEqual(level, "warn")
+        self.assertIn("none recorded", said)
+        with open(os.path.join(self.t.root, S, "SL-1-a.md"), "a", encoding="utf-8") as handle:
+            handle.write("\n### Review\n\n- 0 Blocker, 3 Should — 3 fixed · 0 Nit\n- Break review: 2 found by it alone\n")
+        project = self.t.project()
+        self.assertEqual(spry.break_review_lines(project, project.items["SL-1"], "main"), [("ok", "break review: 2 findings no other reviewer had")])
+        self.assertEqual(spry.close_review(project.items["SL-1"].text)["shoulds"], 3, "counted once, by the first line")
+
+    def test_a_word_it_does_not_take_is_named_and_read_as_the_default(self):
+        project = self.project(conf={"slices": {"review_effort": "hard", "break_review": True}})
+        self.assertEqual((spry.slices_word(project, "review_effort"), spry.slices_word(project, "break_review")), ("session", "never"))
+        said = [str(p) for p in spry.check(project) if "review_effort" in str(p) or "break_review" in str(p)]
+        self.assertEqual(len(said), 2, said)
+
+    def test_a_reviewing_file_from_before_the_heading_still_answers(self):
+        project = self.project()
+        path = os.path.join(self.t.root, "spry", "process", "reviewing.md")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("---\ntitle: R\n---\n# R\n\n## 3. Checks\n\n### a. Slice\n\nOLD\n\n## 4. Findings\n\nx\n\n## 6. How comments read\n\ny\n")
+        self.assertIn("OLD", spry.proc_for(project, "review-break"))
+
+
 class WholeClone(Conducted):
     """A story whose planning left its one slice, work order written."""
 
@@ -212,6 +351,34 @@ class WholeRoutine(WholeClone):
         code, out = self.next()
         self.assertIn("SL-2 · the review", out)
         self.assertIn("2 steps · one reviewer reads the whole diff (`slices.story.whole`)", out)
+
+    def test_next_waits_for_the_break_review(self):
+        with open(os.path.join(self.root, "spry", "spry.config.json"), encoding="utf-8") as handle:
+            conf = json.load(handle)
+        conf["slices"].update(break_review="always", review_effort="high")
+        self.write("spry/spry.config.json", json.dumps(conf))
+        self.git("commit", "-qam", "config")
+        self.git("push", "-q", "origin", "main")
+        self.next("SL-2", "--claim", "--as", "slice-open")
+        for name in ("lend", "page"):
+            self.write(f"src/{name}.ts", "export const n = 4\n")
+            self.next()
+        self.next("--as", "slice-close")
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n## Close summary\n\n### What changed\n\n- Nothing.\n")
+        out = self.next()[1]
+        self.assertIn("SL-2 · the review", out)
+        self.assertIn("break it · one more reviewer", out)
+        self.assertIn("start each reviewer at effort `high`", out)
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n### Review\n\n- 0 Blocker, 0 Should — 0 fixed · 0 Nit\n")
+        out = self.next()[1]
+        self.assertIn("SL-2 · the break review", out)
+        self.assertIn("! no `- Break review: <n>` line", out)
+        self.assertNotIn("one reviewer reads the whole diff", out, "the review that is done is not asked for again")
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("- Break review: 0 found by it alone\n")
+        self.assertNotIn("review", self.next()[1].split("SL-2 · ")[-1])
 
     def test_a_work_order_planning_did_not_leave_is_shown_in_a_later_session_too(self):
         with open(self.doc, encoding="utf-8") as handle:

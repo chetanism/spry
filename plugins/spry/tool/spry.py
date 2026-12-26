@@ -36,7 +36,7 @@
     python3 spry/tool/spry.py merge-check <slice> [--base origin/main]   # ready to merge? exit 1 if not
     python3 spry/tool/spry.py publish <slice> open|review|ready   # a slice's PR: draft opened, body refreshed, marked ready — with the commits and pushes
     python3 spry/tool/spry.py take <slice> [--for build|close] [--force]   # hold a slice's next stage: commits and pushes the claim
-    python3 spry/tool/spry.py brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
+    python3 spry/tool/spry.py brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer; --break: for the one who only breaks it, no work order); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
     python3 spry/tool/spry.py backlog [--section NAME]… [--rows N] [--plain]   # the backlog, or only the rows asked for, links as text
     python3 spry/tool/spry.py merge-ready [<pr>|<slice>] [--wait [MIN]]   # merging.md steps 1–5 in one report, then the ask; --wait waits for pending checks here
     python3 spry/tool/spry.py merge-finish [<pr>|<slice>] [--ci-local REASON]   # on the yes: squash, main, CI there, tables, issues, unblocked
@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.148.0"
+VERSION = "0.149.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -275,6 +275,8 @@ CONFIG = [
     ("slices.story.test_all", "bool", False, "every test runs once, `tests --all`, before such a slice merges"),
     ("slices.design_review", "text", "always", "always, or risk: only a slice that is risky has its work order read before the code"),
     ("slices.risk", "list", ["**/migrations/**", "**/*.sql"], "globs whose change makes a slice risky, under design_review: risk"),
+    ("slices.review_effort", "text", "session", "the reasoning effort a reviewer starts at: the session's, or low to max"),
+    ("slices.break_review", "text", "never", "never, risk or always: a second reviewer at close that only tries to break the code, with no work order"),
     ("slices.light", "object", None, "slices at rigor 0"),
     ("slices.light.max_lines", "whole", 300, "lines of code a light slice may change, tests not counted"),
     ("slices.light.never", "list", ["**/migrations/**", "**/*.sql"], "globs no light slice may touch"),
@@ -300,7 +302,9 @@ CONFIG = [
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full"),
-                "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk")}
+                "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk"),
+                "slices.review_effort": ("session", "low", "medium", "high", "xhigh", "max"),
+                "slices.break_review": ("never", "risk", "always")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
@@ -5964,6 +5968,11 @@ def risk(project: Project, item: Item, base: str | None = None, head: str | None
     builds: `none`, or what is at stake. With no word the slice is risky: silence is not a judgement."""
     if item.type != "slice" or (project.config.get("slices") or {}).get("design_review") != "risk":
         return None
+    return risk_of(project, item, base, head)
+
+
+def risk_of(project: Project, item: Item, base: str | None = None, head: str | None = None) -> tuple:
+    """(risky, why) for a slice, whatever the settings ask of a risky one."""
     given = (project.config.get("slices") or {}).get("risk", default("slices.risk"))
     globs = [str(g) for g in given] if isinstance(given, list) else default("slices.risk")
     paths = set(plan_paths(item.text))
@@ -6000,6 +6009,58 @@ def design_due(project: Project, item: Item, base: str | None = None, head: str 
     return design_review(item.text) is None and not (fits and fits[0]) and not (risky and not risky[0])
 
 
+def slices_word(project: Project, key: str) -> str:
+    """A `slices` setting that takes one of a few words; one it does not take reads as the default."""
+    value = (project.config.get("slices") or {}).get(key)
+    return value if value in CONFIG_WORDS[f"slices.{key}"] else default(f"slices.{key}")
+
+
+def break_due(project: Project, item: Item, base: str | None = None, head: str | None = None) -> str:
+    """Why a second reviewer tries to break the slice at close, given no work order; empty when none does
+    (`slices.break_review`). Never for a light slice: one reading is what light means."""
+    asked = slices_word(project, "break_review")
+    if asked == "never" or item.type != "slice":
+        return ""
+    fits = light(project, item, base, head)
+    if fits is not None and fits[0]:
+        return ""
+    risky, why = risk_of(project, item, base, head)
+    return "`slices.break_review`: always" if asked == "always" else f"risky: {why}" if risky else ""
+
+
+def brief_break(project: Project, slice_id: str) -> str:
+    """What the reviewer who only tries to break a slice reads: what was asked, the diff, and that one check.
+    Never the work order, nor what the session wrote down of why: a reader who has it trusts what it says, and
+    does not miss what it leaves out."""
+    item = project.items.get(slice_id)
+    if item is None or item.type != "slice":
+        raise SystemExit(f"no slice {slice_id}")
+    base, head, mine = step_base(project), step_head(project, item, None), project.rel(project.spry)
+    item = item_at(project, item, head) if head else item
+    out, asked = [f"**{item.label}** — you are given no work order on purpose. Open no slice file (`SL-*.md`), no decision or "
+                  f"other file this change adds under `{mine}/`, and not the pull request's body. A rule or criterion cited by its ID "
+                  f"is in that item's `README.md`, under `{mine}/plan`.\n"], item.parent
+    if asked is not None:
+        text = "\n".join(strip_blocks(asked.text).split("\n")[asked.body_start:])
+        text = re.sub(r"<!--.*?-->\n?", "", text, flags=re.S)
+        text = re.sub(r"^## (?:Conflict check|Slices|Children|Proof)\b.*?(?=^## |\Z)", "", text, flags=re.S | re.M | re.I)
+        text = re.sub(r"\n{3,}", "\n\n", text).strip()
+        covers = [str(c) for c in item.fm.get("covers") or []] if isinstance(item.fm.get("covers"), list) else []
+        out.append(f"## What was asked\n\n{text}\n" + (f"\nThis change covers {', '.join(covers)}. Another criterion is another slice's.\n"
+                                                         if covers and asked.type == "story" else ""))
+    if head is None:   # never an empty diff that reads as a clean one
+        out.append(f"## Diff\n\nThe slice's branch is not known here — `git fetch {REMOTE}`, then this command again\n")
+    elif git(project.root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode == 0:
+        done = git(project.root, "diff", f"{base}...{head}", *(generated_pathspec(project) or ["--", ":/"]), f":(exclude){mine}")
+        text, left = done.stdout.rstrip(), generated_left_out(project, f"{base}...{head}")
+        out.append((f"## Diff\n\n```diff\n{text}\n```\n" if text else "## Diff\n\nnothing yet\n")
+                   + f"\nLeft out: what the change writes under `{mine}/`.\n" + (f"\n{left}\n" if left else ""))
+    else:
+        out.append(f"## Diff\n\n{base} is not known here — `git fetch`\n")
+    return "\n".join(out + ["## Procedure\n\nDo *Break it*, and no other check. Report each finding as *Findings* says; the merge's "
+                            "questions and Ask 1 are not yours.\n\n" + proc_for(project, "review-break", item)])
+
+
 def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head: str | None) -> str:
     """What level 0 changes for the skill about to start — printed only for a slice at level 0."""
     state = light(project, item, base, head)
@@ -6007,8 +6068,16 @@ def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head
         state = None   # over the light limits, and routine: no design review either way
     if state is None:
         read_first = risk(project, item)
-        if read_first is None or skill not in ("slice-plan", "slice-open") or design_review(item.text) is not None:
+        if skill not in ("slice-plan", "slice-open") or design_review(item.text) is not None:
             return ""
+        if read_first is None:   # every design is read; whether one more reviewer comes at close is the plan's word too
+            if slices_word(project, "break_review") != "risk":
+                return ""
+            risky, why = risk_of(project, item)
+            return ("## Rigor\n\n" + (f"- **Risky:** {why}. One more reviewer tries to break it at close (`slices.break_review`). Nothing at "
+                                      "stake → write `risk: none`." if risky else
+                                      f"- **Routine:** {why}. No reviewer at close who only breaks it. The plan turns out to touch personal data, "
+                                      "money, permissions, a published interface or stored data → say so in `risk:`.") + "\n")
         return "## Rigor\n\n" + (f"- **Risky:** {read_first[1]}. The design review runs (*Plan* step 4)." if read_first[0] else
                                  f"- **Routine:** {read_first[1]}. No design review — skip *Plan* step 4 and write no "
                                  "`### Design review`. The plan turns out to touch personal data, money, permissions, a "
@@ -6587,6 +6656,8 @@ def args_brief(p):
     p.add_argument("slice", help="a slice; or the story, task or bug /spry:slice is splitting — its caps and how far "
                                  "estimates here usually miss")
     p.add_argument("--diff", action="store_true", help="for a reviewer: add the branch's whole diff and its part of reviewing.md, and leave out the context check (a reviewer is a fresh agent)")
+    p.add_argument("--break", dest="break_it", action="store_true", help="for the reviewer who only tries to break it "
+                   "(slices.break_review): what was asked, the diff and that check — never the work order")
     p.add_argument("--as", dest="skill", choices=BRIEF_SKILLS, help="the skill this session runs: the context check names it, and the brief ends with what it reads "
                    "before it starts — its procedure, and for a plan the parent, the feature and `related`; default: by the slice's state, and no procedure")
     p.add_argument("--guides", action="store_true", help="only the convention pages and patterns for the slice's files — "
@@ -6600,7 +6671,9 @@ def cmd_brief(project, args) -> int:
             raise SystemExit(f"no slice {args.slice}")
         print(brief_guides(project, item), end="")
         return 0
-    print(brief(project, args.slice, args.diff, args.skill), end="")
+    if args.break_it and (args.diff or args.skill):
+        raise SystemExit("--break is a brief of its own: leave out --diff and --as")
+    print(brief_break(project, args.slice) if args.break_it else brief(project, args.slice, args.diff, args.skill), end="")
     return 0
 
 
@@ -11231,6 +11304,7 @@ PROC_FOR = {
     "worktree": [("slicing", ["Worktrees"]), ("chat", [])],
     # A reviewer is a new agent: its part of reviewing.md, and nothing the reviewing session needs.
     "review-slice": [("reviewing", ["1. What", "a. Slice", "4. Findings", "6. How"])],
+    "review-break": [("reviewing", ["Break it", "4. Findings", "6. How"])],
     "review-plan": [("reviewing", ["1. What", "b. Plan", "4. Findings", "6. How"])],
     "review-other": [("reviewing", ["1. What", "c. Other", "4. Findings", "6. How"])],
 }
@@ -11251,6 +11325,8 @@ def proc_for(project: Project, skill: str, item: Item | None = None, without: tu
         wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
         if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
             wanted = [w for w in wanted if w != "Test kinds"]
+        if "Break it" in wanted and not any(line.strip().startswith("Break it · ") for line in proc(project, name, [], listing=True).split("\n")):
+            wanted = ["a. Slice" if w == "Break it" else w for w in wanted]   # a reviewing.md of the project's own, from before it
         wanted = [w for w in wanted if w not in without]
         out.append(proc(project, name, wanted).rstrip("\n"))
     return "\n\n".join(out) + "\n"
@@ -15961,6 +16037,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     out.append(("ok", f"PR #{item.fm['pr']}") if str(item.fm.get("pr", "")).isdigit()
                else ("block", "no `pr:` number in the slice"))
     out += design_review_lines(project, item, base)
+    out += break_review_lines(project, item, base)
     out += suite_lines(project, item, base)
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
@@ -16089,7 +16166,7 @@ def close_review(text: str) -> dict | None:
     out = {"reviews": 0, "blockers": 0, "shoulds": 0, "nits": 0, "fixed": 0, "rejected": 0}
     for _i, line in section_lines(text, "Review") or []:
         m = CLOSE_REVIEW.search(line)
-        if not m:
+        if not m or BREAK_REVIEW.match(line.strip()):   # its findings are in the count line already
             continue
         apart = NITS_APART.search(line[m.end() - len("fixed"):])
         b, s, fixed = int(m.group(1)), int(m.group(2)), int(m.group(4))
@@ -16172,6 +16249,27 @@ def design_review_lines(project: Project, item: Item, base: str | None = None) -
         return [("warn", f"design review: {design_review_said(found)} — every Blocker is an ask before any code; "
                          f"{found['blockers'] - found['asked']} went unasked")]
     return [("ok", f"design review: {design_review_said(found)}")]
+
+
+BREAK_REVIEW = re.compile(r"^[-*]\s+\**Break review\**\s*(?::|·|—|–|-)\**\s*(\d+|none|no)\b", re.I)
+
+
+def break_found(text: str) -> int | None:
+    """How many findings only the break reviewer had — `- Break review: <n> …` under `### Review`. None when
+    the close does not say one ran."""
+    found = [BREAK_REVIEW.match(line.strip()) for _i, line in section_lines(text, "Review") or []]
+    counts = [int(m.group(1)) if m.group(1).isdigit() else 0 for m in found if m]
+    return sum(counts) if counts else None
+
+
+def break_review_lines(project: Project, item: Item, base: str | None = None) -> list:
+    """Whether the reviewer `slices.break_review` asks for ran. A warning, never a block, as for the design review."""
+    found = break_found(item.text)
+    if found is not None:
+        return [("ok", f"break review: {found} finding{'s' if found != 1 else ''} no other reviewer had")]
+    why = break_due(project, item, base, step_head(project, item, None) if base else None)
+    return [("warn", f"break review: none recorded — {why}. `### Review` has no `- Break review: <n>` line "
+                     "(reviewing.md §2)")] if why else []
 
 
 def added_or_none(project: Project, base: str) -> bool:
@@ -17839,6 +17937,27 @@ def step_head(project: Project, item: Item, head: str | None) -> str | None:
     return None
 
 
+def item_at(project: Project, item: Item, head: str) -> Item:
+    """The item as `head` has it — its text, front-matter and parent — since this tree may be on another branch.
+    The item itself for `HEAD`, or where `head` does not hold it."""
+    if head == "HEAD":
+        return item
+    there = git(project.root, "show", f"{head}:./{project.rel(item.doc)}")
+    if there.returncode != 0:
+        return item
+    fm, start, _errors = parse_front_matter(there.stdout)
+    return replace(item, text=there.stdout, fm=fm or item.fm, body_start=start,
+                   parent=item_at(project, item.parent, head) if item.parent is not None else None)
+
+
+def reviewer_lines(project: Project, item: Item, base: str, head: str) -> list:
+    """What `step --ranges` says of the reviewers beside which diff each reads: the one who only tries to break
+    the slice (`slices.break_review`), and the effort they start at (`slices.review_effort`)."""
+    why, effort = break_due(project, item, base, head), slices_word(project, "review_effort")
+    return ([f"break it · one more reviewer, at the same time, given no work order: only `spry.py brief {item.id} --break` · {why}"]
+            if why else []) + ([f"start each reviewer at effort `{effort}` (`slices.review_effort`)"] if effort != "session" else [])
+
+
 def step_command(project: Project, slice_id: str, base: str | None, commit: bool, ranges: bool,
                  squash: bool, say=print, head: str | None = None) -> int:
     item = project.items.get(slice_id)
@@ -17851,9 +17970,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
             say(f"cannot find {item.id}'s branch here or on {REMOTE} — `git fetch {REMOTE}`, or pass --head <ref>")
             return 1
         if head != "HEAD":  # the slice as the branch has it: the work order there may differ from this tree's
-            there = git(project.root, "show", f"{head}:./{project.rel(item.doc)}")
-            if there.returncode == 0:
-                item = replace(item, text=there.stdout)
+            item = item_at(project, item, head)
     elif head:
         say("--head goes with --ranges; --commit and --squash work on the slice's branch, checked out")
         return 1
@@ -17864,6 +17981,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     if not slice_steps(item.text):
         say(f"{item.id} has no `### Steps` — a work order written before slices had steps: it is one step, committed by hand "
             "and read by one reviewer")
+        for line in reviewer_lines(project, item, step_base(project, base), head) if ranges else []:
+            say(line)
         return 1
     base = step_base(project, base)
     try:
@@ -17879,6 +17998,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         spec = "".join(" " + shlex.quote(a) if a != "--" else " --" for a in generated_pathspec(project))
         left = generated_left_out(project, f"{fork[:12]}..{tip}")
         unread = risk_unread(project, item, base, head)
+        extra = reviewer_lines(project, item, base, head)
         unread = f"risky: {unread} — nobody read its design" if unread else ""
         if total == 1 and state["done"]:
             say(f"one step · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {state['steps'][0]['title']}")
@@ -17886,12 +18006,16 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 say(f"{unread}, so the reviewer also runs the checks of slicing.md *Plan* step 4")
             if left:
                 say(left)
+            for line in extra:
+                say(line)
             return 0
         lit = light(project, item, base, head)
         if lit is not None and lit[0]:
             say(f"light · one reviewer reads the whole diff · git diff {fork[:12]} {tip}{spec} · {lit[1]}")
             if left:
                 say(left)
+            for line in extra:
+                say(line)
             return 0
         up_to, story = one_reviewer_steps(project), whole(project, item)
         if lit is not None and not design_due(project, item, base, head):
@@ -17912,6 +18036,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
                 say(f"  step {n} is {sha[:12]} · {title} — a fix to it is `git commit --fixup={sha[:12]}`")
             if left:
                 say(left)
+            for line in extra:
+                say(line)
             return 0
         if lit is not None:
             say(f"not light: {lit[1]} — a reviewer for each step and one for the seams; no design review was done, "
@@ -17925,6 +18051,8 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         say(f"seams · git diff {fork[:12]} {tip}{spec}")
         if left:
             say(left)
+        for line in extra:
+            say(line)
         return 0
     if squash:
         if not state["fixups"]:
@@ -20812,7 +20940,8 @@ def pace_flag_pairs(project: Project, s: dict) -> list:
     steps = len(slice_steps(item.text)) if item is not None and item.type == "slice" else 0
     # Above `slices.steps.one_reviewer` steps, a slice has one review agent per step and one for the seams
     # between them; up to it, one reviewer reads the whole diff (CH-192).
-    if len(s.get("reviews", [])) > conf["review_agents"] + (steps if steps > one_reviewer_steps(project) else 0):
+    extra = 1 if item is not None and item.type == "slice" and break_due(project, item) else 0
+    if len(s.get("reviews", [])) > conf["review_agents"] + extra + (steps if steps > one_reviewer_steps(project) else 0):
         add("more review agents than expected", f"{len(s['reviews'])} review agents — the slice may be too big, or its work order unclear")
     if s.get("compactions"):
         add("compactions", f"{s['compactions']} compaction{'s' if s['compactions'] != 1 else ''} — the slice outgrew one context")
@@ -22218,6 +22347,8 @@ def next_stage(project: Project, item: Item, skill: str | None, rec: dict) -> tu
         return ("publish review" if rec.get("stage") == "close notes" else "close notes"), ""
     if close_review(item.text) is None:
         return "review", ""
+    if break_found(item.text) is None and break_due(project, item, base, "HEAD"):
+        return "review", "no `- Break review: <n>` line under `### Review`: the reviewer who tries to break it did not run"
     blocks = [line for level, line in merge_check(project, item.id, base)
               if level == "block" and ("falsify" in line or line.startswith("tidy-merge"))]
     if blocks:
@@ -22290,8 +22421,10 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
             lines.append(f"! not written yet: {detail}")
         return "write the work order", lines, again
     if stage == "design review":
+        effort = slices_word(project, "review_effort")
         return ("the design review", ["Plan step 4: one new `spry:reviewer` agent reads the work order, given only "
-                                      "what the step names; verify each finding, then record `### Design review`."], again)
+                                      "what the step names; verify each finding, then record `### Design review`."]
+                + ([f"Start it at effort `{effort}` (`slices.review_effort`)."] if effort != "session" else []), again)
     if stage == "summary":
         return ("show the summary and the plan",
                 ["Plan step 5: show them; ask to approve only when the plan does something hard to undo, departs "
@@ -22330,11 +22463,19 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                  "replaced; the PR stays a draft."], again)
     if stage == "review":
         said = []
+        if detail:   # the others are done and recorded: this one alone is left
+            said = reviewer_lines(project, item, main, "HEAD")
+            return ("the break review", ["! " + detail + ".", "The other reviewers are done: start none of them again. One new `spry:reviewer` "
+                                         "agent, given only its line below; verify each finding on its line, fix the accepted ones with `git "
+                                         "commit --fixup=<its step's commit>`, and add `- Break review: <n> found by it alone` under "
+                                         "`### Review`."] + said, again)
         step_command(project, sid, None, False, True, False, say=said.append)
         return ("the review", ["Close step 5: a new `spry:reviewer` agent for each line below — never this session "
                                "or a fork of it — given only its target. Verify every finding on its line, show them, "
                                "and record `### Review` in the close summary. Each fix is `git commit --fixup=<its "
                                "step's commit>`."] + said
+                + (["Record the one who breaks it under `### Review` too: `- Break review: <n> found by it alone`."]
+                   if any(line.startswith("break it") for line in said) else [])
                 + ["The review's own steps: `spry.py proc --for review`."], again)
     if stage == "falsify":
         lines = ["Close step 6: `spry.py falsify suggest " + sid + "`, keep every control it drafts and narrow each "

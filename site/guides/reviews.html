@@ -86,6 +86,16 @@ one-step slice's. One more reviewer reads the whole diff, but only for the seams
 another. They all run at once, and their findings come back as one report.
 <code>spry.py step SL-n --ranges</code> says which it is.</p>
 
+<p>Two settings make a review look harder. Both are off until you turn them on in the
+<a href="../reference/config.html">config</a>, under <code>slices</code>:</p>
+<ul>
+  <li><code>"break_review": "risk"</code> adds one more reviewer to a risky slice, at the same time as the others. It only
+  tries to break the code, and is never shown the work order: a reader who has the plan tends to trust it, and to miss what
+  it left out. <code>"always"</code> adds one to every slice but a <a href="building.html#light-slices">light</a> one.</li>
+  <li><code>"review_effort": "high"</code> starts every reviewer at that reasoning effort, the design review's too, while the
+  session that builds stays at yours.</li>
+</ul>
+
 <h3>A plan item</h3>
 <p>The rule everything serves: <strong>the parent is elaborated, never extended.</strong> It reads the item,
 its parents, its siblings, the glossary and the decisions that bind it, then looks for:</p>
