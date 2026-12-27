@@ -2934,6 +2934,26 @@ Merged on 2026-12-27, #188. Not in the plan: the second answer to the major defe
   2,050; config keys 110 (+2); commands listed 19 (+0); spry.py 24,535 lines (+141); concepts, full adopter
   136 (+0).
 
+### A second slot that short runs can reach (0.149.1), as built
+
+Merged on 2026-12-27, #190. Not in the plan: both pilots shared one slot from that day, and its sessions waited.
+
+| Entry | What |
+|---|---|
+| CH-257 | offered, `"long"`: `checks.lock.untimed` — with `"short"`, a `heavy` run never timed under its name takes any free slot |
+
+- **Measured** over the first three and a half hours of one slot for both pilots: waits over a minute came to 92 minutes in
+  connect and 36 in pulse-v2. Part of that was the bench's set-up, which ran outside the line and loaded the machine.
+- **Why two slots were not enough:** connect's sessions name nearly every run anew, so spry had no time for it and kept it to
+  the first slot: 14 of its 16 long waits. Of 170 such runs in five days, 5 took ten minutes or more.
+- **Not built:** a slot for each project. Three runs at once is more than the 8 cores and 16 GB that `auto` gives two.
+- **Checked:** 901 tests, CI on Linux and Windows.
+- **For the pilots:** `{"slots": 2, "long": 10}` with one `lock_path`, and `"untimed": "short"` once on 0.149.1. Compare the
+  waits, and how long the runs themselves take, after a few days.
+- **Counts** at 0.149.1, against 0.149.0: skills 26 (+0); process lines 1,890 (+0); DESIGN 2,050 (+0) of
+  2,050; config keys 111 (+1); commands listed 19 (+0); spry.py 24,542 lines (+7); concepts, full adopter
+  136 (+0).
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
