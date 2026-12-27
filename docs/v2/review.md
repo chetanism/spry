@@ -2899,6 +2899,41 @@ that went on splitting stories and on a work order for each slice.
   2,050; config keys 108 (+6); commands listed 19 (+0); spry.py 24,394 lines (+286); concepts, full adopter
   136 (+0).
 
+### Reviewers that think harder, and one that has not seen the plan (0.149.0), as built
+
+Merged on 2026-12-27, #188. Not in the plan: the second answer to the major defects 0.148.0 left, after CH-254.
+
+| Entry | What |
+|---|---|
+| CH-255 | offered, `"session"`: `slices.review_effort` — each reviewer starts at this effort; the session that builds keeps its own |
+| CH-256 | offered, `"never"`: `slices.break_review` — one more reviewer at close reads only the request and the diff, and tries to break it |
+
+- **Measured,** five of the ten stories built again, one slice a story, and one judge a story reading all three
+  builds without knowing whose they were:
+
+  | five stories | plain | 0.147.0 | 0.149.0 |
+  |---|---|---|---|
+  | Hours | 4.1 | 10.1 | 8.6 |
+  | Cost | $56 | $186 | $113 |
+  | Major defects | 6 | 4 | 2 |
+  | Minor defects | 17 | 10 | 14 |
+
+- **The two major defects** are in one story, and every build of it has them. The other four have none; plain has two there,
+  both read in its code: an operator's view that outlives the clear, and a bill confirmed on its total alone.
+- **How it was set:** reviewers at high effort, the break review on every slice, design review for risky slices, every
+  test before each merge, falsify off, no fresh start partway. A project set otherwise should expect other figures.
+- **Every test before the merge** took about 1.6 of the last four stories' 7.1 hours. It found one real fault there.
+- **Not counted:** three minor defects against each spry build. The judge wanted generated guides edited by hand,
+  which that project forbids and the judge was not told.
+- **Checked:** 900 tests, CI on Linux and Windows.
+- **Limits:** one build of each story, and one judge. On a small story spry still cost three times plain and found
+  nothing major to prevent.
+- **For the pilots:** `review_effort: "high"`, `break_review: "risk"`, and now whole stories, with
+  `slices.story.test_all`: both gates leave out most integration tests.
+- **Counts** at 0.149.0, against 0.148.0: skills 26 (+0); process lines 1,890 (+0); DESIGN 2,050 (+1) of
+  2,050; config keys 110 (+2); commands listed 19 (+0); spry.py 24,535 lines (+141); concepts, full adopter
+  136 (+0).
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
