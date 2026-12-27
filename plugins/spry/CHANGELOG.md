@@ -1707,3 +1707,17 @@ Format:
   a routine one.
 - **Adapt:** `"slices": {"break_review": "risk"}`.
 - **Migrate:** nothing. *Break it* is now a heading of its own in `reviewing.md`; a project with an overlay on *Slice* merges it.
+
+## 0.149.1 · 2026-12-27
+
+### CH-257 · A run by hand that was never timed can take any slot
+
+- **Touches:** tool, `spry.config.json`
+- **Why:** with `checks.lock.long`, a run of no known time takes only the first slot. `spry.py heavy` knows a run by its name, and
+  sessions name nearly every run anew. In one project such runs were 14 of a day's 16 waits over a minute, 71 of its 92 minutes; of 170 in five
+  days, 5 took ten minutes or more.
+- **What changes:** `checks.lock.untimed`, default `"long"`: as before. With `"short"`, a `heavy` run never timed under its name takes any
+  free slot. One known to be long still takes only the first, and so do a gate and a falsify run of no known time.
+- **Adapt:** `"lock": {"slots": 2, "long": 10, "untimed": "short"}`. Now and then two long runs then overlap. It does nothing
+  with one slot. Two projects on one machine share the slots when both set the same `checks.lock_path`.
+- **Migrate:** nothing.

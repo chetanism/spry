@@ -190,7 +190,7 @@ take turns:</p>
 <pre><code>– waiting for the lock: a long run (about 42m10s) takes only the first slot — falsify run in /work/app-sl-12 (pid 4242) has held it for 2m05</code></pre>
 <p>A long run is never paused partway for a short one: mid-step it still holds its database, ports and
 processes, and the first-slot rule already keeps the other slots free. <code>"lock": {"slots": 2, "long": 5}</code>
-sets both by hand, <code>true</code> is one slot, and <code>false</code> turns the queue off.</p>
+sets both by hand, <code>"untimed": "short"</code> lets a <a href="../reference/tool.html#heavy"><code>heavy</code></a> run that was never timed take any slot, <code>true</code> is one slot, and <code>false</code> turns the queue off.</p>
 <p>A <code>gate --fast</code> takes no tests and is quick, so the agent runs it in the foreground — unless
 it would wait for a slot. Then the <code>long_checks</code> hook sends it to the background too, as it does a
 full gate, so a wait never runs into the agent's 10-minute limit on one call.</p>

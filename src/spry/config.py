@@ -38,6 +38,7 @@ CONFIG = [
      "heavy runs queue for a slot across the clone's worktrees; false is off, true one slot"),
     ("checks.lock.slots", "whole|text", "auto", "how many run at once; auto: one per 4 cores and 8 GiB, 1 to 4"),
     ("checks.lock.long", "number", None, "minutes from which a run takes only the first slot"),
+    ("checks.lock.untimed", "text", "long", "a `heavy` run never timed before: long takes only the first slot, short any"),
     ("checks.lock_path", "text", "", "the lock file; default: one per clone, in the temporary folder"),
     ("tests", "object", None, "how the project's tests run"),
     ("tests.match", "list", ["**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*.py", "**/tests/**"],
@@ -150,6 +151,7 @@ CONFIG = [
 CONFIG_KEYS = {key: (kind, value, means) for key, kind, value, means in CONFIG}
 # Keys that take one of a few words: `check` warns on any other.
 CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merge"), "merge.ask": ("always", "full"),
+                "checks.lock.untimed": ("long", "short"),
                 "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk"),
                 "slices.review_effort": ("session", "low", "medium", "high", "xhigh", "max"),
                 "slices.break_review": ("never", "risk", "always")}

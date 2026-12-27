@@ -350,7 +350,8 @@ and about how long is left, then the machine's load. Reads only. See
 <p>Runs a command you would start by hand — one test file, a typecheck, the tests after a merge — in the
 queue of <code>checks.lock</code>, shows it in <code>runs</code>, and logs its name, result and time to the step
 log for <code>pace</code>. Ends with the command's exit code. <code>--as</code> names it in the log;
-<code>--no-lock</code> logs without queueing. A stop reaches everything the command started.</p>
+<code>--no-lock</code> logs without queueing. A run never timed under its name takes only the first slot, unless
+<code>checks.lock.untimed</code> is <code>"short"</code>. A stop reaches everything the command started.</p>
 <pre><code>spry heavy [--as &lt;name&gt;] [--no-lock] -- &lt;command&gt;</code></pre>
 
 <h3 id="statusline">statusline</h3>

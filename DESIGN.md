@@ -619,7 +619,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   - **Not between steps.** A long run is never paused for a short one: mid-step it still holds its
     database, ports and processes, and the `long` slot rule already keeps a slot for short runs.
   - **By hand too.** `spry.py heavy [--as <name>] -- <command>` runs a test file, a typecheck or the tests
-    after a merge in the same line, shown in `runs`, and logs its name, result and seconds for `pace`.
+    after a merge in the same line, shown in `runs`, and logs its name, result and seconds for `pace`. With `"untimed": "short"`, one never timed under its name takes any slot; the default, `"long"`, keeps it to the first.
 - **A heavy run says how far it has got.** While a gate (fast or full) or a falsify run lasts, it
   keeps `.spry/runs/<pid>.json` in the main checkout up to date: what it is, its branch, its step
   and *k of n* (falsify's controls), the time left — the usual time of the step and of those after

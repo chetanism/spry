@@ -229,24 +229,27 @@ LOCK_WAITED = [0.0]  # seconds this process spent waiting, for the step log
 
 
 def lock_config(project: Project) -> dict | None:
-    """`checks.lock` as {"slots": n, "long": minutes or None}, or None when off. `true` is one slot;
+    """`checks.lock` as {"slots": n, "long": minutes or None, "untimed": "long" or "short"}, or None when off. `true` is one slot;
     `{"slots": 2, "long": 5}` is two, and a run of five minutes or more — or of no known time — takes
     only the first, so one long run never holds up a short one and two long ones never run together.
+    `"untimed": "short"` lets a `heavy` run never timed take any (CH-257).
     On by default (CH-175): `"slots": "auto"` sizes it to the machine (`machine_slots`)."""
     on = (project.config.get("checks") or {}).get("lock", default("checks.lock"))
     if on is False:
         return None
     if on is True:
-        return {"slots": 1, "long": None}
-    if isinstance(on, dict) and set(on) <= {"slots", "long"}:
+        return {"slots": 1, "long": None, "untimed": "long"}
+    if isinstance(on, dict) and set(on) <= {"slots", "long", "untimed"}:
         slots, long = on.get("slots", default("checks.lock.slots")), on.get("long")
+        untimed = on.get("untimed", default("checks.lock.untimed"))
         if slots == "auto":
             slots = machine_slots()
         if (isinstance(slots, int) and not isinstance(slots, bool) and slots >= 1
-                and (long is None or isinstance(long, (int, float)) and not isinstance(long, bool) and long > 0)):
-            return {"slots": slots, "long": float(long) if long is not None else None}
+                and (long is None or isinstance(long, (int, float)) and not isinstance(long, bool) and long > 0)
+                and untimed in ("long", "short")):
+            return {"slots": slots, "long": float(long) if long is not None else None, "untimed": untimed}
     raise SystemExit(f"spry.config.json: checks.lock is `{json.dumps(on)}` — use true, false, or "
-                     "{\"slots\": 2 or \"auto\", \"long\": <minutes>}")
+                     "{\"slots\": 2 or \"auto\", \"long\": <minutes>, \"untimed\": \"long\" or \"short\"}")
 
 
 def machine_memory() -> float | None:
@@ -326,27 +329,29 @@ def lock_holder(path: str) -> str:
 
 
 @contextlib.contextmanager
-def heavy_lock(project: Project, what: str, say=print, seconds: float | None = None):
+def heavy_lock(project: Project, what: str, say=print, seconds: float | None = None, by_hand: bool = False):
     """A heavy run: shown in `.spry/runs/` while it lasts (`run_shown`), and one at a time on this
     machine (`lock_slot`). Yields the seconds waited."""
     with run_shown(project, what, seconds):
-        with lock_slot(project, what, say, seconds) as waited:
+        with lock_slot(project, what, say, seconds, by_hand) as waited:
             yield waited
 
 
 @contextlib.contextmanager
-def lock_slot(project: Project, what: str, say=print, seconds: float | None = None):
+def lock_slot(project: Project, what: str, say=print, seconds: float | None = None, by_hand: bool = False):
     """One heavy run at a time on this machine (`checks.lock`): wait for a slot, hold it for the
     body, yield the seconds waited. `seconds` is the run's usual time, None when unknown; with
-    `long` set, a run that long or of unknown time takes only the first slot, a shorter one any.
+    `long` set, a run that long or of unknown time takes only the first slot, a shorter one any —
+    and one `by_hand` of unknown time too with `"untimed": "short"`.
     `SPRY_LOCK_HELD` in the environment means a caller holds it — a gate a test command starts, a
     wrapper script — so the body runs directly."""
     paths = [] if os.environ.get(LOCK_ENV) else lock_paths(project)
     if not paths:
         yield 0.0
         return
-    limit, slots = lock_config(project)["long"], len(paths)
-    if limit is not None and len(paths) > 1 and (seconds is None or seconds >= limit * 60):
+    conf, slots = lock_config(project), len(paths)
+    limit, any_slot = conf["long"], by_hand and seconds is None and conf["untimed"] == "short"
+    if limit is not None and len(paths) > 1 and not any_slot and (seconds is None or seconds >= limit * 60):
         why = f"about {duration(seconds)}" if seconds is not None else "no usual time yet"
         paths, kind = paths[:1], f"a long run ({why}) takes only the first slot — "
     else:
