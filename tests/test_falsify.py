@@ -1611,7 +1611,7 @@ class Falsify(unittest.TestCase):
         """CH-175: with no `checks.lock`, heavy runs queue for slots sized to the machine, a long run in the first."""
         project = spry.Project(self.root)
         with unittest.mock.patch.object(spry, "machine_slots", return_value=3):
-            self.assertEqual(spry.lock_config(project), {"slots": 3, "long": 15.0})
+            self.assertEqual(spry.lock_config(project), {"slots": 3, "long": 15.0, "untimed": "long"})
         self.assertEqual([spry.machine_slots(c, m) for c, m in [(2, 4.0), (8, 16.0), (16, 16.0), (16, 64.0), (64, 512.0)]],
                          [1, 2, 2, 4, 4])
         with unittest.mock.patch.object(spry, "machine_memory", return_value=None):
@@ -1670,6 +1670,30 @@ class Falsify(unittest.TestCase):
             self.assertEqual([re.sub(r"2m\d\d$", "2m05", x) for x in said],
                              [f"– waiting for the lock: a long run ({why}) takes only the first slot — "
                               "falsify run in /work/other (pid 4242) has held it for 2m05"], said)
+
+    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
+    def test_a_run_by_hand_never_timed_can_count_as_short(self):
+        """CH-257: `"untimed": "short"` lets a `heavy` run with no usual time take any slot. Off by default, and
+        only for a run by hand: a gate of unknown time, or a run by hand known to be long, keeps to the first."""
+        def slot(seconds, **how):
+            try:
+                with unittest.mock.patch.object(spry.time, "sleep", side_effect=TimeoutError):
+                    with spry.heavy_lock(spry.Project(self.root), "x", lambda _x: None, seconds, **how):
+                        return os.environ["SPRY_LOCK_HELD"]
+            except TimeoutError:
+                return "waits"
+        lock = self.lock_on({"slots": 2, "long": 5})
+        self.hold(lock)
+        self.assertEqual(slot(None, by_hand=True), "waits", "as before without the setting")
+        lock = self.lock_on({"slots": 2, "long": 5, "untimed": "short"})
+        self.hold(lock)
+        self.assertEqual(slot(None, by_hand=True), lock + ".2")
+        self.assertEqual(slot(600, by_hand=True), "waits", "its usual time is known, and long")
+        self.assertEqual(slot(None), "waits", "a gate or a falsify run of unknown time")
+        with unittest.mock.patch.object(spry, "heavy_lock", wraps=spry.heavy_lock) as taken, \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(spry.heavy_run(spry.Project(self.root), [sys.executable, "-c", "pass"], "new-name"), 0)
+        self.assertEqual((taken.call_args[0][3], taken.call_args[1]), (None, {"by_hand": True}))
 
     def test_a_slot_goes_to_the_run_waiting_longest_that_may_take_it(self):
         """CH-178: slots go in turn. A run already waiting comes first, even for a slot free now; a long one
@@ -1743,7 +1767,7 @@ class Falsify(unittest.TestCase):
         path = os.path.join(self.root, "spry", "spry.config.json")
         with open(path, encoding="utf-8") as handle:
             config = json.load(handle)
-        for bad in [{"slots": 0}, {"slots": 2, "long": "5m"}, {"slots": True}, {"slots": 2, "short": 1}, 2]:
+        for bad in [{"slots": 0}, {"slots": 2, "long": "5m"}, {"slots": True}, {"slots": 2, "short": 1}, {"slots": 2, "untimed": "any"}, {"untimed": 1}, 2]:
             with open(path, "w", encoding="utf-8") as handle:
                 json.dump({**config, "checks": {"lock": bad}}, handle)
             with self.assertRaises(SystemExit, msg=bad):
@@ -1751,7 +1775,7 @@ class Falsify(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as handle:
             json.dump({**config, "checks": {"lock": {"slots": 3}}}, handle)
         project = spry.Project(self.root)
-        self.assertEqual(spry.lock_config(project), {"slots": 3, "long": None})
+        self.assertEqual(spry.lock_config(project), {"slots": 3, "long": None, "untimed": "long"})
         first = spry.lock_path(project)
         self.assertEqual(spry.lock_paths(project), [first, first + ".2", first + ".3"])
 

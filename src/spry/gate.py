@@ -1545,7 +1545,7 @@ HEAVY_KEPT = 40   # the longest name a hand run gets from its command
 
 
 def heavy_usual(project: Project, name: str) -> float | None:
-    """The median of the last five green runs of this name, or None: a run never timed takes the first slot."""
+    """The median of the last five green runs of this name, or None for one never timed (`checks.lock.untimed`)."""
     times = [float(r["seconds"]) for r in pace_steps(project) if r.get("command") == "heavy" and r.get("name") == name
              and r.get("ok") and isinstance(r.get("seconds"), (int, float))][-5:]
     return sorted(times)[len(times) // 2] if times else None
@@ -1560,7 +1560,7 @@ def heavy_run(project: Project, command: list, name: str = "", lock: bool = True
     what, usual = f"by hand: {name}", heavy_usual(project, name)
     say = lambda line: print(line, file=sys.stderr, flush=True)
     seen, code = {}, 1
-    held = heavy_lock(project, what, say, usual) if lock else run_shown(project, what, usual)
+    held = heavy_lock(project, what, say, usual, by_hand=True) if lock else run_shown(project, what, usual)
     with held as waited:
         if waited and waited >= 0.1:
             seen["waited"] = round(waited, 1)
