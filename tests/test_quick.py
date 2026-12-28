@@ -190,7 +190,7 @@ class Build(unittest.TestCase):
                 if asked:
                     self.put(os.path.relpath(doc, self.root), text.replace("## Close summary", f"### Waiting on you\n\n{asked}\n\n## Close summary", 1))
                     return "asked"
-                story = re.findall(r"/([SB]-\d+)-", doc)[-1]
+                story = re.findall(r"/([SB]-\d+)-", doc.replace(os.sep, "/"))[-1]
                 cited = [] if plan("uncited") else [a for a in acs.split(", ") if a != "AC-9"]
                 self.put(f"tests/part{n}.py", "".join(f'"""{story}/{a} works"""\n' for a in cited))
                 if plan("grab"):   # it gives itself what the person did not
