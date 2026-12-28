@@ -90,8 +90,22 @@ review by a new agent and one yes from you, which makes every story ready to sli
   break loses data, money or access, or breaks the main thing the app is for); one commit with how
   long shaping took.</li>
   <li><strong>Afterwards:</strong> it lists what <code>init</code> would have asked — team, ID
-  prefixes, security, performance, CI — with the default it took, and names the first story to slice.
-  From there it is a normal spry project.</li>
+  prefixes, security, performance, CI — with the default it took, and asks how you want the app built.</li>
+  <li><strong>Guide:</strong> <a href="../guides/quick-build.html">Build an app from an idea</a>.</li>
+</ul>
+
+<h3 id="sprybuild">/spry:build</h3>
+<p>Builds the app <code>/spry:new</code> shaped, story after story, in sessions with nobody at the keyboard. The first
+time, it asks how it should work — feature by feature, unattended, or by hand — and what the build may do. After
+that it says where the build is, starts it again, or holds the checkpoint.</p>
+<ul>
+  <li><strong>When:</strong> after <code>/spry:new</code>, and whenever the build comes back to you.</li>
+  <li><strong>Arguments:</strong> <code>status</code>, <code>stop</code>, or <code>end</code> to build the rest without stopping.</li>
+  <li><strong>Audience:</strong> 3.</li>
+  <li><strong>Writes:</strong> your answers, as <a href="config.html"><code>quick</code></a> in the config; a
+  <code>quick/&lt;n&gt;</code> branch each story merges into; at the checkpoint, the results of what you tried.</li>
+  <li><strong>Never:</strong> merges into your main branch without your yes, unless you chose that before it started.</li>
+  <li><strong>Guide:</strong> <a href="../guides/quick-build.html">Build an app from an idea</a>.</li>
 </ul>
 
 <h3 id="spryadopt">/spry:adopt</h3>

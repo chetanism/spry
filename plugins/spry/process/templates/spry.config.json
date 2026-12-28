@@ -1,6 +1,6 @@
 {
-  "spry": "0.149.1",
-  "spry_baseline": "CH-257",
+  "spry": "0.150.0",
+  "spry_baseline": "CH-258",
   "product": "<product name>",
   "levels": ["milestone", "epic", "feature", "story"],
   "ids": {

@@ -1721,3 +1721,21 @@ Format:
 - **Adapt:** `"lock": {"slots": 2, "long": 10, "untimed": "short"}`. Now and then two long runs then overlap. It does nothing
   with one slot. Two projects on one machine share the slots when both set the same `checks.lock_path`.
 - **Migrate:** nothing.
+
+## 0.150.0 · 2026-12-28
+
+### CH-258 · A shaped app builds itself, feature by feature or unattended
+
+- **Touches:** skills (`build` new; `new`), `process/quick.md` (*Build*), `tool/spry.py` (`build`, `merge-check`)
+- **Why:** `/spry:new` ended with every story ready, and the person then started two or three sessions a story by hand. In four
+  trial stories a small driver started those sessions, with nobody at the keyboard, from plan to merge.
+- **What changes,** only in a project with a `quick` object in its config:
+  - `/spry:build` asks how to work: feature by feature, unattended, or by hand; then shows one page of what the build may do —
+    who merges, which packages, services, spending, messages, deploying, stored data, and the permission mode — before it starts.
+  - `spry.py build` starts a session for each slice skill, and merges each story into `quick/<n>`. The main branch gets it at a
+    checkpoint, on the person's yes, or at each feature's end where they chose that. Every test runs at each feature's end.
+  - What the page does not allow, or only the person can answer, sets its story aside and the rest goes on.
+  - On `quick/<n>`, and on a slice cut from it, the gate, the steps and the merge measure from that branch.
+  - `merge-check` blocks a slice whose `critical` criterion no test names.
+- **Adapt:** a project `/spry:new` shaped, with stories left to build: run `/spry:build`. It needs GitHub, `gh`, and the `claude` command.
+- **Migrate:** nothing. Without `quick`, nothing changes.

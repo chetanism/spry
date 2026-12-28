@@ -1591,7 +1591,8 @@ read both forms.
 | Skill | Audience | Does |
 |---|---|---|
 | `init` | 3 | Interview: product context, team, IDs, stack, security, performance → config, roadmap of milestones, knowledge files, CI, `AGENTS.md` |
-| `new` | 3 | A new app from an idea in one interview (`process/quick.md`): set up as `init` does, asking only the stack; one milestone `v1`, its features, stories with `blocked_by`, `areas` and `critical`, and a convention page for each module boundary; one conflict check, one review by one agent and one approval over the whole spec, which takes every story `ready`; what `init` would have asked listed after with its defaults |
+| `new` | 3 | A new app from an idea in one interview (`process/quick.md`): set up as `init` does, asking only the stack; one milestone `v1`, its features, stories with `blocked_by`, `areas` and `critical`, and a convention page for each module boundary; one conflict check, one review by one agent and one approval over the whole spec, which takes every story `ready`; what `init` would have asked listed after with its defaults; then how to build it |
+| `build` | 3 | Asks how a shaped app is built and what the build may do, starts `spry.py build`, and holds the checkpoint: try it, the choices taken, the questions, the merge (`process/quick.md` *Build*) |
 | `plan <level>` | 2–3 | Interview to define one milestone, epic, feature (its numbered rules) or story (its acceptance criteria), never the level below; conflict check |
 | `slice` | 8 | Split a ready story / task / bug into `planned` slices: one slice is reviewable in one sitting and demos one visible change |
 | `slice-open` | 8 | `slice-plan` then `slice-build` in one session — the design review included — then stops for a fresh `slice-close` |
@@ -1786,9 +1787,37 @@ done, logs it, and does the bookkeeping that follows, until the next thing is th
 - **The skills a process file started by name are a person's:** `review`, `record`, `compact`,
   `task`, `process-change` and `worktree`. A procedure that needs one reads it with `proc --for
   <skill>`; the close's review is an action of `next`.
-- **No runner across sessions.** `spry.py run` started a headless session per phase; neither project's
-  step log has a session it ran. `SPRY_RUN=1` still marks a session with nobody at the keyboard: the
-  merge hook and `merge-finish` refuse under it. The `run` keys warn until removed.
+- **Across sessions, only `build`** (below), and only for a project that chose it. `SPRY_RUN=1` marks a session with
+  nobody at the keyboard: the merge hook and `merge-finish` refuse under it. The `run` keys warn until removed.
+
+### Build — a shaped app, story after story
+
+`/spry:new` ends with a whole spec approved, and the person says how it is built: feature by feature, unattended, or by
+hand. The first two write a `quick` object in the config, and `spry.py build` builds.
+
+- **The driver holds no rule about a slice.** It picks the next item (`order:`, then the plan's, a feature at a time),
+  makes its one slice, starts a `claude -p` session for each slice skill, and reads from the plan and git, never from what
+  a session said, whether it got further. Twice at the same `next` action → the item is set aside. A usage limit is waited out.
+- **What it may do is asked before it starts,** on one page with every answer filled in (`quick.allow`, `quick.merge`,
+  `quick.permissions`), and told to every session. Nobody can be asked later, and a rule spry chose for them, "safe" by the
+  paths a change touches, would stop a new app at its first package. The driver keeps the page as it was at the start, and reads from the diff,
+  before a story merges, the packages added, the columns dropped and any change to the page itself, which would be a session
+  allowing itself more. The rest is the session's word, behind its permission mode.
+- **A question sets its item aside, never the build:** `### Waiting on you` in the slice, its branch kept, what waits on it
+  waiting too. The answers come together at the checkpoint; each is written into the slice once, so it never answers a later one.
+- **One branch from one merge into the main branch to the next.** `quick/<n>` is cut from the main branch and each story is
+  squashed into it by the driver, never by a session: gate green, `merge-check` clean, no finding open. `main_branch()` answers
+  `quick/<n>` on it and on any slice whose `base:` names it, so the steps, the gate and the merge measure from there;
+  `trunk()` is the main branch itself. Slices are made on it a feature at a time, so one set aside keeps its ID.
+- **The main branch gets only what the person agreed to:** at the checkpoint, on their yes; or, unattended and only where they
+  chose it before the start, each feature the driver finds with every test green on that commit, nothing waiting, and nothing
+  beyond the page since the last merge. The pull request is rebased, so each story stays one commit. One feature held back
+  holds the ones built on it. A push by force first makes sure the remote has no commit this folder lacks.
+- **Every test runs at each feature's end,** both ways: red gets one session to fix it, and red again stops the build.
+- **A `critical` criterion needs a test** at `merge-check` where `quick` is set. The others may be tried by the person at the
+  checkpoint, as `pass` rows in `checks.md`; an item built but not yet proven does not hold up the ones after it.
+- **The plan is the state.** `.spry/build.json` keeps only what it cannot say: the process, the sessions and their cost, what
+  was set aside, the answers. Losing it loses no work.
 
 Rejected alternatives: `docs/decisions/v2.md` (§26).
 

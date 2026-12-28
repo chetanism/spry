@@ -98,6 +98,7 @@ def merge_check(project: Project, slice_id: str, base: str | None = None) -> lis
     out += design_review_lines(project, item, base)
     out += break_review_lines(project, item, base)
     out += suite_lines(project, item, base)
+    out += critical_lines(project, item)
     if close_review(item.text):
         out.append(("ok", f"review: {close_review_said(close_review(item.text))}"))
     rows = falsify_table(item)
@@ -217,6 +218,17 @@ CLOSE_REVIEW = re.compile(r"(\d+)\s+Blockers?\s*,\s*(\d+)\s+Shoulds?\s*(?:,\s*(\
 # CH-191: Nits are collapsed, never asked about, so the count line keeps them apart from what was fixed:
 # `- 1 Blocker, 3 Should — 4 fixed · 6 Nit`. Before it, `fixed` counted Nits too.
 NITS_APART = re.compile(r"fixed\s*(?:·|;|,)\s*(\d+)\s+Nits?\b", re.I)
+
+
+def critical_lines(project: Project, item: Item) -> list:
+    """Where `quick` is set, a slice's `critical` criteria each need a test that names them: nobody watched the build,
+    so what loses data, money or access is not left to a try by hand."""
+    story = item.parent
+    if not isinstance(project.config.get("quick"), dict) or story is None or not isinstance(story.fm.get("critical"), list):
+        return []
+    covers = item.fm.get("covers") if isinstance(item.fm.get("covers"), list) else []
+    return [("block", f"{story.id}/{a} is `critical` and no test names it — write one") for a in story.fm["critical"]
+            if a in covers and not project.tests.get(f"{story.id}/{a}")]
 
 
 def close_review(text: str) -> dict | None:
@@ -922,6 +934,8 @@ def merge_after(project: Project, item: Item, pr: str, branch: str, head: str, c
             else:
                 say(f"✗ CI on {main} is red at {sha[:7]} — `gh run view {runs[0]}`; offer a bug or a revert")
                 code = 1
+    if QUICK_BRANCH.match(main):   # a build's branch: the tables and the requests wait for the main branch
+        return code
     if not merge_tables(project, pr, conf, say):
         code = 1
     project = Project(project.root)

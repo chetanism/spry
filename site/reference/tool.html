@@ -440,6 +440,22 @@ spry next type</code></pre>
   <li><code>next type</code> — a type (<code>story</code>, <code>slice</code>, …): its next free ID.</li>
 </ul>
 
+<h3 id="build">build</h3>
+<p>Builds an app <code>/spry:new</code> shaped: one Claude Code session after another, each running one slice skill with
+nobody at the keyboard, each story merged into the build's own branch, until the next checkpoint. Only in a project
+with <a href="config.html"><code>quick</code></a> in its config. See
+<a href="../guides/quick-build.html">Build an app from an idea</a>.</p>
+<pre><code>spry build [--status] [--stop] [--until feature|end]
+spry build --answer ITEM TEXT | --accept ITEM | --merge</code></pre>
+<ul>
+  <li>No option: build to the next checkpoint. Run it again after a stop, and it goes on from the plan.</li>
+  <li><code>--status</code> — what is built, what to try, what was decided alone, what waits on you, and the cost at list price.</li>
+  <li><code>--stop</code> — stop once the current session ends.</li>
+  <li><code>--until feature|end</code> — where to stop next, over <code>quick.checkpoint</code>.</li>
+  <li><code>--answer ITEM TEXT</code> — answer what a story set aside waits on; <code>--accept ITEM</code> — let it merge as it is.</li>
+  <li><code>--merge</code> — on your yes: the build's branch into the main branch, once every test passes on it.</li>
+</ul>
+
 <h3 id="claim">claim</h3>
 <p>Takes a slice before opening it, as its branch <code>sl-&lt;n&gt;-&lt;slug&gt;</code>. With
 <code>mint: main</code> (or <code>claims.branch</code>) the branch is pushed with one claim commit, and the push

@@ -647,7 +647,7 @@ def pace_lines(project: Project) -> dict:
     """{slice ID: (lines changed, generated lines, {kind: lines})}, from the `Slice:` trailer of each
     squash commit on the main branch. Files under `checks.generated` are counted apart; the split
     is by `file_kinds`."""
-    done = git(project.root, "log", main_branch(project), "--format=%x1e%B", "--numstat", "--no-renames", "--relative")
+    done = git(project.root, "log", trunk(project), "--format=%x1e%B", "--numstat", "--no-renames", "--relative")
     out, generated, kind = {}, generated_globs(project), file_kinds(project)
     for chunk in done.stdout.split("\x1e") if done.returncode == 0 else []:
         named = re.search(r"^Slice:\s*(\S+)\s*$", chunk, re.M)
@@ -1097,7 +1097,7 @@ def pace_code_only_since(project: Project) -> float | None:
         return project._code_only_since
     project._code_only_since = None
     config = os.path.relpath(os.path.join(project.spry, "spry.config.json"), project.root)
-    done = git(project.root, "log", "--reverse", "--format=%H %ct", "-G", '"spry"[[:space:]]*:', main_branch(project), "--", config)
+    done = git(project.root, "log", "--reverse", "--format=%H %ct", "-G", '"spry"[[:space:]]*:', trunk(project), "--", config)
     for line in done.stdout.split("\n") if done.returncode == 0 else []:
         if " " not in line:
             continue
@@ -2196,7 +2196,7 @@ def estimate_correction(project: Project) -> dict:
     estimates = {k: v for k, v in estimates.items() if v and v >= ESTIMATE_SMALLEST}
     ratios = []
     if estimates:   # the squash commits' messages first, cheap; their numstat only for slices with an estimate
-        main = main_branch(project)   # the remote's, where it is known: every clone then reads the same commits
+        main = trunk(project)   # the remote's, where it is known: every clone then reads the same commits
         ref = f"{REMOTE}/{main}" if git(project.root, "rev-parse", "--verify", "--quiet", f"{REMOTE}/{main}^{{commit}}").returncode == 0 else main
         done = git(project.root, "log", ref, "--grep=^Slice:", "--format=%x1e%H%n%B", "--", ".")
         wanted, seen = [], set()

@@ -60,6 +60,7 @@ PROC_FOR = {
     "task": [("planning", ["Bugs and tasks"]), ("interview", []), ("conflicts", []), ("chat", [])],
     "process-change": [("changing", []), ("chat", [])],
     "worktree": [("slicing", ["Worktrees"]), ("chat", [])],
+    "build": [("quick", ["Build"]), ("chat", [])],
     # A reviewer is a new agent: its part of reviewing.md, and nothing the reviewing session needs.
     "review-slice": [("reviewing", ["1. What", "a. Slice", "4. Findings", "6. How"])],
     "review-break": [("reviewing", ["Break it", "4. Findings", "6. How"])],

@@ -3,7 +3,7 @@ COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "wo
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "addon", "patch", "overlay", "scrub", "proc", "find", "install",
                  "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
-                 "merge-ready", "merge-finish", "step", "gate", "pace", "memory-check",
+                 "merge-ready", "merge-finish", "step", "gate", "build", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
                  "review-check"]
 
@@ -11,7 +11,7 @@ COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "wo
 # The names `spry --help` lists (DESIGN §3): a command, or a group of them, `spry <group> <name>`. Each group
 # lists its names and the command each runs. Every name in `COMMAND_ORDER` still parses, unlisted, so
 # vendored text that names one keeps working until 2.0 moves it onto these.
-TOP = ["check", "status", "config", "plan", "slice", "next", "gate", "falsify", "pace", "runs", "heavy", "worktree",
+TOP = ["check", "status", "config", "plan", "slice", "next", "build", "gate", "falsify", "pace", "runs", "heavy", "worktree",
        "serve", "tests", "tidy", "memory-check", "hook", "kit", "draw"]
 GROUPS = {
     "plan": ("the plan's items: create, link and order them; the backlog, coverage, issues and who built what",

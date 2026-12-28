@@ -126,6 +126,7 @@ Not built: release 7 writes this list, 10 or fewer.
 - `/spry:init`
 - `/spry:adopt`
 - `/spry:new`
+- `/spry:build`
 - `/spry:plan`
 - `/spry:slice`
 - `/spry:slice-open`
@@ -180,6 +181,14 @@ Not built: release 7 writes this list, 10 or fewer.
 - `main_branch`
 - `mint`
 - `claims`
+
+## An app built by `/spry:build`
+
+Met only where the person chose that way of building, and written by the skill.
+
+### The config key it writes
+
+- `quick`
 
 ## Add-ons
 

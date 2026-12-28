@@ -46,6 +46,7 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 |---|---|
 | `/spry:init`, `/spry:adopt` | Set up: interview → plan, knowledge, `AGENTS.md`, CI |
 | `/spry:new` | A new app from an idea: one interview → v1, its features, stories and conventions, every story ready to build |
+| `/spry:build` | Builds that app story after story, feature by feature or unattended, and comes back to you to try it and merge |
 | `/spry:plan <level>` | Define one milestone, epic, feature or story, in plain words, checked for conflicts |
 | `/spry:slice`, `slice-open`, `slice-plan`, `slice-build`, `slice-close` | Split a story; open a slice with its work order — or plan and build it in separate sessions; close it with falsified tests |
 | `/spry:review`, `/spry:merge` | A fresh pair of eyes on a slice, a plan or any PR, posted line by line with suggested changes; merge only when green, ready and current — then check the main branch |

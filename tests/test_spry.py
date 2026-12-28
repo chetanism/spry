@@ -18,6 +18,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKIP = {"test_spry.py", "test_site.py"}
 BATCH = 6
+SLOW = {"Build"}   # whole builds, each long: a batch of its own, and started first
 # Tests that wait for a lock with a deadline: under a full machine they time out for the load, not the code.
 TIMED = ["test_falsify.Falsify.test_a_gate_waits_for_the_lock_and_says_who_holds_it",
          "test_falsify.Falsify.test_a_gate_of_unknown_time_waits_for_the_first_slot_and_a_short_one_goes_on"]
@@ -49,8 +50,9 @@ def batches(found) -> list:
     for module, cls, name in found:
         by_class.setdefault((module, cls), []).append(f"{module}.{cls}.{name}")
     out = []
-    for ids in sorted(by_class.values(), key=len, reverse=True):
-        out += [ids[i:i + BATCH] for i in range(0, len(ids), BATCH)]
+    for (_module, cls), ids in sorted(by_class.items(), key=lambda kv: (kv[0][1] in SLOW, len(kv[1])), reverse=True):
+        size = 1 if cls in SLOW else BATCH
+        out += [ids[i:i + size] for i in range(0, len(ids), size)]
     return out
 
 

@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # spry — new
 
-Shape a new app from an idea in one interview; its stories are then built with the slice skills.
+Shape a new app from an idea in one interview; then ask how to build it, and start (`/spry:build`).
 For spry's full set-up interview use `/spry:init`; for existing code, `/spry:adopt`.
 
 - **Plugin root:** two folders above this file's folder (`…/plugins/spry`).

@@ -232,7 +232,7 @@ def home_branch(conf: dict, name: str, index: int) -> str:
 
 def main_ref(project: Project, fetch: bool = True) -> str:
     """The main branch's head: `origin/<main>` after a fetch when there is a remote, else the local branch."""
-    main = main_branch(project)
+    main = trunk(project)
     if fetch and git(project.root, "remote", "get-url", REMOTE).returncode == 0:
         git(project.root, "fetch", "-q", REMOTE, main)
     remote = f"{REMOTE}/{main}"
@@ -376,7 +376,7 @@ def worktree_home(project: Project, conf: dict, given: str | None, say=print) ->
         say("not in a worktree spry knows — name one: `worktree home <name>`")
         return 1
     if row["main"]:
-        say(f"the main checkout rests on `{main_branch(project)}`: `git checkout {main_branch(project)} && git pull --ff-only`")
+        say(f"the main checkout rests on `{trunk(project)}`: `git checkout {trunk(project)} && git pull --ff-only`")
         return 1
     record = row.get("record") or {}
     home = record.get("home") or (home_branch(conf, row["name"], record["index"]) if record.get("index") else "")
