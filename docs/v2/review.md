@@ -593,7 +593,7 @@ where another tool suits another way of working, the site says so.
 - **For:** solo developers and small teams on GitHub, on new or existing code.
 - **A small new app that may grow** starts quick (releases 5q and 8q, `proposals/quick-start.md`):
   its whole v1 shaped in one interview, the one named exception to "no up-front BRD", then built
-  with the person's merge kept at each feature.
+  feature by feature or unattended, as the person says before it starts.
 
 ### Principles
 
@@ -1403,7 +1403,7 @@ of every session. Line counts after release 8 are estimates.
 | M | **Against plain Claude Code** — a measure, not a release | about 10 closed pulse-v2 tickets built twice, each at its own pin with today's spry laid over it, plan mode plus one review and spry, gotchas from evidence found after the merge (§2); once, pinned to 8b, before 7 | cost, time, gotchas missed, defects a blind judge finds, per arm |
 | 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
-| 8q | **Quick: build** — after 8b, before or after 8c | `"preset": "quick"` (`falsify.enabled: false`, the close review's Blockers and Shoulds fixed without asking, the recommended option taken when *safe*, the `quick.*` budgets; the `run.*` keys the proposal names went with `spry run`, so 8q names its own) and `quick.md`; `next` building one feature at a time; a slice's `base:` read by `claim`, `publish`, `step_base`, `merge-check` and `merge-finish`, a quick slice based on `quick/<feature>` and merged into it on its own when safe; *safe* from `light.never`, 4b's content checks and no deleted file, a migration that only adds counted safe; choices taken logged; the feature checkpoint with demo, decision log and one merge ask, rebase-merged; `critical` criteria needing a test at `merge-check`; `/spry:adopt --graduate`. Parallel building is a later stage | time from idea to a running app; stops during the build; cost against plain Claude Code on the same spec; bugs in the first week; one graduation's cost |
+| 8q | **Quick: build** — **built, 0.150.0**, before 7 (the product owner, 2026-12-28) | `/spry:build` and `spry.py build`, as §6 *Quick: build (0.150.0), as built* says; `/spry:adopt --graduate` and `/spry:remove` stay with 7. Parallel building is a later stage | cost, time and defects against plain Claude Code on one idea, built from the same spec: owed |
 | 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the falsify lexer removed where coverage exists (about 480 lines of `falsify.py` from `skip_code` on, decided on maintenance — its patches since 0.133.0 counted first); the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
 
 The riskiest is 8c, which changes every project's files. It comes last, after the measured releases
@@ -1422,7 +1422,7 @@ committed; `remove` never takes an unmarked line.
 
 The table's order after 6 changed on 2026-12-17, from an outside audit checked against `main` at
 0.139.0: **8a, 8b, M, 7**,
-then 7x, then 8q or 8c by their own rule.
+then 7x, then 8q or 8c by their own rule. On 2026-12-28 the product owner took 8q before 7.
 
 - **8a first:** both pilots merge every vendored change by hand at each update; 8a stops that and
   needs nothing else.
@@ -2953,6 +2953,35 @@ Merged on 2026-12-27, #190. Not in the plan: both pilots shared one slot from th
 - **Counts** at 0.149.1, against 0.149.0: skills 26 (+0); process lines 1,890 (+0); DESIGN 2,050 (+0) of
   2,050; config keys 111 (+1); commands listed 19 (+0); spry.py 24,542 lines (+7); concepts, full adopter
   136 (+0).
+
+### Quick: build (0.150.0), as built
+
+Merged on 2026-12-28, #192. The build half of 8q, taken before 7 at the product owner's word: what it needs of trial mode,
+graduating and `/spry:remove`, can come after. `proposals/quick-start.md` revision 4 replaced that of 2026-12-14.
+
+| Entry | What |
+|---|---|
+| CH-258 | offered, off without a `quick` object in the config: `/spry:build` asks how to work and what the build may do; `spry.py build` starts a session for each slice skill, merges each story into `quick/<n>`, and hands the person a checkpoint; `merge-check` blocks a `critical` criterion no test names |
+
+- **Changed from the plan:** no `preset` key, the settings are written out; whole stories, not a slice of any size; `quick/<n>`
+  from one merge into the main branch to the next, not one branch a feature; *safe* read from paths gave way to one page the
+  person answers before the start (a new app's first story adds packages, so it would have stopped there); a question sets its
+  story aside and the rest goes on, where the build was to stop. Why: `docs/decisions/v2.md` (§26).
+- **A driver again,** after `spry run` was cut: `next` works inside one session, and a build with nobody there needs something
+  to start the next. It holds no rule about a slice.
+- **The review before the pull request** found 12 defects, most of them reproduced: a session could widen what the person
+  allowed, up to a merge into the main branch; an unpushed commit, or a merge between two builds, could drop or strand a
+  story; an old answer could answer a new question. All fixed. No test written before it had shown one.
+- **Tried with real sessions,** Sonnet 5.6, $0.16: a session starts another from a chat; `auto` mode, with nobody there,
+  installs a package, passes the gate, commits and pushes, and refuses nothing.
+- **Checked:** 915 tests, 14 of them of the build, against a real git remote with GitHub and Claude played by stand-ins; CI
+  on Linux and Windows. The Windows job went from about 7 minutes to 12.
+- **Owed:** one idea built three ways from one spec (plain, feature by feature, unattended). It ships as the recommended way
+  for a small app when it costs at most 1.5 times plain, has no Blocker and no more Majors.
+- **For the pilots:** nothing. Neither has `quick`.
+- **Counts** at 0.150.0, against 0.149.1: skills 27 (+1); process lines 1,924 (+34); DESIGN 2,079 (+29) of
+  2,079; config keys 122 (+11); commands listed 20 (+1); spry.py 25,526 lines (+984); concepts, full adopter
+  137 (+1; the `quick` key is counted apart, met only by an app built this way, and nothing was removed for it).
 
 ## 8. Open
 
