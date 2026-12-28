@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build an app from an idea · spry</title>
+<meta name="description" content="Shape a small app from an idea with /spry:new, then let /spry:build build it: feature by feature, or unattended until it is done.">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/theme.js"></script>
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<main>
+<article>
+
+<h1>Build an app from an idea</h1>
+<p class="lead">Two commands take a small app from an idea to working code. <code>/spry:new</code> turns the idea into a
+spec you approve. <code>/spry:build</code> then builds it, story after story, without you starting each session. You
+say how often it stops and what it may do on its own.</p>
+
+<div class="callout tip">
+  <span class="callout-title">When to use this</span>
+  <p>For a weekend app, an internal tool or a prototype that may grow. The result is a normal spry project, so nothing has
+  to be redone when it does. For a product whose scope you can't yet write down, <a href="new-project.html">set up a
+  project</a> and plan one feature at a time.</p>
+</div>
+
+<h2>Before you start</h2>
+<ul>
+  <li>Claude Code with the spry plugin, and the <code>claude</code> command in your terminal.</li>
+  <li>GitHub and its <code>gh</code> command, signed in: every story goes through a pull request.</li>
+</ul>
+
+<h2 id="how">Say how it should work</h2>
+<p>Once you approve the spec, it asks:</p>
+<table>
+  <thead><tr><th>Answer</th><th>What happens</th><th>Good for</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Feature by feature</strong></td><td>It stops after each feature. You try it, and merge it.</td><td>Most apps. A wrong turn shows after three stories, not twelve.</td></tr>
+    <tr><td><strong>Unattended</strong></td><td>It builds every feature, and you try everything at the end.</td><td>A clear spec, and a night to run in.</td></tr>
+    <tr><td><strong>By hand</strong></td><td>You start each story yourself, as in any spry project.</td><td>Learning how spry works, or changing your mind as you go.</td></tr>
+  </tbody>
+</table>
+<p>You can change it at any stop. &ldquo;Build the rest without stopping&rdquo; is a good answer once the first feature
+looks right.</p>
+
+<h2 id="allow">Say what it may do</h2>
+<p>For the first two, one page comes next, with every answer already filled in. Change a line, or say <em>go</em>.
+Nothing starts before that.</p>
+<ul>
+  <li><strong>Merging,</strong> when unattended: you merge once at the end, or it merges each feature whose tests all pass.</li>
+  <li><strong>Packages, outside services and keys:</strong> the ones your spec needs. It also says which keys are missing.</li>
+  <li><strong>Spending money, messaging real people, deploying:</strong> no, unless you say yes.</li>
+  <li><strong>Changing stored data:</strong> yes, until the app holds real data.</li>
+  <li><strong>What its sessions run without asking:</strong> Claude Code's <code>auto</code> mode, which reviews most actions,
+  or no checks at all, which is only for an isolated machine.</li>
+</ul>
+<p>Changing what the spec says is always yours, so it isn't on the page. spry reads new packages and dropped columns from the
+code itself before a story merges. The other lines are instructions its sessions follow, with the permission mode behind them.</p>
+
+<h2 id="while">While it builds</h2>
+<ul>
+  <li>Each story takes two sessions: one plans and builds it, one reviews and tests it. It then merges into the build's own
+  branch, <code>quick/1</code>, not into your main branch.</li>
+  <li><strong>A question doesn't stop it.</strong> The story that raised it is set aside, and the rest goes on.</li>
+  <li>When a feature is complete, every test runs once.</li>
+  <li>The folder is in use: don't edit files there. To stop, ask <code>/spry:build stop</code>; it finishes its current session,
+  and later goes on where it was.</li>
+  <li>For a long run, start it in a terminal, so that closing the chat doesn't end it:
+  <code>python3 spry/tool/spry.py build</code></li>
+</ul>
+
+<h2 id="checkpoint">When it comes back to you</h2>
+<p><code>/spry:build</code> takes you through what it built, by feature:</p>
+<ol>
+  <li><strong>Try it.</strong> How to start the app, and what no test proves, one thing at a time. A failure becomes a bug; it
+  doesn't block the merge.</li>
+  <li><strong>What it decided alone,</strong> one line each. Turn one down, and it becomes a story.</li>
+  <li><strong>What waits on you:</strong> its questions, with the options.</li>
+  <li><strong>Merge and go on,</strong> have your answers built first, or stop there.</li>
+</ol>
+
+<h2>What's next</h2>
+
+<div class="cards">
+  <a class="card" href="bugs-and-tasks.html"><p class="card-title">Bugs and tasks</p><p>Report what doesn't work; the next build takes it first.</p></a>
+  <a class="card" href="../reference/config.html"><p class="card-title">Configuration</p><p>Every <code>quick</code> setting, and what it changes.</p></a>
+  <a class="card" href="building.html"><p class="card-title">Build a slice</p><p>What each of its sessions does, step by step.</p></a>
+</div>
+
+</article>
+</main>
+</body>
+</html>

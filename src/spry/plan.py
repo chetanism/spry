@@ -591,8 +591,15 @@ def mint_mode(project: Project) -> str:
     return mode
 
 
-def main_branch(project: Project) -> str:
+def trunk(project: Project) -> str:
+    """The repository's default branch."""
     return project.config.get("main_branch", default("main_branch"))
+
+
+def main_branch(project: Project) -> str:
+    """The branch a slice starts from and lands on: the default branch, or the build branch this tree works on
+    (`quick_base`), so publishing, the steps, the gate and the merge measure from it."""
+    return quick_base(project) or trunk(project)
 
 
 def ci_mode(project: Project) -> str:
@@ -1639,19 +1646,9 @@ def light_content(project: Project, fork: str, head: str) -> str | None:
     reads, a dropped column, a contract file changed, or a public declaration removed or changed in
     code. None when it is none of these."""
     tests = project._test_globs()
+    for path, new in new_dependencies(project, fork, head)[:1]:
+        return f"a new dependency, `{new[0]}`" + (f" and {len(new) - 1} more" if len(new) > 1 else "") + f", in `{path}`"
     names = [p for p in git(project.root, "diff", "--name-only", "--no-renames", "--relative", f"{fork}..{head}").stdout.split("\n") if p]
-    readers = [m.dependencies for m in STACK_MODULES if m.dependencies]
-    for path in names:
-        readers_here = [r for r in readers if r(posixpath.basename(path), "") is not None]
-        if not readers_here:
-            continue
-        before, after = git(project.root, "show", f"{fork}:./{path}"), git(project.root, "show", f"{head}:./{path}")
-        for reader in readers_here:
-            had, has = reader(posixpath.basename(path), before.stdout if before.returncode == 0 else ""), \
-                reader(posixpath.basename(path), after.stdout if after.returncode == 0 else "")
-            if has is not None and has - (had or set()):
-                new = sorted(has - (had or set()))
-                return f"a new dependency, `{new[0]}`" + (f" and {len(new) - 1} more" if len(new) > 1 else "") + f", in `{path}`"
     contracts = [glob_regex(g) for g in CONTRACT_FILES]
     changed = sorted(p for p in names if any(g.match(p) for g in contracts))
     if changed:

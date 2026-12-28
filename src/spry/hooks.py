@@ -91,7 +91,8 @@ def hook_session(project: Project, payload: dict) -> dict | None:
         else:
             lines.append(f"This branch, `{branch}`, is no slice's branch.")
     elif branch and branch != "HEAD":
-        lines.append(f"On `{main}`, the main branch.")
+        lines.append(f"On `{main}`, the main branch." if main == trunk(project) else
+                     f"On `{main}`, the branch `spry.py build` merges each story into: /spry:build says where it is.")
     try:
         lines += hook_worktree_lines(project, payload)
     except (OSError, ValueError, SystemExit, subprocess.SubprocessError):

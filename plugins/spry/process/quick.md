@@ -1,13 +1,13 @@
 ---
 title: Quick
-summary: How /spry:new shapes a new app from an idea into a whole spec in one interview, every story ready to build with the slice skills.
+summary: How /spry:new shapes a new app from an idea into a whole spec in one interview, and how /spry:build then builds it — feature by feature, or unattended.
 audience: 7
 ---
 # Quick
 
-Run by `new`, for a new app that may grow: its whole v1 shaped in one pass, the one exception to
+Run by `new` and `build`, for a new app that may grow: its whole v1 shaped in one pass, the one exception to
 planning one level at a time. Interview rules: `interview.md`; replies: `chat.md`. The result is a
-full spry project: after the approval, every story is sliced and built as in any other.
+full spry project; the person says after the approval how it is built.
 
 ## Shape — `/spry:new "<idea>"`
 
@@ -58,4 +58,38 @@ state `draft`):
 6. **No GitHub remote** → offer `gh repo create --source . --push`, one ask: a slice opens a PR.
 7. **What `init` would have asked:** team (solo), ID prefixes, constraints, security, performance,
    external services, CI (off), shared code, and the hooks (`setup.md` §4), each with its default.
-8. `NEXT`: `/spry:slice <the first story nothing blocks>`.
+8. **How to build it:** *Ask* below, now. *By hand* → `NEXT`: `/spry:slice <the first story nothing blocks>`.
+
+## Build — `/spry:build`
+
+`spry.py build` starts one session after another with nobody there, each running one slice skill, and merges each
+story into its own branch, `quick/<n>`. It asks nothing, so everything is asked before.
+
+**Ask** — in a project with no `quick` in its config, and an idea that did not say:
+
+1. "How should I build it?", with the counts: **a.** feature by feature (recommended): it stops after each for the
+   person to try and merge · **b.** unattended: all of it, tried at the end · **c.** by hand, as any project.
+2. For *a* and *b*, one page with every answer filled in, from the spec or the recommendation; "go" starts it:
+   - **Merging,** for *b* only: you, once, at the end (recommended) · the build, each feature whose tests all pass. Where
+     a push to the main branch deploys, the second needs *deploying* to be yes: say so.
+   - **Packages:** the list, what the scaffold brings and dev tools included (recommended) · any it needs.
+   - **Outside services and keys:** those the spec needs. The person puts each key in the env file; name any missing.
+   - **Spending money · messaging real people · publishing or deploying:** no, each.
+   - **Changing or dropping stored data:** yes, until the app holds real data.
+   - **What sessions run without asking:** `auto` (recommended) · `bypassPermissions`: no checks, for an isolated machine.
+   A changed criterion or a broken rule is always the person's, so it is not on the page.
+3. Write it: `quick` (`spry.py config --explain quick --all` names the keys), and where not set yet `rigor: 0`,
+   `falsify.enabled: false`, `slices.story.whole: true`, `slices.design_review` and `slices.break_review` `"risk"`. Commit, push.
+
+**Start** `spry.py build` in the background, and say the same command in a terminal outlives this chat. A session it
+cannot start from here → give the terminal command. While it runs, the folder is its own: change nothing in it.
+
+**Checkpoint** — `spry.py build --status`, shown by feature, in this order:
+
+1. **Try it:** how to start the app, then each `try:` criterion, one at a time. Each result is a row in its story's
+   `checks.md` *Check log*, the scenario cell `AC-n`: `pass`, or `fail` and a bug (`proc --for bug`). Commit `docs(qa): …`, push.
+2. **Decided alone:** each choice with a real alternative, one line. One turned down is a story, `ready` on their yes.
+3. **Waiting on you:** each question with its options. `build --answer <item> "<answer>"`, or `--accept <item>` to let one
+   marked *yours to accept* merge as it is, only on their word. Then: is the app holding real data yet? Yes → `quick.live: true`.
+4. **One ask:** merge and go on · build the answers first · stop here — with the page above, for changes. On the merge,
+   `build --merge`; a failed criterion does not block it. Then `build`, with `--until end` for the rest without stopping.

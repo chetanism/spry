@@ -269,6 +269,101 @@
      ],
      "help": null
     },
+    "build": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "status",
+       "flags": [
+        "--status"
+       ],
+       "help": "what is built, what waits on the person, and what it cost",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "stop",
+       "flags": [
+        "--stop"
+       ],
+       "help": "stop the running build after its current session",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": [
+        "feature",
+        "end"
+       ],
+       "const": "None",
+       "default": "None",
+       "dest": "until",
+       "flags": [
+        "--until"
+       ],
+       "help": "stop at the next feature's end, or only when nothing is left",
+       "kind": "_StoreAction",
+       "metavar": null,
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "answer",
+       "flags": [
+        "--answer"
+       ],
+       "help": "answer what a story set aside waits on; the next build goes on with it",
+       "kind": "_StoreAction",
+       "metavar": [
+        "ITEM",
+        "TEXT"
+       ],
+       "nargs": 2,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "None",
+       "dest": "accept",
+       "flags": [
+        "--accept"
+       ],
+       "help": "let a story set aside merge as it is, on the person's word",
+       "kind": "_StoreAction",
+       "metavar": "ITEM",
+       "nargs": null,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "merge",
+       "flags": [
+        "--merge"
+       ],
+       "help": "on the person's yes: the build's branch into the main branch",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      }
+     ],
+     "help": "build a shaped app story after story, in sessions with nobody at the keyboard, to the next checkpoint"
+    },
     "changed": {
      "args": [
       {
@@ -1641,7 +1736,7 @@
            "flags": [
             "--for"
            ],
-           "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, review-slice, review-break, review-plan, review-other)",
+           "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, build, review-slice, review-break, review-plan, review-other)",
            "kind": "_StoreTrueAction",
            "metavar": null,
            "nargs": 0,
@@ -3020,7 +3115,7 @@
        "flags": [
         "--for"
        ],
-       "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, review-slice, review-break, review-plan, review-other)",
+       "help": "`file` is a skill: everything it reads before it starts, in one call (slice-open, slice-plan, slice-build, slice-close, merge, review, record, compact, task, process-change, worktree, build, review-slice, review-break, review-plan, review-other)",
        "kind": "_StoreTrueAction",
        "metavar": null,
        "nargs": 0,

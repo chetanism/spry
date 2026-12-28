@@ -80,7 +80,7 @@ def issue_stages(project: Project) -> dict:
 
 def issue_comment(project: Project, entry: dict, repo: str | None) -> str:
     """The comment posted when an issue's stage changes: plain words, every item with its title and a link."""
-    prefix, main = git_prefix(project.root), main_branch(project)
+    prefix, main = git_prefix(project.root), trunk(project)
     lines = [ISSUE_LEAD[entry["stage"]], ""]
     for item, stage in entry["items"]:
         name = f"{item.id} {item.title}".strip()

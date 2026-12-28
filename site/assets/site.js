@@ -19,6 +19,7 @@
     ] },
     { title: "Guides", items: [
       ["Set up a new project", "guides/new-project.html"],
+      ["Build an app from an idea", "guides/quick-build.html"],
       ["Adopt an existing codebase", "guides/adopt.html"],
       ["Plan the work", "guides/planning.html"],
       ["Write acceptance criteria", "guides/criteria.html"],

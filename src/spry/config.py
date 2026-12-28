@@ -142,6 +142,19 @@ CONFIG = [
     ("brief.max_chars", "whole", 0, "characters above which brief --as leaves parts out, each named with its command; 0 is off"),
     ("brief.related_min", "number", 0.35, "over brief.max_chars, similar items scored below this are left out first"),
     ("rigor", "whole", 1, "the level every slice works at: 0 or 1"),
+    ("quick", "object", None, "how spry.py build builds a shaped app; without it, slices are built one at a time"),
+    ("quick.checkpoint", "text", "feature", "where the build stops for the person: at each feature's end, or once at the end"),
+    ("quick.merge", "text", "person", "who merges into the main branch: the person, or the build at each feature's end"),
+    ("quick.live", "bool", False, "the app holds real data: a dropped or retyped column is the person's to allow"),
+    ("quick.permissions", "text", "auto", "Claude Code's permission mode for the build's sessions"),
+    ("quick.budget", "number", 0, "dollars at list price after which the build stops; 0 is off"),
+    ("quick.allow", "object", None, "what the build's sessions may use without asking"),
+    ("quick.allow.packages", "list|text", [], "the packages a story may add, or any"),
+    ("quick.allow.services", "list", [], "the outside services and accounts it may use"),
+    ("quick.allow.spend", "bool", False, "whether it may spend money"),
+    ("quick.allow.send", "bool", False, "whether it may send messages to real people"),
+    ("quick.allow.deploy", "bool", False, "whether it may publish or deploy"),
+    ("quick.allow.data", "text", "until-live", "whether it may drop or retype stored data: until the app holds real data, or always"),
     ("main_branch", "text", "main", "the repository's default branch"),
     ("mint", "text", "local", "where IDs are taken and slices claimed: local or main"),
     ("claims", "object", None, "how a slice is held while it is built"),
@@ -154,7 +167,9 @@ CONFIG_WORDS = {"ci.mode": ("light", "off", "full"), "ci.index": ("daily", "merg
                 "checks.lock.untimed": ("long", "short"),
                 "slices.steps.tests_at": ("each", "last"), "slices.design_review": ("always", "risk"),
                 "slices.review_effort": ("session", "low", "medium", "high", "xhigh", "max"),
-                "slices.break_review": ("never", "risk", "always")}
+                "slices.break_review": ("never", "risk", "always"), "quick.checkpoint": ("feature", "end"),
+                "quick.merge": ("person", "feature"), "quick.permissions": ("auto", "bypassPermissions"),
+                "quick.allow.data": ("until-live", "always")}
 # Keys a release retired: `check` says what replaced each (its own warning), never that it is unknown.
 CONFIG_RETIRED = {"slices.issue", "slices.mode", "slices.pick", "planning", "planning.review", "progress", "run"}
 # The agent hooks `hooks` may name, and what each does (CH-184: one list, where nine booleans were).
