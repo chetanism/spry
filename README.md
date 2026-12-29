@@ -61,6 +61,7 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 | `/spry:process-change` | Change the process in every file it touches, kept through updates |
 | `/spry:status`, `/spry:tone` | Where things stand, at your tone — or what one person built between two dates (`status work <person>`); how technical replies are for you |
 | `/spry:update`, `/spry:contribute` | Take what spry gained since; offer back what your project built |
+| `/spry:remove` | Leave: spry's files out on a branch of its own, your plan, knowledge and changes kept |
 
 **Add-ons** — plugins of their own in the same marketplace, for what only some projects run; install one
 and enable it in the project's `.claude/settings.json`, and its first run offers `kit addon <name>`:

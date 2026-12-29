@@ -101,7 +101,8 @@ that it says where the build is, starts it again, or holds the checkpoint. If yo
 is finished.</p>
 <ul>
   <li><strong>When:</strong> after <code>/spry:new</code>, and whenever the build comes back to you.</li>
-  <li><strong>Arguments:</strong> <code>status</code>, <code>stop</code>, or <code>end</code> to build the rest without stopping.</li>
+  <li><strong>Arguments:</strong> <code>status</code>, <code>stop</code>, <code>end</code> to build the rest without stopping, or <code>graduate</code>
+  once all of it is built.</li>
   <li><strong>Audience:</strong> 3.</li>
   <li><strong>Writes:</strong> your answers, as <a href="config.html"><code>quick</code></a> in the config; a
   <code>quick/&lt;n&gt;</code> branch each story merges into; at the checkpoint, the results of what you tried.</li>
@@ -392,6 +393,18 @@ itself are listed together and taken without asking. Your own process changes ar
   <li><strong>Audience:</strong> 7.</li>
   <li><strong>Writes:</strong> the chosen changes to <code>spry/process/</code>, a new <code>spry/tool/spry.py</code> with your own patches merged back (<code>spry patch apply</code>), the config's <code>spry</code> and <code>spry_baseline</code>, and one row per entry in <code>process-changes.md</code>.</li>
   <li><strong>Guide:</strong> <a href="../guides/maintaining.html">Keep spry yours</a>.</li>
+</ul>
+
+<h3 id="spryremove">/spry:remove</h3>
+<p>Takes spry out of a project. It lists what spry put there, what you changed and what would break, and asks once. Then it
+deletes on a branch of its own, mends what broke, and runs your own checks.</p>
+<ul>
+  <li><strong>When:</strong> you want to leave spry.</li>
+  <li><strong>Arguments:</strong> none.</li>
+  <li><strong>Audience:</strong> 7.</li>
+  <li><strong>Writes:</strong> the branch <code>remove-spry</code>, one commit.</li>
+  <li><strong>Never:</strong> deletes your plan, your knowledge or a file you changed unless you name it; merges the branch.</li>
+  <li><strong>Guide:</strong> <a href="../guides/maintaining.html#leave">Leave</a>.</li>
 </ul>
 
 <h3 id="sprycontribute">/spry:contribute</h3>

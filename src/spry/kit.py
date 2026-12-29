@@ -509,6 +509,22 @@ def config_put(root: str, key: str, value) -> None:
     write(path, text)
 
 
+def config_drop(root: str, key: str) -> None:
+    """Take one top-level key out of spry.config.json, the rest of the file as it was."""
+    path = os.path.join(os.path.abspath(root), "spry", "spry.config.json")
+    text = read(path)
+    want = {k: v for k, v in json.loads(text).items() if k != key}
+    for m in re.finditer(r',?\s*"' + re.escape(key) + r'"\s*:\s*', text):
+        try:
+            _value, end = json.JSONDecoder().raw_decode(text, m.end())
+            cut = text[:m.start()] + (text[end:] if m.group().startswith(",") else re.sub(r"^\s*,", "", text[end:]))
+            if json.loads(cut) == want:   # the same name deeper in the file is not this key
+                return write(path, cut)
+        except ValueError:
+            continue
+    raise SystemExit(f"spry.config.json: could not take `{key}` out")
+
+
 def addon_take(root: str, name: str, given: str | None = None, dry: bool = False) -> tuple:
     """(code, lines) — add-on `name`'s process files into spry/process/, as `vendor --update` takes the core's;
     its config keys added where the project has none; its name in `addons`."""

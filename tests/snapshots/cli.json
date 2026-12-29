@@ -379,6 +379,34 @@
        "choices": null,
        "const": "True",
        "default": "False",
+       "dest": "graduate",
+       "flags": [
+        "--graduate"
+       ],
+       "help": "once everything is built and merged: the settings to go on with, a slice at a time",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "yes",
+       "flags": [
+        "--yes"
+       ],
+       "help": "with --graduate: write it, on the person's word",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
        "dest": "merge",
        "flags": [
         "--merge"
@@ -1772,6 +1800,39 @@
           }
          ],
          "help": "a process file, or only the sections a skill needs"
+        },
+        "remove": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "yes",
+           "flags": [
+            "--yes"
+           ],
+           "help": "on the person's yes: delete what is spry's alone, on the branch `remove-spry`",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "[]",
+           "dest": "also",
+           "flags": [
+            "--also"
+           ],
+           "help": "with --yes: a file or folder kept otherwise, which the person named",
+           "kind": "_AppendAction",
+           "metavar": "PATH",
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "what spry put in this project; with --yes, take it out on a branch of its own"
         },
         "scrub": {
          "args": [
@@ -3260,6 +3321,39 @@
        "metavar": null,
        "nargs": null,
        "required": true
+      }
+     ],
+     "help": null
+    },
+    "remove": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "yes",
+       "flags": [
+        "--yes"
+       ],
+       "help": "on the person's yes: delete what is spry's alone, on the branch `remove-spry`",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "None",
+       "default": "[]",
+       "dest": "also",
+       "flags": [
+        "--also"
+       ],
+       "help": "with --yes: a file or folder kept otherwise, which the person named",
+       "kind": "_AppendAction",
+       "metavar": "PATH",
+       "nargs": null,
+       "required": false
       }
      ],
      "help": null

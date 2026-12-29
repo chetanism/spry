@@ -1756,3 +1756,25 @@ Format:
 - **Adapt:** only a project with `quick` in its config: `"updates": true`, `"notify": true` in it, as `/spry:build` now asks. The
   status line needs `spry.py statusline --install`, once per person.
 - **Migrate:** nothing. Change them at a checkpoint, never while a build runs.
+
+## 0.152.0 · 2026-12-29
+
+### CH-260 · A built app goes on without the build, its critical criteria still tested
+
+- **Touches:** tool (`build --graduate`, `merge-check`), `process/quick.md` (*Graduate*), skill `build`, `spry.config.json`
+- **Why:** an app `spry.py build` finished kept its `quick` settings for good. Taking them out by hand also took away the check that
+  each `critical` criterion has a test.
+- **What changes:**
+  - `/spry:build graduate`, offered once every story is built and merged: one page of the settings the build ran with, a
+    recommendation for each, then one commit. `quick` leaves the config.
+  - `merge.critical_tests`, default `false`: `merge-check` blocks a slice whose `critical` criterion no test names. Graduating turns it
+    on; while `quick` is set it is always on.
+- **Adapt:** any project whose stories name `critical` criteria can set `"merge": {"critical_tests": true}` by itself.
+- **Migrate:** nothing.
+
+### Taken with the tool
+
+- CH-261 · `/spry:remove` takes spry out of a project — leaving meant finding every file by hand. `spry.py remove` lists what spry
+  put there and what would break without it; on a yes it deletes that on a branch, `remove-spry`: the process, the tool, the config, the
+  generated pages. The plan, the knowledge and every process, tool or CI file the project changed stay unless named. `hooks --remove` now
+  keeps a git hook that is not as spry writes it.

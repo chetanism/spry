@@ -51,8 +51,12 @@ def hooks(project: Project, remove: bool = False) -> list:
     for name, head in scripts.items():
         path = os.path.join(folder, name)
         ours = os.path.isfile(native(path)) and HOOK_MARK in read(path)
+        text = (f"#!/bin/sh\n{HOOK_MARK} when the plan or a test changed. "
+                f"Remove: python3 {tool} hooks --remove\n{head}{run}")
         if remove:
-            if ours:
+            if ours and read(path).strip() != text.strip():
+                out.append(f"kept: {name} is not as spry writes it now — take spry's lines out by hand if it holds any of yours, else delete it: {path}")
+            elif ours:
                 os.remove(native(path))
                 out.append(f"removed: {name}")
             continue
@@ -60,8 +64,7 @@ def hooks(project: Project, remove: bool = False) -> list:
             out.append(f"kept: {name} is not spry's — add to it: python3 {tool} view --since <previous commit>")
             continue
         os.makedirs(native(folder), exist_ok=True)
-        write(path, f"#!/bin/sh\n{HOOK_MARK} when the plan or a test changed. "
-                    f"Remove: python3 {tool} hooks --remove\n{head}{run}")
+        write(path, text)
         os.chmod(path, 0o755)
         out.append(f"wrote: {name}")
     return out

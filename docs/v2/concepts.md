@@ -148,6 +148,7 @@ Not built: release 7 writes this list, 10 or fewer.
 - `/spry:status`
 - `/spry:tone`
 - `/spry:update`
+- `/spry:remove`
 - `/spry:contribute`
 - `/spry:worktree`
 

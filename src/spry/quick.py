@@ -941,6 +941,69 @@ def quick_status(project: Project, state: dict) -> list:
     return out + quick_page(project, state, here or "")
 
 
+# ---- graduating: from the build to a slice at a time
+
+def quick_unfinished(project: Project, state: dict) -> list:
+    """Why the build is not over yet; [] once every ready story is in the main branch."""
+    out = []
+    if quick_running(state) or quick_alive(state.get("session")):
+        out.append("a build is running here: `build --stop`, or let it end")
+    if state["aside"]:
+        out.append(f"{', '.join(state['aside'])} wait{'s' if len(state['aside']) == 1 else ''} for you: `/spry:build`")
+    left = [u.id for u in quick_units(project) if u.id not in state["aside"]]
+    if left:
+        out.append(f"not built yet: {', '.join(left[:12])}" + (f" and {len(left) - 12} more" if len(left) > 12 else ""))
+    begun = [s.id for s in project.of_type("slice") if s.state == "open"]
+    if begun:
+        out.append(f"still open: {', '.join(begun)}")
+    here = quick_branches(project)
+    if here:
+        out.append(", ".join(f"`quick/{n}`" for n in here) + " is not merged: `build --merge` on your yes")
+    elif current_branch(project) != trunk(project):
+        out.append(f"this folder is on `{current_branch(project) or 'HEAD'}`: `git checkout {trunk(project)}`")
+    if not out and tree_changes(project):
+        out.append("the tree has uncommitted changes: commit them first")
+    return out
+
+
+def quick_graduate(project: Project, state: dict, yes: bool, say=print) -> int:
+    """`build --graduate`: whether the build is over, and each setting it ran with; with `--yes`, `quick` leaves the config and
+    the check on critical criteria stays without it. Written, not committed: the person sees it first."""
+    if quick_config(project) is None:
+        raise SystemExit("no `quick` in spry/spry.config.json: this project is built a slice at a time already")
+    git(project.root, "fetch", "-q", "--prune", REMOTE)
+    why = quick_unfinished(project, state)
+    if why:
+        for line in why:
+            say(f"✗ {line}")
+        return 1
+    unready = [i.id for i in project.items.values() if i.type in ("story", "task", "bug") and not gone(i) and project.absorber(i) is None
+               and not quick_built(project, i) and any(a.state == "draft" for a in (i, *i.ancestors()))]
+    if unready:   # under a draft feature too: the build never saw those
+        say(f"! not ready, so not built: {', '.join(unready[:12])}" + (f" and {len(unready) - 12} more" if len(unready) > 12 else ""))
+    if not yes:
+        story, slices = conf_at(project, "slices.story.whole"), project.config.get("slices") or {}
+        say("ci.mode: " + ci_mode(project))
+        for key, value in (("rigor", conf_at(project, "rigor")), ("slices.design_review", slices.get("design_review", default("slices.design_review"))),
+                           ("slices.break_review", slices.get("break_review", default("slices.break_review"))), ("slices.story.whole", story),
+                           ("falsify.enabled", conf_at(project, "falsify.enabled"))):
+            say(f"{key}: {json.dumps(value)}")
+        say("next: `build --graduate --yes` on the person's word")
+        return 0
+    config_put(project.root, "merge", {**(project.config.get("merge") or {}), "critical_tests": True})
+    config_drop(project.root, "quick")
+    say("✓ `quick` is out of the config, and `merge.critical_tests` keeps its check. Not committed yet")
+    return 0
+
+
+def conf_at(project: Project, key: str):
+    """A setting by its dotted name, as the config has it, or its default."""
+    value = project.config
+    for part in key.split("."):
+        value = value.get(part) if isinstance(value, dict) else None
+    return default(key) if value is None else value
+
+
 def args_build(p):
     p.add_argument("--status", action="store_true", help="what is built, what waits on the person, and what it cost")
     p.add_argument("--watch", action="store_true", help="follow the running build: a live page in a terminal, a line an event anywhere else")
@@ -949,6 +1012,8 @@ def args_build(p):
     p.add_argument("--until", choices=["feature", "end"], help="stop at the next feature's end, or only when nothing is left")
     p.add_argument("--answer", nargs=2, metavar=("ITEM", "TEXT"), help="answer what a story set aside waits on; the next build goes on with it")
     p.add_argument("--accept", metavar="ITEM", help="let a story set aside merge as it is, on the person's word")
+    p.add_argument("--graduate", action="store_true", help="once everything is built and merged: the settings to go on with, a slice at a time")
+    p.add_argument("--yes", action="store_true", help="with --graduate: write it, on the person's word")
     p.add_argument("--merge", action="store_true", help="on the person's yes: the build's branch into the main branch")
 
 
@@ -962,6 +1027,10 @@ def cmd_build(project, args) -> int:
             return quick_watch(project, args.next if (args.next or 0) >= 0 else None, args.next is not None)
         except KeyboardInterrupt:
             return 0
+    if args.graduate:
+        return quick_graduate(project, state, args.yes)
+    if args.yes:
+        raise SystemExit("--yes goes with --graduate")
     if args.stop:
         if not quick_running(state):
             print("no build is running here")
