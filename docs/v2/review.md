@@ -3073,6 +3073,27 @@ Merged on 2026-12-29, #200. What 8c became, approved that day. CH-263 and CH-264
 - **Counts** at 0.154.0, against 0.153.0: skills 29 (+0); process lines 1,988 (+0); DESIGN 2,114 (−1) of 2,115; config keys 125 (+0);
   commands listed 21 (+0); spry.py 26,617 lines (+95); concepts, trial 7 of 10 (+0); full adopter 139 (+0).
 
+### What a first real adoption tripped over (0.154.1), as built
+
+#203, 2026-12-29. CH-265 to CH-267. Not a release of the plan: it came from rehearsing `/spry:adopt` on this repository, in a scratch
+copy, before spry is used on itself.
+
+- **Why a rehearsal:** both pilots came from writ, so adopting a codebase that never used it had not been tried. A fresh agent followed the
+  procedure with the answers given and nobody to ask. It finished, and listed 13 points; six became this release.
+- **What it is:** setup names the cases it left out; a red gate names the file of a failing Python unittest; a new plan item names the
+  next level the project has.
+- **The review before the pull request** found no Blocker, 4 Shoulds and 3 Nits, all addressed but one that needed nothing. Two mattered:
+  - The first version named the files it could and left out the rest, so `gate --failed` passed with a test module still broken. All are named
+    or none.
+  - It told projects whose tests read documents to narrow `checks.docs`. Runners pick tests by imports, so the test would still not run.
+    A `tests.always` entry with the documents as its `inputs` does.
+- **Left for 2.0:** setup never offers whole stories, reviews by risk or falsify off.
+- **Left alone:** empty index files written at setup, and `kit remove` naming every line that mentions spry, which only this repository has.
+- **Checked:** 969 tests, CI on Linux and Windows; a red gate, a partly mended rerun and a new milestone in the scratch adoption.
+- **For the pilots:** two lines to check, whether tests read documents and whether git ignores the worktree folder. No hurry.
+- **Counts** at 0.154.1, against 0.154.0: skills 29 (+0); process lines 1,988 (+0); DESIGN 1,285 (−829, its own pull request, #202) of 1,285;
+  config keys 125 (+0); commands listed 21 (+0); spry.py 26,671 lines (+54); concepts, trial 7 of 10 (+0); full adopter 139 (+0).
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
