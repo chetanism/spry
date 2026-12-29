@@ -97,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.154.0"
+VERSION = "0.154.1"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -712,7 +712,7 @@ STACK_FIELDS = {
     "suppressions": (), "reasoned": (), "floor_files": (), "public_lines": (), "dependencies": None,
     "files": {}, "drivers": {}, "warm": {}, "hints": {}, "summaries": (), "incomplete": (), "no_tests": (),
     "borrow": None, "parallel_blocker": None, "package_dirs": None, "task_runs": None, "retry_blocker": None, "single_run": None,
-    "summary_short": None, "load_split": None, "runner_warning": None,
+    "summary_short": None, "failing_names": None, "load_split": None, "runner_warning": None,
 }
 STACK_PACE = ("runners", "package_heads", "strip_heads", "test_heads", "package_test", "fast_tools", "package_fast")
 
@@ -1520,6 +1520,40 @@ def py_dependencies(name: str, text: str):
                 out.add(found.group(1).lower())
     return out
 
+# unittest names a failed test by its module, never its file: `FAIL: test_x (tests.test_a.Loans.test_x)` under a
+# line of `=`, the last part missing before 3.11. A module that would not import is the name itself.
+PY_HEADER = re.compile(r"\b(?:FAIL|ERROR|UNEXPECTED SUCCESS): (.+)$")
+PY_FAILED_TEST = re.compile(r"([\w.]+) \(([\w.]+)\)")
+PY_COUNTED = re.compile(r"\bFAILED \(([^)]*=\d+[^)]*)\)")
+
+
+def py_failing_names(lines: list) -> list:
+    """[(file, line)] of every test unittest says failed — or none, when it says more failed than its lines
+    name a module for: a rerun of a part of them would pass for all."""
+    found, headers, counted = [], 0, 0
+    for before, line in zip([""] + lines, lines):
+        if m := PY_COUNTED.search(line):
+            counted += sum(int(n) for what, n in re.findall(r"([a-z ]+)=(\d+)", m.group(1))
+                           if what.strip() in ("failures", "errors", "unexpected successes"))
+        m = PY_HEADER.search(line) if re.search(r"={20,}\s*$", before) else None
+        if not m:
+            continue
+        headers += 1
+        m = PY_FAILED_TEST.match(m.group(1))
+        if not m:
+            continue
+        test, where = m.groups()
+        if where.startswith("unittest.loader._FailedTest"):
+            module = test
+        elif test in ("setUpModule", "tearDownModule"):
+            module = where
+        else:
+            module = where.removesuffix("." + test).rpartition(".")[0]
+        if module and module != "__main__":
+            found.append((module.replace(".", "/") + ".py", line))
+    return found if len(found) == headers == counted else []
+
+
 STACK_MODULES.append(StackModule(
     "py", "Python",
     words=("pytest", "unittest", "ruff", "mypy", "flake8", "xdist", "testmon", "venv"),
@@ -1534,6 +1568,7 @@ STACK_MODULES.append(StackModule(
     # a test module that would not import, which unittest counts as an error
     broken=(r"unittest\.loader\._FailedTest", r"Failed to import test module"),
     failing_file=(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)",),
+    failing_names=lambda lines: py_failing_names(lines),
     # a collection error stops pytest's whole session; it ran no test of any file
     incomplete=(r"^Interrupted: .* during collection", r"^_* ERROR collecting\b"),
     no_tests=(r"\bno tests ran\b",),   # `ERROR path` for one that would not load
@@ -4757,6 +4792,21 @@ def fill_template(template: str, kind: str, ident: str, title: str, owner: str |
     return "\n".join(lines)
 
 
+def in_levels(template: str, kind: str, levels: list) -> str:
+    """The template of a level, naming the level that comes next in this project: a milestone's says
+    features, where epics were dropped."""
+    if kind not in levels[:-1] or kind not in DEFAULT_LEVELS[:-1]:
+        return template
+    usual, own = DEFAULT_LEVELS[DEFAULT_LEVELS.index(kind) + 1], levels[levels.index(kind) + 1]
+    if usual == own:
+        return template
+    many = {"story": "stories"}
+    for a, b in ((many.get(usual, usual + "s"), many.get(own, own + "s")), (usual, own)):
+        template = re.sub(rf"\b{a}\b", b, template)
+        template = re.sub(rf"\b{a.capitalize()}\b", b.capitalize(), template)
+    return template
+
+
 DOCUMENT_KINDS = ("checks", "convention", "external", "audit", "test-map")
 
 
@@ -5027,6 +5077,7 @@ def plan_new(project: Project, names: Names, entries: list, missing) -> list:
             templates[kind] = names.read(f"spry/process/templates/{kind}.md")
             if templates[kind] is None:
                 raise SystemExit(f"no template spry/process/templates/{kind}.md — bring the process in with `vendor`")
+            templates[kind] = in_levels(templates[kind], kind, project.levels)
             numbers[kind] = names.numbers(kind)
         parent = None
         if parent_id:
@@ -18660,16 +18711,18 @@ def picked(output: str, dirs: dict | None = None) -> dict:
     return {"n": len(files), "top": [[name, seconds] for name, seconds in top]}
 
 
-def failing_files(output: str, dirs: dict | None = None) -> list:
+def failing_files(output: str, dirs: dict | None = None, printed: bool = False) -> list:
     """The test files a runner's output names as failed, as it printed them — with a task's package
-    folder in front, given `dirs` — in order."""
+    folder in front, given `dirs` — in order. `printed` leaves out those a stack module works out from
+    another name, for a runner that prints no file."""
+    lines = ANSI.sub("", output).split("\n")
+    named = [(m.group(1).replace("\\", "/"), line) for line in lines for pattern in FAILING_FILE if (m := pattern.search(line))]
+    if not printed:
+        named += [pair for m in STACK_MODULES if m.failing_names for pair in m.failing_names(lines)]
     found = []
-    for line in ANSI.sub("", output).split("\n"):
-        for pattern in FAILING_FILE:
-            m = pattern.search(line)
-            name = qualified(m.group(1).replace("\\", "/"), line, dirs or {}) if m else None
-            if name and name not in found:
-                found.append(name)
+    for name in (qualified(n, line, dirs or {}) for n, line in named):
+        if name not in found:
+            found.append(name)
     return found
 
 
@@ -18792,9 +18845,10 @@ def load_signed(pattern: re.Pattern, output: str) -> bool:
 def retry_missed(project: Project, first: str, again: str) -> list:
     """What the first run failed that a passing quiet retry never ran: each test file it named as
     failed, and each failed task, when both runs went through a task runner. A retry that ran other
-    tests passes without them, so the gate stays red. Empty when the first run named nothing failed."""
+    tests passes without them, so the gate stays red. Empty when the first run named nothing failed. A runner
+    that prints no file for a failed test prints none for a passed one, so those cannot be missed."""
     ran = ran_files(again, dirs_for(project, again))
-    missed = [f for f in failing_files(first, dirs_for(project, first))
+    missed = [f for f in failing_files(first, dirs_for(project, first), printed=True)
               if not any(r == f or r.endswith("/" + f) or f.endswith("/" + r) for r in ran)]
     lines = ANSI.sub("", first).split("\n")
     runs = next((r for m in STACK_MODULES if m.task_runs and (r := m.task_runs(lines, TASK_LINE.match)) is not None), None)

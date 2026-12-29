@@ -25,8 +25,9 @@ rather than reconstructing the past, and never blocks a line of existing code.</
 <h2>What adopt promises</h2>
 
 <ul>
-  <li><strong>Nothing existing can fail it.</strong> <code>spry check</code> only reads <code>spry/</code> and
-  test names. Your current code, tests and CI keep working exactly as before.</li>
+  <li><strong>Your code cannot fail it.</strong> <code>spry check</code> only reads <code>spry/</code>,
+  <code>AGENTS.md</code> and the criteria tests cite. A test that already names something like
+  <code>S-1/AC-1</code> would trip it, so setup then gives your plan other ID letters. Your current code, tests and CI keep working exactly as before.</li>
   <li><strong>No backwards planning.</strong> What is already built is described once, in
   <code>spry/knowledge/codebase.md</code>. The plan starts with what you will build next.</li>
   <li><strong>Existing tests are untouched.</strong> Only new tests cite acceptance criteria.</li>
@@ -66,7 +67,7 @@ rather than reconstructing the past, and never blocks a line of existing code.</
 <thead><tr><th>You have</th><th>What adopt does</th></tr></thead>
 <tbody>
 <tr><td>A <code>CLAUDE.md</code> or <code>AGENTS.md</code></td><td>Merges it into the new <code>AGENTS.md</code>. Lines that are not a pointer, a rule an agent breaks by default, or a rule no tool can check (<code>AGENTS.md</code>'s admission test) move to <code>spry/knowledge/conventions/</code> — never deleted.</td></tr>
-<tr><td>Decision records</td><td>One question for all of them: move each to <code>spry/knowledge/decisions/</code> as <code>D-1</code>, <code>D-2</code>… in their present order, text kept. You list any to drop.</td></tr>
+<tr><td>Decision records</td><td>One question for all of them: move each to <code>spry/knowledge/decisions/</code> as <code>D-1</code>, <code>D-2</code>… in their present order, text kept. Or leave them where they are, linked from <code>AGENTS.md</code> and still read in conflict checks. You list any to drop.</td></tr>
 <tr><td>CI workflows</td><td>spry's jobs are added beside them. A workflow that only checks something spry now does is listed as a question to remove — never removed by itself.</td></tr>
 <tr><td>Your own agent skills or commands</td><td>One with the same name or job as a spry skill is listed as a question to remove — two versions side by side means an agent may run the old one. The rest stay, and are recorded as local process changes.</td></tr>
 <tr><td>Tests</td><td>Untouched.</td></tr>

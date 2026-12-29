@@ -22,6 +22,40 @@ def py_dependencies(name: str, text: str):
                 out.add(found.group(1).lower())
     return out
 
+# unittest names a failed test by its module, never its file: `FAIL: test_x (tests.test_a.Loans.test_x)` under a
+# line of `=`, the last part missing before 3.11. A module that would not import is the name itself.
+PY_HEADER = re.compile(r"\b(?:FAIL|ERROR|UNEXPECTED SUCCESS): (.+)$")
+PY_FAILED_TEST = re.compile(r"([\w.]+) \(([\w.]+)\)")
+PY_COUNTED = re.compile(r"\bFAILED \(([^)]*=\d+[^)]*)\)")
+
+
+def py_failing_names(lines: list) -> list:
+    """[(file, line)] of every test unittest says failed — or none, when it says more failed than its lines
+    name a module for: a rerun of a part of them would pass for all."""
+    found, headers, counted = [], 0, 0
+    for before, line in zip([""] + lines, lines):
+        if m := PY_COUNTED.search(line):
+            counted += sum(int(n) for what, n in re.findall(r"([a-z ]+)=(\d+)", m.group(1))
+                           if what.strip() in ("failures", "errors", "unexpected successes"))
+        m = PY_HEADER.search(line) if re.search(r"={20,}\s*$", before) else None
+        if not m:
+            continue
+        headers += 1
+        m = PY_FAILED_TEST.match(m.group(1))
+        if not m:
+            continue
+        test, where = m.groups()
+        if where.startswith("unittest.loader._FailedTest"):
+            module = test
+        elif test in ("setUpModule", "tearDownModule"):
+            module = where
+        else:
+            module = where.removesuffix("." + test).rpartition(".")[0]
+        if module and module != "__main__":
+            found.append((module.replace(".", "/") + ".py", line))
+    return found if len(found) == headers == counted else []
+
+
 STACK_MODULES.append(StackModule(
     "py", "Python",
     words=("pytest", "unittest", "ruff", "mypy", "flake8", "xdist", "testmon", "venv"),
@@ -36,6 +70,7 @@ STACK_MODULES.append(StackModule(
     # a test module that would not import, which unittest counts as an error
     broken=(r"unittest\.loader\._FailedTest", r"Failed to import test module"),
     failing_file=(r"\b(?:FAILED|ERROR)\s+([^\s:]+\.py)(?=::|\s|$)",),
+    failing_names=lambda lines: py_failing_names(lines),
     # a collection error stops pytest's whole session; it ran no test of any file
     incomplete=(r"^Interrupted: .* during collection", r"^_* ERROR collecting\b"),
     no_tests=(r"\bno tests ran\b",),   # `ERROR path` for one that would not load

@@ -1044,6 +1044,19 @@ class Shared(unittest.TestCase):
         self.assertEqual(opened, [os.path.join("spry", "spry.config.json")])
         self.assertTrue(os.path.isfile(os.path.join(self.a, M, "tasks", "T-1-fast", "README.md")))
 
+    def test_a_template_names_the_next_level_of_this_project(self):
+        folder = os.path.join(REPO, "plugins", "spry", "process", "templates")
+        milestone, epic = (spry.read(os.path.join(folder, f"{k}.md")) for k in ("milestone", "epic"))
+        full = ["milestone", "epic", "feature", "story"]
+        self.assertEqual(spry.in_levels(milestone, "milestone", full), milestone)
+        short = spry.in_levels(milestone, "milestone", ["milestone", "feature", "story"])
+        self.assertNotIn("epic", short.lower())
+        for text in ("## Features", "its features come later, one at a time, with /spry:plan feature", "Not features yet"):
+            self.assertIn(text, short)
+        self.assertIn("## Stories", spry.in_levels(epic, "epic", ["epic", "story"]))
+        self.assertEqual(spry.in_levels("epics", "story", ["milestone", "story"]), "epics", "the last level has none below")
+        self.assertEqual(spry.in_levels("epics", "task", full), "epics")
+
     def test_a_batch_is_one_commit_numbered_on_with_parents_from_the_same_batch(self):
         batch = os.path.join(self.tmp, "batch.json")
         with open(batch, "w", encoding="utf-8") as handle:
