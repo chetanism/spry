@@ -84,7 +84,7 @@ number). A slice of more gets one fresh reviewer per step, each
 given only that step's diff, its plan and its criteria — so each reviewer's scope stays as small as a
 one-step slice's. One more reviewer reads the whole diff, but only for the seams: what one step relies on from
 another. They all run at once, and their findings come back as one report.
-<code>spry.py step SL-n --ranges</code> says which it is.</p>
+<code>spry.py slice step SL-n --ranges</code> says which it is.</p>
 
 <p>Two settings make a review look harder. Both are off until you turn them on in the
 <a href="../reference/config.html">config</a>, under <code>slices</code>:</p>
@@ -149,7 +149,7 @@ the slice's criteria cover becomes one at once, rather than more tests in this s
   <li><strong>One review, one inline comment per Blocker or Should,</strong> anchored on exactly the lines its
   suggestion replaces. The Nits go in one collapsed list in the review's body.</li>
   <li><strong>Wording fixes carry a GitHub suggestion</strong>, so the author applies them in one click.</li>
-  <li><code>spry.py review-check</code> checks the review before it's posted: every anchor on a line the diff
+  <li><code>spry.py slice review-check</code> checks the review before it's posted: every anchor on a line the diff
   shows, suggestions closed, none overlapping, none a no-op, and no Nit posted inline.</li>
   <li><strong>On your own PR, only <code>COMMENT</code>.</strong> GitHub refuses approve or request-changes
   there — and solo, every PR is your own.</li>

@@ -596,7 +596,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
     elif state == "green":
         lines.append(("ok", f"checks: {said}"))
     elif state == "pending":
-        lines.append(("block", f"checks {said} — `spry.py merge-ready {pr} --wait` waits for them, in the background"))
+        lines.append(("block", f"checks {said} — `spry.py slice merge-ready {pr} --wait` waits for them, in the background"))
     elif state in ("red", "unknown"):
         lines.append(("block", f"checks {said} — never merge a red PR"))
     else:
@@ -671,7 +671,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
         ready_save(project, pr, item, lines, not why)
         if not why:
             say("✓ covered by merge.ask full — no ask")
-            say(f"then: spry.py merge-finish {pr} --unasked")
+            say(f"then: spry.py slice merge-finish {pr} --unasked")
             return 0
         say(f"merge.ask full does not cover it: {'; '.join(why)} — ask as always")
     elif on_branch:
@@ -685,7 +685,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
     say(f"ready — ask: squash PR #{pr} `{item.id} {item.title}` into {main} with `Slice: {item.id}`"
         + (f", the person accepting the {len(accept)} `!` above" if accept else "")
         + (f" and seeing the {len(choices)} choice{'s' if len(choices) != 1 else ''} taken alone" if choices else ""))
-    say(f"then: spry.py merge-finish {pr}" + (f' --ci-local "{ci_local}"' if ci_local else ""))
+    say(f"then: spry.py slice merge-finish {pr}" + (f' --ci-local "{ci_local}"' if ci_local else ""))
     return 0
 
 
@@ -790,7 +790,7 @@ def merge_tables(project: Project, pr: str, conf: dict | None, say) -> bool:
             say(f"✗ {REMOTE} refused the push to {main} ({last_line(done)}) — the tables stay stale until CI runs")
             return False
         say(f"  {main} moved while writing — again")
-    say(f"✗ {main} moved under three pushes — run `spry.py index` there later")
+    say(f"✗ {main} moved under three pushes — run `spry.py plan index` there later")
     return False
 
 
@@ -906,7 +906,7 @@ def merge_after(project: Project, item: Item, pr: str, branch: str, head: str, c
 
     conf = worktrees_config(project)
     if not merge_update_main(project, conf, say):
-        say(f"✗ this tree is not on {main} — bring it there, then `spry.py index --check` and `issues --sync`")
+        say(f"✗ this tree is not on {main} — bring it there, then `spry.py plan index --check` and `issues --sync`")
         return 1
     git(project.root, "fetch", "-q", "--prune", REMOTE)
     if git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").returncode == 0:
@@ -942,12 +942,12 @@ def merge_after(project: Project, item: Item, pr: str, branch: str, head: str, c
     project = Project(project.root)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        synced = issues_command(project, argparse.Namespace(legacy=False, sync=True, dry_run=False, offline=False,
-                                                            json=False, close=False))
+        synced = issues_command(project, argparse.Namespace(sync=True, dry_run=False, offline=False,
+                                                            json=False))
     for line in out.getvalue().splitlines():
         say("  issues: " + line)
     if synced != 0:
-        say("! issues --sync failed — run it again: `spry.py issues --sync`")
+        say("! issues --sync failed — run it again: `spry.py plan issues --sync`")
     for line in unblocked_by(project, item.id):
         say("→ unblocked: " + line)
     for level, text in checked:

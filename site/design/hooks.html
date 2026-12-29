@@ -49,7 +49,7 @@ the mistake is one edit old. spry ships six, and you turn each one on or off by 
 <tr><td><code>merge</code></td><td><code>gh pr merge</code>, from the slice's branch</td><td>Runs <code>merge-check</code> for the slice whose pull request or branch it names, and refuses the merge if anything blocks it. It does not look at CI: <code>/spry:merge</code> still checks that first. Run from another branch, it says nothing, because the files there hold another copy of the slice.</td></tr>
 <tr><td><code>session_end</code></td><td>A session ends</td><td>Gives back the worktree the session claimed, so the next session can take it at once. A <code>/clear</code> keeps it. See <a href="../guides/team.html#worktrees">Worktrees</a>.</td></tr>
 <tr><td><code>long_checks</code></td><td>A Bash call running <code>spry.py gate</code> (not <code>--fast</code>), <code>falsify run</code>, <code>step --commit</code> or <code>merge-ready</code> in the foreground</td><td>Refuses it and says to run the same command in the background: a run waiting on the check lock or the affected tests can pass the agent's 10-minute limit on one call, and the agent then starts it again or polls. In the background it is told when the run ends. A session started with nobody at the keyboard (<code>SPRY_RUN=1</code>) is let through. <code>spry.py next</code> counts when the tree holds a step's code, which it commits.</td></tr>
-<tr><td><code>step_commit</code></td><td><code>git commit</code>, on a branch whose slice is built in steps</td><td>Refuses a commit of code and names <code>spry.py step --commit</code>, which runs the fast checks first and marks the commit as its step. A <code>--fixup</code>, an amend, or a commit of staged documents goes through. See <a href="../guides/slicing.html#built-in-steps">Built in steps</a>.</td></tr>
+<tr><td><code>step_commit</code></td><td><code>git commit</code>, on a branch whose slice is built in steps</td><td>Refuses a commit of code and names <code>spry.py slice step --commit</code>, which runs the fast checks first and marks the commit as its step. A <code>--fixup</code>, an amend, or a commit of staged documents goes through. See <a href="../guides/slicing.html#built-in-steps">Built in steps</a>.</td></tr>
 <tr><td><code>check_stop</code></td><td>The agent is about to finish</td><td>If documents changed (uncommitted, or on the branch), runs <code>check</code>. On errors the agent goes back once to fix them or say why they stay. The same documents are not checked twice, whether they passed or not.</td></tr>
 </tbody>
 </table></div>
@@ -61,8 +61,8 @@ name; one left out is off. New projects start with all nine on; setup names each
 turn off. Here <code>check_stop</code> is off:</p>
 <pre><code>"hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge",
           "step_commit", "session_end", "long_checks"]</code></pre>
-<p>Before 0.126.0 it was an object of booleans, one key a hook. That still works, and <code>check</code>
-warns with the list to write instead.</p>
+<p>Before 0.126.0 it was an object of booleans, one key a hook. That no longer turns any on, and
+<code>check</code> fails with the list to write instead.</p>
 <p>To turn every hook off for one session, start Claude Code with <code>SPRY_HOOKS=off</code> in its
 environment.</p>
 

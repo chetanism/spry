@@ -47,10 +47,9 @@ differs from a file written whole.</p>
 </table>
 
 <h3 id="groups">Grouped names</h3>
-<p><code>--help</code> lists nineteen names: the commands you run by name, and five groups, each with
-its own <code>--help</code>. Every command on this page also answers to the name it has always had — the
-skills and process files still use those — so <code>spry backlog</code> and <code>spry plan backlog</code>
-are one command.</p>
+<p><code>--help</code> lists twenty-one names: the commands you run by name, and five groups, each with
+its own <code>--help</code>. Every command on this page also answers to the name it had before the groups, so
+<code>spry backlog</code>, its old name, and <code>spry plan backlog</code> are one command.</p>
 <table>
   <thead><tr><th>Group</th><th>Its commands</th></tr></thead>
   <tbody>
@@ -58,7 +57,7 @@ are one command.</p>
     <tr><td><code>slice</code></td><td><code>claim</code>, <code>release</code>, <code>brief</code>, <code>take</code>, <code>step</code>, <code>publish</code>, <code>pr-body</code>, <code>review-check</code>, <code>merge-check</code>, <code>merge-message</code>, <code>merge-ready</code>, <code>merge-finish</code> — <a href="#next">next</a> runs most of them</td></tr>
     <tr><td><code>tidy</code></td><td><code>signals</code>, <code>split</code>, <code>merge</code> (<code>tidy-signals</code>, <code>tidy-split</code>, <code>tidy-merge</code>)</td></tr>
     <tr><td><code>hook</code></td><td><code>agent</code> (<code>agent-hook</code>), <code>statusline</code>, <code>git</code> (<code>hooks</code>)</td></tr>
-    <tr><td><code>kit</code></td><td><code>vendor</code>, <code>patch</code>, <code>overlay</code>, <code>install</code>, <code>proc</code>, <code>scrub</code>, <code>codeowners</code>, <code>changed</code>, <code>remove</code></td></tr>
+    <tr><td><code>kit</code></td><td><code>vendor</code>, <code>patch</code>, <code>overlay</code>, <code>install</code>, <code>proc</code>, <code>scrub</code>, <code>codeowners</code>, <code>rename</code>, <code>changed</code>, <code>remove</code></td></tr>
   </tbody>
 </table>
 <p>The rest stand alone: <code>check</code>, <code>status</code>, <code>config</code>, <code>next</code>,
@@ -166,7 +165,7 @@ a file the branch changes, and stops if that rebase conflicts.</p>
 <h3 id="step">step</h3>
 <p>Every slice is built in steps: which step comes next, worked out from the
 commits already on the branch, and the commit that finishes it.</p>
-<pre><code>spry step [--commit] [--ranges [--head REF]] [--squash] [--base BASE] slice</code></pre>
+<pre><code>spry slice step [--commit] [--ranges [--head REF]] [--squash] [--base BASE] slice</code></pre>
 <ul>
   <li>With no flag — the next step's title, the criteria it covers and its plan. A new session, or one
   after a compaction, starts here.</li>
@@ -193,11 +192,11 @@ commits already on the branch, and the commit that finishes it.</p>
 <p>For CI: prints <code>code=true</code> when any file outside <code>checks.docs</code> changed since
 <code>--base</code>, else <code>code=false</code>. CI skips the fast checks and tests when it is false;
 <code>/spry:merge</code> uses it to decide whether the main branch needs re-testing.</p>
-<pre><code>spry changed --base BASE</code></pre>
+<pre><code>spry kit changed --base BASE</code></pre>
 
 <h3 id="merge-check">merge-check</h3>
 <p>Is a closed slice ready to merge? Exits 1 if anything blocks it.</p>
-<pre><code>spry merge-check [--base BASE] slice</code></pre>
+<pre><code>spry slice merge-check [--base BASE] slice</code></pre>
 <p>A light slice shows <code>design review: not asked — light</code>. One planned at <code>rigor: 0</code> that outgrew <code>slices.light</code> with no design review is a warning: nobody read its design before the code. Under <code>slices.design_review: "risk"</code>, a risky slice nobody read warns the same way, one planned as routine too.</p>
 <p>It blocks (<code>✗</code>) when the slice is not closed or has no <code>closed:</code> date, owner or PR
 number, when a control the diff adds has no falsify row, when a survivor has no reason, when the branch
@@ -213,7 +212,7 @@ not part of the size; generated lines are printed beside it.</p>
 
 <h3 id="review-check">review-check</h3>
 <p>Would GitHub take this review as it stands? Exits 1 if not.</p>
-<pre><code>spry review-check --diff DIFF [--own] payload</code></pre>
+<pre><code>spry slice review-check --diff DIFF [--own] payload</code></pre>
 <ul>
   <li><code>payload</code> — the review's JSON: <code>commit_id</code>, <code>event</code>, <code>body</code>, <code>comments</code>.</li>
   <li><code>--diff DIFF</code> — the PR's diff (<code>gh pr diff &lt;n&gt;</code>), or <code>-</code> for stdin.</li>
@@ -245,15 +244,15 @@ starts from now — yours to run, never an agent's. A new session offers it once
 <h3 id="coverage">coverage</h3>
 <p>Done, in progress and defined for the whole plan and for each milestone, criteria proven, slices, tasks and
 bugs — and what is built but not proven. Prints the coverage page on any branch.</p>
-<pre><code>spry coverage</code></pre>
+<pre><code>spry plan coverage</code></pre>
 
 <h3 id="backlog">backlog</h3>
 <p>What is being built, what to build next, and what stands in the way: <em>In progress</em>,
 <em>Slices</em> (ready to build first, then blocked, each with what it waits on), <em>Needs slicing</em>
 and <em>Needs planning</em> — items with an <code>order:</code> first (<a href="#order">order</a>), then in
 plan order. A bug or task that a task absorbs is listed under the task.</p>
-<pre><code>spry backlog [--section NAME]… [--rows N] [--plain]
-spry backlog --write [--since SINCE]</code></pre>
+<pre><code>spry plan backlog [--section NAME]… [--rows N] [--plain]
+spry plan backlog --write [--since SINCE]</code></pre>
 <p><code>--section NAME</code> — only that section, named by its first words (<code>slices</code>,
 <code>needs slicing</code>); repeat it for more. <code>ready</code> prints <em>Ready to build</em>: the
 ready slices alone, never a blocked one; <code>done</code> prints <em>Done</em> (<a href="#done">below</a>),
@@ -265,7 +264,7 @@ whole backlog runs to tens of thousands of tokens, and <code>/spry:slice-open</c
 <h3 id="done">done</h3>
 <p>Finished stories, tasks and bugs, newest first, with the day each closed (from the slices'
 <code>closed:</code> dates — never from git).</p>
-<pre><code>spry backlog --section done</code></pre>
+<pre><code>spry plan backlog --section done</code></pre>
 <p><code>spry done</code>, its old name, prints the same table.</p>
 
 <h3 id="work">work</h3>
@@ -273,7 +272,7 @@ whole backlog runs to tens of thousands of tokens, and <code>/spry:slice-open</c
 bug each builds, newest first — with what else closed there and by whom — then their slices being built
 now. Closed slices it could not count (no owner, or no <code>closed:</code> date) are named. Read from the
 slice files alone, never git. <code>/spry:status work</code> writes its report from this.</p>
-<pre><code>spry work --since SINCE [--until UNTIL] [--json] owner</code></pre>
+<pre><code>spry plan work --since SINCE [--until UNTIL] [--json] owner</code></pre>
 <ul>
   <li><code>owner</code> — a <code>team.members</code> name or GitHub login, or the name in the slices' <code>owner:</code>.</li>
   <li><code>--since SINCE</code>, <code>--until UNTIL</code> — the first and last day, <code>YYYY-MM-DD</code>; <code>--until</code> defaults to today.</li>
@@ -283,7 +282,7 @@ slice files alone, never git. <code>/spry:status work</code> writes its report f
 <h3 id="index">index</h3>
 <p>Regenerates the marker blocks (children tables, proof tables, coverage, backlog, done) and every
 <code>INDEX.md</code>. Run by CI on the main branch only.</p>
-<pre><code>spry index [--check | --restore BASE]</code></pre>
+<pre><code>spry plan index [--check | --restore BASE]</code></pre>
 <ul>
   <li><code>--check</code> — change nothing; exit 1 if anything is stale.</li>
   <li><code>--restore BASE</code> — on a branch: put back BASE's copy of every generated block the branch changed.</li>
@@ -292,7 +291,7 @@ slice files alone, never git. <code>/spry:status work</code> writes its report f
 <h3 id="view">view</h3>
 <p>Writes the backlog, coverage and done pages for this working tree to <code>.spry/view/</code>
 (gitignored) — fresh pages on a branch without touching the committed ones.</p>
-<pre><code>spry backlog --write [--since SINCE]</code></pre>
+<pre><code>spry plan backlog --write [--since SINCE]</code></pre>
 <p><code>--since SINCE</code> — only when the plan or a test changed since this commit (used by the git
 hooks). <code>spry view</code>, its old name, does the same.</p>
 
@@ -360,7 +359,7 @@ the heavy run in the session's folder and how many others, from the JSON
 Claude Code sends on stdin; nothing when none runs. <code>--install</code> sets it in
 <code>.claude/settings.local.json</code>, refreshed every 5 seconds, keeping a status line you had
 (it runs first); <code>--remove</code> puts that back.</p>
-<pre><code>spry statusline [--install | --remove] [--after &lt;command&gt;]</code></pre>
+<pre><code>spry hook statusline [--install | --remove] [--after &lt;command&gt;]</code></pre>
 
 <h3 id="hooks">hook git</h3>
 <p>Installs git hooks, per clone, that refresh <code>.spry/view/</code> after a checkout or pull
@@ -374,7 +373,7 @@ thing, run by <code>hook agent</code> (<code>agent-hook</code>).</p>
 hook's payload on stdin. It prints the hook's answer as JSON, or nothing when the hook is off, the
 call is not about it, or there is nothing to say. It always exits 0. You don't run it by hand,
 except to try a hook out. See <a href="../design/hooks.html">Agent hooks</a>.</p>
-<pre><code>spry agent-hook &lt;session|link_fields|cited_criteria|check_edit|merge|check_stop&gt; &lt; payload.json</code></pre>
+<pre><code>spry hook agent &lt;session|link_fields|cited_criteria|check_edit|merge|check_stop&gt; &lt; payload.json</code></pre>
 
 <h2>Worktrees</h2>
 
@@ -403,8 +402,8 @@ spry worktree prune [--kept]</code></pre>
 <h3 id="new">new</h3>
 <p>Creates items from their templates, with the next IDs, in the right folders — one, several, or a batch
 of mixed types. All are written, or none.</p>
-<pre><code>spry new [--parent PARENT] --title TITLE [--title TITLE …] [--owner OWNER] [--dependency DEPENDENCY] type
-spry new --batch FILE</code></pre>
+<pre><code>spry plan new [--parent PARENT] --title TITLE [--title TITLE …] [--owner OWNER] [--dependency DEPENDENCY] type
+spry plan new --batch FILE</code></pre>
 <ul>
   <li>Item types, with IDs: <code>milestone</code>, <code>epic</code>, <code>feature</code>, <code>story</code>, <code>slice</code>, <code>task</code>, <code>bug</code>, <code>decision</code>, <code>pattern</code>.</li>
   <li>Documents without an ID of their own: <code>checks</code> (a story's QA file, its first scenario <code>TS-&lt;story&gt;-1</code>; <code>--parent</code> is the story), <code>convention</code>, <code>external</code> (<code>--dependency</code> names the service), <code>audit</code>, <code>test-map</code> (the title is the package's folder; its <code>applies_to</code> is set to it).</li>
@@ -412,16 +411,16 @@ spry new --batch FILE</code></pre>
   <li><code>--batch</code> reads a JSON list of <code>{"type", "title", "parent", "owner", "key"}</code> from a file, or stdin with <code>-</code>. A <code>parent</code> names an item in the plan or the <code>key</code> of an earlier entry, so a feature and its stories go in one call.</li>
   <li>With <code>mint: main</code>, the IDs are taken on the main branch in one commit and one push, then merged into the current branch, so two sessions never take one number. Nothing is checked out.</li>
 </ul>
-<pre data-label="Example"><code><span class="p">$ </span>python3 spry/tool/spry.py new story --parent F-1 --title "Loan limit" --title "Overdue block" --owner Asha
+<pre data-label="Example"><code><span class="p">$ </span>python3 spry/tool/spry.py plan new story --parent F-1 --title "Loan limit" --title "Overdue block" --owner Asha
 <span class="p">$ </span>echo '[{"key": "f", "type": "feature", "parent": "E-2", "title": "Renewals"},
-        {"type": "story", "parent": "f", "title": "Renew a loan"}]' | python3 spry/tool/spry.py new --batch -</code></pre>
+        {"type": "story", "parent": "f", "title": "Renew a loan"}]' | python3 spry/tool/spry.py plan new --batch -</code></pre>
 
 <h3 id="qa-id">qa-id</h3>
 <p>Gives each scenario of a story's <code>checks.md</code> that has none its ID,
 <code>TS-&lt;story&gt;-&lt;n&gt;</code>, after the highest one taken. A heading from before IDs,
 <code>### AC-1 · …</code>, has its criteria moved to a <code>**Covers**</code> line; names stay, so the
 check log's old rows still read. A second run changes nothing.</p>
-<pre><code>spry qa-id story</code></pre>
+<pre><code>spry plan qa-id story</code></pre>
 
 <h3 id="next">next</h3>
 <p>A slice's next action and exactly what to read for it. Run again after the action, it checks the action
@@ -466,8 +465,8 @@ spry build --answer ITEM TEXT | --accept ITEM | --merge | --graduate [--yes]</co
 <code>mint: main</code> (or <code>claims.branch</code>) the branch is pushed with one claim commit, and the push
 lands only while the branch does not exist — so it is refused, naming who holds it, when someone already
 does. Nothing is written to the main branch.</p>
-<pre><code>spry claim [--owner OWNER] [--no-switch] [--take-stale] slice
-spry claim --migrate</code></pre>
+<pre><code>spry slice claim [--owner OWNER] [--no-switch] [--take-stale] slice
+spry slice claim --migrate</code></pre>
 <ul>
   <li><code>--owner OWNER</code> — who will build it, when that is already known: a <code>team.members</code> name or GitHub login. The claim names you as <code>planned_by</code>. It is refused, with nothing written, when git's name and email match no one in <code>team.members</code>.</li>
   <li><code>--no-switch</code> — make the branch without switching to it, for a separate worktree.</li>
@@ -481,7 +480,7 @@ spry claim --migrate</code></pre>
 It first brings the branch up to date with the remote, then commits the slice file alone and pushes.
 The push is the claim, and every clone's backlog reads it. <code>/spry:slice-build</code> and
 <code>/spry:slice-close</code> run it as their first step, so nobody types it.</p>
-<pre><code>spry take [--for {build,close}] [--force] [--owner OWNER] slice</code></pre>
+<pre><code>spry slice take [--for {build,close}] [--force] [--owner OWNER] slice</code></pre>
 <ul>
   <li>If the stage is already yours, it does nothing.</li>
   <li>If someone else holds the stage, it is refused (exit 1) and names them. A build is held by its
@@ -497,7 +496,7 @@ The push is the claim, and every clone's backlog reads it. <code>/spry:slice-bui
 <h3 id="release">release</h3>
 <p>Gives back a claimed slice nobody is building: <code>planned</code> again, <code>branch:</code> cleared.
 The branch itself is left for its owner to delete.</p>
-<pre><code>spry release slice</code></pre>
+<pre><code>spry slice release slice</code></pre>
 
 <h3 id="order">order</h3>
 <p>Puts plan items first in the backlog, in the order named: they get <code>order: 1</code>,
@@ -505,13 +504,13 @@ The branch itself is left for its owner to delete.</p>
 them in the same order; items that shared a number still share one. With <code>mint: main</code> it is one commit on the main branch, brought into
 this one; with <code>mint: local</code> it writes the files here, to commit. With no items it lists the
 order.</p>
-<pre><code>spry order [ITEM…]</code></pre>
+<pre><code>spry plan order [ITEM…]</code></pre>
 
 <h3 id="link">link</h3>
 <p>Sets a slice's <code>branch</code>, <code>pr</code> or <code>owner</code> in its front-matter — or, on a plan
 item, adds the GitHub issue it was asked for in to its <code>issues:</code>.</p>
-<pre><code>spry link [--branch BRANCH] [--pr PR] [--owner [OWNER]] slice
-spry link --issue ISSUE item</code></pre>
+<pre><code>spry plan link [--branch BRANCH] [--pr PR] [--owner [OWNER]] slice
+spry plan link --issue ISSUE item</code></pre>
 <p><code>--owner</code> alone is the person git says is at this clone: their <code>team.members</code> name,
 matched by git's <code>user.name</code> or the start of <code>user.email</code> — or, with no members,
 <code>user.name</code>. <code>/spry:slice-open</code> runs it, so a slice's owner is who built it.</p>
@@ -520,7 +519,7 @@ matched by git's <code>user.name</code> or the start of <code>user.email</code> 
 <p>Conflict-check candidates for a document: its parent, siblings, items sharing glossary terms,
 full-text hits on its key phrases, the files in <code>always_check</code>, decisions that name it —
 and for a slice, every open slice and the files its plan touches.</p>
-<pre><code>spry related file</code></pre>
+<pre><code>spry plan related file</code></pre>
 
 <h2>Pull requests and issues</h2>
 
@@ -529,8 +528,8 @@ and for a slice, every open slice and the files its plan touches.</p>
 order), then the files the branch changed. A session reads it instead of opening the slice, the story and
 <code>git diff</code> one by one. Every request to the model reads the whole session again, so one call in
 place of ten saves nine readings of it.</p>
-<pre><code>spry brief [--diff | --break] [--as skill] slice
-spry brief story|task|bug</code></pre>
+<pre><code>spry slice brief [--diff | --break] [--as skill] slice
+spry slice brief story|task|bug</code></pre>
 <p>Given a story, task or bug instead — what <code>/spry:slice</code> runs before it proposes steps — it
 prints the caps and how far this project's estimates usually miss, with the multiplier to apply (see
 <a href="../guides/slicing.html#estimates">estimates</a>).</p>
@@ -559,7 +558,7 @@ changed, falsify gaps, manual checks due), then the work order and close summary
 copied from the slice file, never edited by hand. A body over 60,000 bytes folds its falsify table:
 <em>For the reviewer</em> counts the rows the base branch misses too and names up to 50 others not
 caught, and the full table stays in the slice file.</p>
-<pre><code>spry pr-body [--base BASE] slice</code></pre>
+<pre><code>spry slice pr-body [--base BASE] slice</code></pre>
 <p><code>--base BASE</code> — the ref the PR merges into, to show criteria the branch changed.</p>
 
 <h3 id="issues">issues</h3>
@@ -567,18 +566,15 @@ caught, and the full table stays in the slice file.</p>
 <code>accepted</code>, <code>ready</code>, <code>in-progress</code>, <code>done</code> or <code>declined</code>, worked out from
 the plan — and whether its <code>spry:</code> label shows it. See
 <a href="../guides/team.html#requests">Requests in GitHub issues</a>.</p>
-<pre><code>spry issues [--sync [--dry-run]] [--offline] [--json]
-spry issues --legacy [--close]</code></pre>
+<pre><code>spry plan issues [--sync [--dry-run]] [--offline] [--json]</code></pre>
 <p><code>--sync</code> — on each open issue out of step, set the label, and comment when the stage changed.
 Creates the labels it needs. Never closes an issue, and leaves a closed one alone. <code>--dry-run</code> says
-what it would do. <code>--offline</code> — the stages alone, without asking GitHub. <code>--legacy</code> — the
-issues spry made per slice before 0.41.0 that are still open; <code>--close</code> closes them, each with a
-comment.</p>
+what it would do. <code>--offline</code> — the stages alone, without asking GitHub.</p>
 
 <h3 id="publish">publish</h3>
 <p>The commits, pushes and pull-request steps around a slice, so the agent never runs them by hand.
 It commits only files under <code>spry/</code>, and refuses while code is uncommitted.</p>
-<pre><code>spry publish [--owner NAME] [--build] slice {open,review,ready}</code></pre>
+<pre><code>spry slice publish [--owner NAME] [--build] slice {open,review,ready}</code></pre>
 <ul>
   <li><code>open</code> — the slice goes <code>open</code> with its branch, and <code>planned_by</code> is set to you.
   <code>owner</code>, who builds it, is set only with <code>--build</code> (you build it next, as
@@ -604,7 +600,7 @@ the merge. It lists the choices the work order took without asking (its <em>Choi
 the person to veto, and ends with the ask and the exact <code>merge-finish</code> command to run on a yes.
 Under <a href="config.html"><code>merge.ask: "full"</code></a>, a light slice whose close review left nothing for a
 person prints <code>✓ covered by merge.ask full — no ask</code> instead, and the command with <code>--unasked</code>.</p>
-<pre><code>spry merge-ready [--wait [MINUTES]] [pr | slice]</code></pre>
+<pre><code>spry slice merge-ready [--wait [MINUTES]] [pr | slice]</code></pre>
 <p>With no target, the current branch's slice. Run it on the PR's branch, in the background: when CI runs no tests or did not run, it runs the gate.</p>
 <p><code>--wait</code> — when checks are still pending, wait for them on this machine (up to 30 minutes,
 or <code>MINUTES</code>), then report. Run in the background, it costs the agent one call where polling
@@ -616,7 +612,7 @@ or <code>MINUTES</code>), then report. Run in the background, it costs the agent
 (a spry worktree goes home), waits for CI there only when the main branch gained code the PR's checks
 never saw, writes the progress tables under <code>ci.mode: off</code> or <code>ci.index: merge</code> (CI writes them once a day otherwise), runs <code>issues --sync</code>, and
 names what is unblocked.</p>
-<pre><code>spry merge-finish [--ci-local REASON] [--unasked] [pr | slice]</code></pre>
+<pre><code>spry slice merge-finish [--ci-local REASON] [--unasked] [pr | slice]</code></pre>
 <p><code>--unasked</code> — nobody was asked, because <code>merge-ready</code> said <code>merge.ask: "full"</code> covers the
 slice. Every condition is checked again on what is about to merge, and a slice that lost its cover is refused.
 The commit carries <code>Merged-by: merge.ask full</code>. Any <code>!</code> or <code>✗</code> printed after the merge
@@ -626,7 +622,7 @@ stops the next unasked merge — and shows in every ask — until you have read 
 <h3 id="merge-message">merge-message</h3>
 <p>The squash commit for a slice: subject, summary, and the <code>Slice:</code>, <code>Parent:</code>
 and <code>Covers:</code> trailers.</p>
-<pre><code>spry merge-message [--ci-local REASON] slice</code></pre>
+<pre><code>spry slice merge-message [--ci-local REASON] slice</code></pre>
 <p><code>--ci-local REASON</code> — CI never ran, for this reason; the gate stood in for it. Adds a
 <code>CI:</code> trailer.</p>
 
@@ -663,7 +659,7 @@ commits, the largest files, the test files the gate picks most from the step log
 orders of slices in progress name — for the run to leave alone. Names a person kept on purpose in
 <code>spry/knowledge/tidy.md</code> are marked <em>settled</em>. A name is found by a pattern for each file
 extension; <code>tidy.definitions</code> adds one.</p>
-<pre><code>spry tidy-signals [--since DATE] [--top N] [scope …]</code></pre>
+<pre><code>spry tidy signals [--since DATE] [--top N] [scope …]</code></pre>
 <ul>
   <li><code>scope</code> — folders or files. Without one, the files changed since the last run in <code>tidy.md</code>.</li>
   <li><code>--since DATE</code> — the files changed since a date instead.</li>
@@ -673,7 +669,7 @@ extension; <code>tidy.definitions</code> adds one.</p>
 <p>The proof of a <code>tidy: split</code> slice: <code>tests.list</code> lists the tests in the files the
 branch changed, as they were where it began and as they are now, and compares the names, file paths
 aside. The same names, or it prints the ones gone and new and exits 1.</p>
-<pre><code>spry tidy-split [--base BASE] slice</code></pre>
+<pre><code>spry tidy split [--base BASE] slice</code></pre>
 
 <h3 id="tidy-merge">tidy-merge</h3>
 <p>The proof of a test merge (<code>tidy: tests</code>, from <code>/spry:test-review</code>). It runs the old
@@ -687,16 +683,16 @@ the rest are listed for a person to read as the same or stricter, with each tabl
 <a href="#merge-check"><code>merge-check</code></a> passes the slice when nothing was lost, every item is
 ticked and the tests are as they were when it ran. Exits 1 when something was lost. It reads against
 <code>origin/&lt;main&gt;</code> by default, as <code>merge-check</code> does, and refuses a branch that changes source.</p>
-<pre><code>spry tidy-merge [--base BASE] [--also [TEST_FILE ...]] [--dry-run] slice</code></pre>
+<pre><code>spry tidy merge [--base BASE] [--also [TEST_FILE ...]] [--dry-run] slice</code></pre>
 <ul>
   <li><code>--also</code> — test files the branch left alone, run on both sides: where tests were deleted
   because others now test their code.</li>
   <li><code>--dry-run</code> — print the record; write nothing.</li>
 </ul>
-<pre data-label="18 tests merged into 8"><code><span class="p">$ </span>python3 spry/tool/spry.py tidy-merge SL-12
+<pre data-label="18 tests merged into 8"><code><span class="p">$ </span>python3 spry/tool/spry.py tidy merge SL-12
 ### Equivalence
 
-&lt;!-- equivalence: 3f1c9a0b2d4e.8e21b07c5a19 --&gt; written by `spry.py tidy-merge SL-12`; tick each item once read as the same or stricter
+&lt;!-- equivalence: 3f1c9a0b2d4e.8e21b07c5a19 --&gt; written by `spry.py tidy merge SL-12`; tick each item once read as the same or stricter
 - tests 18 → 8, in 6 → 6 test files, against main at 1d8a515
 - coverage: lines 1937 → 1937 · branches 832 → 832 · functions 439 → 439 — nothing lost
 - assertions: 34 of 43 word for word, 9 to read
@@ -768,8 +764,8 @@ and writes no config; it exits 1 unless every runner checked runs warm.</p>
 section named, with everything under it. A name matches a heading it starts, ignoring case. Skills
 use it so the agent reads, say, <em>Open</em> and <em>While building</em> of <code>slicing.md</code> — about
 120 lines — instead of all 360.</p>
-<pre><code>spry proc [--list] file [section ...]
-spry proc --for skill</code></pre>
+<pre><code>spry kit proc [--list] file [section ...]
+spry kit proc --for skill</code></pre>
 <p><code>--list</code> — the headings and their sizes. With no section, the whole file.</p>
 <p><code>--for slice-open | slice-plan | slice-build | slice-close | merge | review-slice | review-break | review-plan | review-other</code> — everything that skill
 reads before it starts, in one call: the sections of its process file, then the files it reads beside it
@@ -780,7 +776,7 @@ names sections that a process file might rename.</p>
 <p>Full-text search over <code>spry/</code> and <code>AGENTS.md</code>, best sections first. Uses
 SQLite's full-text search (FTS5), through the standard library's <code>sqlite3</code>, kept in <code>.spry/index.db</code> and refreshed per file;
 falls back to plain search without FTS5.</p>
-<pre><code>spry find [--limit LIMIT] [--rebuild] query [query ...]</code></pre>
+<pre><code>spry plan find [--limit LIMIT] [--rebuild] query [query ...]</code></pre>
 <p><code>--rebuild</code> — rebuild the local index from scratch.</p>
 
 <h3 id="memory-check">memory-check</h3>
@@ -799,14 +795,14 @@ hundred numbers otherwise.</p>
 <h3 id="scrub">scrub</h3>
 <p>Lists private words still in a file meant to leave the project: the product name, team names and
 handles, glossary terms, emails and URLs. Used by <code>/spry:contribute</code>.</p>
-<pre><code>spry scrub file</code></pre>
+<pre><code>spry kit scrub file</code></pre>
 
 <h2>Setting up</h2>
 
 <h3 id="vendor">vendor</h3>
 <p>Copies <code>process/</code> and the tool into a project, at <code>spry/process/</code> and
 <code>spry/tool/</code>. Run the plugin's copy.</p>
-<pre><code>spry vendor [--force] [--root VENDOR_ROOT] [--diff] [--update]</code></pre>
+<pre><code>spry kit vendor [--force] [--root VENDOR_ROOT] [--diff] [--update]</code></pre>
 <ul>
   <li><code>--diff</code> — change nothing; list what differs from the plugin. A tool with your own
   patches shows as <code>changed: tool/spry.py (release +1 local patch)</code>; a file with overlays is
@@ -818,16 +814,23 @@ handles, glossary terms, emails and URLs. Used by <code>/spry:contribute</code>.
   <li><code>--root</code> — the project to copy into (default: the current folder).</li>
 </ul>
 
+<h3 id="rename">rename</h3>
+<p>Commands are listed in groups: <code>spry slice step</code>, <code>spry plan index</code>.
+The old names, like <code>spry step</code>, go on working. This moves your own documents, workflows and overlays to the listed
+names. It leaves the plan and the knowledge as they are, and only lists what it finds in code.</p>
+<pre><code>spry kit rename [--dry-run]</code></pre>
+<p><code>--dry-run</code> — say what would change, and change nothing.</p>
+
 <h3 id="overlay">overlay</h3>
 <p>Your project's own changes to spry's process files and templates, kept across updates. Each overlay
 replaces one section — a heading's, or one top-level step of a list — or adds after it, in
 <code>spry/process/local/&lt;file&gt;</code>. <code>spry/process/&lt;file&gt;</code> is built from spry's copy
 (<code>spry/process/stock/</code>) and the overlays, so everything that reads it sees your process.</p>
-<pre><code>spry overlay
-spry overlay new FILE SECTION [--after]
-spry overlay apply
-spry overlay rebase FILE SECTION
-spry overlay capture [FILE ...] [--section SECTION] [--dry-run]</code></pre>
+<pre><code>spry kit overlay
+spry kit overlay new FILE SECTION [--after]
+spry kit overlay apply
+spry kit overlay rebase FILE SECTION
+spry kit overlay capture [FILE ...] [--section SECTION] [--dry-run]</code></pre>
 <ul>
   <li>No action — each overlay and its state; an overlay whose section spry changed since it was written,
   and a file edited in place. Exits 1 when one is not applied.</li>
@@ -844,9 +847,9 @@ spry overlay capture [FILE ...] [--section SECTION] [--dry-run]</code></pre>
 <p>Your project's own changes to its copy of the tool, kept across updates. Edit
 <code>spry/tool/spry.py</code>, then save the edit as a patch in <code>spry/tool/patches/</code>;
 <code>/spry:update</code> merges every patch back onto the new release.</p>
-<pre><code>spry patch list
-spry patch save NAME --why "…" [--upstream "contributed #12"]
-spry patch apply [--continue | --drop | --abort]</code></pre>
+<pre><code>spry kit patch list
+spry kit patch save NAME --why "…" [--upstream "contributed #12"]
+spry kit patch apply [--continue | --drop | --abort]</code></pre>
 <ul>
   <li><code>save</code> — a new patch, or the last one again under its name. <code>--upstream</code>:
   <code>contributed #n</code>, <code>declined #n</code> or <code>this project only</code>; until then
@@ -865,11 +868,11 @@ proves (<code>check</code>, <code>merge-check</code>, <code>gate</code>, <code>f
 <h3 id="install">install</h3>
 <p>Puts the skills where another agent finds them: in <code>spry/skills/</code>, listed in a generated
 block of <code>AGENTS.md</code>, which any agent that reads <code>AGENTS.md</code> follows. Run the plugin's copy.</p>
-<pre><code>spry install [--agent generic] [--root INSTALL_ROOT]</code></pre>
+<pre><code>spry kit install [--agent generic] [--root INSTALL_ROOT]</code></pre>
 
 <h3 id="codeowners">codeowners</h3>
 <p>Writes <code>.github/CODEOWNERS</code> from <code>team.review</code> in the config.</p>
-<pre><code>spry codeowners [--check]</code></pre>
+<pre><code>spry kit codeowners [--check]</code></pre>
 <p><code>--check</code> — change nothing; exit 1 if it is stale.</p>
 
 <h3 id="trial">trial</h3>
@@ -892,7 +895,7 @@ spry trial remove [--yes]</code></pre>
 <h3 id="remove">remove</h3>
 <p>Lists what spry put in this project, what the project changed, what stays, and what would break. Run the plugin's copy;
 <a href="skills.html#spryremove"><code>/spry:remove</code></a> does. See <a href="../guides/maintaining.html#leave">Leave</a>.</p>
-<pre><code>spry remove [--yes [--also PATH]]</code></pre>
+<pre><code>spry kit remove [--yes [--also PATH]]</code></pre>
 <ul>
   <li><code>--yes</code> — on your yes: delete what is spry's alone, on the branch <code>remove-spry</code>, cut from the main
   branch. Refused with uncommitted changes, or while a build runs. Nothing is committed.</li>

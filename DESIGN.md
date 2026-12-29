@@ -51,7 +51,7 @@ docs/                             # how to use spry; docs/example/ is a worked p
 ## 3. Install
 
 - **Claude Code (default):** `claude plugin marketplace add <repo>` → `claude plugin install spry`.
-- **Any other agent:** `python3 spry.py install` writes the skills to `spry/skills/` and lists them
+- **Any other agent:** `python3 spry.py kit install` writes the skills to `spry/skills/` and lists them
   in a generated block of `AGENTS.md`, so any agent that reads `AGENTS.md` (Codex and Cursor
   among them) can run them. Skills that need the plugin itself (`init`, `adopt`, `update`, `contribute`) point at the path
   `install` ran from.
@@ -169,7 +169,7 @@ spry/
   an item is done only when what it counts is (§6), so a slice naming its own story is one.
   Filled by the conflict check (`Dependency`) and by `slice` (a slice that needs an earlier one).
 - `order: <n>`, on any plan item, 1 first: the backlog's order, read from the item or the
-  nearest above it. `spry order S-3 T-9` writes it — one commit on the main branch under `mint: main` —
+  nearest above it. `spry plan order S-3 T-9` writes it — one commit on the main branch under `mint: main` —
   renumbering the other ordered items after, in the same order; ties stay ties. `check` refuses anything but a positive
   whole number.
 - `absorbs: [B-7, T-9]`, on a task alone: small tasks and bugs its slices fix. An absorbed
@@ -311,7 +311,7 @@ Tone (§7) sets the vocabulary; these set the shape, at every level.
 Run by `plan` at every level, `task` and `slice-open` before a document goes
 `ready` / `open`, and by `new` once, over the whole spec.
 
-1. **Gather** — `spry related <file>` lists candidates: the parent, siblings, items sharing glossary
+1. **Gather** — `spry plan related <file>` lists candidates: the parent, siblings, items sharing glossary
    terms, full-text hits on the draft's key phrases, the knowledge files in `always_check`, and —
    for a slice — every `open` slice and the files its plan touches.
 2. **Read and classify** each finding: `Duplicate` · `Overlap` · `Contradiction` · `Dependency` ·
@@ -336,7 +336,7 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   rule an agent breaks by default, or a rule that cannot be mechanised.
 - **Index → item:** conventions, decisions, external behaviour, security notes. `INDEX.md` is
   generated from each item's `title` + `summary`; an agent reads the index and opens one item.
-- **`spry find <query>`:** SQLite FTS5 (stdlib `sqlite3`) over `spry/` + `AGENTS.md`, one row per
+- **`spry plan find <query>`:** SQLite FTS5 (stdlib `sqlite3`) over `spry/` + `AGENTS.md`, one row per
   section (document title, heading, body; link targets and generated blocks left out), in
   `.spry/index.db`, refreshed per file when it changes. Falls back to plain search without FTS5.
 
@@ -376,7 +376,7 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   under it open or closed) and defined at each level, criteria proven, slices, tasks and bugs, and all the work (stories, tasks
   and bugs together, §6); the
   same table for each milestone not done, from one level down, and one line for each done; stories whose slices are all closed with
-  criteria still unproven; and unproven criteria cited only in a comment or code. `spry coverage`
+  criteria still unproven; and unproven criteria cited only in a comment or code. `spry plan coverage`
   prints it on any branch.
 - `spry/BACKLOG.md` holds a `<!-- spry:backlog -->` block: slices in progress (open, or a branch
   named `sl-<n>-…` exists), each with its *Stage* and who holds it (§27), those that *need a builder* first; one table of planned *Slices* — ready to build first, then blocked, each
@@ -401,7 +401,7 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   after a checkout or pull that changed `spry/` or a test. `check --base` refuses a generated block
   a branch changed — unless it matches the base now or where the branch forked — and
   `index --restore <base>` puts the base's copy back.
-- **Only the main branch gets these**, written by CI once a day (`spry index`, `[skip ci]`,
+- **Only the main branch gets these**, written by CI once a day (`spry plan index`, `[skip ci]`,
   `ci.index: daily`, the template's), or by `/spry:merge` under `ci.mode: off` or with
   `ci.index` unset or `merge`, so a workflow with no daily job never goes without them (`merging.md` step 8). `backlog`, `status` and `serve` read the plan live, so a day-old table
   costs nobody a decision. Branches never touch them, so they never conflict. `spry check` ignores block contents.
@@ -629,7 +629,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   one time on the way is. A run holding a slot says which, when there is more than one. It is written when something
   changes, never on a timer: a reader works out the time since, and a step past its usual time is said. The file
   goes when the run ends; a reader removes one whose process is gone. `spry.py runs` lists them with the machine's
-  load; `spry.py statusline` is Claude Code's status line — the build here, the run in the session's folder, how
+  load; `spry.py hook statusline` is Claude Code's status line — the build here, the run in the session's folder, how
   many others, "machine busy" when the load passes the cores — and `statusline --install` sets it, per person, in
   the main checkout's `.claude/settings.local.json` with `refreshInterval: 5`, so it moves while the session waits.
   A status line already set runs first and is kept; `--remove` puts it back. A plugin cannot set the status line,
@@ -738,9 +738,7 @@ it grows with the guards a diff adds, not with the number of slices.
     it has grown — were the ones a split slice kept breaking by hand (§17: the full gate failed
     in 40% of slices). And the measured cost per line fell with size up to the cap.
   - **A work order from before steps:** one with `### Plan` and no `### Steps` is one step, committed by
-    hand and read by one reviewer; `check` and `merge-check` take it as they did. A config that
-    still says `slices.mode: split` is read as `steps.max: 1` unless it sets `steps.max`, and
-    `check` warns until the key is removed.
+    hand and read by one reviewer; `check` and `merge-check` take it as they did.
 - **The work order holds what the diff cannot show**. `### Steps` holds the plan. Each
   `#### Step <k> · <title>` has a `Covers:` line (the slice's criteria it covers, or `—` for a
   step that only prepares) and one bullet per file: its contract — the names and shapes it adds, an
@@ -750,10 +748,10 @@ it grows with the guards a diff adds, not with the number of slices.
   could break is in its step; one the whole slice could, in `### Must not`. `check` refuses steps that are not
   numbered from 1, more steps than `slices.steps.max`, a criterion that is in `covers` but in no
   step, and a step that covers a criterion outside `covers`.
-- **One commit per step, made by the tool.** `spry.py step SL-<n>` prints the next step (its
+- **One commit per step, made by the tool.** `spry.py slice step SL-<n>` prints the next step (its
   title, covers and plan), worked out from the commits already on the branch. So a new session
   or a compacted context continues where the last one stopped, and nothing depends on the agent
-  remembering. `spry.py step SL-<n> --commit` runs `gate --fast` and commits the working tree as
+  remembering. `spry.py slice step SL-<n> --commit` runs `gate --fast` and commits the working tree as
   `SL-<n> step <k>: <title>` with the trailer `Step: SL-<n>/<k>`. It refuses when the fast gate is
   red, when nothing changed, or when step `k` is already committed. Commits that change only
   documents (the work order, the close summary) carry no trailer.
@@ -769,7 +767,7 @@ it grows with the guards a diff adds, not with the number of slices.
     file) are not counted: their lines are printed beside the size, never silently dropped.
   - The `session` hook (§18) names the step the branch is on. A `step_commit` hook, filtered to
     `Bash(git commit *)` on a steps branch, refuses a commit without the trailer and names
-    `spry.py step --commit`. As with every hook, it fails open, and the rule stays in `check` and
+    `spry.py slice step --commit`. As with every hook, it fails open, and the rule stays in `check` and
     `merge-check`.
 - **A red the tool can mend, it mends**. A `checks.fast` entry may carry `fix`, the same
   tool in write mode: the formatter's. `step --commit` runs every `fix` on the step's files
@@ -805,7 +803,7 @@ it grows with the guards a diff adds, not with the number of slices.
   and a two-step slice cost three agents for it. `step --ranges` then prints one
   *one reviewer* line and each step's commit, for a fix's `--fixup`. Above the number, `/spry:review` starts one fresh agent per
   step, all in parallel. Each gets only its step's diff, plan and criteria, and the slice's `Must not`. One more reads the
-  whole diff for the **seams** only: what one step relies on from another. `spry.py step SL-<n> --ranges` gives each agent its diff, from `origin/<branch>` when the
+  whole diff for the **seams** only: what one step relies on from another. `spry.py slice step SL-<n> --ranges` gives each agent its diff, from `origin/<branch>` when the
   branch is not checked out, since a reviewer never switches branch. Findings are verified and merged
   into the usual single ask (`reviewing.md`). Nits are not posted inline: one collapsed list in the
   review's body, applied or left by the author without an ask, and kept apart in the count line —
@@ -829,7 +827,7 @@ it grows with the guards a diff adds, not with the number of slices.
 - **What it costs, and when not to use it:**
   - A larger PR for a person to read. The cap and the step commits limit this.
   - A branch that lives longer, with more rebases. Use the mode for stories whose files no open
-    slice touches (`spry.py related`).
+    slice touches (`spry.py plan related`).
   - Nothing reaches the main branch until the last step, so it is wrong for a story whose parts
     should ship separately.
   - The agent holds one story in context for longer; pace's flag for compactions shows a cap too high.
@@ -1430,12 +1428,12 @@ close, and a criterion tests cited was edited unseen until `check --base` (pulse
 | `cited_criteria` | an Edit or Write of a story | asks the person when a criterion that a test cites (`git grep`) changes or is dropped |
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
-| `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
+| `step_commit` | `git commit`, on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py slice step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through |
 | `long_checks` | a Bash call running `spry.py gate` (not `--fast`), `falsify run`, `step --commit`, `next` with a step's code in the tree (it commits the step) or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session with nobody at the keyboard (`SPRY_RUN`) is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
 - **One list**, `hooks` in `spry.config.json`: the names that are on; one left out is off.
-  The object of booleans before it still works, and `check` warns with the list to write.
+  The object of booleans before it runs none, and `check` fails with the list to write.
   `SPRY_HOOKS=off` turns all of them off for one session.
 - **No process for a call it cannot be about.** A settled decision (2026-10-29) rejected hooks for pace because
   they start a process on every tool call. These are filtered in `hooks/hooks.json` by tool and by
@@ -1531,7 +1529,7 @@ set, its value, its default when it differs, and what it means.
 `memory-check`, `draw`) and five groups, each with its own `--help` — `plan` (`new`, `link`, `order`,
 `backlog`, `coverage`, `issues`, `work`, `related`, `find`, `index`, `qa-id`), `slice` (`claim` to
 `merge-finish`), `tidy` (`signals`, `split`, `merge`), `hook` (`agent`, `statusline`, `git`) and `kit`
-(`vendor`, `patch`, `overlay`, `install`, `proc`, `scrub`, `codeowners`, `changed`). Every name in the
+(`vendor`, `addon`, `patch`, `overlay`, `install`, `proc`, `scrub`, `codeowners`, `changed`, `remove`, `rename`). Every name in the
 table below still parses, unlisted, so vendored text and a project's habits keep working; the hooks
 read both forms.
 
@@ -1554,7 +1552,7 @@ read both forms.
 | `claim <slice> [--take-stale]` · `claim --migrate` · `release <slice>` | take a slice before opening it — with `mint: main` or `claims.branch`, its branch pushed with a claim commit (§5), refused when someone holds it, with its `planned_by` (and `owner` only with `--owner`); `--take-stale` takes one idle past `claims.stale_after`; `--migrate` moves claims made on the main branch to branches; give it back, deleting a branch that holds only its claim |
 | `take <slice> [--for build\|close] [--force] [--owner <name>]` | hold a slice's next stage (§27), for the person git names or `--owner`: `owner`, or `closed_by` when the closer is not the builder; the branch brought up to the remote, the slice file committed and pushed — the push is the claim; a stage someone else holds is refused unless `--force`, on the person's yes |
 | `link <slice> [--branch] [--pr] [--owner [name]]` · `link <item> --issue <n>` | set them in the slice's front-matter; a bare `--owner` is the person at this clone. On a plan item, add an issue to its `issues:` |
-| `issues [--sync [--dry-run]] [--offline] [--json]` · `issues --legacy [--close]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one; `--legacy` the issues spry once made one per slice, still open, `--close` closes them with a comment |
+| `issues [--sync [--dry-run]] [--offline] [--json]` | each issue plan items name, its stage (§14) and whether its label shows it; `--sync` sets the label and comments when the stage changes, never closing one |
 | `brief <slice\|story\|task\|bug> [--diff\|--break] [--as <skill>]` | for a story, task or bug, at /spry:slice's *Split*: the caps, and how far estimates here miss (§15). For a slice, in one call: `pr-body`'s page (a planned slice: the slice as written, with its criteria in words), then the files the branch changed (`--stat`); `--diff` adds the whole diff and `proc --for review-slice`, for a reviewer — less `checks.generated`, named on one line under it, as in the ranges `step --ranges` prints. Without `--diff`, a `!` first when this checkout's session carries more context than `slices.fresh_context` (150k; 0 turns it off) — the open or the close starts in a fresh session; `step --commit` says the same after a step's commit, for the next step, and with `slices.stop_after_plan` so does `publish open --build`, for the build; `merge-ready` says the same before its ask. `--as <skill>` ends the brief with what that skill reads before it starts: `proc --for <skill>`; for `slice-plan` and `slice-open` the parent and its feature, whole but for generated blocks, and `related`; for `slice-plan`, `slice-open` and `slice-build` the convention pages and patterns whose `applies_to` matches the slice's files, and those that name none (`--guides` prints that list alone, once the steps name their files); for `slice-close` whether the tree is committed and how far the main branch moved (after a fetch); for `slice-build` and `slice-open` the rules that failed the checks most. Over `brief.max_chars` (0, off) it leaves parts out, as few as fit and each named with its command: similar items under `brief.related_min`, the build's procedure while planning, the feature's prose, the guides past the first; when those are not enough, the procedure, for a call of its own. A line of the slice or its parent that waits (*until*, *once*) for an item already built is listed under *Already built*; `check` warns on it too. A slice at `rigor: 0` gets a `## Rigor` section: light or not, and what that leaves out (§25). |
 | `pr-body <slice> [--base]` | *For the reviewer* (covered ACs in words, ACs changed, falsify gaps, manual checks due), then the work order and close summary; over 60,000 bytes the falsify table folds — *For the reviewer* counts the rows the base branch misses too and names up to 50 others not caught, the table stays in its sidecar or the slice file |
 | `merge-check <slice> [--base]` | ready to merge? closed, an owner, PR number, every control the diff adds falsified, survivors resolved, ACs changed with code approved, covered ACs proven (else a QA follow-up), `check` clean; a warning when a slice that is not light has no design review, or a Blocker went unasked A light slice's missing design review is `ok`; one that outgrew light without one is a warning (§25). Test times are not its to say: `/spry:test-all` names them. |
@@ -1567,7 +1565,8 @@ read both forms.
 | `publish <slice> open\|review\|ready [--owner] [--build]` | a slice's pull request, filed: `open` — `state: open`, branch, `planned_by`, and `owner` only with `--build` or `--owner` (§27), refused when `check` refuses; the work order committed first, pushed, a draft PR opened and linked; `review` — close notes committed, pushed with `--force-with-lease`, body refreshed; `ready` — closed today, the gate, the commit with `Slice:`, pushed, body refreshed, PR marked ready. Commits only `spry/`; refuses uncommitted code |
 | `merge-ready [<pr>\|<slice>] [--wait [min]]` | with `--wait`, pending checks are waited for on this machine (default 30 min), not polled by the agent. `merging.md` steps 1–5 in one report: checks (under `ci.mode` light or off the gate on the PR's head is the proof, or a green `spry/gate` status on it; under full, a run that started no step never ran, and the gate stands in), `merge-check`, the PR body refreshed when stale, approval with a team, the base not moved under the PR's files, `check --base`; then the ask and the `merge-finish` command |
 | `merge-finish [<pr>\|<slice>] [--ci-local] [--unasked]` | on the yes, steps 7–8: CI and `merge-check` again, the squash with `merge-message` at the PR's head, this tree to the main branch, CI there when the main branch moved under the PR, the progress tables under `ci.mode: off` or `ci.index: merge`, `issues --sync`, what is unblocked; `--unasked`, when `merge-ready` said `merge.ask full` covers it: coverage checked again, refused when lost, `Merged-by: merge.ask full` in the commit, and any `!` after it kept for the daily list (§14) |
-| `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches"; `--update` takes the process files, keeping overlays (§3) |
+| `vendor` | copy `process/` and the tool into a project (plugin's copy only); `--diff` lists what differs, a patched tool as "release + n local patches"; `--update` takes the process files, keeping overlays (§3); one whose section changed only by a command's listed name is carried over |
+| `rename [--dry-run]` | a project's documents, workflows and overlays moved to the names `--help` lists; the plan, the knowledge and code are left |
 | `overlay [new <file> <section> [--after] \| apply \| rebase <file> <section> \| capture [<file>…] [--section] [--dry-run]]` | the project's overlays on spry's process files (§3): list them and what needs a person; start one; build the files; record a reread; turn edits made in place into overlays |
 | `patch list \| save <name> [--why] [--upstream] \| apply [--continue \| --drop \| --abort]` | the project's own patches to the tool (above): list them; save an edit as one, or the last one again; apply them to the plugin's tool, run with the plugin's copy by `/spry:update` |
 | `scrub <file>` | private words (product, people, glossary terms, emails, URLs) left in text about to leave the project |
@@ -1777,7 +1776,7 @@ done, logs it, and does the bookkeeping that follows, until the next thing is th
   tool's, not the agent's; a slice that *needs a builder* is named first.
 - **Each action is logged** in pace's step log: `next`, the action, and the seconds from when it was
   printed to when it was found done — what each step costs, not only the commands.
-- **The commands it merges stay,** for a person and for the procedure's text, until 2.0 moves the text.
+- **The commands it merges stay,** for a person and for the procedure's text.
 - **The skills a process file started by name are a person's:** `review`, `record`, `compact`,
   `task`, `process-change` and `worktree`. A procedure that needs one reads it with `proc --for
   <skill>`; the close's review is an action of `next`.
@@ -1850,7 +1849,7 @@ planned slice that waits for a builder, is the one state nobody can see.
   only with `--owner`, which `slice-open` always passes because it builds in the same session. A
   lead who names the builder at plan time passes `--owner Ravi`, and from then the row reads
   *building · Ravi*. An assignment means hands off.
-- **`spry.py take SL-n [--for build|close]`** sets `owner` (build) or `closed_by` (close, and only
+- **`spry.py slice take SL-n [--for build|close]`** sets `owner` (build) or `closed_by` (close, and only
   when that is not the owner), commits `docs(slice): SL-n taken by <name>` and **pushes**. The push
   is the claim: the page reads the branch on the remote, and two developers must not both pick up
   one slice. `slice-build` runs it once on the branch, and `slice-close` before its rebase; each
@@ -1922,7 +1921,7 @@ person reading every line, and cheap enough to run often.
 - **Two scopes.** *Since the last run:* the files changed since the last tidy, so new mess is
   found while it is one copy, not 53. *An area:* one package, folder or feature from the backlog,
   for mess that is already there. Never the whole repository in one run, as with `test-review`.
-- **The tool gives the signals; the agent judges.** `spry.py tidy-signals <scope>` prints, without
+- **The tool gives the signals; the agent judges.** `spry.py tidy signals <scope>` prints, without
   knowing the language:
   - how often each file changed in the last 1,000 commits (`git log`);
   - names defined in more than one file — a function, constant or type of the same name, found by

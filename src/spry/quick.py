@@ -768,9 +768,9 @@ def quick_merge(project: Project, state: dict, say, given: str) -> int:
     say(f"✓ PR #{number} merged into `{main}`")
     synced = io.StringIO()
     with contextlib.redirect_stdout(synced):
-        failed = issues_command(Project(project.root), argparse.Namespace(legacy=False, sync=True, dry_run=False, offline=False, json=False, close=False))
+        failed = issues_command(Project(project.root), argparse.Namespace(sync=True, dry_run=False, offline=False, json=False))
     if failed:
-        say("! issues --sync failed — run it again: `spry.py issues --sync`")
+        say("! issues --sync failed — run it again: `spry.py plan issues --sync`")
     return 0
 
 

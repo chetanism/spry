@@ -23,7 +23,7 @@ Note the time when it starts: the commit records how long shaping took.
    `stack`, `checks`, `tests` and `falsify` from `stacks/<stack>.md`, as in `setup.md` topic i, `checks.fast` with
    its `fix`.
 
-**Then one interview,** in this order, each answer written into its file at once (`spry.py new …`, state `draft`):
+**Then one interview,** in this order, each answer written into its file at once (`spry.py plan new …`, state `draft`):
 
 1. **The idea** in two lines, and who uses it → the roadmap's `Where we are going`; the glossary
    (`templates/glossary.md`), a row a role.
@@ -49,7 +49,7 @@ Note the time when it starts: the commit records how long shaping took.
    the milestone's parent (`reviewing.md` §3b), never one agent an item. Show its findings; apply the accepted ones.
 4. **One approval:** the spec as a short page (features, stories by feature, the critical criteria, the conventions, out of
    scope) and "build this?". The yes takes the milestone, every feature and every story `ready`.
-5. `spry.py check`, then `spry.py index`; fix the errors (a glob matching no file is expected before
+5. `spry.py check`, then `spry.py plan index`; fix the errors (a glob matching no file is expected before
    the code exists). Write `spry/README.md`, last; commit `docs(plan): v1 spec`, with the trailer
    `Shaped: <minutes> min, <asks> asks, <findings> review findings, <applied> applied`.
 6. **No GitHub remote** → offer `gh repo create --source . --push`, one ask: a slice opens a PR.

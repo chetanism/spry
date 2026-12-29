@@ -216,7 +216,7 @@ class MergeFlow(MergeFlowBase):
         self.assertIn("✓ PR body refreshed from the slice file", out)
         self.assertIn("SL-1", self.body)
         self.assertIn("ready — ask: squash PR #1 `SL-1 Slice SL-1` into main with `Slice: SL-1`", out)
-        self.assertTrue(out.rstrip().endswith("then: spry.py merge-finish 1"), out)
+        self.assertTrue(out.rstrip().endswith("then: spry.py slice merge-finish 1"), out)
         code, out = self.run_tool("merge-ready")
         self.assertIn("✓ PR body is the slice file's", out, "the current branch's slice, with no target")
 
@@ -255,7 +255,7 @@ class MergeFlow(MergeFlowBase):
         self.assertEqual(code, 1)
         self.assertIn("✗ checks red: test — never merge a red PR", out)
         self.checks[0]["bucket"] = "pending"
-        self.assertIn("✗ checks pending: test — `spry.py merge-ready 1 --wait`", self.run_tool("merge-ready", "1")[1])
+        self.assertIn("✗ checks pending: test — `spry.py slice merge-ready 1 --wait`", self.run_tool("merge-ready", "1")[1])
 
     def test_wait_waits_for_pending_checks_on_this_machine(self):
         """CH-76: one call waits for CI, rather than a look by the agent each time."""
@@ -326,7 +326,7 @@ class MergeFlow(MergeFlowBase):
             code, out = self.run_tool("merge-ready", "1")
         self.assertEqual(code, 0, out)
         self.assertIn("! CI did not run (CI could not start — test ran no step); gate green locally", out)
-        self.assertIn('then: spry.py merge-finish 1 --ci-local "CI could not start — test ran no step"', out)
+        self.assertIn('then: spry.py slice merge-finish 1 --ci-local "CI could not start — test ran no step"', out)
         with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 1):
             self.assertIn("the gate on the PR's head is red", self.run_tool("merge-ready", "1")[1])
 
@@ -348,7 +348,7 @@ class MergeFlow(MergeFlowBase):
         self.assertEqual(code, 0, out)
         self.assertIn("✓ the tests run in the local gate (ci.mode light); gate green on the PR's head", out)
         self.assertNotIn("!", out.split("ready — ask")[0])
-        self.assertIn("then: spry.py merge-finish 1\n", out + "\n")
+        self.assertIn("then: spry.py slice merge-finish 1\n", out + "\n")
         with unittest.mock.patch.object(spry, "gate", lambda *a, **k: 1):
             self.assertIn("the gate on the PR's head is red", self.run_tool("merge-ready", "1")[1])
         self.checks[0]["bucket"] = "fail"
@@ -570,7 +570,7 @@ class MergeAskFull(MergeFlowBase):
         self.assertEqual(code, 0, out)
         self.assertIn("✓ covered by merge.ask full — no ask", out)
         self.assertNotIn("ready — ask", out)
-        self.assertTrue(out.rstrip().endswith("then: spry.py merge-finish 1 --unasked"), out)
+        self.assertTrue(out.rstrip().endswith("then: spry.py slice merge-finish 1 --unasked"), out)
         code, out = self.run_tool("merge-finish", "1", "--unasked")
         self.assertEqual(code, 0, out)
         self.assertIn("Merged-by: merge.ask full", self.git("log", "--format=%B", "--grep=^Slice: SL-1", "origin/main"))

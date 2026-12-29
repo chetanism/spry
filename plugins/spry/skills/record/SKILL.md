@@ -9,6 +9,6 @@ disable-model-invocation: true
 
 - **Procedure:** `spry/process/recording.md`. Read `chat.md` and `writing.md` beside it.
 - **Kind** from `$ARGUMENTS`, or the conversation; ask when unsure.
-- A decision or a pattern is created with `spry.py new decision` / `new pattern`, never by picking a
+- A decision or a pattern is created with `spry.py plan new decision` / `new pattern`, never by picking a
   number — with `mint: main` that takes the ID on the main branch.
 - Search before writing: extend an existing entry rather than adding a second about the same thing.

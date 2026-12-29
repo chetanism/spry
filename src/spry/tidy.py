@@ -466,15 +466,15 @@ def equivalence_state(project: Project, item: Item, base: str):
     lines = [line for _i, line in found]
     mark = EQUIVALENCE_MARK.search("\n".join(lines))
     if not mark:
-        return False, f"it was not written by `spry.py tidy-merge {item.id}` — run it"
+        return False, f"it was not written by `spry.py tidy merge {item.id}` — run it"
     try:
         current = equivalence_print(project, base)
     except PlanError as e:
         return False, str(e)
     if mark.group(1) != current:
-        return False, f"the tests changed since it was written — run `spry.py tidy-merge {item.id}` again"
+        return False, f"the tests changed since it was written — run `spry.py tidy merge {item.id}` again"
     if mark.group(2) != record_print(lines):
-        return False, f"its lines were changed by hand — run `spry.py tidy-merge {item.id}` again"
+        return False, f"its lines were changed by hand — run `spry.py tidy merge {item.id}` again"
     if any(line.lstrip().startswith("- lost:") for line in lines):
         return False, "the new tests no longer run what the old ones ran (`- lost:`)"
     open_items = sum(1 for line in lines if re.match(r"^\s*[-*]\s+\[ \]", line))
@@ -613,7 +613,7 @@ def equivalence_check(project: Project, slice_id: str, base: str | None = None, 
          f"- assertions: {verbatim} of {asked} word for word, {asked - verbatim} to read"] + lost + \
         (["- a lost line other unchanged tests now run is no loss: name their files with `--also`"] if lost else []) + to_read
     head = (f"<!-- equivalence: {equivalence_print(project, base)}.{record_print(body)} --> written by "
-            f"`spry.py tidy-merge {item.id}`; tick each item once read as the same or stricter")
+            f"`spry.py tidy merge {item.id}`; tick each item once read as the same or stricter")
     return [head] + body, not lost
 
 

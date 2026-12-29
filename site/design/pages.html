@@ -43,7 +43,7 @@ from the plan itself.</p>
 <h2>The three project pages</h2>
 
 <h3>Backlog — what to pick up next</h3>
-<p><code>spry/BACKLOG.md</code>, also printed by <code>spry backlog</code>. Its tables, in order:</p>
+<p><code>spry/BACKLOG.md</code>, also printed by <code>spry plan backlog</code>. Its tables, in order:</p>
 <div class="table-wrap"><table>
 <thead><tr><th>Table</th><th>Holds</th></tr></thead>
 <tbody>
@@ -54,7 +54,7 @@ from the plan itself.</p>
 </tbody></table></div>
 <ul>
   <li><strong>The owner's order, then the plan's.</strong> Within each table's grouping (<em>In progress</em> by stage; what can be sliced now before what waits), items with an <code>order:</code> come first,
-  1 first — read from the item or the nearest item above it; <code>spry order S-3 T-9 B-2</code> sets it.
+  1 first — read from the item or the nearest item above it; <code>spry plan order S-3 T-9 B-2</code> sets it.
   The rest follow in plan order: by top-level item; inside one, bugs first, then tasks, then stories, in
   tree order; slices by ID. A bug or task a task <em>absorbs</em> is listed under that task.
   <em>Why:</em> with plan order alone, both pilot projects kept a hand-made order outside spry.</li>
@@ -69,7 +69,7 @@ from the plan itself.</p>
 </ul>
 
 <h3>Coverage — built versus proven</h3>
-<p><code>spry/COVERAGE.md</code>, also printed by <code>spry coverage</code> on any branch. It shows, at each level, how much is
+<p><code>spry/COVERAGE.md</code>, also printed by <code>spry plan coverage</code> on any branch. It shows, at each level, how much is
 done, how much is in progress — not done, but some slice under it is open or closed — and how much is
 defined; then criteria proven, slices, tasks and bugs. Each milestone not yet done gets the same
 table for just its own work, so you can see how far each one has got; a done milestone is one line. And
@@ -78,7 +78,7 @@ unproven</strong>, plus unproven criteria cited only in a comment or code — wh
 had a test and doesn't.</p>
 
 <h3>Done — what is finished</h3>
-<p><code>spry/DONE.md</code>, also printed by <code>spry backlog --section done</code>: every finished story, task and bug,
+<p><code>spry/DONE.md</code>, also printed by <code>spry plan backlog --section done</code>: every finished story, task and bug,
 newest first, with what it is part of and the date it closed — the latest <code>closed:</code> date of
 the slices it counts.</p>
 <p><strong>Why the date is in the slice file, not read from git:</strong> CI's checkout is shallow, so it
@@ -89,7 +89,7 @@ item shows <code>—</code> and sorts last, in plan order.</p>
 
 <h2>Only the main branch gets them</h2>
 <p>Generated blocks are written <strong>only on the main branch</strong> — by CI once a day, running
-<code>spry index</code> with <code>[skip ci]</code> (<code>ci.index: daily</code>, the template's), or by
+<code>spry plan index</code> with <code>[skip ci]</code> (<code>ci.index: daily</code>, the template's), or by
 <code>/spry:merge</code> after each merge when the project has no CI (<code>ci.mode: off</code>) or no daily job. Branches never touch them.</p>
 <p><strong>Why once a day:</strong> a refresh after every merge was one bookkeeping commit per pull request —
 about 500 in one project. <code>backlog</code>, <code>status</code> and <code>serve</code> read the plan live, so the
@@ -108,8 +108,8 @@ inside the blocks, so a stale table never fails a check.</p>
 <h2>Fresh pages on a branch</h2>
 <p>The committed pages show the main branch as of CI's last run. To see your branch's own state:</p>
 <ul>
-  <li><code>spry backlog</code>, <code>spry coverage</code>, <code>spry backlog --section done</code> print them for the working tree.</li>
-  <li><code>spry backlog --write</code> writes every page for the working tree to <code>.spry/view/</code>, which is
+  <li><code>spry plan backlog</code>, <code>spry plan coverage</code>, <code>spry plan backlog --section done</code> print them for the working tree.</li>
+  <li><code>spry plan backlog --write</code> writes every page for the working tree to <code>.spry/view/</code>, which is
   never committed.</li>
   <li><code>spry hook git</code> (opt-in, once per clone) installs git hooks that refresh them after a
   checkout or pull that changed the plan or a test, and say so.</li>
@@ -131,7 +131,7 @@ optionally:</p>
   a link you can keep; nothing in the plan changes.</li>
   <li><strong>A time range on each slice</strong>, a hint for picking work up: "about 1h30, likely
   1h–2h", from your clone's own pace history once it holds 30 measured slices. It is on the backlog
-  here and in <code>spry backlog --write</code>'s pages, and on a slice's, story's, task's or bug's page — never in the
+  here and in <code>spry plan backlog --write</code>'s pages, and on a slice's, story's, task's or bug's page — never in the
   committed backlog, in <code>status</code>, or anywhere the agent reads, so it never becomes a
   target.</li>
   <li><strong>When each backlog row was added</strong>, and since when a slice being worked on is at
@@ -152,7 +152,7 @@ optionally:</p>
   tasks are open, when the whole suite last ran, and its time against 30 days before, with its number of test files —
   so a backlog of mess, or a suite getting slower, is seen before it hurts. The times are your
   machine's, so the line is shown, never written into a committed page.</li>
-  <li><strong>Search</strong>, the same as <code>spry find</code>.</li>
+  <li><strong>Search</strong>, the same as <code>spry plan find</code>.</li>
   <li><strong>Pace</strong>, at <code>/-/pace</code>: where your slices' time went, the same page
   <code>spry pace</code> writes.</li>
   <li><strong>Patches</strong>, at <code>/-/patches</code>, when your project carries its own

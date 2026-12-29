@@ -249,6 +249,91 @@ class Project(unittest.TestCase):
         self.run_tool("project", "overlay", "rebase", "doc", "Detail")
         self.assertIn("· ok", self.run_tool("project", "overlay"))
 
+    def test_a_section_whose_commands_were_only_renamed_carries_its_overlay_over(self):
+        """CH-263: the plugin's text moved to the names `--help` lists. An overlay on such a section needs no
+        rereading; one whose section changed in any other word still does."""
+        old = DOC.replace("Detail text.", "Run `spry.py step SL-1`, then stop.").replace(
+            "1. **Read** the plan.", "1. `spry.py brief SL-1` first.").replace("More text.", "Run `spry.py index` here.")
+        self.release({"doc.md": old})
+        self.run_tool("plugin", "vendor", "--update")
+        self.commit()
+        self.write("doc.md", self.text("doc.md").replace("then stop.", "then ask us; `spry.py step SL-1 --commit`.").replace(
+            "`spry.py brief SL-1` first.", "`spry.py brief SL-1` first, aloud.").replace("Run `spry.py index` here.", "Ours."))
+        self.run_tool("project", "overlay", "capture")
+        self.commit()
+        self.release({"doc.md": old.replace("`spry.py step", "`spry.py slice step").replace("`spry.py brief", "`spry.py slice brief")
+                      .replace("Run `spry.py index` here.", "Run `spry.py plan index` here, daily.")})
+        dry = self.run_tool("plugin", "vendor", "--update", code=1)
+        self.assertIn("carried over: 2 overlays — only command names changed under them", dry)
+        self.assertEqual(dry.count("! "), 1, dry)
+        self.assertIn("! stale: ### More", dry)
+        text = self.text("doc.md")
+        self.assertIn("Run `spry.py slice step SL-1`, then ask us; `spry.py slice step SL-1 --commit`.", text)
+        self.assertIn("1. `spry.py slice brief SL-1` first, aloud.", text)
+        self.assertIn("Ours.", text)
+        self.assertNotIn("carried", self.run_tool("plugin", "vendor", "--update"), "a second update has nothing to move")
+
+    def test_an_overlay_is_never_carried_to_another_section(self):
+        """An item gone from its section is a person's, even where the same words stand under another heading;
+        and so is one whose code was indented anew."""
+        old = DOC.replace("1. **Read** the plan.", "1. Run the gate.").replace("- **Merge:** ask first.", "- **Merge:** ask first.\n- Run the gate.") \
+            .replace("Detail text.", "```yaml\na:\n  b: 1\n```")
+        self.release({"doc.md": old})
+        self.run_tool("plugin", "vendor", "--update")
+        self.commit()
+        self.write("doc.md", self.text("doc.md").replace("1. Run the gate.", "1. Run the gate. OURS").replace("  b: 1", "  b: 2"))
+        self.run_tool("project", "overlay", "capture")
+        self.commit()
+        self.release({"doc.md": old.replace("1. Run the gate.\n", "").replace("  b: 1", "b: 1")})
+        said = self.run_tool("plugin", "vendor", "--update", code=1)
+        self.assertNotIn("carried", said)
+        self.assertIn("! missing: ## Open › Run the gate.", said)
+        self.assertIn("! stale: ### Detail", said)
+        self.assertNotIn("OURS", self.text("doc.md").split("## Close")[1])
+
+    def test_a_name_on_the_next_line_is_a_command_only_inside_a_code_mark(self):
+        same = ["- run: python3 -m py_compile spry/tool/spry.py\n  find . -name x\n", "```bash\npython3 spry/tool/spry.py\ndone\n```\n",
+                "It all lives in `a` spry/tool/spry.py\n\nview it.\n", "Since `spry release 0.153.0`.\n"]
+        for text in same:
+            self.assertEqual(spry.rename_text(text), (text, 0))
+        self.assertEqual(spry.rename_text("Run `python3 spry/tool/spry.py\n  step SL-1`, `spry.py --root=. index`."),
+                         ("Run `python3 spry/tool/spry.py\n  slice step SL-1`, `spry.py --root=. plan index`.", 2))
+
+    def test_kit_rename_moves_documents_and_workflows_and_only_names_code(self):
+        self.write("doc.md", self.text("doc.md").replace("Detail text.", "Ask, then `spry.py claim SL-1`."))
+        self.run_tool("project", "overlay", "capture")
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)) or self.root, exist_ok=True)
+            with open(os.path.join(self.root, rel), "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+        def got(rel):
+            with open(os.path.join(self.root, rel), encoding="utf-8", newline="") as handle:
+                return handle.read()
+        agents = ("Run `spry view`, `python3 spry/tool/spry.py --root . tidy-signals`\r\nand `spry.py next SL-1`; "
+                  "spry index is prose, `spry.py steps` no command.\r\n")
+        put("AGENTS.md", agents)
+        put(".github/workflows/spry.yml", "- run: python3 spry/tool/spry.py index\n")
+        put("src/run.test.ts", "expect('python3 spry/tool/spry.py changed --base x')\n")
+        put("spry/plan/M-1-m/README.md", "Ran `spry.py step SL-1`.\n")
+        self.commit()
+        said = self.run_tool("project", "kit", "rename", "--dry-run")
+        self.assertIn("would change: AGENTS.md — 2", said)
+        self.assertEqual(got("AGENTS.md"), agents)
+        said = self.run_tool("project", "kit", "rename")
+        self.assertIn("left, since the old names work and code may say one in parts: src/run.test.ts (1)", said)
+        self.assertEqual(got("AGENTS.md"), "Run `spry plan backlog --write`, `python3 spry/tool/spry.py --root . tidy signals`\r\nand "
+                         "`spry.py next SL-1`; spry index is prose, `spry.py steps` no command.\r\n")
+        self.assertEqual(got(".github/workflows/spry.yml"), "- run: python3 spry/tool/spry.py plan index\n")
+        self.assertIn("spry.py changed", got("src/run.test.ts"))
+        self.assertIn("spry.py step", got("spry/plan/M-1-m/README.md"), "the plan is history")
+        self.assertIn("Ask, then `spry.py slice claim SL-1`.", self.text("doc.md"), "the built file follows its overlay")
+        self.assertIn("· ok", self.run_tool("project", "overlay"))
+        with open(os.path.join(self.root, "odd.md"), "wb") as handle:
+            handle.write(b"\xff `spry index`\n")
+        self.commit()
+        self.assertIn("not read, not UTF-8 text: odd.md", self.run_tool("project", "kit", "rename"))
+        self.assertIn("no old command name is left", self.run_tool("project", "kit", "rename"))
+
     def test_an_update_keeps_a_file_edited_in_place(self):
         self.write("plain.md", self.text("plain.md").replace("More text.", "Ours."))
         self.release({"plain.md": DOC.replace("# Doc", "# Plain, newer")})

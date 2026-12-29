@@ -175,7 +175,7 @@ class Next(Conducted):
             code, out = self.opened("--as", "slice-plan")
             code, out = self.next("SL-2")
         self.assertIn("SL-2 · who builds it", out)
-        self.assertIn("`spry.py take SL-2 --owner <name>`", out)
+        self.assertIn("`spry.py slice take SL-2 --owner <name>`", out)
 
     def test_each_skill_stops_at_its_phase(self):
         self.next("SL-2", "--claim")

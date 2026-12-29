@@ -21,9 +21,9 @@ Size alone, under the caps, is no reason: each slice costs a work order, a revie
 
 After the item's own interview and conflict check, before the review in `interview.md` → *Finishing*:
 
-1. `spry.py brief <ID>` — the caps, and how far estimates here miss. Read the code the change touches once,
+1. `spry.py slice brief <ID>` — the caps, and how far estimates here miss. Read the code the change touches once,
    now: the build does not read it again to plan.
-2. `spry.py new slice --parent <ID> --title "<the item's title>"`. Fill `covers` (every criterion; `[]`
+2. `spry.py plan new slice --parent <ID> --title "<the item's title>"`. Fill `covers` (every criterion; `[]`
    for a task or bug), `estimate_lines`, and `risk:` — `none`, or what is at stake in a few words:
    personal data, a secret, sign-in or permissions, money, stored data, an interface others use, a call
    to an outside service. Unsure → name it; an empty one counts as risky.

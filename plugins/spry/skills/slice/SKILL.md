@@ -7,8 +7,8 @@ argument-hint: "<story, task or bug ID>"
 # spry — slice
 
 - **Procedure:** `spry/process/slicing.md` → *What a slice is* and *Split* — print only those:
-  `python3 spry/tool/spry.py proc slicing "What a slice" Split`. Read `chat.md` beside it.
-- **`slices.story.whole` on?** Read `python3 spry/tool/spry.py proc whole "When to split" Plan` first: one
+  `python3 spry/tool/spry.py kit proc slicing "What a slice" Split`. Read `chat.md` beside it.
+- **`slices.story.whole` on?** Read `python3 spry/tool/spry.py kit proc whole "When to split" Plan` first: one
   slice, as its *Plan* says, unless a reason there holds.
 - **Parent:** `$ARGUMENTS`; without one, list ready stories, tasks and bugs that have no slices yet
   (`python3 spry/tool/spry.py status`) and ask.
@@ -16,8 +16,8 @@ argument-hint: "<story, task or bug ID>"
 - A slice that needs an earlier one names it in `blocked_by`; one that merely comes after it does not.
 - Plan the story as steps, each with its files' rough sizes and a ripple line for anything removed or
   renamed; pack them into the fewest slices within `slices.steps` by the estimate times the
-  multiplier `spry.py brief <ID>` prints. Each slice's file gets `estimate_lines` (the uncorrected
+  multiplier `spry.py slice brief <ID>` prints. Each slice's file gets `estimate_lines` (the uncorrected
   sum), its `### Steps` headings and `Covers:` lines.
-- Creates `planned` slices only, all in one `spry.py new slice` with a `--title` each — no branch,
+- Creates `planned` slices only, all in one `spry.py plan new slice` with a `--title` each — no branch,
   no code. `/spry:slice-open` comes next — or `/spry:slice-plan`, then `/spry:slice-build`, to
   build in a session of its own.

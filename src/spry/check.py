@@ -159,7 +159,7 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.mode` is gone: every slice is built in steps — remove the key"
                         + ("; to keep one change a slice, as `split` did, set `slices.steps.max` to 1 "
-                           "(until then the tool reads it as 1)" if mode != "steps" and steps_max is None else ""), "warning")
+                           "(the tool no longer reads the key)" if mode != "steps" and steps_max is None else ""), "warning")
     related = ((project.config.get("slices") or {}).get("steps") or {}).get("related")
     if related and not (isinstance(related, str) and "{files}" in related):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
@@ -635,7 +635,7 @@ def order_problems(item: Item) -> list:
     if "order" not in item.fm or value in ("", None):
         return []
     if not (isinstance(value, str) and value.isdigit() and int(value) > 0):
-        return [(1, f"`order: {value}` is not a positive whole number — 1 is first; `spry order` renumbers")]
+        return [(1, f"`order: {value}` is not a positive whole number — 1 is first; `spry plan order` renumbers")]
     return []
 
 
@@ -993,8 +993,8 @@ def block_drift(project: Project, base: str) -> list:
 def changed_blocks(project: Project, base: str):
     for path, name, line, _ in block_drift(project, base):
         project.problem(path, line, f"`spry:{name}` block differs from {base} — it is written only on the main "
-                                    f"branch; `spry index --restore {base}` puts it back, "
-                                    f"`spry view` shows a fresh copy")
+                                    f"branch; `spry plan index --restore {base}` puts it back, "
+                                    f"`spry plan backlog --write` shows a fresh copy")
 
 
 # ---------------------------------------------------------------- conventions and patterns by file (CH-206)

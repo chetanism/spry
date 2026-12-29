@@ -163,52 +163,8 @@ def ensure_issue_labels(project: Project) -> str | None:
     return None
 
 
-def legacy_issues(project: Project, open_titles: dict | None = None) -> list:
-    """[(slice, n)] — the issues made per slice before CH-52: each slice's own `issue:`, and an open issue
-    titled `SL-<n> …` for a slice in the plan (`open_titles`, {n: title}) — a slice still on its branch
-    has its `issue:` there, not here."""
-    found = {int(str(s.fm["issue"]).lstrip("#")): s for s in project.of_type("slice")
-             if str(s.fm.get("issue", "")).lstrip("#").isdigit()}
-    for n, title in (open_titles or {}).items():
-        m = re.match(re.escape(project.ids["slice"]) + r"-(\d+)\b", title)
-        target = project.items.get(f"{project.ids['slice']}-{m.group(1)}") if m else None
-        if target is not None and target.type == "slice":
-            found.setdefault(n, target)
-    return sorted(((s, n) for n, s in found.items()), key=lambda r: r[1])
-
-
-def legacy_comment(item: Item) -> str:
-    pr = f" Its pull request, #{item.fm['pr']}, has the details." if str(item.fm.get("pr", "")).isdigit() else ""
-    state = {"closed": "is built and merged", "dropped": "was dropped"}.get(item.state, f"is {item.state or 'planned'}")
-    return (f"spry no longer keeps an issue per slice; issues are now for requests, linked to the plan items they "
-            f"asked for. {item.id} {item.title} {state}.{pr}\n")
-
-
 def issues_command(project: Project, args) -> int:
     repo = github_url(project.root)
-    if args.legacy:
-        listed = gh_run(project, "issue", "list", "--state", "open", "--limit", "5000", "--json", "number,title")
-        titles = {x["number"]: x["title"] for x in json.loads(listed.stdout or "[]")} if listed.returncode == 0 else {}
-        rows = legacy_issues(project, titles)
-        states = issue_states(project, [n for _, n in rows])
-        if states is None:
-            print("gh could not answer — run `gh auth status`", file=sys.stderr)
-            return 1
-        still = [(s, n) for s, n in rows if (states.get(n) or {}).get("state") == "open"]
-        for s, n in still:
-            if args.close:
-                reason = "completed" if s.state == "closed" else "not planned"
-                done = gh_run(project, "issue", "close", str(n), "--reason", reason, "--comment", legacy_comment(s))
-                if done.returncode != 0:
-                    print(f"#{n}: {done.stderr.strip() or 'gh issue close failed'}", file=sys.stderr)
-                    return 1
-                print(f"closed #{n} ({reason}) — {s.label} is {s.state}")
-            else:
-                print(f"#{n} open — {s.label} is {s.state}")
-        print(f"{len(still)} of {len(rows)} slice issue{'s' if len(rows) != 1 else ''} "
-              f"{'closed now' if args.close else 'still open'}")
-        return 0
-
     stages = issue_stages(project)
     current = {} if args.offline else issue_states(project, list(stages))
     if current is None:
@@ -324,8 +280,6 @@ def args_issues(p):
     p.add_argument("--dry-run", action="store_true", help="with --sync: say what would change, change nothing")
     p.add_argument("--offline", action="store_true", help="do not ask gh: the stages from the plan alone")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--legacy", action="store_true", help="issues spry once made one per slice that are still open")
-    p.add_argument("--close", action="store_true", help="with --legacy: close them, each with a comment")
 
 
 def cmd_issues(project, args) -> int:

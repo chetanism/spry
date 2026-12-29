@@ -37,7 +37,8 @@ def proc(project: Project, name: str, sections: list, listing: bool = False, ope
             next(((k, h) for k, h in enumerate(heads) if h[2].lower().startswith(want.lower())), None)
         if hit is None:
             raise SystemExit(f"no section `{want}` in {base} — its sections: "
-                             + ", ".join(t for _, lv, t in heads if lv == 2))
+                             + ", ".join(t for _, lv, t in heads if lv == 2)
+                             + ". A project's own copy from an older spry may lack it: `kit vendor --diff` with the plugin's tool says")
         k, (i, level, _title) = hit
         end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
         chunks.append("\n".join(lines[i:end]).strip("\n"))
@@ -72,19 +73,11 @@ PROC_FOR = {
 
 def proc_for(project: Project, skill: str, item: Item | None = None, without: tuple = ()) -> str:
     """Everything `skill` reads before it starts, in one call: the sections of its process file, then
-    the files it reads beside it, whole. A project whose `slicing.md` is from before CH-88 still has
-    a *Steps* section apart: it is added, as it was. One from before CH-200 has no *Test kinds*: it is
-    left out, never asked for. `without` names sections left out of the first file."""
+    the files it reads beside it, whole. `without` names sections left out of the first file."""
     if skill not in PROC_FOR:
         raise SystemExit(f"no skill `{skill}` — proc --for takes: " + ", ".join(PROC_FOR))
-    listed = proc(project, "slicing", [], listing=True).split("\n")
-    steps = any(line.startswith("Steps · ") for line in listed)
-    kinds = any(line.startswith("Test kinds · ") for line in listed)
     out = []
     for name, wanted in PROC_FOR[skill]:
-        wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
-        if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
-            wanted = [w for w in wanted if w != "Test kinds"]
         if "Break it" in wanted and not any(line.strip().startswith("Break it · ") for line in proc(project, name, [], listing=True).split("\n")):
             wanted = ["a. Slice" if w == "Break it" else w for w in wanted]   # a reviewing.md of the project's own, from before it
         wanted = [w for w in wanted if w not in without]

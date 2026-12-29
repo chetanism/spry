@@ -12,4 +12,4 @@ disable-model-invocation: true
 - **A process file or template spry ships:** never edited in place — an overlay on its section
   (`changing.md` step 5), which `/spry:update` keeps.
 - **A tool change:** offer `/spry:contribute`; until it ships, an edit to `spry/tool/spry.py` is saved
-  with `spry.py patch save` (`changing.md` step 3).
+  with `spry.py kit patch save` (`changing.md` step 3).

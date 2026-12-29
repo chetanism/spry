@@ -258,8 +258,7 @@ def steps_config(project: Project) -> dict:
     is off — `max_lines` for the whole slice, `step_lines` (off by default) for each step's commit."""
     slices = project.config.get("slices") or {}
     given = slices.get("steps")
-    # A config from before CH-88 that still says `mode: split` keeps one change a slice until it is migrated.
-    defaults = {**STEP_DEFAULTS, "max": 1} if slices.get("mode", "steps") != "steps" else dict(STEP_DEFAULTS)
+    defaults = dict(STEP_DEFAULTS)
     if not isinstance(given, dict):
         return defaults
     return {**defaults, **{k: v for k, v in given.items() if k in STEP_DEFAULTS and isinstance(v, int)
@@ -546,7 +545,7 @@ def step_state(project: Project, item: Item, base: str, head: str = "HEAD") -> d
     stray = [c for c in commits if c["kind"] == "stray"]
     for c in stray:
         wrong.append(f"{c['sha'][:7]} \"{c['subject']}\" changes code without a `Step:` trailer — fold it into its "
-                     f"step's commit; `spry.py step {item.id} --commit` makes each step's commit")
+                     f"step's commit; `spry.py slice step {item.id} --commit` makes each step's commit")
     return {"steps": steps, "commits": commits, "done": done, "wrong": wrong,
             "fixups": [c for c in commits if c["kind"] == "fixup"],
             "next": len(numbers) + 1 if numbers == list(range(1, len(numbers) + 1)) else None}
@@ -652,10 +651,10 @@ def step_merge_lines(project: Project, item: Item, base: str) -> list:
     have = {c["step"] for c in state["done"]}
     missing = [s for s in state["steps"] if s["n"] not in have]
     for s in missing:
-        out.append(("block", f"steps: step {s['n']} \"{s['title']}\" has no commit — `spry.py step {item.id} --commit`"))
+        out.append(("block", f"steps: step {s['n']} \"{s['title']}\" has no commit — `spry.py slice step {item.id} --commit`"))
     if state["fixups"]:
         out.append(("block", f"steps: {len(state['fixups'])} fixup commit{'s' if len(state['fixups']) != 1 else ''} "
-                             f"not folded in — `spry.py step {item.id} --squash`, then the gate"))
+                             f"not folded in — `spry.py slice step {item.id} --squash`, then the gate"))
     if not out:
         out.append(("ok", f"steps: all {len(state['steps'])} committed, one commit each, in order"))
     for c in state["done"]:
@@ -739,7 +738,7 @@ def reviewer_lines(project: Project, item: Item, base: str, head: str) -> list:
     """What `step --ranges` says of the reviewers beside which diff each reads: the one who only tries to break
     the slice (`slices.break_review`), and the effort they start at (`slices.review_effort`)."""
     why, effort = break_due(project, item, base, head), slices_word(project, "review_effort")
-    return ([f"break it · one more reviewer, at the same time, given no work order: only `spry.py brief {item.id} --break` · {why}"]
+    return ([f"break it · one more reviewer, at the same time, given no work order: only `spry.py slice brief {item.id} --break` · {why}"]
             if why else []) + ([f"start each reviewer at effort `{effort}` (`slices.review_effort`)"] if effort != "session" else [])
 
 
@@ -871,7 +870,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         say("Covers: " + (", ".join(step["covers"] or []) or "—"))
         for line in step["plan"]:
             say(line)
-        say(f"Build it, then `spry.py step {item.id} --commit`: the fast checks"
+        say(f"Build it, then `spry.py slice step {item.id} --commit`: the fast checks"
             + (", the test files the step touched," if step_tests_on(project) else "")
             + (" the tests related to its code," if step_related_on(project) else "") + " then the step's commit.")
         return 0
@@ -937,7 +936,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         say(f"git commit failed — {last_line(made)}")
         return 1
     sha = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip()
-    after = f"step {k + 1}: `spry.py step {item.id}`" if k < total else "/spry:slice-close"
+    after = f"step {k + 1}: `spry.py slice step {item.id}`" if k < total else "/spry:slice-close"
     say(f"committed step {k} of {total} as {sha} — next, {after}")
     over = step_size_line(project, k, sha, item)
     if over:
@@ -946,7 +945,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     stop = context_stop(project, f"/spry:slice-build {item.id}") if k < total else None
     if stop:
         # The step is committed, so nothing is lost: the next session starts at step k + 1 from the commits.
-        say(f"! {stop} — `spry.py step {item.id}` there names step {k + 1}")
+        say(f"! {stop} — `spry.py slice step {item.id}` there names step {k + 1}")
     return 0
 
 

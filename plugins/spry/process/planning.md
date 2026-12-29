@@ -19,7 +19,7 @@ usually not technical.
 
 ## 2. Read before asking
 
-- The parent and its parents, and every sibling at this level (`spry.py related` on the parent's
+- The parent and its parents, and every sibling at this level (`spry.py plan related` on the parent's
   README lists them).
 - `spry/knowledge/glossary.md`, and the knowledge files in `always_check`.
 - For a story: the feature's `Rules` — criteria cite them (`F-1/R-2`), never restate them.
@@ -27,7 +27,7 @@ usually not technical.
 ## 3. Create the draft
 
 ```
-python3 spry/tool/spry.py new <level> --parent <parent ID> --title "<working title>" --owner "<name>"
+python3 spry/tool/spry.py plan new <level> --parent <parent ID> --title "<working title>" --owner "<name>"
 ```
 
 The command picks the next ID, the folder and the template. With `mint: main` the ID is taken on
@@ -37,8 +37,8 @@ the main branch and pushed at once (`slicing.md` → *IDs and claims*), so the p
 take one call, not one per item: each `new` with `mint: main` is a fetch and a push.
 
 ```
-python3 spry/tool/spry.py new story --parent F-3 --title "Renew a loan" --title "Refuse a renewal"
-python3 spry/tool/spry.py new --batch items.json   # mixed types and parents; `-` reads stdin
+python3 spry/tool/spry.py plan new story --parent F-3 --title "Renew a loan" --title "Refuse a renewal"
+python3 spry/tool/spry.py plan new --batch items.json   # mixed types and parents; `-` reads stdin
 ```
 
 `items.json` is a list of `{"type", "title", "parent", "owner", "key"}`; `parent` names an item in
@@ -69,7 +69,7 @@ instead: read it, then interview only for its empty sections.
 
 `interview.md` → *Finishing*: conflict check, a review by fresh eyes, summary, `ready`, `spry check`, commit. Then offer the
 next step in one line: the level below (`/spry:plan epic`, `feature` or `story`), or for a ready
-story, `/spry:slice` — with `slices.story.whole`, its slice is written here, first: `whole.md`. **What comes first** is the owner's call: `spry.py order S-3 T-9 B-2`
+story, `/spry:slice` — with `slices.story.whole`, its slice is written here, first: `whole.md`. **What comes first** is the owner's call: `spry.py plan order S-3 T-9 B-2`
 puts those first in the backlog, in that order, and the rest keep theirs (`order:`, read from the
 item or above it); with none, the backlog is in plan order.
 
@@ -117,8 +117,8 @@ and anyone may discuss it there. Once it is agreed, a planning skill takes it: `
    never copied — the plan describes the case instead ("a patient with two bookings on one day").
    Passwords, codes and tokens never. Git keeps whatever is committed, for good.
 5. **Create, then link:** the level's procedure as usual (§1–§5, or *Bugs and tasks*), then
-   `spry.py link <ID> --issue <n>` on each item the issue asked for — it adds `<n>` to `issues:`.
-6. **After the commit:** `spry.py issues --sync` — the issue gets `spry:accepted` (or `spry:ready`)
+   `spry.py plan link <ID> --issue <n>` on each item the issue asked for — it adds `<n>` to `issues:`.
+6. **After the commit:** `spry.py plan issues --sync` — the issue gets `spry:accepted` (or `spry:ready`)
    and a comment naming each item, with a link.
 7. **From then on the plan is the record.** A change asked for on the issue is a change to the item,
    agreed with its owner through the planning skill — never copied from the issue on its own.
@@ -140,6 +140,6 @@ and anyone may discuss it there. Once it is agreed, a planning skill takes it: `
   to `spry:in-progress` until the bug is done.
 - **When it runs:** `issues --sync` changes only what is out of step: CI on each push to the main
   branch and daily (`templates/ci-light.yml`), `/spry:merge` after each merge (`merging.md` step 8),
-  this procedure after linking. `spry.py issues` alone shows each stage and what is out of step.
+  this procedure after linking. `spry.py plan issues` alone shows each stage and what is out of step.
 - **Deploys:** spry knows when work is merged, not deployed. A deploy that knows what it shipped may
-  tell the issues itself (`spry.py issues --json`), as a local process change (`changing.md`).
+  tell the issues itself (`spry.py plan issues --json`), as a local process change (`changing.md`).

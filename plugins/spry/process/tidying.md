@@ -18,7 +18,7 @@ are the measure of behaviour, so a code tidy keeps them still and a test tidy ke
 
 ## 2. Signals, then judgement
 
-1. `python3 spry/tool/spry.py tidy-signals <scope>`: names defined in more than one file, the most
+1. `python3 spry/tool/spry.py tidy signals <scope>`: names defined in more than one file, the most
    changed files, the largest, the test files the gate picks most, and the files slices in
    progress hold. It knows no language past a definition pattern: two copies may be two things.
 2. **Read the code** behind each signal worth it. A finding is a change with a name — from Fowler's
@@ -62,8 +62,8 @@ on purpose → a *Settled* row with their reason, its name in backticks, never o
 | `tidy:` | May change | Proof at close |
 |---|---|---|
 | `code` | source; a test only by deleting lines, an import, or a name the source renames | the unchanged tests pass; falsify of what the diff adds |
-| `tests` | tests only | `spry.py tidy-merge SL-<n>`: the old tests' coverage and assertions kept; no falsify |
-| `split` | tests only, every line moved | `spry.py tidy-split SL-<n>`, with `tests.list` set; no falsify |
+| `tests` | tests only | `spry.py tidy merge SL-<n>`: the old tests' coverage and assertions kept; no falsify |
+| `split` | tests only, every line moved | `spry.py tidy split SL-<n>`, with `tests.list` set; no falsify |
 
 - `check --base` refuses anything else. A change the cleanup needs that it would refuse goes under
   `### Tidy exceptions` in the work order, `` - `file` — why ``; the reviewer checks each.

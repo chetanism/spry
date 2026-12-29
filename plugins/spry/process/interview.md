@@ -22,7 +22,7 @@ follow `chat.md`; tone follows the audience of the document being written.
 
 ## Writing it down
 
-- **The document is the record.** Create it first (`spry.py new …`, state `draft`) and write each
+- **The document is the record.** Create it first (`spry.py plan new …`, state `draft`) and write each
   answer into it as soon as it is given — never hold answers in the conversation. Any agent, in any
   later session, resumes by reading the draft.
 - **An answer not given is recorded, not invented.** Write it under `## Open questions` with who

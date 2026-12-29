@@ -12,7 +12,7 @@ Re-run after any change to the draft's scope.
 ## 1. Gather
 
 ```
-python3 spry/tool/spry.py related <path-to-draft>
+python3 spry/tool/spry.py plan related <path-to-draft>
 ```
 
 Lists candidates; read every one:

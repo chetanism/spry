@@ -15,7 +15,7 @@ OVERLAY_ITEM = re.compile(r"^(?:\d+[.)]|[-*+])\s+(.*\S)")
 OVERLAY_STEP = 7   # a list item's level: under every heading
 OVERLAY_LOCAL, OVERLAY_STOCK, OVERLAY_MANIFEST = "local", "stock", ".vendored.json"
 OVERLAY_OWN = "own"   # in the manifest: a file with no sections the project keeps as its own (a CI template)
-OVERLAY_MARK = "<!-- built by spry: the plugin's copy with this project's overlays in local/{rel} — change the overlay, then `spry.py overlay apply` -->"
+OVERLAY_MARK = "<!-- built by spry: the plugin's copy with this project's overlays in local/{rel} — change the overlay, then `spry.py kit overlay apply` -->"
 
 
 def overlay_anchor(level: int, name: str) -> str:
@@ -162,7 +162,7 @@ def overlay_read(text: str) -> tuple:
 def overlay_write(notes: list, overlays: list, rel: str) -> str:
     head = notes or [f"# This project's changes to spry's {rel}", "",
                      "Each overlay replaces a section of the plugin's file, or adds after one. `base` is the hash of the "
-                     "plugin's section it was written against: `spry.py overlay` says when the plugin changed it."]
+                     "plugin's section it was written against: `spry.py kit overlay` says when the plugin changed it."]
     out = list(head)
     for overlay in overlays:
         out += ["", f"<!-- overlay: {overlay['op']} {overlay['anchor']} · base {overlay['base']} -->"] + overlay["body"]
@@ -383,16 +383,17 @@ def overlay_manifest(root: str) -> dict:
 
 def overlay_save_manifest(root: str, files: dict) -> None:
     path = os.path.join(overlay_dirs(root)[0], OVERLAY_MANIFEST)
-    write(path, json.dumps({"about": "each file under spry/process/ as spry last wrote it — `spry.py overlay` "
+    write(path, json.dumps({"about": "each file under spry/process/ as spry last wrote it — `spry.py kit overlay` "
                                      "finds an edit made in place", "files": dict(sorted(files.items()))},
                            indent=2, ensure_ascii=False) + "\n")
 
 
-def overlay_built(root: str, rel: str, stock: str | None = None) -> tuple:
-    """(text, notes) — spry/process/<rel> as its stock copy and overlays build it."""
+def overlay_built(root: str, rel: str, stock: str | None = None, overlays: list | None = None) -> tuple:
+    """(text, notes) — spry/process/<rel> as its stock copy and overlays (its own, unless given) build it."""
     process, local, stock_dir = overlay_dirs(root)
     stock = read(os.path.join(stock_dir, rel)) if stock is None else stock
-    _notes, overlays = overlay_read(read(os.path.join(local, rel)))
+    if overlays is None:
+        overlays = overlay_read(read(os.path.join(local, rel)))[1]
     text, notes = overlay_build(stock, overlays)
     return overlay_marked(text, rel), notes
 
@@ -546,7 +547,7 @@ def overlay_stock_for(root: str, rel: str) -> str:
         if plugin and os.path.isfile(native(os.path.join(plugin, rel))):
             return read(os.path.join(plugin, rel))
         raise SystemExit(f"spry/process/{rel}: spry has no record of the plugin's copy here — run it with the plugin's "
-                         f"tool (`python3 <plugin>/tool/spry.py --root . overlay …`), as the update does")
+                         f"tool (`python3 <plugin>/tool/spry.py --root . kit overlay …`), as the update does")
     if os.path.isfile(native(path)) and overlay_text_hash(read(path)) == manifest[rel]:
         return read(path)
     shown = git(root, "log", "--format=%H", "--", f"spry/process/{rel}")
@@ -788,6 +789,40 @@ def overlay_change(old: dict, new: dict, anchor: str, old_lines: list, new_lines
     return [f"    {line}" for line in diff if not line.startswith("@@")]
 
 
+def overlay_carry(root: str, rel: str, old_lines: list, theirs: str, dry: bool = False) -> dict:
+    """An overlay whose section the plugin changed only by the names its commands are listed under needs no
+    rereading: it is moved to the new section, its own text renamed too. {} when there is none, else the
+    file's overlays and how many moved. One already stale stays so, and one whose section is gone or says
+    anything else, down to an indent, is a person's."""
+    local_path = os.path.join(overlay_dirs(root)[1], rel)
+    notes, overlays = overlay_read(read(local_path))
+    new_lines = theirs.split("\n")
+    old, new, count = overlay_parts(old_lines), overlay_parts(new_lines), 0
+    held = {o["anchor"] for o in overlays}
+    for overlay in overlays:
+        was, anchor = old.get(overlay["anchor"], []), overlay["anchor"]
+        if len(was) != 1 or overlay_hash(old_lines[was[0].start:was[0].stop]) != overlay["base"]:
+            continue
+        wanted = overlay_hash(rename_text("\n".join(old_lines[was[0].start:was[0].stop]))[0].split("\n"))
+        if anchor not in new:   # an item is named by its first words, which may hold the command: the one under the same heading
+            under = rename_text(anchor.rpartition(" › ")[0])[0]
+            found = [a for a, parts in new.items() if len(parts) == 1 and a.rpartition(" › ")[0] == under and a not in held
+                     and parts[0].level == was[0].level and overlay_hash(new_lines[parts[0].start:parts[0].stop]) == wanted]
+            if len(found) != 1:
+                continue
+            anchor = found[0]
+        if len(new[anchor]) != 1:
+            continue
+        base = overlay_hash(new_lines[new[anchor][0].start:new[anchor][0].stop])
+        if base != wanted or (base == overlay["base"] and anchor == overlay["anchor"]):
+            continue
+        overlay.update(anchor=anchor, base=base, body=rename_text("\n".join(overlay["body"]))[0].split("\n") if overlay["body"] else [])
+        count += 1
+    if count and not dry:
+        write(local_path, overlay_write(notes, overlays, rel))
+    return {"overlays": overlays, "count": count} if count else {}
+
+
 def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tuple:
     """(code, lines) — the plugin's process files into the project: a file spry wrote and nobody edited is
     taken whole; one with overlays takes the plugin's as its stock copy and is built again; one edited in
@@ -799,7 +834,7 @@ def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tup
     manifest = overlay_manifest(root)
     overlaid = set(overlay_overlaid(root))
     out, code = [], 0
-    capture = "`python3 spry/tool/spry.py overlay capture {}`, then `vendor --update` again"
+    capture = "`python3 spry/tool/spry.py kit overlay capture {}`, then `vendor --update` again"
     if os.path.isdir(native(stock_dir)):   # overlays dropped by hand: the stock copy goes with them
         for rel in overlay_rel_files(stock_dir):
             if rel not in overlaid and not dry:
@@ -817,7 +852,8 @@ def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tup
                 code = 1
                 continue
             old_text = read(stock_path).split("\n") if os.path.isfile(native(stock_path)) else []
-            text, notes = overlay_built(root, rel, stock=theirs)
+            carried = overlay_carry(root, rel, old_text, theirs, dry) if old_text else {}
+            text, notes = overlay_built(root, rel, stock=theirs, overlays=carried.get("overlays"))
             old = overlay_parts(read(stock_path).split("\n")) if os.path.isfile(native(stock_path)) else {}
             new_lines = theirs.split("\n")
             new = overlay_parts(new_lines)
@@ -827,6 +863,8 @@ def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tup
                 write(path, text)
                 manifest[rel] = overlay_text_hash(text)
             out.append(f"built: {rel} — the plugin's copy with its overlays")
+            if carried:
+                out.append(f"  carried over: {carried['count']} overlay{'s' if carried['count'] != 1 else ''} — only command names changed under them")
             for overlay, state, message in notes:
                 if state != "ok":
                     code = 1

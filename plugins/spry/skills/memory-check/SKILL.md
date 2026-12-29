@@ -23,7 +23,7 @@ checked, so it goes stale. Its files are the person's, not the project's: this s
 2. **Read the index and every memory**, not only the flagged ones. The tool cannot tell what a sentence
    claims; you can. Check each claim about this project against what is true now:
    - the code and documents on `origin/<main_branch>`, not the working tree;
-   - `spry status`, `spry backlog` and the items it names;
+   - `spry status`, `spry plan backlog` and the items it names;
    - `gh` for pull requests, issues and settings a memory states — branch protection is
      `gh api repos/{owner}/{repo}/branches/<branch>/protection`;
    - `AGENTS.md`, `spry/knowledge/` and `spry/process/`: a memory that repeats them, or a rule they now

@@ -14,7 +14,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
 
 **The tool runs them**, so the agent reads one report instead of running each command:
 
-- `python3 spry/tool/spry.py merge-ready <n>` — steps 1–5 on the PR's branch: one `✓`, `!` or `✗` line
+- `python3 spry/tool/spry.py slice merge-ready <n>` — steps 1–5 on the PR's branch: one `✓`, `!` or `✗` line
   each, a stale PR body refreshed, and — under `ci.mode` light or off, or when CI never ran — the gate on the PR's head. It ends with
   the ask for step 6 and the command for step 7. `✗` → stop and say what it says; never work round it.
   **Checks still pending** → `merge-ready <n> --wait`, run in the background: it waits on this
@@ -22,7 +22,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
   wake-up loop, each look of which re-reads the whole session.
   **A `… this session carries` line** → stop before the ask: `[Run] /clear`, then `/spry:merge <n>`.
 - Step 6 is the agent's: the ask, with every `!` line as something the person accepts, and the choices taken alone; none when covered (step 6).
-- `python3 spry/tool/spry.py merge-finish <n>` — on the yes, steps 7–8, with `--ci-local "<reason>"`
+- `python3 spry/tool/spry.py slice merge-finish <n>` — on the yes, steps 7–8, with `--ci-local "<reason>"`
   exactly as `merge-ready` printed it. It re-checks the checks and `merge-check` first and refuses
   what `merge-ready` would. Report from its output; a `✗` line there is said at once.
 - A PR no slice names (a plan PR), or no `gh`: the steps below by hand.
@@ -39,7 +39,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
      not run (<reason>); gate green locally` to step 6, and `--ci-local "<reason>"` to `merge-message`.
    - Never from memory: each merge looks at its own checks. CI that was down yesterday may be up.
 2. **The slice is ready:** on the PR's branch,
-   `python3 spry/tool/spry.py merge-check SL-<n> --base origin/<main>`.
+   `python3 spry/tool/spry.py slice merge-check SL-<n> --base origin/<main>`.
    `✗` → stop and say what to do. `!` → say it, and carry it to step 6. It blocks when:
    - a control the diff adds has no falsify row — the agent never leaves one out;
    - a slice built in steps has a step with no commit, one committed twice or out of order, code
@@ -47,7 +47,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    - the branch changes a criterion and code together, and the slice has no
      `criteria_approved_by: <name>` from the story's owner. Show them the old and new text; only
      their yes, in their words, puts that line in — never the agent's judgement.
-3. **The PR body is the slice file's:** `spry.py pr-body SL-<n> --base origin/<main>` against
+3. **The PR body is the slice file's:** `spry.py slice pr-body SL-<n> --base origin/<main>` against
    `gh pr view <n> --json body`; refresh it with `gh pr edit <n> --body-file -` when they differ.
 4. **Approval:** with a team configured, `gh pr view <n> --json reviewDecision` is `APPROVED`. Solo
    projects skip this. A PR whose author is in `team.approval.exempt` needs none; with
@@ -73,7 +73,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    (`reviewing.md` §5a) and every `!` here, and every choice taken alone, was in that review's
    report. Anything new — a `!` the report did not name, CI that did not run — is asked, as above.
 7. **Merge** (`merge-finish`): first note the PR's head, `head=$(gh pr view <n> --json headRefOid -q .headRefOid)`,
-   for step 8. Squash, with the commit from `spry.py merge-message SL-<n>` — its subject as
+   for step 8. Squash, with the commit from `spry.py slice merge-message SL-<n>` — its subject as
    `--subject`, the rest as `--body`; the `Slice:` trailer lives in the commit, because a squash
    keeps nothing else. `gh pr merge <n> --squash --subject "…" --body "…" --match-head-commit "$head"`, then
    `git push origin --delete <branch>` — a local `--delete-branch` fails in a worktree, where the
@@ -85,7 +85,7 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
      back on its home branch at the main branch's head — then `git fetch --prune` and the branch
      deleted as above. The steps below run there; a push to `<main>` is
      `git push origin HEAD:<main>`, and a `git pull --ff-only` is `worktree home` again.
-   - **Did the main branch move under it?** `python3 spry/tool/spry.py changed --base "$head"`
+   - **Did the main branch move under it?** `python3 spry/tool/spry.py kit changed --base "$head"`
      compares the PR's head with the main branch as it is now.
      - `code=false`: the main branch's code is exactly what the PR's checks passed — the only
        commits it gained were documents. **Run nothing**, and say so in the report.
@@ -99,14 +99,14 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    - **The progress tables:** with `ci.index: daily`, CI refreshes them once a day — nothing to do;
      `backlog`, `status` and `serve` read the plan live. Under `ci.mode: off`, or with `ci.index` unset
      or `merge` (a workflow with no daily job): `git pull --ff-only`, then `python3
-     spry/tool/spry.py index --check`. Up to date → nothing to do. Stale while a CI run on `<main>` is
-     going → wait for it, pull, look again. Stale → `python3 spry/tool/spry.py index`, commit only the files it
+     spry/tool/spry.py plan index --check`. Up to date → nothing to do. Stale while a CI run on `<main>` is
+     going → wait for it, pull, look again. Stale → `python3 spry/tool/spry.py plan index`, commit only the files it
      names as `chore(spry): refresh progress after #<n> [skip ci]`, and push to `<main>`. Push
      refused as not a fast-forward — someone merged meanwhile → `git fetch`,
      `git reset --keep origin/<main>`, and start this bullet again, up to three times. Refused for
      any other reason — a protected branch → `git reset --keep origin/<main>`, stop, and say the
      tables stay stale until CI runs.
-   - **Request issues:** `python3 spry/tool/spry.py issues --sync` — an issue the merged work came
+   - **Request issues:** `python3 spry/tool/spry.py plan issues --sync` — an issue the merged work came
      from shows its new stage (`planning.md` → *From a GitHub issue*). It changes only what is out of
      step, so CI's own run afterwards changes nothing. Nothing names an issue → it says so; go on.
    - Report: what merged; what is unblocked now (items whose `blocked_by` named this slice or its

@@ -86,7 +86,7 @@ def hook_session(project: Project, payload: dict) -> dict | None:
             steps = [st for st in slice_steps(names.read(doc) or "") if st["n"]]
             if steps:
                 lines.append(f"{ident} is built in {len(steps)} steps, one commit each: `python3 spry/tool/spry.py "
-                             f"step {ident}` names the next one, and `step {ident} --commit` commits it "
+                             f"slice step {ident}` names the next one, and `slice step {ident} --commit` commits it "
                              f"(slicing.md *Build* step 3).")
         else:
             lines.append(f"This branch, `{branch}`, is no slice's branch.")
@@ -128,7 +128,7 @@ def hook_link_fields(project: Project, payload: dict) -> dict | None:
         slice_doc = re.search(r"\b" + re.escape(project.ids["slice"]) + r"-\d+[\w-]*\.md\b", command)
         if IN_PLACE.search(command) and slice_doc and LINK_KEY.search(command):
             return deny("A slice's `branch`, `pr` and `owner` are set with `python3 spry/tool/spry.py "
-                        "link SL-<n> --branch <b> --pr <n> --owner [<name>]`, which checks each one — "
+                        "plan link SL-<n> --branch <b> --pr <n> --owner [<name>]`, which checks each one — "
                         "not with an in-place edit.")
         return None
     path, rel, before = hook_file(project, payload)
@@ -144,7 +144,7 @@ def hook_link_fields(project: Project, payload: dict) -> dict | None:
     flags = " ".join(f"--{k} {shlex.quote(str(new[k]))}" if new.get(k) else "--owner" if k == "owner" else f"--{k} <{k}>"
                      for k in changed)
     return deny(f"`{'`, `'.join(changed)}` in {old.get('id', rel)} {'is' if len(changed) == 1 else 'are'} set by the "
-                f"tool, which checks {'it' if len(changed) == 1 else 'them'}: `python3 spry/tool/spry.py link "
+                f"tool, which checks {'it' if len(changed) == 1 else 'them'}: `python3 spry/tool/spry.py plan link "
                 f"{old.get('id', 'SL-<n>')} {flags}`. Make the rest of the edit without changing "
                 f"{'that line' if len(changed) == 1 else 'those lines'}.")
 
@@ -362,7 +362,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
 
 
 def hook_step_commit(project: Project, payload: dict) -> dict | None:
-    """On a slice built in steps, code is committed by `spry.py step --commit`, so each step is one
+    """On a slice built in steps, code is committed by `spry.py slice step --commit`, so each step is one
     commit that passed the fast checks and carries its trailer. A fixup, an amend and a commit of
     documents alone go through."""
     command = (payload.get("tool_input") or {}).get("command") or ""
@@ -387,7 +387,7 @@ def hook_step_commit(project: Project, payload: dict) -> dict | None:
     paths = sorted(set(filter(None, (tracked.stdout + "\n" + untracked).split("\n"))))
     if documents_only(project, paths):
         return None  # the work order, the close summary — or nothing to commit, which git says itself
-    return deny(f"{ident} is built in steps: commit code with `python3 spry/tool/spry.py step {ident} --commit` "
+    return deny(f"{ident} is built in steps: commit code with `python3 spry/tool/spry.py slice step {ident} --commit` "
                 f"— it runs the fast checks and gives the commit its `Step:` trailer. A review fix or a test for a "
                 f"survivor is `git commit --fixup=<its step's commit>` (`step {ident} --ranges` lists them).")
 
@@ -457,10 +457,14 @@ def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
         config = json.loads(read(os.path.join(root, "spry", "spry.config.json")))
     except (OSError, ValueError):
         return 0, None
-    if name not in hooks_on(config):
-        return 0, None
     own = os.path.join(root, "spry", "tool", "spry.py")
-    if os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__):
+    other = os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__)
+    given = config.get("hooks") if isinstance(config, dict) else None
+    # a project not updated yet may hold the object of booleans, which its own tool still reads
+    old_form = other and isinstance(given, dict) and vendored_version(own) != version_tuple(VERSION)
+    if not (given.get(name) is True if old_form else name in hooks_on(config)):
+        return 0, None
+    if other:
         version = vendored_version(own)
         if version != version_tuple(VERSION) or vendored_patches(own):
             if version is None or version < HOOKS_SINCE:

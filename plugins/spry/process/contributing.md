@@ -13,7 +13,7 @@ The person may name one (`$ARGUMENTS`). Otherwise look at:
 
 - `spry/knowledge/process-changes.md` — rows of kind `local`;
 - `spry/process/local/` — overlays, each the project's change to one section of a process file;
-  `python3 <plugin>/tool/spry.py vendor --diff --root .` — files the project added or edited in place;
+  `python3 <plugin>/tool/spry.py kit vendor --diff --root .` — files the project added or edited in place;
 - `spry/tool/patches/` — a patch whose `Upstream:` is `not yet`: its diff is the change, and
   `Modules:` names the source file in spry (`src/spry/<module>`);
 - the project's own skills and commands (e.g. `.claude/skills/`), and `AGENTS.md` rules about *how
@@ -34,7 +34,7 @@ The person may name one (`$ARGUMENTS`). Otherwise look at:
 1. Write the issue to `.spry/contribute-<slug>.md` (local, never committed).
 2. Rewrite: the product, people, customers and domain words become generic (`the product`,
    `a librarian` → `a user`); IDs become `S-1`, `SL-1`; app paths become `src/…`.
-3. `python3 spry/tool/spry.py scrub .spry/contribute-<slug>.md` — lists every product name, team
+3. `python3 spry/tool/spry.py kit scrub .spry/contribute-<slug>.md` — lists every product name, team
    name, handle, glossary term, email and URL still in it. Repeat until it lists nothing, or each
    remaining hit is deliberate and you say why.
 

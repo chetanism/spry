@@ -2,15 +2,15 @@
 COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs", "heavy",
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "addon", "patch", "overlay", "scrub", "proc", "find", "install",
-                 "codeowners", "remove", "trial", "tests", "draw", "merge-check", "merge-message", "publish", "take",
+                 "codeowners", "remove", "rename", "trial", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "step", "gate", "build", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
                  "review-check"]
 
 
 # The names `spry --help` lists (DESIGN §3): a command, or a group of them, `spry <group> <name>`. Each group
-# lists its names and the command each runs. Every name in `COMMAND_ORDER` still parses, unlisted, so
-# vendored text that names one keeps working until 2.0 moves it onto these.
+# lists its names and the command each runs. Every name in `COMMAND_ORDER` parses, unlisted, for good:
+# an open branch, a workflow or a project not yet updated may name one (`kit rename` moves a project's text).
 TOP = ["check", "status", "config", "plan", "slice", "next", "build", "gate", "falsify", "pace", "runs", "heavy", "worktree",
        "serve", "tests", "tidy", "memory-check", "hook", "kit", "draw", "trial"]
 GROUPS = {
@@ -30,7 +30,8 @@ GROUPS = {
     "kit": ("spry's own files in a project: the vendored process and tool, its patches and overlays, the skills",
             [("vendor", "vendor"), ("addon", "addon"), ("patch", "patch"), ("overlay", "overlay"), ("install", "install"),
              ("proc", "proc"),
-             ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed"), ("remove", "remove")]),
+             ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed"), ("remove", "remove"),
+             ("rename", "rename")]),
 }
 # Old names folded into another command's flags: `backlog --section done`, `backlog --write`.
 FOLDED = {"done": "plan backlog --section done", "view": "plan backlog --write"}

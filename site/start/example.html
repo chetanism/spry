@@ -201,7 +201,7 @@ its slice is merged, but it is not done. <a href="../guides/qa.html">Checks for 
 <h2>The backlog</h2>
 
 <p>The backlog page is generated from the plan, in plan order — bugs first, then tasks, then stories —
-unless the owner put some items first with <code>spry order</code>:</p>
+unless the owner put some items first with <code>spry plan order</code>:</p>
 
 <div class="table-wrap">
 <table>
@@ -262,8 +262,8 @@ done when its stories are, not when its bugs are.</p>
 
 <pre data-label="Terminal"><code><span class="p">$ </span>git clone https://github.com/chetanism/spry &amp;&amp; cd spry
 <span class="p">$ </span>python3 plugins/spry/tool/spry.py --root docs/example status
-<span class="p">$ </span>python3 plugins/spry/tool/spry.py --root docs/example backlog
-<span class="p">$ </span>python3 plugins/spry/tool/spry.py --root docs/example coverage
+<span class="p">$ </span>python3 plugins/spry/tool/spry.py --root docs/example plan backlog
+<span class="p">$ </span>python3 plugins/spry/tool/spry.py --root docs/example plan coverage
 <span class="p">$ </span>python3 plugins/spry/tool/spry.py --root docs/example check</code></pre>
 
 <p>For reference, the files themselves are browsable on GitHub:

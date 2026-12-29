@@ -190,15 +190,9 @@ AGENT_HOOK_MEANS = {
 
 
 def hooks_on(config) -> list:
-    """The hooks a config turns on, in AGENT_HOOK_MEANS's order: from the list, or from the object of
-    booleans a project set up before 0.126.0 keeps until it takes CH-184."""
+    """The hooks a config turns on, in AGENT_HOOK_MEANS's order."""
     given = config.get("hooks") if isinstance(config, dict) else None
-    if isinstance(given, list):
-        names = {str(n) for n in given}
-    elif isinstance(given, dict):
-        names = {n for n, on in given.items() if on is True}
-    else:
-        names = set()
+    names = {str(n) for n in given} if isinstance(given, list) else set()
     return [n for n in AGENT_HOOK_MEANS if n in names]
 
 
@@ -248,14 +242,14 @@ def config_problems(config, path: str = "") -> list:
 
 
 def hooks_problems(value) -> list:
-    """`hooks` is the list of the hooks that are on. The object of booleans before it warns, naming the
-    list that replaces it; a name no hook has warns too."""
+    """`hooks` is the list of the hooks that are on. The object of booleans before it is an error, naming
+    the list that replaces it, since no hook runs from it; a name no hook has warns."""
     if isinstance(value, dict):
-        on = hooks_on({"hooks": value})
+        on = [n for n in AGENT_HOOK_MEANS if value.get(n) is True]
         stray = sorted(set(value) - set(AGENT_HOOK_MEANS))
         return [("hooks", "`hooks` is now the list of the hooks that are on — write `\"hooks\": "
                  + json.dumps(on) + "`" + (f" (no hook is called {', '.join(stray)})" if stray else "")
-                 + "; the object still works until then (CH-184)", "warning")]
+                 + "; until then no hook runs", "error")]
     if isinstance(value, list):
         stray = [n for n in value if n not in AGENT_HOOK_MEANS]
         return [("hooks", f"`hooks` names {', '.join(json.dumps(n) for n in stray)}, which no hook is — the hooks: "

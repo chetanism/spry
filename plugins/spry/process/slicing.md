@@ -48,7 +48,7 @@ missing. So open, build, test and close run as one piece of work.
 ## Split — `/spry:slice <story, task or bug>`
 
 1. The parent must be `ready`; under `slices.story.whole`, `whole.md` says when to split. Unfinished `blocked_by` → say which, and ask whether to plan anyway.
-2. `spry.py brief <ID>` (the caps; how far estimates here miss). Read the parent, its feature's
+2. `spry.py slice brief <ID>` (the caps; how far estimates here miss). Read the parent, its feature's
    rules, `spry/knowledge/conventions/INDEX.md`, decisions, and the code the change will touch.
 3. Propose the **steps** in one reply — a title, the criteria each covers, one line on the visible
    change, in build order; `—` for a step that only prepares; its files, each with a rough size
@@ -61,7 +61,7 @@ missing. So open, build, test and close run as one piece of work.
    you expect to be over it. Steps two people could build at the same time go into different slices;
    say which slices **need** an earlier one — its code, its data, its screen. A story that fits is
    one slice; with `slices.steps.max: 1` every step is a slice.
-4. On approval, all at once: `spry.py new slice --parent <ID> --title "…" --title "…"` — numbered in
+4. On approval, all at once: `spry.py plan new slice --parent <ID> --title "…" --title "…"` — numbered in
    the order given; with `mint: main` it takes the numbers on the main branch in one push (*IDs and
    claims*), so the parent must be there. In each, fill only `Summary`, `covers`, `risk:` (*Plan* step 4), `estimate_lines`
    (its steps' sizes summed, uncorrected; set once), `blocked_by` with the earlier slices it needs
@@ -125,7 +125,7 @@ named first (`/spry:slice-build`).
    - `Choices taken`: each choice made without asking — chosen, not taken, why. The merge ask lists them.
    - `Demo`: copy-pasteable; no value to fill in by hand.
 3. **Conflict check** — `conflicts.md`, from the brief's *Related*; once the steps name their files,
-   `spry.py related <slice file>` for open slices on them, and `brief SL-<n> --guides` for the pages they add.
+   `spry.py plan related <slice file>` for open slices on them, and `brief SL-<n> --guides` for the pages they add.
 4. **Design review** — always, under `slice-open` as under `slice-plan`; **never for a light slice**, or a
    routine one under `slices.design_review: "risk"` (the brief's *Rigor* says so): the slice's
    `risk:` is `none`, or what is at stake — personal data, money, permissions; empty reads as risky.
@@ -154,7 +154,7 @@ named first (`/spry:slice-build`).
    (*When to stop and ask*), departs from the story, or the design review left a Blocker; otherwise
    go on.
 6. A document the work order adds to that `check` warns is *near budget*: compact it first (`proc --for compact`),
-   its own commit. Then `spry.py publish SL-<n> open` — `--build` under `slice-open`; `--owner
+   its own commit. Then `spry.py slice publish SL-<n> open` — `--build` under `slice-open`; `--owner
    <name>` when the builder is known; neither → the backlog shows it *needs a builder*. It sets
    `state: open`, `branch:`, `planned_by:`; refuses, changing nothing, when `check` does; commits
    `docs(slice): SL-<n> work order` before any code; pushes; opens a **draft** pull request with the body
@@ -178,21 +178,21 @@ Planned as none of these; the design review refuses them, and *Test review* (`te
 The code for a work order already published — by `/spry:slice-plan`, or by an open stopped early.
 Run on whichever model the person chose; the work order holds what this session needs.
 
-0. **Brief:** `spry.py brief SL-<n> --as slice-build` (no ID → the `open` slice on this branch, else
+0. **Brief:** `spry.py slice brief SL-<n> --as slice-build` (no ID → the `open` slice on this branch, else
    offer the first *In progress* row that *needs a builder*). Past `slices.fresh_context` → stop:
    `[Run] /clear`, then `/spry:slice-build SL-<n>`. Still `planned`, or no `## Work order` → stop:
    `/spry:slice-plan SL-<n>` comes first.
 1. **Branch:** `git fetch`, `git switch <branch:>` — in another worktree → build there
-   (the person's `/spry:worktree`); never a new branch. Then `spry.py take SL-<n>`: the build is yours, pushed.
+   (the person's `/spry:worktree`); never a new branch. Then `spry.py slice take SL-<n>`: the build is yours, pushed.
    Refused, someone else builds it → stop and ask to take it over; `take --force` only on a yes.
    Refused, git names no member → ask who, then `take --owner <name>`.
 2. **Read** what the work order names — the files in the steps still to build, the patterns they cite,
    the rules linked under `Must not`, the `### Design review` answers — and the pages the brief's
    *Conventions and patterns* lists, in one call. Its *Rules that failed the checks most* are the lint and type rules this
    project's code keeps breaking: write to them. Not the planning again: the parent, feature and indexes were read for the plan.
-3. **Build one step at a time.** `spry.py step SL-<n>` names the next step and its plan, from the
+3. **Build one step at a time.** `spry.py slice step SL-<n>` names the next step and its plan, from the
    commits already made — so a new session, or one after a compaction, starts there. Build that
-   step only, as *While building* says, then `spry.py step SL-<n> --commit`:
+   step only, as *While building* says, then `spry.py slice step SL-<n> --commit`:
    - it runs every `fix` in `checks.fast` on the step's files — never format by hand — then `gate --fast`, and with `slices.steps.tests` on, the
      test files the step added or changed (not those in `slices.steps.tests_skip`), and with
      `slices.steps.related` set, the existing tests of the code it changed (`tests_at: "last"`: both
@@ -208,7 +208,7 @@ Run on whichever model the person chose; the work order holds what this session 
    written as planned, the change needs a shape or a file the plan does not name → stop and ask,
    with what the plan says and what the code needs: the session that wrote it is gone, so never
    guess. A detail no reviewer would weigh — a local name — is noted for `What changed` and built.
-5. **Stop** when `spry.py step SL-<n>` says every step is committed — not pushed. Then `[Run]
+5. **Stop** when `spry.py slice step SL-<n>` says every step is committed — not pushed. Then `[Run]
    /clear`, then `/spry:slice-close SL-<n>` (`/model` first to close on a larger one): a close that
    carried the build would read it again on every request.
 
@@ -219,9 +219,9 @@ Run on whichever model the person chose; the work order holds what this session 
   - Independent reads and commands go in one call (`a; b; c`) or in parallel calls, never one by one.
   - Read only the part of a file or an output you need (`sed -n`, `grep -n`), never a whole log.
   - Let the tool wait (`gate` in the background, `merge-ready --wait`), never a polling loop.
-  - `spry.py brief SL-<n> --as <skill>` gives the slice, what its skill reads and this procedure in
+  - `spry.py slice brief SL-<n> --as <skill>` gives the slice, what its skill reads and this procedure in
     one call; `backlog --section … --rows … --plain` only the rows needed.
-- **Code is committed by `spry.py step SL-<n> --commit`,** one step at a time, never by hand
+- **Code is committed by `spry.py slice step SL-<n> --commit`,** one step at a time, never by hand
   (*Build* step 3).
 - **Check each change with `spry.py gate --fast`:** `spry check`, then the fast checks
   (`checks.fast`: format, lint, types — cheapest first), no tests. `spry.py gate` adds the affected
@@ -243,9 +243,9 @@ Run on whichever model the person chose; the work order holds what this session 
 - **Never run the full suite** (`tests.all`). CI runs it on the main branch and nightly;
   `/spry:test-all` runs it when a person asks.
 - **Push only at close:** once for the review, once when it ends. Each push runs CI again.
-- **Never run `spry.py index` on a branch.** Generated blocks are written only on the main branch —
+- **Never run `spry.py plan index` on a branch.** Generated blocks are written only on the main branch —
   by CI once a day, or by `/spry:merge` with `ci.index: merge`; `check --base` refuses a branch that changed one,
-  and `index --restore origin/<main>` puts them back. Fresh pages: `spry.py backlog`, `coverage`.
+  and `index --restore origin/<main>` puts them back. Fresh pages: `spry.py plan backlog`, `coverage`.
   `view` and `serve` are for people: their backlog's time range never steers a slice.
 - A test's name — title, docstring or parametrize id — holds `<story>/AC-<n>`; a citation in a
   comment or in code proves nothing.
@@ -257,27 +257,27 @@ Run on whichever model the person chose; the work order holds what this session 
 The review comes first and the slow proof last, so falsify and the gate each run once, on the code
 that merges.
 
-0. **Brief:** `spry.py brief SL-<n> --as slice-close` — the slice, what the branch changed, and
+0. **Brief:** `spry.py slice brief SL-<n> --as slice-close` — the slice, what the branch changed, and
    under *Before the close* whether the tree is committed and the main branch has moved. When it
    says the session's context is past `slices.fresh_context`, stop: `[Run] /clear`, then
    `/spry:slice-close SL-<n>`.
-1. **Rebase:** `spry.py take SL-<n> --for close` (refused → ask, as in *Build* step 1). Tree
+1. **Rebase:** `spry.py slice take SL-<n> --for close` (refused → ask, as in *Build* step 1). Tree
    committed; when the brief says `origin/<main>` has moved, rebase onto it. The full gate and
    `falsify run` pull it in too when it changed the slice's files. `spry.py gate --fast` passes.
 2. **What changed:** compare the diff (`git diff <main>...HEAD`) with each step's plan under `###
    Steps`; write only the differences and why. Delete the section if none and step 4 finds none.
 3. **Proof:** every criterion in `covers`, and a bug's each `What must keep working` line
    (`B-<n>/K-<k>`), has a citing test, or tell QA which need a manual check (`[Test]` under `NEXT`).
-4. **Follow-ups:** bugs, tasks, decisions found — create them (`spry.py new …`, `proc --for record`) and
+4. **Follow-ups:** bugs, tasks, decisions found — create them (`spry.py plan new …`, `proc --for record`) and
    list their IDs under `What changed`: `- Follow-ups: T-12, B-4`. With `mint: main` each number is
    taken on the main branch and merged into this one, so the ID is final at once: cite it anywhere.
-5. **Review:** `spry.py publish SL-<n> review` — commits the close notes under `spry/`, pushes
+5. **Review:** `spry.py slice publish SL-<n> review` — commits the close notes under `spry/`, pushes
    (`--force-with-lease`, so step 1's rebase goes up), and replaces the PR body with `pr-body --base
    origin/<main>`; the PR stays a draft. Code is committed first, as it was built. The review
    (`proc --for review`), and the fixes accepted applied (`reviewing.md` §5a) — before falsify and the gate, so a
    fix costs neither a second time. One reviewer reads a slice of up to `slices.steps.one_reviewer`
    steps, or a light one; above that, one a step and one for the seams (`reviewing.md` §3a) —
-   `spry.py step SL-<n> --ranges` says which, each one's diff and effort, and whether one more only breaks it. **Each fix, and
+   `spry.py slice step SL-<n> --ranges` says which, each one's diff and effort, and whether one more only breaks it. **Each fix, and
    each test falsify adds, is `git commit --fixup=<its step's commit>`** — the step the code belongs
    to; never `--squash`. The review reads no Falsify rows yet; `merge-check` and the merge's ask
    cover them. The close waits for the review's Ask 1; on *c* or *d* it goes on to *Falsify* with nothing fixed.
@@ -310,19 +310,19 @@ that merges.
      blocks the merge.
    - Falsify comes after the review and before the gate, and needs no gate first: it runs its own
      baseline. A `tidy:` task's slice proves as `tidying.md` §6 says.
-7. **Gate:** commit the Falsify table, then `spry.py step SL-<n> --squash` folds the fixups into
+7. **Gate:** commit the Falsify table, then `spry.py slice step SL-<n> --squash` folds the fixups into
    their steps — every step one clean commit again, for a person who reads the PR commit by commit.
    (With `mint: main` the main branch may have been merged in at step 4: when `--squash` stops on
    that merge, rebase onto `origin/<main>` and run it again.) Then `spry.py gate` passes. Otherwise
    fix what fails and run it again — it repeats only what the fix could change. A branch that changed
    only test files runs just those, then `tests.always`, and says so on its first line; it stamps
    green like any pass. A changed integration test runs too, so start its services first.
-8. `spry.py publish SL-<n> ready` — sets `state: closed` and `closed: <today>` (the Done page dates
+8. `spry.py slice publish SL-<n> ready` — sets `state: closed` and `closed: <today>` (the Done page dates
    the item by it, and `merge-check` blocks without it); runs the gate (only `check` runs — nothing
    but documents changed), and on red puts the slice back to open and commits nothing; commits
    `docs(slice): SL-<n> close summary` with the trailer `Slice: SL-<n>`; pushes; replaces the PR body
    with `pr-body --base origin/<main>`; and marks the PR ready for review.
-   A slice gets no GitHub issue; its parent's follows the plan (`spry.py issues --sync`).
+   A slice gets no GitHub issue; its parent's follows the plan (`spry.py plan issues --sync`).
    `merge-check` blocks a step with no commit, one committed twice or out of order, code committed
    without a trailer, and a fixup not folded in.
 9. **Merge only through `/spry:merge`.** The review is done (step 5): on its answer *a* (or *a* taken under `merge.ask`), run
@@ -347,9 +347,9 @@ stop and ask*, the criteria and their tests, falsify, the gate, the merge as `me
 
 Slices that touch different files can be built at once, each in its own worktree and session:
 
-- `spry.py related` on each work order, and the conflict check, show no shared file.
+- `spry.py plan related` on each work order, and the conflict check, show no shared file.
 - With a `worktrees` block, `/spry:worktree` gives the session one (*Worktrees*, below); without,
-  `spry.py claim SL-<n> --no-switch`, then `git worktree add ../<repo>-sl-<n> sl-<n>-<slug>`, and
+  `spry.py slice claim SL-<n> --no-switch`, then `git worktree add ../<repo>-sl-<n> sl-<n>-<slug>`, and
   start a session there.
 - Gates and falsify runs queue for the lock (`checks.lock`, on by default): a run that waits prints
   its place in line and who holds it, then goes on. Do not stop or retry it.
@@ -386,7 +386,7 @@ With a `worktrees` block in the config, spry makes worktrees and hands them out 
 Several sessions, or several people, work on one repository at once. `mint` in config says where
 an ID is taken and a slice is claimed:
 
-- **`main`** — the main branch on the remote is the counter, and the push is the lock. `spry.py new`
+- **`main`** — the main branch on the remote is the counter, and the push is the lock. `spry.py plan new`
   (with an ID) numbers the item from the file names on `origin/<main>`, commits `docs(plan): new
   <ID> <title>` on that tip and pushes, fetching and retrying up to five times when someone pushed
   first; several items are one commit, renumbered together. It then merges that commit into the

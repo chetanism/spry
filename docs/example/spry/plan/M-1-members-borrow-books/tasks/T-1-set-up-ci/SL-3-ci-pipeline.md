@@ -31,7 +31,7 @@ related: []
 Covers: —
 
 - `.github/workflows/pr.yml` — three parallel jobs: `vitest run --changed origin/main`, `spry.py check`, `tsc --noEmit`
-- `.github/workflows/main.yml` — `pnpm test:all`, then `spry.py index` and a `[skip ci]` commit
+- `.github/workflows/main.yml` — `pnpm test:all`, then `spry.py plan index` and a `[skip ci]` commit
 - `.github/workflows/nightly.yml` — `pnpm test:all` at 02:00 UTC
 - `vitest.config.ts` — `pool: 'threads'`, JUnit reporter to `reports/junit.xml`
 

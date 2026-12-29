@@ -6,12 +6,12 @@ argument-hint: "[#issue] [feature or story ID] [what goes wrong]"
 
 # spry — bug
 
-- **Procedure:** `spry/process/planning.md` → *Bugs and tasks* — print only it: `python3 spry/tool/spry.py proc planning
+- **Procedure:** `spry/process/planning.md` → *Bugs and tasks* — print only it: `python3 spry/tool/spry.py kit proc planning
   Bugs`, adding `"From a GitHub issue"` when planning from one. Read `interview.md`, `conflicts.md`
   and `chat.md` beside it.
 - **Template:** `spry/process/templates/bug.md` — audience 4.
-- **Parent:** from `$ARGUMENTS`, or find it: `spry.py related` on a draft, or ask which screen or
-  story it is about. Create with `spry.py new bug --parent <ID> --title "<what goes wrong>"`.
+- **Parent:** from `$ARGUMENTS`, or find it: `spry.py plan related` on a draft, or ask which screen or
+  story it is about. Create with `spry.py plan new bug --parent <ID> --title "<what goes wrong>"`.
   With `mint: main` it takes the ID on the main branch and merges it into this one — on a slice
   branch too.
 - **From a GitHub issue** (`#<n>` in `$ARGUMENTS`): read it and its discussion first, and link the

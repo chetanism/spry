@@ -16,7 +16,7 @@ related: []
 ## What changes
 
 - A pull request runs affected tests, `spry check` and the type check, in parallel.
-- `main` runs every test, then `spry index`; a nightly job runs every test again.
+- `main` runs every test, then `spry plan index`; a nightly job runs every test again.
 
 ## Done when
 
