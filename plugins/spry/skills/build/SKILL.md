@@ -13,7 +13,7 @@ Builds what `/spry:new` shaped, and comes back to the person at each checkpoint.
    first is `quick.md` → *Build*, the only copy of the rules.
 2. **By where it is:**
    - No `quick` in the config → *Ask*. Nothing starts before the person says "go".
-   - Building now → say what is done and what it is on, and stop. `stop` → `spry.py build --stop`.
+   - Building now → say what is done and what it is on, follow it again (`build --watch --next`, where `quick.updates` is on), and stop. `stop` → `spry.py build --stop`.
    - Built something the main branch does not have, or a story waits on the person → *Checkpoint*.
    - Otherwise → *Start*. `end` → `--until end`.
 3. **When it ends,** you are told: hold the *Checkpoint*. It ended with a `✗` → say why first.

@@ -436,7 +436,7 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
         next_save(project, sid, rec)   # the session's skill and what was told stand, for after the fix
     elif then:
         same = rec.get("stage") == stage
-        next_save(project, sid, {**rec, "stage": stage, "at": rec["at"] if same and rec.get("at") else time.time(),
+        next_save(project, sid, {**rec, "stage": stage, "at": rec["at"] if same and rec.get("at") else time.time(), "asked": time.time(),
                                  "skill": skill or rec.get("skill")})
     else:
         try:

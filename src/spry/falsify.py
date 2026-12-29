@@ -622,8 +622,8 @@ def runs_report(project: Project) -> list:
 
 
 def statusline(given: str, after: str | None, root: str | None) -> str:
-    """The status line: the line `after` printed (a status line the person had), then this clone's heavy
-    runs — the one in this session's folder first, the rest counted. Never fails; nothing when idle."""
+    """The status line: the line `after` printed (a status line the person had), then the build that runs
+    here, then this clone's heavy runs — the one in this session's folder first, the rest counted. Never fails; nothing when idle."""
     try:
         payload = json.loads(given) if given.strip() else {}
     except ValueError:
@@ -638,7 +638,11 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
     with contextlib.suppress(Exception):
         found = root or find_root(here)
         if found:
-            rows = live_runs(Project(found, load=False))
+            home = Project(found, load=False)
+            with contextlib.suppress(Exception):   # a build's odd state never hides the gate's line
+                line = quick_line(home, quick_state(home))
+                out += [line] if line else []
+            rows = live_runs(home)
             if rows:
                 mine = [r for r in rows if os.path.realpath(r.get("root") or "") == os.path.realpath(found)] or rows
                 line = run_line(mine[0], rows=rows) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
@@ -3124,7 +3128,7 @@ def cmd_statusline(project, args) -> int:
     return 0
 
 
-command("statusline", "Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)",
+command("statusline", "Claude Code's status line: this folder's build and this clone's heavy runs (reads the session's JSON on stdin)",
         args_statusline, cmd_statusline, needs=lambda args: "light" if args.install or args.remove else "none")
 
 

@@ -289,6 +289,34 @@
        "choices": null,
        "const": "True",
        "default": "False",
+       "dest": "watch",
+       "flags": [
+        "--watch"
+       ],
+       "help": "follow the running build: a live page in a terminal, a line an event anywhere else",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "-1",
+       "default": "None",
+       "dest": "next",
+       "flags": [
+        "--next"
+       ],
+       "help": "as --watch, but end at the first event, or at the first one after event N",
+       "kind": "_StoreAction",
+       "metavar": "N",
+       "nargs": "?",
+       "required": false
+      },
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
        "dest": "stop",
        "flags": [
         "--stop"
@@ -1187,7 +1215,7 @@
            "required": false
           }
          ],
-         "help": "Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)"
+         "help": "Claude Code's status line: this folder's build and this clone's heavy runs (reads the session's JSON on stdin)"
         }
        },
        "dest": "grouped",

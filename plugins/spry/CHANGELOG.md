@@ -1739,3 +1739,20 @@ Format:
   - `merge-check` blocks a slice whose `critical` criterion no test names.
 - **Adapt:** a project `/spry:new` shaped, with stories left to build: run `/spry:build`. It needs GitHub, `gh`, and the `claude` command.
 - **Migrate:** nothing. Without `quick`, nothing changes.
+
+## 0.151.0 · 2026-12-29
+
+### CH-259 · A build says what it is doing
+
+- **Touches:** tool (`build`, `statusline`), `process/quick.md` (*Build*), skill `build`
+- **Why:** while `spry.py build` worked, the person saw nothing between its start and the checkpoint, hours later. The status line
+  showed only gates and falsify, and `build --status` prints the checkpoint's whole page.
+- **What changes:**
+  - The status line shows the running build: the story, its phase, the time on it, about how long is left, and how many are built.
+    The time left comes from how long this app's own stories took, as a range, once three of a kind are built.
+  - `build --watch` follows a build: a live page in a terminal, a line an event anywhere else. `--next` ends at the first event.
+  - `quick.updates`, default `false`: the chat says a line for each story finished or set aside.
+  - `quick.notify`, default `false`: a desktop notification when the build waits on the person or stops, on macOS and Linux.
+- **Adapt:** only a project with `quick` in its config: `"updates": true`, `"notify": true` in it, as `/spry:build` now asks. The
+  status line needs `spry.py statusline --install`, once per person.
+- **Migrate:** nothing. Change them at a checkpoint, never while a build runs.

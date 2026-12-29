@@ -241,6 +241,12 @@ class Build(unittest.TestCase):
         self.assertIn("  - decided alone: **A list**, not a table — shorter", out)
         self.assertEqual([p[0].split()[0] for p in self.prompts], ["/spry:slice-open", "/spry:slice-close"] * 2, "two sessions a story")
         self.assertNotIn("part1", self.files("origin/main"), "nothing reaches the main branch without the person")
+        state = spry.quick_state(spry.Project(self.root))
+        said = [e["text"] for e in state["events"]]
+        self.assertEqual(said[0], "✓ S-1 Story S-1 · 2s, $1.00 · 1 of 3 built, $1.00 so far · next: S-2 Story S-2")
+        self.assertEqual([line.split(" · ")[0] for line in said[1:]],
+                         ["✓ S-2 Story S-2", "✓ F-1 Feature F-1 is built, and every test passes", "■ The build stopped: it waits for you: `/spry:build`"])
+        self.assertIsNone(state["now"], "a build that ended is on nothing")
         with unittest.mock.patch.dict(os.environ, {"SPRY_RUN": "1"}):
             self.assertEqual(self.build("--merge")[0], 1, "never by a session with nobody there")
         code, out = self.build("--merge")
@@ -280,6 +286,7 @@ class Build(unittest.TestCase):
         code, out = self.build()
         self.assertEqual(code, 0, out)
         self.assertIn("! S-1 Story S-1 is set aside: Which currency?", out)
+        self.assertTrue(any(e["text"].startswith("! S-1 Story S-1 is set aside: Which currency?") for e in spry.quick_state(spry.Project(self.root))["events"]))
         self.assertIn("✓ S-3 merged into `quick/1`", out, "the rest goes on")
         self.assertIn("- S-2 Story S-2 waits for one of them", out)
         self.assertIn("! F-1 Feature F-1 waits for you to merge it", out, "a feature with a story aside never merges itself")
@@ -347,6 +354,9 @@ class Build(unittest.TestCase):
                 spry.quick_session(project, state, "/spry:slice-open SL-1", "SL-1", said.append)
         self.assertEqual((row["cost"], row["refused"]), (1.25, ["Bash"]))
         self.assertTrue(any("usage limit — again in" in line for line in said), said)
+        self.assertEqual([e["text"][:19] for e in state["events"]][:2], ["! SL-1: usage limit", "! SL-1: failed: brok"[:19]], "said once, not at each try")
+        self.assertIn("usage limit", state["events"][2]["text"], "one met after a session went well is another one")
+        self.assertEqual((state["now"]["skill"], state["now"]["since"]), ("slice-open", None))
         self.assertIn("a session failed three times", str(failed.exception))
         with open(os.path.join(self.tmp, "calls"), encoding="utf-8") as handle:
             argv, run, ceiling, nested = json.loads(handle.readline())

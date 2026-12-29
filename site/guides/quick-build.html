@@ -70,6 +70,11 @@ code itself before a story merges. The other lines are instructions its sessions
   <li>When a feature is complete, every test runs once.</li>
   <li>The folder is in use: don't edit files there. To stop, ask <code>/spry:build stop</code>; it finishes its current session,
   and later goes on where it was.</li>
+  <li><strong>You can see where it is.</strong> Claude Code's status line shows the story it is on, its phase, the time so
+  far and about how long is left (<code>python3 spry/tool/spry.py statusline --install</code>, once). For a live page with
+  what it finished and what waits on you, run <code>python3 spry/tool/spry.py build --watch</code> in a terminal.</li>
+  <li><strong>It can tell you,</strong> if you say so before it starts: a line in the chat for each story, and a desktop
+  notification when it waits on you or stops.</li>
   <li>For a long run, start it in a terminal, so that closing the chat doesn't end it:
   <code>python3 spry/tool/spry.py build</code></li>
 </ul>
