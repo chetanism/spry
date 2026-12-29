@@ -1401,9 +1401,10 @@ of every session. Line counts after release 8 are estimates.
 | 8a | **Overlays** | process and template overlays (Spec Kit's presets read first) with each project's local edits turned into overlays, the files built with them so every reader sees them — one entry; a project that skips it keeps today's merging by hand for every later vendored change | update conflicts, at the update after |
 | 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` ; commands grouped, every old name an alias (§3 *The tool*) | requests a slice; description tokens (from ~640) |
 | M | **Against plain Claude Code** — a measure, not a release | about 10 closed pulse-v2 tickets built twice, each at its own pin with today's spry laid over it, plan mode plus one review and spry, gotchas from evidence found after the merge (§2); once, pinned to 8b, before 7 | cost, time, gotchas missed, defects a blind judge finds, per arm |
-| 7 | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; `/spry:remove` with spry's lines in `AGENTS.md` marked; the `setup.md` additions (with `former-agents.md` kept at `adopt`) and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
+| 7a | **Leave, and go on after a build** — **built, 0.152.0** (the product owner split 7 on 2026-12-29) | `/spry:remove` and `/spry:build graduate`, as §6 *Leaving and graduating (0.152.0), as built* says. 0.151.0, a build that says what it is doing, came before it | nothing measured: a list and a deletion |
+| 7b | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), a trial's graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; the `setup.md` additions and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
-| 8q | **Quick: build** — **built, 0.150.0**, before 7 (the product owner, 2026-12-28) | `/spry:build` and `spry.py build`, as §6 *Quick: build (0.150.0), as built* says; `/spry:adopt --graduate` and `/spry:remove` stay with 7. Parallel building is a later stage | cost, time and defects against plain Claude Code on one idea, built from the same spec: owed |
+| 8q | **Quick: build** — **built, 0.150.0**, before 7 (the product owner, 2026-12-28) | `/spry:build` and `spry.py build`, as §6 *Quick: build (0.150.0), as built* says; graduating and `/spry:remove` came in 7a. Parallel building is a later stage | cost, time and defects against plain Claude Code on one idea, built from the same spec: owed |
 | 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the falsify lexer removed where coverage exists (about 480 lines of `falsify.py` from `skip_code` on, decided on maintenance — its patches since 0.133.0 counted first); the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
 
 The riskiest is 8c, which changes every project's files. It comes last, after the measured releases
@@ -2983,6 +2984,51 @@ graduating and `/spry:remove`, can come after. `proposals/quick-start.md` revisi
   2,079; config keys 122 (+11); commands listed 20 (+1); spry.py 25,526 lines (+984); concepts, full adopter
   137 (+1; the `quick` key is counted apart, met only by an app built this way, and nothing was removed for it).
 
+### A build says what it is doing (0.151.0), as built
+
+Merged on 2026-12-29, #194. Not in the plan: the product owner's app was building, and nothing on the screen said how far it was.
+
+| Entry | What |
+|---|---|
+| CH-259 | the status line shows a build's current story, its phase, the time in and a range for the time left; `build --watch`, a live page; offered, off: `quick.updates`, a chat message as each story ends, and `quick.notify`, a desktop notification when the person is needed |
+
+- **A message an event, not one every few minutes:** a story takes long enough that a timer would mostly repeat itself.
+- **Time left is a range from this app's own stories,** once three of a kind are built. None for the whole app: too wide to help.
+- **The review before the pull request** found 9 defects worth fixing, among them the last message lost as a build ended, and
+  `build --next` starting a paid build. All fixed.
+- **Checked:** 929 tests, CI on Linux and Windows; drawn, read only, from the state of a real build.
+- **Limits:** no chat has followed a whole build through its messages yet. The start time in `.spry/build.json` is written another
+  way than in 0.150.0, so a project updated while its build runs is told that nothing is running: stop the build first.
+- **For the pilots:** nothing. Neither has `quick`.
+- **Counts** at 0.151.0, against 0.150.0: skills 27 (+0); process lines 1,924 (+0); DESIGN 2,079 (+0) of
+  2,079; config keys 124 (+2); commands listed 20 (+0); spry.py 25,806 lines (+280); concepts, full adopter
+  137 (+0).
+
+### Leaving and graduating (0.152.0), as built
+
+Merged on 2026-12-29, #195. The first part of 7.
+
+| Entry | What |
+|---|---|
+| CH-260 | `/spry:build graduate` ends a finished build: one page of its settings, then `quick` leaves the config; offered, off: `merge.critical_tests`, the check on `critical` criteria that `quick` carried |
+| CH-261 | under *Taken with the tool*: `/spry:remove` lists what spry put in a project and what would break, then deletes it on `remove-spry`; `hooks --remove` keeps a git hook that is not as spry writes it |
+
+- **Changed from the plan:** no markers around spry's lines in `AGENTS.md` and no `former-agents.md`; graduating belongs to the
+  build, not to `adopt`. Why: `docs/decisions/v2.md` (§29).
+- **Goes though it holds the project's words:** the config, `spry/README.md` and the baseline. The list says so before it asks.
+- **Tried on scratch copies** of both pilots and one app built by quick: 68, 72 and 54 files deleted, the plan and knowledge the same
+  after, and two of connect's test files that read them still passing. That was before the review's fixes; after them only the list
+  was run on the three.
+- **The review before the pull request** found 3 Blockers, 12 Shoulds and 5 Nits, nearly all reproduced: unsaved work lost outside a
+  project's folder, a project's own files in `spry/skills/` deleted, a build called finished with stories under a draft feature.
+  All fixed. The tests written before it had shown none of them.
+- **Checked:** 943 tests, CI on Linux and Windows.
+- **Limits:** neither skill has been run from start to finish by an agent.
+- **For the pilots:** `merge.critical_tests`, only where stories name `critical` criteria.
+- **Counts** at 0.152.0, against 0.151.0: skills 28 (+1); process lines 1,930 (+6); DESIGN 2,102 (+23) of
+  2,102; config keys 125 (+1); commands listed 20 (+0); spry.py 26,187 lines (+381); concepts, full adopter
+  138 (+1; nothing was removed for it).
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
@@ -2990,7 +3036,7 @@ Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 
 
 - **The measure against plain Claude Code (M):** run on 2026-12-20, *M … as measured* in §6; what
   follows from it is open.
-- **Trial's four toggles:** tried on someone who has never seen spry before release 7 ships.
+- **Trial's four toggles:** tried on someone who has never seen spry before release 7b ships.
 - **The code map's worth:** shipped only on a gain in helpers written again, files read or tokens.
 - **A conventions budget an area,** so the page costs less than it saves.
 - **The figures on trial's bar:** review's and conventions' costs measured on pulse-v2 slices first.
