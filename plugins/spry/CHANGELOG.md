@@ -1813,3 +1813,21 @@ Format:
 - **Adapt:** nothing.
 - **Migrate:** `hooks` an object in `spry/spry.config.json` → the list `check` prints. `slices.mode` there → remove it, with
   `"steps": {"max": 1}` under `slices` to keep one change a slice.
+
+## 0.154.1 · 2026-12-29
+
+### CH-265 · Setup covers what a first real adoption tripped over
+
+- **Touches:** `process/setup.md`, `templates/project-readme.md`
+- **Why:** adopting a codebase that never used spry met cases setup did not name: tests that read documents, a numbered series already
+  running, decision records that should stay put, nobody else on the team, no performance target, and spry's worktrees showing in git.
+- **Adapt:** nothing.
+- **Migrate:** two lines worth checking in a running project. Do your tests read documents (`**/*.md`)? Then a `tests.always` entry
+  runs those tests, with the documents as its `inputs`, or a change to one skips them. Do you use spry's worktrees? Then `.gitignore` holds `.claude/worktrees/`.
+
+### Taken with the tool
+
+- CH-266 · A failing Python unittest names its file — unittest prints the module, not the file, so a red gate named no test file and
+  `gate --failed` had nothing to rerun.
+- CH-267 · A new plan item names the level that comes next in the project — with epics dropped, a milestone was still written with an
+  *Epics* heading over its features.

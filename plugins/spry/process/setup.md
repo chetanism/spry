@@ -40,14 +40,14 @@ document both work. Everything after is drafted from it, so read it twice.
 | # | Topic | Writes |
 |---|---|---|
 | a | Product and the people who use it | roadmap `Where we are going`; glossary rows for each role |
-| b | Team — names, GitHub handles, roles (product, developer, qa, …), who reviews what; whether people outside the team ask for work in GitHub issues (then the issue forms and the `spry:` labels go in — `planning.md` → *From a GitHub issue*), how many steps one slice holds — up to five, so a story's fixed costs are paid once, or one, so every change is its own pull request (`slicing.md` → *Split*); whether the main branch takes a direct commit of documents only — then IDs and slice claims are taken there, so two sessions never take one number or one slice (`slicing.md` → *IDs and claims*) | `team`, `slices.steps.max` (5, or 1), `mint` (`main` / `local`) in config; empty team = solo |
-| c | Plan shape — levels (offer dropping Epic for small projects); ID prefixes (offer the defaults, shown as `S-12 · Book a walk-in`) | `levels`, `ids` in config |
+| b | Team — names, GitHub handles, roles (product, developer, qa, …), who reviews what; whether people outside the team ask for work in GitHub issues (then the issue forms and the `spry:` labels go in — `planning.md` → *From a GitHub issue*), how many steps one slice holds — up to five, so a story's fixed costs are paid once, or one, so every change is its own pull request (`slicing.md` → *Split*); whether the main branch takes a direct commit of documents only — then IDs and slice claims are taken there, so two sessions never take one number or one slice (`slicing.md` → *IDs and claims*) | `team`, `slices.steps.max` (5, or 1), `mint` (`main` / `local`) in config; one person alone = solo: `members` stays empty |
+| c | Plan shape — levels (offer dropping Epic for small projects); ID prefixes (offer the defaults, shown as `S-12 · Book a walk-in`); a numbered series to carry on: give the first item its next number by hand, in the folder, `id` and heading, before making the next, and `plan new` counts on from it | `levels`, `ids` in config |
 | d | Roadmap — the milestones in order; the next 1–3 in a sentence each | one `spry.py plan new milestone` with a `--title` for each near one (title + `Why` only, `draft`); the rest as `Later` lines |
 | e | Constraints — dates, budget, hosting, regulation, systems that must be used | `knowledge/constraints.md` (`templates/knowledge-topic.md`) |
 | f | Security — who may see what, personal data, sign-in, audit | `knowledge/security.md`, rules `SEC-n` (`templates/knowledge-topic.md`) |
-| g | Performance — load, response times, devices, data volumes | `knowledge/performance.md`, rules `PERF-n` (`templates/knowledge-topic.md`) |
+| g | Performance — load, response times, devices, data volumes; "no target yet" is an answer | `knowledge/performance.md`, rules `PERF-n` (`templates/knowledge-topic.md`); no target → no file, and no mention in `always_check`, `AGENTS.md` or `spry/README.md` |
 | h | External services — each one the product depends on | `knowledge/external/<service>/INDEX.md` each |
-| i | Stack and tests (developer) — language, framework, test runner, CI host and plan, the repository's visibility; an app or a library; which upkeep tools to add (`stacks/<stack>.md` → *Upkeep tools*); where each package keeps the code its parts share (helpers, types, test fixtures) | `checks`, `tests`, `stack`, `falsify` and `ci.mode` in config, from each `stacks/<stack>.md` the project uses, one falsify runner per stack's test files — the upkeep tools in `checks.fast` with today's counts as ceilings; the add-ons (`spry-qa`, `spry-audit`) offered, never taken unasked: `kit addon <name>` once its plugin is enabled; `knowledge/conventions/shared-code.md`, a line a package (`proc --for record`) |
+| i | Stack and tests (developer) — language, framework, test runner, CI host and plan, the repository's visibility; an app or a library; which upkeep tools to add (`stacks/<stack>.md` → *Upkeep tools*); where each package keeps the code its parts share (helpers, types, test fixtures); whether a test reads documents — then a `tests.always` entry runs those tests, the documents its `inputs`, or a change to one skips them | `checks`, `tests`, `stack`, `falsify` and `ci.mode` in config, from each `stacks/<stack>.md` the project uses, one falsify runner per stack's test files — the upkeep tools in `checks.fast` with today's counts as ceilings; the add-ons (`spry-qa`, `spry-audit`) offered, never taken unasked: `kit addon <name>` once its plugin is enabled; `knowledge/conventions/shared-code.md`, a line a package (`proc --for record`) |
 | j | Words — every term used so far, its meaning, its synonyms | `knowledge/glossary.md` (`templates/glossary.md`) |
 
 ## 3. Write the rest
@@ -63,7 +63,7 @@ document both work. Everything after is drafted from it, so read it twice.
 | `spry/knowledge/process-changes.md` | `templates/process-changes.md` |
 | `AGENTS.md` | `templates/agents.md` — within 150 lines; the admission test stays at the top |
 | `CLAUDE.md` | the single line `@AGENTS.md` |
-| `.gitignore` | add `.spry/` |
+| `.gitignore` | add `.spry/` and `.claude/worktrees/` (`worktrees.dir`) |
 | deploy exclusion | `spry/` in `.dockerignore`, or each stack's build ignore — `stacks/<stack>.md` |
 | `.github/workflows/spry.yml` | by `ci.mode`, from topic i's plan and visibility: `light` (the default) `templates/ci-light.yml`; `full` (a paid plan or a public repository) `templates/ci-github.yml`, commands filled in; `off`, none |
 | `.github/CODEOWNERS` | `python3 spry/tool/spry.py kit codeowners`; skip when solo |
@@ -85,17 +85,17 @@ document both work. Everything after is drafted from it, so read it twice.
 5. The agent hooks are on in the config (`hooks`, the list of those on), for Claude Code with the plugin. Name each in a
    line — `session`, `link_fields`, `cited_criteria`, `check_edit`, `merge`, `check_stop`, `step_commit`, `session_end`, `long_checks` — and ask
    which to turn off; a team often keeps all. Other agents ignore them.
-6. `NEXT`: `/spry:plan milestone M-1` to define the first milestone.
+6. `NEXT`: `/spry:plan milestone <its ID>` to define the first milestone.
 
 ## Adopt — what changes
 
 `adopt` puts spry around code that already exists **without blocking anyone**: `spry check` only
-reads `spry/` and test names, so no existing file can fail it.
+reads `spry/`, `AGENTS.md` and the criteria tests cite. A test that already names something like `S-1/AC-1` would fail it: pick other `ids`.
 
-Run §0, then the survey below, then §1–§4 with the changes listed here.
+Run §0, then the survey below, then §1–§4 with these changes. Before the first `check`: `tests.match` and `ids` from the survey, and change 3.
 
 1. **Survey before asking.** Read and record in `spry/knowledge/codebase.md`
-   (`templates/knowledge-topic.md`; index → item when over budget):
+   (front matter of `templates/knowledge-topic.md`, a heading per bullet below; linked from `AGENTS.md`; index → item when over budget):
    - stack, package manager, test runner, the commands that run tests, and how long a full run takes;
    - the main areas of the code, one line each — what exists, by area, and where its shared code lives;
    - existing documents (README, `docs/`, decision records, `CLAUDE.md` / `AGENTS.md`);
@@ -105,8 +105,8 @@ Run §0, then the survey below, then §1–§4 with the changes listed here.
    from the *next* work: what is already built is recorded in `codebase.md`, not planned backwards.
 3. **Existing instructions:** merge an existing `CLAUDE.md` / `AGENTS.md` into the new `AGENTS.md`
    under the admission test; what does not pass moves to `knowledge/conventions/`, never deleted.
-4. **Existing decision records:** one ask for all of them — move every one to `knowledge/decisions/`
-   as `D-n` in their present order, keeping the text; list any that should be dropped instead.
+4. **Existing decision records:** one ask for all — move every one to `knowledge/decisions/` as `D-n` in their present order,
+   text kept, or leave them, linked from `AGENTS.md`, their index in `always_check` so conflict checks read them; list any to drop.
 5. **Existing CI:** add the spry jobs beside what is there; never replace a workflow. A workflow that
    only checks a process spry replaces is listed as an ask to remove.
 6. **Existing skills and commands** (`.claude/skills/`, `.cursor/commands/`, …): one with the name of a

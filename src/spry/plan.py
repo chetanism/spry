@@ -464,6 +464,21 @@ def fill_template(template: str, kind: str, ident: str, title: str, owner: str |
     return "\n".join(lines)
 
 
+def in_levels(template: str, kind: str, levels: list) -> str:
+    """The template of a level, naming the level that comes next in this project: a milestone's says
+    features, where epics were dropped."""
+    if kind not in levels[:-1] or kind not in DEFAULT_LEVELS[:-1]:
+        return template
+    usual, own = DEFAULT_LEVELS[DEFAULT_LEVELS.index(kind) + 1], levels[levels.index(kind) + 1]
+    if usual == own:
+        return template
+    many = {"story": "stories"}
+    for a, b in ((many.get(usual, usual + "s"), many.get(own, own + "s")), (usual, own)):
+        template = re.sub(rf"\b{a}\b", b, template)
+        template = re.sub(rf"\b{a.capitalize()}\b", b.capitalize(), template)
+    return template
+
+
 DOCUMENT_KINDS = ("checks", "convention", "external", "audit", "test-map")
 
 
@@ -734,6 +749,7 @@ def plan_new(project: Project, names: Names, entries: list, missing) -> list:
             templates[kind] = names.read(f"spry/process/templates/{kind}.md")
             if templates[kind] is None:
                 raise SystemExit(f"no template spry/process/templates/{kind}.md — bring the process in with `vendor`")
+            templates[kind] = in_levels(templates[kind], kind, project.levels)
             numbers[kind] = names.numbers(kind)
         parent = None
         if parent_id:

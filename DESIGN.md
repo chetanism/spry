@@ -142,7 +142,7 @@ spry/
 | Bug | `B-1` | feature or story | anyone | 4 | no |
 
 - **Prefixes and levels are chosen in the interview** (suggestions above). Levels are configurable:
-  a small project may drop Epic.
+  a small project may drop Epic, and a new milestone then speaks of features.
 - **IDs are flat per-type counters**, never hierarchical (`M2.E3` breaks when work moves).
   With `mint: main` the main branch on the remote is the counter and the push is the lock: `new`
   takes the number there and merges it into the current branch, so two sessions never take one

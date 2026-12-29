@@ -4,7 +4,7 @@ audience: 2
 ---
 # <product> — project documents
 
-<!-- guide: Reader: anyone opening spry/ for the first time. Audience 2/10. Keep it short — it is a signpost. -->
+<!-- guide: Reader: anyone opening spry/ for the first time. Audience 2/10. Keep it short — it is a signpost. Leave out a level the project dropped. -->
 
 ## Start here
 

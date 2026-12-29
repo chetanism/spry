@@ -2167,6 +2167,47 @@ class Falsify(unittest.TestCase):
                  {"fast": False, "ok": True, "skipped": "stamp"}]
         self.assertEqual(len(spry.pace_full_gates({"gates": gates})), 2)
 
+    def test_failing_files_works_out_the_file_unittest_does_not_print(self):
+        rule = "=" * 70 + "\n"
+        cases = {"FAIL: test_a (tests.test_limit.Loans.test_a)": "tests/test_limit.py",
+                 "FAIL: test_a (test_limit.Loans)": "test_limit.py",                               # before 3.11
+                 "FAIL: test_a (tests.test_limit.loans.test_a)": "tests/test_limit.py",            # a lower-case class
+                 "ERROR: test_a (test_limit.Loans.test_a) (n=1)": "test_limit.py",                 # a subtest
+                 "FAIL: test_a (test_limit.Loans.test_a) [a (b) c]": "test_limit.py",
+                 "ERROR: setUpClass (pkg.limit_test.Loans)": "pkg/limit_test.py",
+                 "ERROR: setUpModule (tests.test_limit)": "tests/test_limit.py",
+                 "UNEXPECTED SUCCESS: test_a (test_limit.Loans.test_a)": "test_limit.py",
+                 "ERROR: tests.test_limit (unittest.loader._FailedTest.tests.test_limit)": "tests/test_limit.py"}
+        for line, file in cases.items():
+            with self.subTest(line):
+                out = f"{rule}{line}\n{'-' * 70}\nFAILED (errors=1, skipped=2)\n"
+                self.assertEqual(spry.failing_files(out), [file])
+                self.assertEqual(spry.failing_files(out, printed=True), [])
+        one = f"{rule}FAIL: test_a (test_limit.Loans.test_a)\n"
+        both = one + f"{rule}ERROR: setUpModule (test_other)\nFAILED (failures=1, errors=1)\n"
+        self.assertEqual(spry.failing_files(both), ["test_limit.py", "test_other.py"])
+        self.assertEqual(spry.failing_files(one + "FAILED (failures=1)\n" + one + "FAILED (failures=1)\n"), ["test_limit.py"],
+                         "two runs, one file")
+        for why, out in {"one more failed than is named": one + "FAILED (failures=1, unexpected successes=1)\n",
+                         "one has no module": one + f"{rule}FAIL: test_a (__main__.Loans.test_a)\nFAILED (failures=2)\n",
+                         "one is in no form known": one + f"{rule}ERROR: something else\nFAILED (failures=1, errors=1)\n",
+                         "the run did not finish": one, "no failure": "ERROR: test_a (test_limit.Loans.test_a)\nOK\n"}.items():
+            self.assertEqual(spry.failing_files(out), [], why)
+        tasks = "".join(f"api:test: {line}\n" for line in (one + "FAILED (failures=1)").split("\n"))
+        self.assertEqual(spry.failing_files(tasks, {"api": "apps/api"}), ["apps/api/test_limit.py"])
+
+    def test_what_unittest_itself_prints_names_the_file(self):
+        self.write({"tests/test_red.py": "import unittest\n\n\nclass Red(unittest.TestCase):\n    def test_a(self):\n"
+                                         "        self.assertEqual(1, 2)\n",
+                    "tests/test_worse.py": "import unittest\n\n\ndef setUpModule():\n    raise ValueError\n\n\n"
+                                           "class worse(unittest.TestCase):\n    def test_b(self):\n        pass\n"})
+        done = subprocess.run([sys.executable, "-m", "unittest", "tests/test_red.py", "tests/test_worse.py"], cwd=self.root,
+                              capture_output=True, text=True)
+        self.assertEqual(sorted(spry.failing_files(done.stderr)), ["tests/test_red.py", "tests/test_worse.py"], done.stderr)
+        for args in (["discover", "-s", "tests", "-p", "test_red.py"], ["tests/test_red.py"]):
+            done = subprocess.run([sys.executable, "-m", "unittest", *args], cwd=self.root, capture_output=True, text=True)
+            self.assertEqual([os.path.basename(f) for f in spry.failing_files(done.stderr)], ["test_red.py"], done.stderr)
+
     def test_failing_files_reads_what_vitest_jest_and_pytest_print(self):
         out = ("\x1b[41m FAIL \x1b[49m unit src/routes/users.test.ts > inviting > refuses\n"
                "@connect/web:test: FAIL  src/a.spec.tsx\nFAILED tests/test_x.py::test_a - boom\n"
@@ -2468,6 +2509,12 @@ class Falsify(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(config, handle)
         return log
+
+    def test_a_quiet_retry_clears_a_red_whose_runner_prints_no_file(self):
+        failed = "=" * 70 + "\nERROR: test_a (tests.test_limit.Loans.test_a)\nTimeoutError: Test timed out in 5000ms\nFAILED (errors=1)"
+        log = self.quiet_retry_config(failed, "Ran 3 tests in 0.1s\n\nOK")
+        code, said = self.gate()
+        self.assertEqual((code, self.ran(log)), (0, ["r"]), said)
 
     def test_a_quiet_retry_that_never_ran_the_failed_file_stays_red(self):
         failed = " FAIL  tests/test_limit.py > refuses a fourth\nTest timed out in 5000ms"

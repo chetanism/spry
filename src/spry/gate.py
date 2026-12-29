@@ -406,16 +406,18 @@ def picked(output: str, dirs: dict | None = None) -> dict:
     return {"n": len(files), "top": [[name, seconds] for name, seconds in top]}
 
 
-def failing_files(output: str, dirs: dict | None = None) -> list:
+def failing_files(output: str, dirs: dict | None = None, printed: bool = False) -> list:
     """The test files a runner's output names as failed, as it printed them — with a task's package
-    folder in front, given `dirs` — in order."""
+    folder in front, given `dirs` — in order. `printed` leaves out those a stack module works out from
+    another name, for a runner that prints no file."""
+    lines = ANSI.sub("", output).split("\n")
+    named = [(m.group(1).replace("\\", "/"), line) for line in lines for pattern in FAILING_FILE if (m := pattern.search(line))]
+    if not printed:
+        named += [pair for m in STACK_MODULES if m.failing_names for pair in m.failing_names(lines)]
     found = []
-    for line in ANSI.sub("", output).split("\n"):
-        for pattern in FAILING_FILE:
-            m = pattern.search(line)
-            name = qualified(m.group(1).replace("\\", "/"), line, dirs or {}) if m else None
-            if name and name not in found:
-                found.append(name)
+    for name in (qualified(n, line, dirs or {}) for n, line in named):
+        if name not in found:
+            found.append(name)
     return found
 
 
@@ -538,9 +540,10 @@ def load_signed(pattern: re.Pattern, output: str) -> bool:
 def retry_missed(project: Project, first: str, again: str) -> list:
     """What the first run failed that a passing quiet retry never ran: each test file it named as
     failed, and each failed task, when both runs went through a task runner. A retry that ran other
-    tests passes without them, so the gate stays red. Empty when the first run named nothing failed."""
+    tests passes without them, so the gate stays red. Empty when the first run named nothing failed. A runner
+    that prints no file for a failed test prints none for a passed one, so those cannot be missed."""
     ran = ran_files(again, dirs_for(project, again))
-    missed = [f for f in failing_files(first, dirs_for(project, first))
+    missed = [f for f in failing_files(first, dirs_for(project, first), printed=True)
               if not any(r == f or r.endswith("/" + f) or f.endswith("/" + r) for r in ran)]
     lines = ANSI.sub("", first).split("\n")
     runs = next((r for m in STACK_MODULES if m.task_runs and (r := m.task_runs(lines, TASK_LINE.match)) is not None), None)
