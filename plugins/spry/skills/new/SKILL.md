@@ -17,5 +17,5 @@ For spry's full set-up interview use `/spry:init`; for existing code, `/spry:ado
 - **Already set up?** If `spry/README.md` exists, stop: say so, and offer `/spry:status`.
 - **Resuming:** `spry/` without `spry/README.md` is a run that stopped part-way: read what was
   written and continue from the first step with nothing written.
-- **Existing code?** Source files beyond a README or a starter template → stop, and offer `/spry:adopt`.
+- **Existing code?** Source files beyond a README or a starter template → stop, and offer `/spry:adopt`, or `/spry:try` to see it on one change first.
 - **The idea:** `$ARGUMENTS`; otherwise ask for it.

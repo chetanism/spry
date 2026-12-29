@@ -8,9 +8,10 @@ def proc_heading(line: str):
     return len(found.group(1)), re.split(r"\s+[—–]\s+", found.group(2), maxsplit=1)[0].strip()
 
 
-def proc(project: Project, name: str, sections: list, listing: bool = False) -> str:
+def proc(project: Project, name: str, sections: list, listing: bool = False, opening: bool = True) -> str:
     """A process file, or only the sections a skill needs: the file's opening, then each `##`
-    section named, with everything under it. A name matches a heading it starts, ignoring case."""
+    section named, with everything under it. A name matches a heading it starts, ignoring case.
+    `opening` false leaves the opening out."""
     base = name if name.endswith(".md") else name + ".md"
     here = os.path.join(project.spry, "process", base)
     plugin = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "process", base)
@@ -29,8 +30,8 @@ def proc(project: Project, name: str, sections: list, listing: bool = False) -> 
         return "\n".join(out) + "\n"
     if not sections:
         return "\n".join(lines).strip("\n") + "\n"
-    opening = lines[:heads[0][0]] if heads else lines
-    chunks = ["\n".join(opening).strip("\n")]
+    before = lines[:heads[0][0]] if heads else lines
+    chunks = ["\n".join(before).strip("\n")] if opening else []
     for want in sections:
         hit = next(((k, h) for k, h in enumerate(heads) if h[2].lower() == want.lower()), None) or \
             next(((k, h) for k, h in enumerate(heads) if h[2].lower().startswith(want.lower())), None)

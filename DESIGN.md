@@ -22,6 +22,7 @@ why it is worth it. The principles below are the means.
 - **Agent-neutral.** Logic lives in templates, process files and the tool; skills are thin. State
   lives in files, never in a session — switching agent mid-slice loses nothing.
 - **Same for one person or ten.** Team is a config section, not a separate setup.
+- **Tried before adopted, removable at every stage.** A trial commits nothing (§30); leaving is one command (§29).
 
 ## 2. This repository
 
@@ -1525,8 +1526,8 @@ of its block, and warns on a value of the wrong kind; a key a release retired ke
 until it is removed. `spry config --explain [KEY] [--all]` reads the same table: each key
 set, its value, its default when it differs, and what it means.
 
-**Grouped names.** `spry --help` lists nineteen names: the commands a person runs by name (`check`,
-`status`, `config`, `next`, `gate`, `falsify`, `pace`, `runs`, `heavy`, `worktree`, `serve`, `tests`,
+**Grouped names.** `spry --help` lists 21 names: the commands a person runs by name (`check`,
+`status`, `config`, `next`, `build`, `trial`, `gate`, `falsify`, `pace`, `runs`, `heavy`, `worktree`, `serve`, `tests`,
 `memory-check`, `draw`) and five groups, each with its own `--help` — `plan` (`new`, `link`, `order`,
 `backlog`, `coverage`, `issues`, `work`, `related`, `find`, `index`, `qa-id`), `slice` (`claim` to
 `merge-finish`), `tidy` (`signals`, `split`, `merge`), `hook` (`agent`, `statusline`, `git`) and `kit`
@@ -1612,13 +1613,14 @@ read both forms.
 | `process-change` | 7 | Change the process in every file it touches |
 | `update` | 7 | Offer a project what spry gained since it was set up; port only what is chosen |
 | `remove` | 7 | List what spry put in a project, then take it out on a branch of its own; the record and what the project changed stay (§29) |
+| `try` | 6 | Spry around one change at a time in a project that has not adopted it: one page, four checks, a report card, all in a folder git ignores (§30) |
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 | `spry-qa:test-scenarios`, `spry-qa:explore`, `spry-audit:audit` | 4 · 8 · 8 | The add-ons' (§3): scenarios in a story's `checks.md` from its ACs; a seeded, replayable walk over an isolated instance, its oracles the area's ACs; a security or pre-launch audit whose findings a new agent tries to refute and a ledger keeps. Report only |
 
-**Who starts a skill.** Sixteen of spry's own carry `disable-model-invocation`, so only a person
-starts them and their descriptions stay out of every session: `init`, `new`, `adopt`, `update` and
-`contribute`, which set up, change the whole project or send something out; the reports and settings
+**Who starts a skill.** Nineteen of spry's own carry `disable-model-invocation`, so only a person
+starts them and their descriptions stay out of every session: `init`, `new`, `build`, `try`, `adopt`, `update`,
+`remove` and `contribute`, which set up, change the whole project or send something out; the reports and settings
 a person wants when they want them — `pace`, `tidy`, `test-review`, `memory-check` and `tone`, and
 every add-on's skill; and the six a process file once started by name, which a procedure now reads
 with `proc --for` (§26). The others the model may start too: a person names them in words, answers
@@ -1641,13 +1643,7 @@ from (§14).
 
 ## 21. From writ
 
-| Kept | Changed | Dropped |
-|---|---|---|
-| Skills run the project; slice loop; work order before code; demo; falsify; decisions; chat rules; process-change; security-audit and prelaunch (now `spry-audit`'s `audit`); test-scenarios; test-all; manual-test → `explore` (both now `spry-qa`'s); context-compact → `compact`; update; contribute; adopt | BRD → incremental milestones; registers → item folders; ledger → derived status; CLAUDE.md → AGENTS.md; maintenance/cleanup → `tidy`, one task per cleanup (§28) | many-to-many claims, `requirement-verify`, `coverage-review`, `change-request`, velocity, code graph |
-
-Later: `product-docs` and `product-guide`, in the `spry-web` add-on.
-
-Projects adopted from writ keep `spry/history/writ.md` and `spry/history/writ/`, which `check` skips
+What spry kept, changed and dropped of writ: `docs/decisions/v2.md` (§21). Projects adopted from writ keep `spry/history/writ.md` and `spry/history/writ/`, which `check` skips
 and `find` lists last. A project still on writ is adopted like any other codebase.
 
 ## 22. Settled
@@ -2100,3 +2096,20 @@ A project tries spry more easily when it can leave. `/spry:remove` runs the plug
   hooks, and the labels and the plugin stay.
 
 Rejected alternatives: `docs/decisions/v2.md` (§29).
+
+## 30. Trial — spry before a project adopts it
+
+`/spry:try` is for one person with a project written the usual way, whose team has agreed to nothing (`process/trial.md`).
+
+- **One folder.** Everything spry writes for itself is in `.spry-trial/`, whose own `.gitignore` is `*`. No tracked file changes but the
+  ones the person asked for: no plan, ID, hook, CI, vendored tool or line in `AGENTS.md`. The tool and the rules run from the plugin.
+- **Four checks, all on at the start:** a plan first, the project's own style, a test, a review by `spry:reviewer`. With all of them off a
+  trial is plain Claude, and the hook says nothing. Each turns off by itself.
+- **A worktree shares the main checkout's trial,** and its review reads the worktree's own diff. The review names whatever the diff leaves out.
+- **The session hook says one line:** that this is a trial, which checks are on, and where the rules are. Nothing else reaches a session, and a
+  session that changes no code reads no more. In a project with neither a trial nor spry the hooks print nothing.
+- **The report card counts only what the log holds:** changes, tests, findings, fixes, minutes. It gives no cost against plain Claude
+  until one is measured.
+- **It ends either way:** `/spry:remove` deletes the folder; `/spry:adopt` moves its conventions and starts from its answers.
+
+Rejected alternatives: `docs/decisions/v2.md` (§30).

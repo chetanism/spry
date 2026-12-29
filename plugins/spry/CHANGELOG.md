@@ -1778,3 +1778,11 @@ Format:
   put there and what would break without it; on a yes it deletes that on a branch, `remove-spry`: the process, the tool, the config, the
   generated pages. The plan, the knowledge and every process, tool or CI file the project changed stay unless named. `hooks --remove` now
   keeps a git hook that is not as spry writes it.
+
+## 0.153.0 · 2026-12-29
+
+### Taken with the tool
+
+- CH-262 · `/spry:try`: spry on one change before a project adopts it — trying it meant the whole set-up first. One page, four checks around each
+  change (a plan, the project's own style, a test, a review by a second agent), and a report card. All of it stays in `.spry-trial/`, which git
+  ignores; `/spry:remove` deletes it and `/spry:adopt` keeps what it learned. A project that has spry sees no change.
