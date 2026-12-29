@@ -1455,7 +1455,7 @@ def renumbered(names: Names, ids: list, with_order: list) -> tuple:
 
 
 def order_items(project: Project, ids: list) -> list:
-    """`spry order S-3 T-9 B-2`: those first, in that order, written as one commit on the main branch
+    """`spry plan order S-3 T-9 B-2`: those first, in that order, written as one commit on the main branch
     under `mint: main` (then brought here), in this tree under `mint: local`. Returns [(ID, order)]."""
     if len(set(ids)) != len(ids):
         raise SystemExit("an item is named twice — each takes one place")
@@ -1811,7 +1811,7 @@ def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head
                 if fits else
                 [f"- **Level 0 asked, not light:** {why}. The design review runs (*Plan* step 4), and the close reviews it in full."])
     else:
-        rows = ([f"- **Light (level 0):** {why}. One reviewer reads the whole diff at step 5 — `spry.py step {item.id} "
+        rows = ([f"- **Light (level 0):** {why}. One reviewer reads the whole diff at step 5 — `spry.py slice step {item.id} "
                  f"--ranges` prints the one diff — not one for each step and one for the seams."]
                 if fits else
                 [f"- **No longer light:** {why}. Step 5 reviews it in full, with the reviewers `step {item.id} --ranges` names. "
@@ -1902,10 +1902,10 @@ def brief_fit(project: Project, parts: list, skill: str, procedure: str) -> str:
     stage = None
     if limit and skill == "slice-open":
         stage = ("## Procedure\n\n" + proc_for(project, skill, without=BRIEF_LATER).rstrip("\n") + "\n\nLeft out, for when "
-                 "you build: `spry.py proc slicing " + " ".join(f'"{s}"' for s in BRIEF_LATER) + "`\n")
+                 "you build: `spry.py kit proc slicing " + " ".join(f'"{s}"' for s in BRIEF_LATER) + "`\n")
     apart = "## Procedure\n\nNot printed here. Read it now, before anything else: "
-    apart += ("`spry.py proc --for slice-plan`; then, when you build, `spry.py proc --for slice-build`\n" if skill == "slice-open"
-              else f"`spry.py proc --for {skill}`\n")
+    apart += ("`spry.py kit proc --for slice-plan`; then, when you build, `spry.py kit proc --for slice-build`\n" if skill == "slice-open"
+              else f"`spry.py kit proc --for {skill}`\n")
     parts = parts + [("stage", procedure, stage)]
     can = [c for c in ("related", "stage", "feature", "guides") if any(cut == c and short is not None for cut, _whole, short in parts)]
 
@@ -1984,7 +1984,7 @@ def brief_parent(project: Project, item: Item) -> str:
         return (f"**{item.label}** — `{project.rel(item.doc)}`\n\n- {estimate_line(project)}\n- one slice holds it whole "
                 f"(`slices.story.whole`), up to `slices.story.max_steps` {story['max_steps']} steps"
                 + (f" and `slices.story.max_lines` {story['max_lines']} code lines" if story["max_lines"] else "")
-                + " by the corrected estimate; when to split it instead: `spry.py proc whole`\n"
+                + " by the corrected estimate; when to split it instead: `spry.py kit proc whole`\n"
                 + ("\n" + waits if (waits := brief_waits(project, [item])) else ""))
     steps = steps_config(project)
     caps = (f"`slices.steps.max_lines` {steps['max_lines']} code lines" if steps["max_lines"] else "no line cap") + \
@@ -2024,7 +2024,7 @@ def brief_plan(project: Project, item: Item) -> list:
         short = found
         for line in low[1:]:
             short = short.replace(line, "", 1)
-        short = short.replace(low[0], f"- {len(low)} scored below {least} left out: `spry.py related {project.rel(item.doc)}`\n", 1)
+        short = short.replace(low[0], f"- {len(low)} scored below {least} left out: `spry.py plan related {project.rel(item.doc)}`\n", 1)
     out.append(("related", found, short if short and len(short) < len(found) else None))
     return out
 
@@ -2069,7 +2069,7 @@ def brief_guides_cut(item: Item, guides: str) -> str | None:
         return None
     first = guides.index(rows[0]) + len(rows[0])
     return (guides[:first] + f"- {len(rows) - 1} more, left out here and read as the first is: "
-            f"`spry.py brief {item.id} --guides`\n")
+            f"`spry.py slice brief {item.id} --guides`\n")
 
 
 RED_RULE_GATES, RED_RULE_RUNS, RED_RULE_ROWS = 400, 3, 6
@@ -2278,7 +2278,7 @@ def qa_ids(project: Project, story: Item) -> list:
     the check log's rows still read. Returns a line per scenario changed."""
     path = os.path.join(story.folder, "checks.md")
     if not os.path.isfile(native(path)):
-        raise SystemExit(f"{story.id} has no checks.md — python3 spry/tool/spry.py new checks --parent {story.id} --title x")
+        raise SystemExit(f"{story.id} has no checks.md — python3 spry/tool/spry.py plan new checks --parent {story.id} --title x")
     text = read(path)
     lines, number, said, inserts = text.split("\n"), story.id.split("-", 1)[-1], [], []
     scenarios = checks_scenarios(text, story.id)

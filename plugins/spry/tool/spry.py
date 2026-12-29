@@ -3,53 +3,52 @@
 
     python3 spry/tool/spry.py check              # is the tree consistent? exit 1 if not
     python3 spry/tool/spry.py status [ID] [--level story | --all]
-    python3 spry/tool/spry.py index [--check]    # regenerate marker blocks and INDEX.md files (CI on main)
-    python3 spry/tool/spry.py index --restore origin/main   # on a branch: undo generated blocks it changed
-    python3 spry/tool/spry.py coverage           # defined vs done, and what is built but not proven
-    python3 spry/tool/spry.py backlog            # in progress, slices (ready, then blocked), needs slicing, needs planning
-    python3 spry/tool/spry.py done               # finished stories, tasks and bugs, newest first
-    python3 spry/tool/spry.py work <owner> --since <day> [--until <day>] [--json]   # what one person built
-    python3 spry/tool/spry.py view [--since <commit>]   # the generated pages for this working tree → .spry/view/
+    python3 spry/tool/spry.py plan index [--check]    # regenerate marker blocks and INDEX.md files (CI on main)
+    python3 spry/tool/spry.py plan index --restore origin/main   # on a branch: undo generated blocks it changed
+    python3 spry/tool/spry.py plan coverage           # defined vs done, and what is built but not proven
+    python3 spry/tool/spry.py plan backlog            # in progress, slices (ready, then blocked), needs slicing, needs planning
+    python3 spry/tool/spry.py plan backlog --section done               # finished stories, tasks and bugs, newest first
+    python3 spry/tool/spry.py plan work <owner> --since <day> [--until <day>] [--json]   # what one person built
+    python3 spry/tool/spry.py plan backlog --write [--since <commit>]   # the generated pages for this working tree → .spry/view/
     python3 spry/tool/spry.py serve [--port N] [--no-open]   # browse the plan in a browser, read-only, local only
-    python3 spry/tool/spry.py hooks [--remove]   # refresh .spry/view/ after each checkout and pull
-    python3 spry/tool/spry.py related <file>     # candidates for a conflict check
+    python3 spry/tool/spry.py hook git [--remove]   # refresh .spry/view/ after each checkout and pull
+    python3 spry/tool/spry.py plan related <file>     # candidates for a conflict check
     python3 spry/tool/spry.py next [<slice>] [--as <skill>] [--claim]   # a slice's next action and what to read for it; run again after it — it checks, logs and does the bookkeeping that follows
     python3 spry/tool/spry.py next <type>        # next free ID: milestone, story, slice, decision …
-    python3 spry/tool/spry.py new <type> --parent <ID> --title "…" [--owner …]   # mint: main → ID taken on the main branch
-    python3 spry/tool/spry.py qa-id <story>      # give each scenario of its checks.md that has none its TS-<story>-<n> ID
-    python3 spry/tool/spry.py claim <slice> [--owner …] [--no-switch]   # take a slice, then cut its branch
-    python3 spry/tool/spry.py release <slice>    # give back a claimed slice nobody is building
-    python3 spry/tool/spry.py pr-body <slice ID> [--base origin/main]   # for the PR: reviewer page + work order
-    python3 <plugin>/tool/spry.py vendor --root <project>   # copy process/ and the tool into a project
-    python3 <plugin>/tool/spry.py vendor --diff --root <project>   # what differs from the plugin
-    python3 spry/tool/spry.py scrub <file>       # private words left in text about to leave the project
+    python3 spry/tool/spry.py plan new <type> --parent <ID> --title "…" [--owner …]   # mint: main → ID taken on the main branch
+    python3 spry/tool/spry.py plan qa-id <story>      # give each scenario of its checks.md that has none its TS-<story>-<n> ID
+    python3 spry/tool/spry.py slice claim <slice> [--owner …] [--no-switch]   # take a slice, then cut its branch
+    python3 spry/tool/spry.py slice release <slice>    # give back a claimed slice nobody is building
+    python3 spry/tool/spry.py slice pr-body <slice ID> [--base origin/main]   # for the PR: reviewer page + work order
+    python3 <plugin>/tool/spry.py kit vendor --root <project>   # copy process/ and the tool into a project
+    python3 <plugin>/tool/spry.py kit vendor --diff --root <project>   # what differs from the plugin
+    python3 spry/tool/spry.py kit scrub <file>       # private words left in text about to leave the project
     python3 spry/tool/spry.py falsify suggest <slice> [--base main]   # draft a plan from the diff
     python3 spry/tool/spry.py falsify run <plan.json> [--dry-run] [--record <slice>] [--jobs N]
-    python3 spry/tool/spry.py proc <file> ["<section>" …] [--list]   # a process file, or only the sections a skill needs
-    python3 spry/tool/spry.py proc --for <skill>   # everything that skill reads before it starts, in one call
-    python3 spry/tool/spry.py find "<words>"     # search spry/ and AGENTS.md, best sections first
+    python3 spry/tool/spry.py kit proc <file> ["<section>" …] [--list]   # a process file, or only the sections a skill needs
+    python3 spry/tool/spry.py kit proc --for <skill>   # everything that skill reads before it starts, in one call
+    python3 spry/tool/spry.py plan find "<words>"     # search spry/ and AGENTS.md, best sections first
     python3 spry/tool/spry.py check --base origin/main   # also warn on criteria changed under tests or manual checks
-    python3 spry/tool/spry.py codeowners [--check]       # .github/CODEOWNERS from team.review
+    python3 spry/tool/spry.py kit codeowners [--check]       # .github/CODEOWNERS from team.review
     python3 spry/tool/spry.py tests --slowest    # from the JUnit report in tests.junit
     python3 spry/tool/spry.py draw --seed        # a fresh seed for an exploratory walk
     python3 spry/tool/spry.py draw <seed> <n> --pick < choices   # the same choice for ever, per (seed, n)
-    python3 spry/tool/spry.py merge-check <slice> [--base origin/main]   # ready to merge? exit 1 if not
-    python3 spry/tool/spry.py publish <slice> open|review|ready   # a slice's PR: draft opened, body refreshed, marked ready — with the commits and pushes
-    python3 spry/tool/spry.py take <slice> [--for build|close] [--force]   # hold a slice's next stage: commits and pushes the claim
-    python3 spry/tool/spry.py brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer; --break: for the one who only breaks it, no work order); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
-    python3 spry/tool/spry.py backlog [--section NAME]… [--rows N] [--plain]   # the backlog, or only the rows asked for, links as text
-    python3 spry/tool/spry.py merge-ready [<pr>|<slice>] [--wait [MIN]]   # merging.md steps 1–5 in one report, then the ask; --wait waits for pending checks here
-    python3 spry/tool/spry.py merge-finish [<pr>|<slice>] [--ci-local REASON]   # on the yes: squash, main, CI there, tables, issues, unblocked
-    python3 spry/tool/spry.py link <slice> [--branch B] [--pr N] [--owner [NAME]]   # set them in the slice's front-matter
-    python3 spry/tool/spry.py link <item> --issue N   # the GitHub issue a plan item came from, added to its `issues:`
-    python3 spry/tool/spry.py issues [--sync [--dry-run]] [--offline] [--json]   # each linked issue's stage; --sync sets labels and comments
-    python3 spry/tool/spry.py issues --legacy [--close]   # issues spry once made one per slice, still open; --close closes them
-    python3 spry/tool/spry.py merge-message <slice> [--ci-local REASON]   # the squash commit: subject, summary, trailers
+    python3 spry/tool/spry.py slice merge-check <slice> [--base origin/main]   # ready to merge? exit 1 if not
+    python3 spry/tool/spry.py slice publish <slice> open|review|ready   # a slice's PR: draft opened, body refreshed, marked ready — with the commits and pushes
+    python3 spry/tool/spry.py slice take <slice> [--for build|close] [--force]   # hold a slice's next stage: commits and pushes the claim
+    python3 spry/tool/spry.py slice brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer; --break: for the one who only breaks it, no work order); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
+    python3 spry/tool/spry.py plan backlog [--section NAME]… [--rows N] [--plain]   # the backlog, or only the rows asked for, links as text
+    python3 spry/tool/spry.py slice merge-ready [<pr>|<slice>] [--wait [MIN]]   # merging.md steps 1–5 in one report, then the ask; --wait waits for pending checks here
+    python3 spry/tool/spry.py slice merge-finish [<pr>|<slice>] [--ci-local REASON]   # on the yes: squash, main, CI there, tables, issues, unblocked
+    python3 spry/tool/spry.py plan link <slice> [--branch B] [--pr N] [--owner [NAME]]   # set them in the slice's front-matter
+    python3 spry/tool/spry.py plan link <item> --issue N   # the GitHub issue a plan item came from, added to its `issues:`
+    python3 spry/tool/spry.py plan issues [--sync [--dry-run]] [--offline] [--json]   # each linked issue's stage; --sync sets labels and comments
+    python3 spry/tool/spry.py slice merge-message <slice> [--ci-local REASON]   # the squash commit: subject, summary, trailers
     python3 spry/tool/spry.py gate [--force] [--fast] [--full] [--failed]   # check, fast checks, affected tests — or only the changed ones when the branch adds only tests (--full: affected anyway) — then tests.always (--fast: no tests, no stamp; --failed: only the tests the last red gate named, no stamp); skipped while no code changed
-    python3 spry/tool/spry.py changed --base <ref>   # for CI: code=true when anything but docs changed
-    python3 spry/tool/spry.py agent-hook <name> < payload.json   # one Claude Code hook call (hooks/hooks.json); `hooks` in the config turns each on
-    python3 spry/tool/spry.py review-check <payload.json> --diff <file|-> [--own]   # would GitHub take this review?
-    python3 <plugin>/tool/spry.py install [--agent generic] [--root <project>]   # the skills, for an agent that reads AGENTS.md
+    python3 spry/tool/spry.py kit changed --base <ref>   # for CI: code=true when anything but docs changed
+    python3 spry/tool/spry.py hook agent <name> < payload.json   # one Claude Code hook call (hooks/hooks.json); `hooks` in the config turns each on
+    python3 spry/tool/spry.py slice review-check <payload.json> --diff <file|-> [--own]   # would GitHub take this review?
+    python3 <plugin>/tool/spry.py kit install [--agent generic] [--root <project>]   # the skills, for an agent that reads AGENTS.md
     python3 spry/tool/spry.py worktree list | new [name] | claim <name|index> | release [name] | home [name] | prune [--kept]
 
 Run from anywhere inside the project, or pass --root. The project root is the nearest directory
@@ -98,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.153.0"
+VERSION = "0.154.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -342,15 +341,9 @@ AGENT_HOOK_MEANS = {
 
 
 def hooks_on(config) -> list:
-    """The hooks a config turns on, in AGENT_HOOK_MEANS's order: from the list, or from the object of
-    booleans a project set up before 0.126.0 keeps until it takes CH-184."""
+    """The hooks a config turns on, in AGENT_HOOK_MEANS's order."""
     given = config.get("hooks") if isinstance(config, dict) else None
-    if isinstance(given, list):
-        names = {str(n) for n in given}
-    elif isinstance(given, dict):
-        names = {n for n, on in given.items() if on is True}
-    else:
-        names = set()
+    names = {str(n) for n in given} if isinstance(given, list) else set()
     return [n for n in AGENT_HOOK_MEANS if n in names]
 
 
@@ -400,14 +393,14 @@ def config_problems(config, path: str = "") -> list:
 
 
 def hooks_problems(value) -> list:
-    """`hooks` is the list of the hooks that are on. The object of booleans before it warns, naming the
-    list that replaces it; a name no hook has warns too."""
+    """`hooks` is the list of the hooks that are on. The object of booleans before it is an error, naming
+    the list that replaces it, since no hook runs from it; a name no hook has warns."""
     if isinstance(value, dict):
-        on = hooks_on({"hooks": value})
+        on = [n for n in AGENT_HOOK_MEANS if value.get(n) is True]
         stray = sorted(set(value) - set(AGENT_HOOK_MEANS))
         return [("hooks", "`hooks` is now the list of the hooks that are on — write `\"hooks\": "
                  + json.dumps(on) + "`" + (f" (no hook is called {', '.join(stray)})" if stray else "")
-                 + "; the object still works until then (CH-184)", "warning")]
+                 + "; until then no hook runs", "error")]
     if isinstance(value, list):
         stray = [n for n in value if n not in AGENT_HOOK_MEANS]
         return [("hooks", f"`hooks` names {', '.join(json.dumps(n) for n in stray)}, which no hook is — the hooks: "
@@ -2580,7 +2573,7 @@ def check(project: Project):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
                         "`slices.mode` is gone: every slice is built in steps — remove the key"
                         + ("; to keep one change a slice, as `split` did, set `slices.steps.max` to 1 "
-                           "(until then the tool reads it as 1)" if mode != "steps" and steps_max is None else ""), "warning")
+                           "(the tool no longer reads the key)" if mode != "steps" and steps_max is None else ""), "warning")
     related = ((project.config.get("slices") or {}).get("steps") or {}).get("related")
     if related and not (isinstance(related, str) and "{files}" in related):
         project.problem(os.path.join(project.spry, "spry.config.json"), 1,
@@ -3056,7 +3049,7 @@ def order_problems(item: Item) -> list:
     if "order" not in item.fm or value in ("", None):
         return []
     if not (isinstance(value, str) and value.isdigit() and int(value) > 0):
-        return [(1, f"`order: {value}` is not a positive whole number — 1 is first; `spry order` renumbers")]
+        return [(1, f"`order: {value}` is not a positive whole number — 1 is first; `spry plan order` renumbers")]
     return []
 
 
@@ -3414,8 +3407,8 @@ def block_drift(project: Project, base: str) -> list:
 def changed_blocks(project: Project, base: str):
     for path, name, line, _ in block_drift(project, base):
         project.problem(path, line, f"`spry:{name}` block differs from {base} — it is written only on the main "
-                                    f"branch; `spry index --restore {base}` puts it back, "
-                                    f"`spry view` shows a fresh copy")
+                                    f"branch; `spry plan index --restore {base}` puts it back, "
+                                    f"`spry plan backlog --write` shows a fresh copy")
 
 
 # ---------------------------------------------------------------- conventions and patterns by file (CH-206)
@@ -5755,7 +5748,7 @@ def renumbered(names: Names, ids: list, with_order: list) -> tuple:
 
 
 def order_items(project: Project, ids: list) -> list:
-    """`spry order S-3 T-9 B-2`: those first, in that order, written as one commit on the main branch
+    """`spry plan order S-3 T-9 B-2`: those first, in that order, written as one commit on the main branch
     under `mint: main` (then brought here), in this tree under `mint: local`. Returns [(ID, order)]."""
     if len(set(ids)) != len(ids):
         raise SystemExit("an item is named twice — each takes one place")
@@ -6111,7 +6104,7 @@ def brief_rigor(project: Project, item: Item, skill: str, base: str | None, head
                 if fits else
                 [f"- **Level 0 asked, not light:** {why}. The design review runs (*Plan* step 4), and the close reviews it in full."])
     else:
-        rows = ([f"- **Light (level 0):** {why}. One reviewer reads the whole diff at step 5 — `spry.py step {item.id} "
+        rows = ([f"- **Light (level 0):** {why}. One reviewer reads the whole diff at step 5 — `spry.py slice step {item.id} "
                  f"--ranges` prints the one diff — not one for each step and one for the seams."]
                 if fits else
                 [f"- **No longer light:** {why}. Step 5 reviews it in full, with the reviewers `step {item.id} --ranges` names. "
@@ -6202,10 +6195,10 @@ def brief_fit(project: Project, parts: list, skill: str, procedure: str) -> str:
     stage = None
     if limit and skill == "slice-open":
         stage = ("## Procedure\n\n" + proc_for(project, skill, without=BRIEF_LATER).rstrip("\n") + "\n\nLeft out, for when "
-                 "you build: `spry.py proc slicing " + " ".join(f'"{s}"' for s in BRIEF_LATER) + "`\n")
+                 "you build: `spry.py kit proc slicing " + " ".join(f'"{s}"' for s in BRIEF_LATER) + "`\n")
     apart = "## Procedure\n\nNot printed here. Read it now, before anything else: "
-    apart += ("`spry.py proc --for slice-plan`; then, when you build, `spry.py proc --for slice-build`\n" if skill == "slice-open"
-              else f"`spry.py proc --for {skill}`\n")
+    apart += ("`spry.py kit proc --for slice-plan`; then, when you build, `spry.py kit proc --for slice-build`\n" if skill == "slice-open"
+              else f"`spry.py kit proc --for {skill}`\n")
     parts = parts + [("stage", procedure, stage)]
     can = [c for c in ("related", "stage", "feature", "guides") if any(cut == c and short is not None for cut, _whole, short in parts)]
 
@@ -6284,7 +6277,7 @@ def brief_parent(project: Project, item: Item) -> str:
         return (f"**{item.label}** — `{project.rel(item.doc)}`\n\n- {estimate_line(project)}\n- one slice holds it whole "
                 f"(`slices.story.whole`), up to `slices.story.max_steps` {story['max_steps']} steps"
                 + (f" and `slices.story.max_lines` {story['max_lines']} code lines" if story["max_lines"] else "")
-                + " by the corrected estimate; when to split it instead: `spry.py proc whole`\n"
+                + " by the corrected estimate; when to split it instead: `spry.py kit proc whole`\n"
                 + ("\n" + waits if (waits := brief_waits(project, [item])) else ""))
     steps = steps_config(project)
     caps = (f"`slices.steps.max_lines` {steps['max_lines']} code lines" if steps["max_lines"] else "no line cap") + \
@@ -6324,7 +6317,7 @@ def brief_plan(project: Project, item: Item) -> list:
         short = found
         for line in low[1:]:
             short = short.replace(line, "", 1)
-        short = short.replace(low[0], f"- {len(low)} scored below {least} left out: `spry.py related {project.rel(item.doc)}`\n", 1)
+        short = short.replace(low[0], f"- {len(low)} scored below {least} left out: `spry.py plan related {project.rel(item.doc)}`\n", 1)
     out.append(("related", found, short if short and len(short) < len(found) else None))
     return out
 
@@ -6369,7 +6362,7 @@ def brief_guides_cut(item: Item, guides: str) -> str | None:
         return None
     first = guides.index(rows[0]) + len(rows[0])
     return (guides[:first] + f"- {len(rows) - 1} more, left out here and read as the first is: "
-            f"`spry.py brief {item.id} --guides`\n")
+            f"`spry.py slice brief {item.id} --guides`\n")
 
 
 RED_RULE_GATES, RED_RULE_RUNS, RED_RULE_ROWS = 400, 3, 6
@@ -6578,7 +6571,7 @@ def qa_ids(project: Project, story: Item) -> list:
     the check log's rows still read. Returns a line per scenario changed."""
     path = os.path.join(story.folder, "checks.md")
     if not os.path.isfile(native(path)):
-        raise SystemExit(f"{story.id} has no checks.md — python3 spry/tool/spry.py new checks --parent {story.id} --title x")
+        raise SystemExit(f"{story.id} has no checks.md — python3 spry/tool/spry.py plan new checks --parent {story.id} --title x")
     text = read(path)
     lines, number, said, inserts = text.split("\n"), story.id.split("-", 1)[-1], [], []
     scenarios = checks_scenarios(text, story.id)
@@ -6876,52 +6869,8 @@ def ensure_issue_labels(project: Project) -> str | None:
     return None
 
 
-def legacy_issues(project: Project, open_titles: dict | None = None) -> list:
-    """[(slice, n)] — the issues made per slice before CH-52: each slice's own `issue:`, and an open issue
-    titled `SL-<n> …` for a slice in the plan (`open_titles`, {n: title}) — a slice still on its branch
-    has its `issue:` there, not here."""
-    found = {int(str(s.fm["issue"]).lstrip("#")): s for s in project.of_type("slice")
-             if str(s.fm.get("issue", "")).lstrip("#").isdigit()}
-    for n, title in (open_titles or {}).items():
-        m = re.match(re.escape(project.ids["slice"]) + r"-(\d+)\b", title)
-        target = project.items.get(f"{project.ids['slice']}-{m.group(1)}") if m else None
-        if target is not None and target.type == "slice":
-            found.setdefault(n, target)
-    return sorted(((s, n) for n, s in found.items()), key=lambda r: r[1])
-
-
-def legacy_comment(item: Item) -> str:
-    pr = f" Its pull request, #{item.fm['pr']}, has the details." if str(item.fm.get("pr", "")).isdigit() else ""
-    state = {"closed": "is built and merged", "dropped": "was dropped"}.get(item.state, f"is {item.state or 'planned'}")
-    return (f"spry no longer keeps an issue per slice; issues are now for requests, linked to the plan items they "
-            f"asked for. {item.id} {item.title} {state}.{pr}\n")
-
-
 def issues_command(project: Project, args) -> int:
     repo = github_url(project.root)
-    if args.legacy:
-        listed = gh_run(project, "issue", "list", "--state", "open", "--limit", "5000", "--json", "number,title")
-        titles = {x["number"]: x["title"] for x in json.loads(listed.stdout or "[]")} if listed.returncode == 0 else {}
-        rows = legacy_issues(project, titles)
-        states = issue_states(project, [n for _, n in rows])
-        if states is None:
-            print("gh could not answer — run `gh auth status`", file=sys.stderr)
-            return 1
-        still = [(s, n) for s, n in rows if (states.get(n) or {}).get("state") == "open"]
-        for s, n in still:
-            if args.close:
-                reason = "completed" if s.state == "closed" else "not planned"
-                done = gh_run(project, "issue", "close", str(n), "--reason", reason, "--comment", legacy_comment(s))
-                if done.returncode != 0:
-                    print(f"#{n}: {done.stderr.strip() or 'gh issue close failed'}", file=sys.stderr)
-                    return 1
-                print(f"closed #{n} ({reason}) — {s.label} is {s.state}")
-            else:
-                print(f"#{n} open — {s.label} is {s.state}")
-        print(f"{len(still)} of {len(rows)} slice issue{'s' if len(rows) != 1 else ''} "
-              f"{'closed now' if args.close else 'still open'}")
-        return 0
-
     stages = issue_stages(project)
     current = {} if args.offline else issue_states(project, list(stages))
     if current is None:
@@ -7037,8 +6986,6 @@ def args_issues(p):
     p.add_argument("--dry-run", action="store_true", help="with --sync: say what would change, change nothing")
     p.add_argument("--offline", action="store_true", help="do not ask gh: the stages from the plan alone")
     p.add_argument("--json", action="store_true")
-    p.add_argument("--legacy", action="store_true", help="issues spry once made one per slice that are still open")
-    p.add_argument("--close", action="store_true", help="with --legacy: close them, each with a comment")
 
 
 def cmd_issues(project, args) -> int:
@@ -7704,7 +7651,7 @@ def statusline_ours(command) -> bool:
 
 
 def statusline_install(project: Project, remove: bool = False) -> list:
-    """Point Claude Code's status line at `spry.py statusline`, in `.claude/settings.local.json` of the
+    """Point Claude Code's status line at `spry.py hook statusline`, in `.claude/settings.local.json` of the
     main checkout — this person's, not committed. A status line already set is kept: spry's runs it first.
     `remove` puts back what was there."""
     common = git(project.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
@@ -11305,7 +11252,8 @@ def proc(project: Project, name: str, sections: list, listing: bool = False, ope
             next(((k, h) for k, h in enumerate(heads) if h[2].lower().startswith(want.lower())), None)
         if hit is None:
             raise SystemExit(f"no section `{want}` in {base} — its sections: "
-                             + ", ".join(t for _, lv, t in heads if lv == 2))
+                             + ", ".join(t for _, lv, t in heads if lv == 2)
+                             + ". A project's own copy from an older spry may lack it: `kit vendor --diff` with the plugin's tool says")
         k, (i, level, _title) = hit
         end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
         chunks.append("\n".join(lines[i:end]).strip("\n"))
@@ -11340,19 +11288,11 @@ PROC_FOR = {
 
 def proc_for(project: Project, skill: str, item: Item | None = None, without: tuple = ()) -> str:
     """Everything `skill` reads before it starts, in one call: the sections of its process file, then
-    the files it reads beside it, whole. A project whose `slicing.md` is from before CH-88 still has
-    a *Steps* section apart: it is added, as it was. One from before CH-200 has no *Test kinds*: it is
-    left out, never asked for. `without` names sections left out of the first file."""
+    the files it reads beside it, whole. `without` names sections left out of the first file."""
     if skill not in PROC_FOR:
         raise SystemExit(f"no skill `{skill}` — proc --for takes: " + ", ".join(PROC_FOR))
-    listed = proc(project, "slicing", [], listing=True).split("\n")
-    steps = any(line.startswith("Steps · ") for line in listed)
-    kinds = any(line.startswith("Test kinds · ") for line in listed)
     out = []
     for name, wanted in PROC_FOR[skill]:
-        wanted = wanted + ["Steps"] if name == "slicing" and steps else wanted
-        if name == "slicing" and not kinds:   # a slicing.md from before 0.130.0 keeps its test kinds in testing.md
-            wanted = [w for w in wanted if w != "Test kinds"]
         if "Break it" in wanted and not any(line.strip().startswith("Break it · ") for line in proc(project, name, [], listing=True).split("\n")):
             wanted = ["a. Slice" if w == "Break it" else w for w in wanted]   # a reviewing.md of the project's own, from before it
         wanted = [w for w in wanted if w not in without]
@@ -12608,7 +12548,7 @@ def compiles(text: str) -> str:
 
 
 COPIED_OVER = ("a release was copied over the patched tool, its patches out of it — "
-               "`python3 <plugin>/tool/spry.py patch apply` merges them back")
+               "`python3 <plugin>/tool/spry.py kit patch apply` merges them back")
 
 
 def unsaved_edit(project) -> str:
@@ -12625,7 +12565,7 @@ def unsaved_edit(project) -> str:
     if tool_hash(text) != record["patched"]:
         if carried != files:
             return COPIED_OVER
-        return ("edited and not saved as a patch: an update would overwrite it — `spry.py patch save <name> "
+        return ("edited and not saved as a patch: an update would overwrite it — `spry.py kit patch save <name> "
                 "--why \"…\"`, or put it back")
     if carried != files:
         return (f"carries {carried} local patch{'es' if carried != 1 else ''} but spry/tool/patches/ holds {files} — "
@@ -12672,7 +12612,7 @@ def patch_save(project, name: str, why: str = "", upstream: str = "") -> list:
     if tool_line(stock, "VERSION") != tool_line(current, "VERSION"):
         raise SystemExit(f"the tool says {tool_line(current, 'VERSION')} but came from spry "
                          f"{tool_line(stock, 'VERSION')}: a release was copied over it — `python3 <plugin>/tool/spry.py "
-                         "patch apply`")
+                         "kit patch apply`")
     same = [p for p in patches if p.name == name]
     if same and same[0] is not patches[-1]:
         raise SystemExit(f"`{name}` is not the last patch: save this change under a new name")
@@ -12802,7 +12742,7 @@ def no_record_check(project, current: str, here: str) -> str:
         if how == "plugin" and tool_line(text, "VERSION") == version:
             if without_count(text) != without_count(current):
                 raise SystemExit(f"spry/tool/spry.py differs from spry {version} as shipped — save the edit first "
-                                 "(`spry.py patch save <name> --why \"…\"`), or put it back")
+                                 "(`spry.py kit patch save <name> --why \"…\"`), or put it back")
             return ""
     return f" (no copy of {version} to compare with: the old tool was replaced whole)"
 
@@ -12998,7 +12938,7 @@ OVERLAY_ITEM = re.compile(r"^(?:\d+[.)]|[-*+])\s+(.*\S)")
 OVERLAY_STEP = 7   # a list item's level: under every heading
 OVERLAY_LOCAL, OVERLAY_STOCK, OVERLAY_MANIFEST = "local", "stock", ".vendored.json"
 OVERLAY_OWN = "own"   # in the manifest: a file with no sections the project keeps as its own (a CI template)
-OVERLAY_MARK = "<!-- built by spry: the plugin's copy with this project's overlays in local/{rel} — change the overlay, then `spry.py overlay apply` -->"
+OVERLAY_MARK = "<!-- built by spry: the plugin's copy with this project's overlays in local/{rel} — change the overlay, then `spry.py kit overlay apply` -->"
 
 
 def overlay_anchor(level: int, name: str) -> str:
@@ -13145,7 +13085,7 @@ def overlay_read(text: str) -> tuple:
 def overlay_write(notes: list, overlays: list, rel: str) -> str:
     head = notes or [f"# This project's changes to spry's {rel}", "",
                      "Each overlay replaces a section of the plugin's file, or adds after one. `base` is the hash of the "
-                     "plugin's section it was written against: `spry.py overlay` says when the plugin changed it."]
+                     "plugin's section it was written against: `spry.py kit overlay` says when the plugin changed it."]
     out = list(head)
     for overlay in overlays:
         out += ["", f"<!-- overlay: {overlay['op']} {overlay['anchor']} · base {overlay['base']} -->"] + overlay["body"]
@@ -13366,16 +13306,17 @@ def overlay_manifest(root: str) -> dict:
 
 def overlay_save_manifest(root: str, files: dict) -> None:
     path = os.path.join(overlay_dirs(root)[0], OVERLAY_MANIFEST)
-    write(path, json.dumps({"about": "each file under spry/process/ as spry last wrote it — `spry.py overlay` "
+    write(path, json.dumps({"about": "each file under spry/process/ as spry last wrote it — `spry.py kit overlay` "
                                      "finds an edit made in place", "files": dict(sorted(files.items()))},
                            indent=2, ensure_ascii=False) + "\n")
 
 
-def overlay_built(root: str, rel: str, stock: str | None = None) -> tuple:
-    """(text, notes) — spry/process/<rel> as its stock copy and overlays build it."""
+def overlay_built(root: str, rel: str, stock: str | None = None, overlays: list | None = None) -> tuple:
+    """(text, notes) — spry/process/<rel> as its stock copy and overlays (its own, unless given) build it."""
     process, local, stock_dir = overlay_dirs(root)
     stock = read(os.path.join(stock_dir, rel)) if stock is None else stock
-    _notes, overlays = overlay_read(read(os.path.join(local, rel)))
+    if overlays is None:
+        overlays = overlay_read(read(os.path.join(local, rel)))[1]
     text, notes = overlay_build(stock, overlays)
     return overlay_marked(text, rel), notes
 
@@ -13529,7 +13470,7 @@ def overlay_stock_for(root: str, rel: str) -> str:
         if plugin and os.path.isfile(native(os.path.join(plugin, rel))):
             return read(os.path.join(plugin, rel))
         raise SystemExit(f"spry/process/{rel}: spry has no record of the plugin's copy here — run it with the plugin's "
-                         f"tool (`python3 <plugin>/tool/spry.py --root . overlay …`), as the update does")
+                         f"tool (`python3 <plugin>/tool/spry.py --root . kit overlay …`), as the update does")
     if os.path.isfile(native(path)) and overlay_text_hash(read(path)) == manifest[rel]:
         return read(path)
     shown = git(root, "log", "--format=%H", "--", f"spry/process/{rel}")
@@ -13771,6 +13712,40 @@ def overlay_change(old: dict, new: dict, anchor: str, old_lines: list, new_lines
     return [f"    {line}" for line in diff if not line.startswith("@@")]
 
 
+def overlay_carry(root: str, rel: str, old_lines: list, theirs: str, dry: bool = False) -> dict:
+    """An overlay whose section the plugin changed only by the names its commands are listed under needs no
+    rereading: it is moved to the new section, its own text renamed too. {} when there is none, else the
+    file's overlays and how many moved. One already stale stays so, and one whose section is gone or says
+    anything else, down to an indent, is a person's."""
+    local_path = os.path.join(overlay_dirs(root)[1], rel)
+    notes, overlays = overlay_read(read(local_path))
+    new_lines = theirs.split("\n")
+    old, new, count = overlay_parts(old_lines), overlay_parts(new_lines), 0
+    held = {o["anchor"] for o in overlays}
+    for overlay in overlays:
+        was, anchor = old.get(overlay["anchor"], []), overlay["anchor"]
+        if len(was) != 1 or overlay_hash(old_lines[was[0].start:was[0].stop]) != overlay["base"]:
+            continue
+        wanted = overlay_hash(rename_text("\n".join(old_lines[was[0].start:was[0].stop]))[0].split("\n"))
+        if anchor not in new:   # an item is named by its first words, which may hold the command: the one under the same heading
+            under = rename_text(anchor.rpartition(" › ")[0])[0]
+            found = [a for a, parts in new.items() if len(parts) == 1 and a.rpartition(" › ")[0] == under and a not in held
+                     and parts[0].level == was[0].level and overlay_hash(new_lines[parts[0].start:parts[0].stop]) == wanted]
+            if len(found) != 1:
+                continue
+            anchor = found[0]
+        if len(new[anchor]) != 1:
+            continue
+        base = overlay_hash(new_lines[new[anchor][0].start:new[anchor][0].stop])
+        if base != wanted or (base == overlay["base"] and anchor == overlay["anchor"]):
+            continue
+        overlay.update(anchor=anchor, base=base, body=rename_text("\n".join(overlay["body"]))[0].split("\n") if overlay["body"] else [])
+        count += 1
+    if count and not dry:
+        write(local_path, overlay_write(notes, overlays, rel))
+    return {"overlays": overlays, "count": count} if count else {}
+
+
 def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tuple:
     """(code, lines) — the plugin's process files into the project: a file spry wrote and nobody edited is
     taken whole; one with overlays takes the plugin's as its stock copy and is built again; one edited in
@@ -13782,7 +13757,7 @@ def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tup
     manifest = overlay_manifest(root)
     overlaid = set(overlay_overlaid(root))
     out, code = [], 0
-    capture = "`python3 spry/tool/spry.py overlay capture {}`, then `vendor --update` again"
+    capture = "`python3 spry/tool/spry.py kit overlay capture {}`, then `vendor --update` again"
     if os.path.isdir(native(stock_dir)):   # overlays dropped by hand: the stock copy goes with them
         for rel in overlay_rel_files(stock_dir):
             if rel not in overlaid and not dry:
@@ -13800,7 +13775,8 @@ def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tup
                 code = 1
                 continue
             old_text = read(stock_path).split("\n") if os.path.isfile(native(stock_path)) else []
-            text, notes = overlay_built(root, rel, stock=theirs)
+            carried = overlay_carry(root, rel, old_text, theirs, dry) if old_text else {}
+            text, notes = overlay_built(root, rel, stock=theirs, overlays=carried.get("overlays"))
             old = overlay_parts(read(stock_path).split("\n")) if os.path.isfile(native(stock_path)) else {}
             new_lines = theirs.split("\n")
             new = overlay_parts(new_lines)
@@ -13810,6 +13786,8 @@ def overlay_take(root: str, dry: bool = False, plugin: str | None = None) -> tup
                 write(path, text)
                 manifest[rel] = overlay_text_hash(text)
             out.append(f"built: {rel} — the plugin's copy with its overlays")
+            if carried:
+                out.append(f"  carried over: {carried['count']} overlay{'s' if carried['count'] != 1 else ''} — only command names changed under them")
             for overlay, state, message in notes:
                 if state != "ok":
                     code = 1
@@ -14356,15 +14334,15 @@ def equivalence_state(project: Project, item: Item, base: str):
     lines = [line for _i, line in found]
     mark = EQUIVALENCE_MARK.search("\n".join(lines))
     if not mark:
-        return False, f"it was not written by `spry.py tidy-merge {item.id}` — run it"
+        return False, f"it was not written by `spry.py tidy merge {item.id}` — run it"
     try:
         current = equivalence_print(project, base)
     except PlanError as e:
         return False, str(e)
     if mark.group(1) != current:
-        return False, f"the tests changed since it was written — run `spry.py tidy-merge {item.id}` again"
+        return False, f"the tests changed since it was written — run `spry.py tidy merge {item.id}` again"
     if mark.group(2) != record_print(lines):
-        return False, f"its lines were changed by hand — run `spry.py tidy-merge {item.id}` again"
+        return False, f"its lines were changed by hand — run `spry.py tidy merge {item.id}` again"
     if any(line.lstrip().startswith("- lost:") for line in lines):
         return False, "the new tests no longer run what the old ones ran (`- lost:`)"
     open_items = sum(1 for line in lines if re.match(r"^\s*[-*]\s+\[ \]", line))
@@ -14503,7 +14481,7 @@ def equivalence_check(project: Project, slice_id: str, base: str | None = None, 
          f"- assertions: {verbatim} of {asked} word for word, {asked - verbatim} to read"] + lost + \
         (["- a lost line other unchanged tests now run is no loss: name their files with `--also`"] if lost else []) + to_read
     head = (f"<!-- equivalence: {equivalence_print(project, base)}.{record_print(body)} --> written by "
-            f"`spry.py tidy-merge {item.id}`; tick each item once read as the same or stricter")
+            f"`spry.py tidy merge {item.id}`; tick each item once read as the same or stricter")
     return [head] + body, not lost
 
 
@@ -14841,7 +14819,7 @@ def view(project: Project, since: str | None = None) -> list:
         if diff.returncode == 0 and not any(p.startswith("spry/") or any(g.match(p) for g in globs) for p in paths):
             return []
     os.makedirs(native(folder), exist_ok=True)
-    stamp = f"> Local view of this working tree, written {time.strftime('%Y-%m-%d %H:%M')} by `spry view`. Not committed."
+    stamp = f"> Local view of this working tree, written {time.strftime('%Y-%m-%d %H:%M')} by `spry plan backlog --write`. Not committed."
     written = []
     for name, block, make in VIEWS:
         target = os.path.join(folder, name)
@@ -15429,7 +15407,7 @@ def qa_rows(project: Project) -> list:
 
 def patches_html(project: Project) -> str:
     """The project's own patches to the tool: why each, whether it went upstream, what it changes and
-    its diff — and what `check` says of the tool. Read-only: `spry patch` saves and applies them."""
+    its diff — and what `check` says of the tool. Read-only: `spry kit patch` saves and applies them."""
     import html
     esc = html.escape
     patches, problem = read_patches(project), unsaved_edit(project)
@@ -15580,7 +15558,7 @@ def qa_html(project: Project) -> str:
 
 def serve_pick(project: Project, hide: set) -> str:
     """The backlog's milestone picker: a box per top-level item, ticked when its rows show. A plain
-    GET form, so a view is a link to keep; nothing is written, and `spry backlog` is unchanged."""
+    GET form, so a view is a link to keep; nothing is written, and `spry plan backlog` is unchanged."""
     import html
     boxes = "".join(f'<label><input type="checkbox" name="show" value="{html.escape(m.id)}"'
                     f'{"" if m.id in hide else " checked"}> {html.escape(m.label)}</label>' for m in project.top)
@@ -16584,7 +16562,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
     elif state == "green":
         lines.append(("ok", f"checks: {said}"))
     elif state == "pending":
-        lines.append(("block", f"checks {said} — `spry.py merge-ready {pr} --wait` waits for them, in the background"))
+        lines.append(("block", f"checks {said} — `spry.py slice merge-ready {pr} --wait` waits for them, in the background"))
     elif state in ("red", "unknown"):
         lines.append(("block", f"checks {said} — never merge a red PR"))
     else:
@@ -16659,7 +16637,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
         ready_save(project, pr, item, lines, not why)
         if not why:
             say("✓ covered by merge.ask full — no ask")
-            say(f"then: spry.py merge-finish {pr} --unasked")
+            say(f"then: spry.py slice merge-finish {pr} --unasked")
             return 0
         say(f"merge.ask full does not cover it: {'; '.join(why)} — ask as always")
     elif on_branch:
@@ -16673,7 +16651,7 @@ def merge_ready(project: Project, given: str | None, say=print, wait: float | No
     say(f"ready — ask: squash PR #{pr} `{item.id} {item.title}` into {main} with `Slice: {item.id}`"
         + (f", the person accepting the {len(accept)} `!` above" if accept else "")
         + (f" and seeing the {len(choices)} choice{'s' if len(choices) != 1 else ''} taken alone" if choices else ""))
-    say(f"then: spry.py merge-finish {pr}" + (f' --ci-local "{ci_local}"' if ci_local else ""))
+    say(f"then: spry.py slice merge-finish {pr}" + (f' --ci-local "{ci_local}"' if ci_local else ""))
     return 0
 
 
@@ -16778,7 +16756,7 @@ def merge_tables(project: Project, pr: str, conf: dict | None, say) -> bool:
             say(f"✗ {REMOTE} refused the push to {main} ({last_line(done)}) — the tables stay stale until CI runs")
             return False
         say(f"  {main} moved while writing — again")
-    say(f"✗ {main} moved under three pushes — run `spry.py index` there later")
+    say(f"✗ {main} moved under three pushes — run `spry.py plan index` there later")
     return False
 
 
@@ -16894,7 +16872,7 @@ def merge_after(project: Project, item: Item, pr: str, branch: str, head: str, c
 
     conf = worktrees_config(project)
     if not merge_update_main(project, conf, say):
-        say(f"✗ this tree is not on {main} — bring it there, then `spry.py index --check` and `issues --sync`")
+        say(f"✗ this tree is not on {main} — bring it there, then `spry.py plan index --check` and `issues --sync`")
         return 1
     git(project.root, "fetch", "-q", "--prune", REMOTE)
     if git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").returncode == 0:
@@ -16930,12 +16908,12 @@ def merge_after(project: Project, item: Item, pr: str, branch: str, head: str, c
     project = Project(project.root)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        synced = issues_command(project, argparse.Namespace(legacy=False, sync=True, dry_run=False, offline=False,
-                                                            json=False, close=False))
+        synced = issues_command(project, argparse.Namespace(sync=True, dry_run=False, offline=False,
+                                                            json=False))
     for line in out.getvalue().splitlines():
         say("  issues: " + line)
     if synced != 0:
-        say("! issues --sync failed — run it again: `spry.py issues --sync`")
+        say("! issues --sync failed — run it again: `spry.py plan issues --sync`")
     for line in unblocked_by(project, item.id):
         say("→ unblocked: " + line)
     for level, text in checked:
@@ -17535,8 +17513,7 @@ def steps_config(project: Project) -> dict:
     is off — `max_lines` for the whole slice, `step_lines` (off by default) for each step's commit."""
     slices = project.config.get("slices") or {}
     given = slices.get("steps")
-    # A config from before CH-88 that still says `mode: split` keeps one change a slice until it is migrated.
-    defaults = {**STEP_DEFAULTS, "max": 1} if slices.get("mode", "steps") != "steps" else dict(STEP_DEFAULTS)
+    defaults = dict(STEP_DEFAULTS)
     if not isinstance(given, dict):
         return defaults
     return {**defaults, **{k: v for k, v in given.items() if k in STEP_DEFAULTS and isinstance(v, int)
@@ -17823,7 +17800,7 @@ def step_state(project: Project, item: Item, base: str, head: str = "HEAD") -> d
     stray = [c for c in commits if c["kind"] == "stray"]
     for c in stray:
         wrong.append(f"{c['sha'][:7]} \"{c['subject']}\" changes code without a `Step:` trailer — fold it into its "
-                     f"step's commit; `spry.py step {item.id} --commit` makes each step's commit")
+                     f"step's commit; `spry.py slice step {item.id} --commit` makes each step's commit")
     return {"steps": steps, "commits": commits, "done": done, "wrong": wrong,
             "fixups": [c for c in commits if c["kind"] == "fixup"],
             "next": len(numbers) + 1 if numbers == list(range(1, len(numbers) + 1)) else None}
@@ -17929,10 +17906,10 @@ def step_merge_lines(project: Project, item: Item, base: str) -> list:
     have = {c["step"] for c in state["done"]}
     missing = [s for s in state["steps"] if s["n"] not in have]
     for s in missing:
-        out.append(("block", f"steps: step {s['n']} \"{s['title']}\" has no commit — `spry.py step {item.id} --commit`"))
+        out.append(("block", f"steps: step {s['n']} \"{s['title']}\" has no commit — `spry.py slice step {item.id} --commit`"))
     if state["fixups"]:
         out.append(("block", f"steps: {len(state['fixups'])} fixup commit{'s' if len(state['fixups']) != 1 else ''} "
-                             f"not folded in — `spry.py step {item.id} --squash`, then the gate"))
+                             f"not folded in — `spry.py slice step {item.id} --squash`, then the gate"))
     if not out:
         out.append(("ok", f"steps: all {len(state['steps'])} committed, one commit each, in order"))
     for c in state["done"]:
@@ -18016,7 +17993,7 @@ def reviewer_lines(project: Project, item: Item, base: str, head: str) -> list:
     """What `step --ranges` says of the reviewers beside which diff each reads: the one who only tries to break
     the slice (`slices.break_review`), and the effort they start at (`slices.review_effort`)."""
     why, effort = break_due(project, item, base, head), slices_word(project, "review_effort")
-    return ([f"break it · one more reviewer, at the same time, given no work order: only `spry.py brief {item.id} --break` · {why}"]
+    return ([f"break it · one more reviewer, at the same time, given no work order: only `spry.py slice brief {item.id} --break` · {why}"]
             if why else []) + ([f"start each reviewer at effort `{effort}` (`slices.review_effort`)"] if effort != "session" else [])
 
 
@@ -18148,7 +18125,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         say("Covers: " + (", ".join(step["covers"] or []) or "—"))
         for line in step["plan"]:
             say(line)
-        say(f"Build it, then `spry.py step {item.id} --commit`: the fast checks"
+        say(f"Build it, then `spry.py slice step {item.id} --commit`: the fast checks"
             + (", the test files the step touched," if step_tests_on(project) else "")
             + (" the tests related to its code," if step_related_on(project) else "") + " then the step's commit.")
         return 0
@@ -18214,7 +18191,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
         say(f"git commit failed — {last_line(made)}")
         return 1
     sha = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip()
-    after = f"step {k + 1}: `spry.py step {item.id}`" if k < total else "/spry:slice-close"
+    after = f"step {k + 1}: `spry.py slice step {item.id}`" if k < total else "/spry:slice-close"
     say(f"committed step {k} of {total} as {sha} — next, {after}")
     over = step_size_line(project, k, sha, item)
     if over:
@@ -18223,7 +18200,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     stop = context_stop(project, f"/spry:slice-build {item.id}") if k < total else None
     if stop:
         # The step is committed, so nothing is lost: the next session starts at step k + 1 from the commits.
-        say(f"! {stop} — `spry.py step {item.id}` there names step {k + 1}")
+        say(f"! {stop} — `spry.py slice step {item.id}` there names step {k + 1}")
     return 0
 
 
@@ -22478,7 +22455,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
         return ("claim it", [f"Plan step 0: nobody plans {sid} until it is claimed."], f"`spry.py next {sid} --claim`")
     if stage == "work order":
         lines = ["Plan steps 1–3: read what the brief names, write every `###` under `## Work order`, then the "
-                 "conflict check (`spry.py related <slice file>`, `brief " + sid + " --guides`)."]
+                 "conflict check (`spry.py plan related <slice file>`, `brief " + sid + " --guides`)."]
         if rec.get("stage") == "work order":
             lines.append(f"! not written yet: {detail}")
         return "write the work order", lines, again
@@ -22491,7 +22468,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
         return ("show the summary and the plan",
                 ["Plan step 5: show them; ask to approve only when the plan does something hard to undo, departs "
                  "from the story, or the design review left a Blocker. A document it adds near its budget is "
-                 "compacted first (`spry.py proc --for compact`).",
+                 "compacted first (`spry.py kit proc --for compact`).",
                  f"When nothing waits on the person, {again} publishes it: the work order committed and pushed, "
                  "a draft PR."], again)
     if stage == "branch":
@@ -22499,7 +22476,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                                          "person's `/spry:worktree`); never a new branch."], again)
     if stage == "who builds":
         return ("who builds it", ["Build step 1: git names no team member at this clone — ask who builds it, then "
-                                  f"`spry.py take {sid} --owner <name>`."], again)
+                                  f"`spry.py slice take {sid} --owner <name>`."], again)
     if stage == "step":
         steps = [s for s in slice_steps(item.text) if s["n"]]
         k = int(detail)
@@ -22516,11 +22493,11 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                            f"lacks — `git rebase {main}`, then `spry.py gate --fast`."], again)
     if stage == "uncommitted":
         return ("commit first", ["The tree has uncommitted changes outside `spry/`: a fix is `git commit "
-                                 "--fixup=<its step's commit>` (`spry.py step " + sid + " --ranges` names each)."], again)
+                                 "--fixup=<its step's commit>` (`spry.py slice step " + sid + " --ranges` names each)."], again)
     if stage == "close notes":
         return ("write the close notes",
                 ["Close steps 2–4: `What changed` (only where the diff differs from the plan), the proof of every "
-                 "criterion in `covers`, and the follow-ups — `spry.py new …`; a decision or pattern: `spry.py proc "
+                 "criterion in `covers`, and the follow-ups — `spry.py plan new …`; a decision or pattern: `spry.py kit proc "
                  "--for record`.", f"Then {again} publishes them for the review: committed, pushed, the PR body "
                  "replaced; the PR stays a draft."], again)
     if stage == "review":
@@ -22538,7 +22515,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                                "step's commit>`."] + said
                 + (["Record the one who breaks it under `### Review` too: `- Break review: <n> found by it alone`."]
                    if any(line.startswith("break it") for line in said) else [])
-                + ["The review's own steps: `spry.py proc --for review`."], again)
+                + ["The review's own steps: `spry.py kit proc --for review`."], again)
     if stage == "falsify":
         lines = ["Close step 6: `spry.py falsify suggest " + sid + "`, keep every control it drafts and narrow each "
                  "`expect`; then `falsify run .spry/falsify/" + sid + ".json --dry-run`, and again with `--record "
@@ -22603,7 +22580,7 @@ def next_claim(project: Project, slice_id: str | None, say=print) -> str | None:
             if row[2] == "needs a builder":
                 say(f"– {row[0].id} is planned and waits for a builder: `/spry:slice-build {row[0].id}`")
         if not rows:
-            say("nothing is ready to claim — `spry.py backlog` says what waits")
+            say("nothing is ready to claim — `spry.py plan backlog` says what waits")
             return None
     if slice_id and current_branch(project) in (branch_of(rows[0][0]), slice_branch(rows[0][0])):
         say(f"✓ {slice_id} is claimed already: this tree is on its branch")
@@ -22622,7 +22599,7 @@ def next_claim(project: Project, slice_id: str | None, say=print) -> str | None:
         said = order_said(item) if not slice_id else "named"
         say(f"✓ {item.id} claimed" + (f" by {planner}" if planner else "") + f"; branch `{branch}` — {said}")
         return item.id
-    say("✗ every ready slice was claimed first — `spry.py backlog` says what is left")
+    say("✗ every ready slice was claimed first — `spry.py plan backlog` says what is left")
     return None
 
 
@@ -23525,9 +23502,9 @@ def quick_merge(project: Project, state: dict, say, given: str) -> int:
     say(f"✓ PR #{number} merged into `{main}`")
     synced = io.StringIO()
     with contextlib.redirect_stdout(synced):
-        failed = issues_command(Project(project.root), argparse.Namespace(legacy=False, sync=True, dry_run=False, offline=False, json=False, close=False))
+        failed = issues_command(Project(project.root), argparse.Namespace(sync=True, dry_run=False, offline=False, json=False))
     if failed:
-        say("! issues --sync failed — run it again: `spry.py issues --sync`")
+        say("! issues --sync failed — run it again: `spry.py plan issues --sync`")
     return 0
 
 
@@ -24057,7 +24034,7 @@ def quick_watch(project: Project, after: int | None = None, once: bool = False, 
 # module: remove.py
 # ---------------------------------------------------------------- remove: taking spry out of a project (§31)
 
-# `spry.py remove` lists what spry put here and changes nothing; `--yes` deletes, on a branch of its own, what the project
+# `spry.py kit remove` lists what spry put here and changes nothing; `--yes` deletes, on a branch of its own, what the project
 # never made its own. What spry's files record — the plan, the knowledge — stays: products read it from their own tests.
 
 REMOVE_BRANCH = "remove-spry"
@@ -26006,7 +25983,7 @@ def hook_session(project: Project, payload: dict) -> dict | None:
             steps = [st for st in slice_steps(names.read(doc) or "") if st["n"]]
             if steps:
                 lines.append(f"{ident} is built in {len(steps)} steps, one commit each: `python3 spry/tool/spry.py "
-                             f"step {ident}` names the next one, and `step {ident} --commit` commits it "
+                             f"slice step {ident}` names the next one, and `slice step {ident} --commit` commits it "
                              f"(slicing.md *Build* step 3).")
         else:
             lines.append(f"This branch, `{branch}`, is no slice's branch.")
@@ -26048,7 +26025,7 @@ def hook_link_fields(project: Project, payload: dict) -> dict | None:
         slice_doc = re.search(r"\b" + re.escape(project.ids["slice"]) + r"-\d+[\w-]*\.md\b", command)
         if IN_PLACE.search(command) and slice_doc and LINK_KEY.search(command):
             return deny("A slice's `branch`, `pr` and `owner` are set with `python3 spry/tool/spry.py "
-                        "link SL-<n> --branch <b> --pr <n> --owner [<name>]`, which checks each one — "
+                        "plan link SL-<n> --branch <b> --pr <n> --owner [<name>]`, which checks each one — "
                         "not with an in-place edit.")
         return None
     path, rel, before = hook_file(project, payload)
@@ -26064,7 +26041,7 @@ def hook_link_fields(project: Project, payload: dict) -> dict | None:
     flags = " ".join(f"--{k} {shlex.quote(str(new[k]))}" if new.get(k) else "--owner" if k == "owner" else f"--{k} <{k}>"
                      for k in changed)
     return deny(f"`{'`, `'.join(changed)}` in {old.get('id', rel)} {'is' if len(changed) == 1 else 'are'} set by the "
-                f"tool, which checks {'it' if len(changed) == 1 else 'them'}: `python3 spry/tool/spry.py link "
+                f"tool, which checks {'it' if len(changed) == 1 else 'them'}: `python3 spry/tool/spry.py plan link "
                 f"{old.get('id', 'SL-<n>')} {flags}`. Make the rest of the edit without changing "
                 f"{'that line' if len(changed) == 1 else 'those lines'}.")
 
@@ -26282,7 +26259,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
 
 
 def hook_step_commit(project: Project, payload: dict) -> dict | None:
-    """On a slice built in steps, code is committed by `spry.py step --commit`, so each step is one
+    """On a slice built in steps, code is committed by `spry.py slice step --commit`, so each step is one
     commit that passed the fast checks and carries its trailer. A fixup, an amend and a commit of
     documents alone go through."""
     command = (payload.get("tool_input") or {}).get("command") or ""
@@ -26307,7 +26284,7 @@ def hook_step_commit(project: Project, payload: dict) -> dict | None:
     paths = sorted(set(filter(None, (tracked.stdout + "\n" + untracked).split("\n"))))
     if documents_only(project, paths):
         return None  # the work order, the close summary — or nothing to commit, which git says itself
-    return deny(f"{ident} is built in steps: commit code with `python3 spry/tool/spry.py step {ident} --commit` "
+    return deny(f"{ident} is built in steps: commit code with `python3 spry/tool/spry.py slice step {ident} --commit` "
                 f"— it runs the fast checks and gives the commit its `Step:` trailer. A review fix or a test for a "
                 f"survivor is `git commit --fixup=<its step's commit>` (`step {ident} --ranges` lists them).")
 
@@ -26377,10 +26354,14 @@ def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
         config = json.loads(read(os.path.join(root, "spry", "spry.config.json")))
     except (OSError, ValueError):
         return 0, None
-    if name not in hooks_on(config):
-        return 0, None
     own = os.path.join(root, "spry", "tool", "spry.py")
-    if os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__):
+    other = os.path.isfile(native(own)) and os.path.realpath(own) != os.path.realpath(__file__)
+    given = config.get("hooks") if isinstance(config, dict) else None
+    # a project not updated yet may hold the object of booleans, which its own tool still reads
+    old_form = other and isinstance(given, dict) and vendored_version(own) != version_tuple(VERSION)
+    if not (given.get(name) is True if old_form else name in hooks_on(config)):
+        return 0, None
+    if other:
         version = vendored_version(own)
         if version != version_tuple(VERSION) or vendored_patches(own):
             if version is None or version < HOOKS_SINCE:
@@ -26423,20 +26404,133 @@ def cmd_agent_hook(project, args) -> int:
 
 command("agent-hook", "for Claude Code's hooks: one hook call, its payload on stdin (hooks/hooks.json)",
         args_agent_hook, cmd_agent_hook, needs="none")
+# module: rename.py
+# ---------------------------------------------------------------- rename
+
+# Every command has one name in spry's text: the one `--help` lists, `spry.py <group> <name>`. The names from
+# before the groups go on working, so nothing breaks where one is left; this moves a project's own text.
+
+RENAME_TEXT = (".md", ".yml", ".yaml")
+RENAME_CODE = (".json", ".toml", ".sh", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".py", ".rb", ".go", ".rs")
+
+
+def grouped_names() -> dict:
+    """{old name: the name it is listed under}, for every name `--help` no longer lists by itself."""
+    out = {key: f"{group} {name}" for group, (_text, names) in GROUPS.items() for name, key in names if key not in TOP}
+    return {**out, **FOLDED}
+
+
+def rename_pattern():
+    """A command as text runs or quotes it: `spry.py <name>`, `spry.py --root <dir> <name>`, or `spry <name>` in
+    code marks. A name that only starts the same (`steps`, `new-project`) is another word, and `spry release 1.2` is prose."""
+    names = "|".join(sorted(map(re.escape, grouped_names()), key=len, reverse=True))
+    gap = r"(?:[ \t]+|[ \t]*\r?\n[ \t]*)"
+    return re.compile(r"(\bspry\.py[\"']?(?:[ \t]+--root[= \t]\S+)?" + gap + "|`spry" + gap + ")(" + names + r")(?![\w-]|[ \t]+v?\d+\.\d)")
+
+
+def rename_text(text: str) -> tuple:
+    """(text, how many) — each old command name in it as the grouped one. A command wrapped onto the next line is one
+    only inside an open code mark: in a script, the next line is another command."""
+    names, count = grouped_names(), 0
+
+    def one(m):
+        nonlocal count
+        if "\n" in m.group(1):
+            before = re.split(r"\n[ \t]*\r?\n", text[:m.start(2)])[-1]
+            if "```" in before or "~~~" in before or before.count("`") % 2 == 0:
+                return m.group(0)
+        count += 1
+        return m.group(1) + names[m.group(2)]
+    return rename_pattern().sub(one, text), count
+
+
+def rename_kept(rel: str) -> bool:
+    """Files `kit rename` leaves: the plan and knowledge are history, spry writes the generated pages, the tool, the
+    process files and their stock copies, and a patch must match the tool it was made against."""
+    if rel.startswith("spry/process/local/"):
+        return False
+    return rel.startswith("spry/") or not rel.endswith(RENAME_TEXT + RENAME_CODE)
+
+
+def rename_overlays(text: str) -> tuple:
+    """A file of overlays: their bodies, never the line that names the section each is on."""
+    count, out = 0, []
+    for part in re.split(r"(?m)^(<!-- overlay: .*)$", text):
+        new, n = (part, 0) if part.startswith("<!-- overlay: ") else rename_text(part)
+        out.append(new)
+        count += n
+    return "".join(out), count
+
+
+def rename_paths(project) -> list:
+    """The files git tracks in the project, and its repository's workflows when the project is a folder of it."""
+    done = git(project.root, "ls-files", "-z")
+    if done.returncode != 0:
+        raise SystemExit("kit rename reads the files git tracks: " + (done.stderr.strip() or "git ls-files failed"))
+    paths = sorted(p for p in done.stdout.split("\0") if p)
+    up = git(project.root, "rev-parse", "--show-cdup").stdout.strip()
+    if up:
+        above = git(os.path.join(project.root, up), "ls-files", "-z", "--", ".github")
+        paths += [up + p for p in sorted(above.stdout.split("\0")) if p]
+    return paths
+
+
+def cmd_rename(project, args) -> int:
+    prefix = "would change" if args.dry_run else "changed"
+    total, overlays, code, unread = 0, False, [], []
+    for rel in rename_paths(project):
+        path = native(os.path.join(project.root, rel))
+        if rename_kept(rel) or os.path.islink(path) or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8", newline="") as handle:
+                text = handle.read()
+        except (OSError, UnicodeDecodeError):
+            unread.append(rel)
+            continue
+        local = rel.startswith("spry/process/local/")
+        new, n = rename_overlays(text) if local else rename_text(text)
+        if not n:
+            continue
+        if rel.endswith(RENAME_CODE):   # code may build the command from parts no search finds, and a test expect it whole
+            code.append(f"{rel} ({n})")
+            continue
+        total, overlays = total + n, overlays or local
+        print(f"{prefix}: {rel} — {n}")
+        for was, now in zip(text.splitlines(), new.splitlines()):
+            if was != now:
+                print(f"  {now.strip()[:150]}")
+        if not args.dry_run:
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(new)
+    if overlays and not args.dry_run:
+        print("\n".join(overlay_apply(project.root)))
+    print(f"{total} old command name{'s' if total != 1 else ''} {prefix}" if total else
+          "no old command name is left in the documents and workflows git tracks here")
+    if code:
+        print("left, since the old names work and code may say one in parts: " + ", ".join(code))
+    if unread:
+        print("not read, not UTF-8 text: " + ", ".join(unread))
+    return 0
+
+
+command("rename", "this project's documents and workflows moved to the command names --help lists; the old names go on working",
+        lambda p: p.add_argument("--dry-run", action="store_true", help="say what would change, and change nothing"),
+        cmd_rename, needs="light")
 # module: main.py
 # The order `spry --help` lists the commands in; each registers itself beside its code (`command`).
 COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs", "heavy",
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "addon", "patch", "overlay", "scrub", "proc", "find", "install",
-                 "codeowners", "remove", "trial", "tests", "draw", "merge-check", "merge-message", "publish", "take",
+                 "codeowners", "remove", "rename", "trial", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "step", "gate", "build", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
                  "review-check"]
 
 
 # The names `spry --help` lists (DESIGN §3): a command, or a group of them, `spry <group> <name>`. Each group
-# lists its names and the command each runs. Every name in `COMMAND_ORDER` still parses, unlisted, so
-# vendored text that names one keeps working until 2.0 moves it onto these.
+# lists its names and the command each runs. Every name in `COMMAND_ORDER` parses, unlisted, for good:
+# an open branch, a workflow or a project not yet updated may name one (`kit rename` moves a project's text).
 TOP = ["check", "status", "config", "plan", "slice", "next", "build", "gate", "falsify", "pace", "runs", "heavy", "worktree",
        "serve", "tests", "tidy", "memory-check", "hook", "kit", "draw", "trial"]
 GROUPS = {
@@ -26456,7 +26550,8 @@ GROUPS = {
     "kit": ("spry's own files in a project: the vendored process and tool, its patches and overlays, the skills",
             [("vendor", "vendor"), ("addon", "addon"), ("patch", "patch"), ("overlay", "overlay"), ("install", "install"),
              ("proc", "proc"),
-             ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed"), ("remove", "remove")]),
+             ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed"), ("remove", "remove"),
+             ("rename", "rename")]),
 }
 # Old names folded into another command's flags: `backlog --section done`, `backlog --write`.
 FOLDED = {"done": "plan backlog --section done", "view": "plan backlog --write"}

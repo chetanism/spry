@@ -41,7 +41,7 @@ jobs:
         run: git fetch --depth=1 origin '+refs/heads/*:refs/remotes/origin/*'
       - if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
-          python3 spry/tool/spry.py index
+          python3 spry/tool/spry.py plan index
           git diff --quiet && exit 0
           git config user.name "spry"
           git config user.email "spry@users.noreply.github.com"
@@ -50,6 +50,6 @@ jobs:
       # Changes only what is out of step; nothing to do when no plan item names an issue. Daily too,
       # with the slice branches fetched: a claim is a branch now, and pushes nothing to main.
       - if: github.event_name == 'push' || (github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'))
-        run: python3 spry/tool/spry.py issues --sync
+        run: python3 spry/tool/spry.py plan issues --sync
         env:
           GH_TOKEN: ${{ github.token }}

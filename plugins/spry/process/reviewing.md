@@ -43,16 +43,16 @@ together. With no argument, the current branch's PR.
   where the plugin's is not installed.
 - **Its prompt holds only:**
   - the target and its kind;
-  - for a general-purpose agent, the command that prints its part of this file: `spry.py proc --for
+  - for a general-purpose agent, the command that prints its part of this file: `spry.py kit proc --for
     review-slice`, `review-plan` or `review-other` (§3). The `spry:reviewer` agent runs it unasked;
   - the output shape in §4.
 - **Leave out why the work was written as it was.** That reasoning is what the review is testing.
-- **A slice's reviewer starts with `spry.py brief SL-<n> --diff`:** the work order, the criteria in
+- **A slice's reviewer starts with `spry.py slice brief SL-<n> --diff`:** the work order, the criteria in
   words, the whole diff but `checks.generated` and its checks, in one call. It opens a file only for
   what the diff does not show. Never paste the brief into its prompt — the session would pay to write it.
 - **One agent for a slice of up to `slices.steps.one_reviewer` steps (3)**, a light one or one from
   before steps, started with `brief SL-<n> --diff`; above that, one per step and one for the seams,
-  in parallel (§3a). `spry.py step SL-<n> --ranges` says which: *one reviewer reads the whole diff*. It
+  in parallel (§3a). `spry.py slice step SL-<n> --ranges` says which: *one reviewer reads the whole diff*. It
   also says the effort to start each at (`slices.review_effort`), and with `slices.break_review` names **one more
   agent, who only tries to break it** (§3a) from `brief SL-<n> --break`, never the work order: a reader who has
   the plan trusts it. Merge the findings, each once; `### Review` gets `- Break review: <n> found by it alone`.
@@ -90,7 +90,7 @@ said, with nothing it said not to do. A work order can be wrong or silent: a fau
 **A slice of more steps than `slices.steps.one_reviewer`** — *For the reviewer* lists them. The
 scope stays one step per reviewer, and one more reads the seams between them:
 
-- **One agent per step.** `spry.py step SL-<n> --ranges` prints each step's `git diff <a> <b>` — from
+- **One agent per step.** `spry.py slice step SL-<n> --ranges` prints each step's `git diff <a> <b>` — from
   the slice's branch on the remote when it is not checked out, so nothing is switched (`--head <ref>`
   names another). A step's agent gets only that diff, its step's heading, `Covers:` and plan, the
   slice's `Must not`, and the criteria the step covers. It runs checks 1, 2, 3, 4 and 6 above on its
@@ -118,7 +118,7 @@ For a milestone, epic, feature, story, bug, task or `checks.md`.
 **Read first:**
 
 - the item, its parent and the parent's parents;
-- its siblings (`spry.py related <file>`); open siblings are read on their branches;
+- its siblings (`spry.py plan related <file>`); open siblings are read on their branches;
 - `spry/knowledge/glossary.md`, the knowledge files in `always_check`, and the decisions whose
   `affects` names it or a parent;
 - `planning.md` §4 and `writing.md`.
@@ -204,7 +204,7 @@ For a milestone, epic, feature, story, bug, task or `checks.md`.
   mkdir -p .spry/review && gh pr diff <n> > .spry/review/<n>.diff
   # .spry/review/<n>.json: {commit_id: <headRefOid>, event, body, comments: [
   #   {path, line, side: "RIGHT", start_line?, start_side?: "RIGHT", body}]}
-  python3 spry/tool/spry.py review-check .spry/review/<n>.json --diff .spry/review/<n>.diff [--own]
+  python3 spry/tool/spry.py slice review-check .spry/review/<n>.json --diff .spry/review/<n>.diff [--own]
   gh api -X POST repos/{owner}/{repo}/pulls/<n>/reviews --input .spry/review/<n>.json
   ```
 

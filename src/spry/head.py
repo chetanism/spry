@@ -3,53 +3,52 @@
 
     python3 spry/tool/spry.py check              # is the tree consistent? exit 1 if not
     python3 spry/tool/spry.py status [ID] [--level story | --all]
-    python3 spry/tool/spry.py index [--check]    # regenerate marker blocks and INDEX.md files (CI on main)
-    python3 spry/tool/spry.py index --restore origin/main   # on a branch: undo generated blocks it changed
-    python3 spry/tool/spry.py coverage           # defined vs done, and what is built but not proven
-    python3 spry/tool/spry.py backlog            # in progress, slices (ready, then blocked), needs slicing, needs planning
-    python3 spry/tool/spry.py done               # finished stories, tasks and bugs, newest first
-    python3 spry/tool/spry.py work <owner> --since <day> [--until <day>] [--json]   # what one person built
-    python3 spry/tool/spry.py view [--since <commit>]   # the generated pages for this working tree → .spry/view/
+    python3 spry/tool/spry.py plan index [--check]    # regenerate marker blocks and INDEX.md files (CI on main)
+    python3 spry/tool/spry.py plan index --restore origin/main   # on a branch: undo generated blocks it changed
+    python3 spry/tool/spry.py plan coverage           # defined vs done, and what is built but not proven
+    python3 spry/tool/spry.py plan backlog            # in progress, slices (ready, then blocked), needs slicing, needs planning
+    python3 spry/tool/spry.py plan backlog --section done               # finished stories, tasks and bugs, newest first
+    python3 spry/tool/spry.py plan work <owner> --since <day> [--until <day>] [--json]   # what one person built
+    python3 spry/tool/spry.py plan backlog --write [--since <commit>]   # the generated pages for this working tree → .spry/view/
     python3 spry/tool/spry.py serve [--port N] [--no-open]   # browse the plan in a browser, read-only, local only
-    python3 spry/tool/spry.py hooks [--remove]   # refresh .spry/view/ after each checkout and pull
-    python3 spry/tool/spry.py related <file>     # candidates for a conflict check
+    python3 spry/tool/spry.py hook git [--remove]   # refresh .spry/view/ after each checkout and pull
+    python3 spry/tool/spry.py plan related <file>     # candidates for a conflict check
     python3 spry/tool/spry.py next [<slice>] [--as <skill>] [--claim]   # a slice's next action and what to read for it; run again after it — it checks, logs and does the bookkeeping that follows
     python3 spry/tool/spry.py next <type>        # next free ID: milestone, story, slice, decision …
-    python3 spry/tool/spry.py new <type> --parent <ID> --title "…" [--owner …]   # mint: main → ID taken on the main branch
-    python3 spry/tool/spry.py qa-id <story>      # give each scenario of its checks.md that has none its TS-<story>-<n> ID
-    python3 spry/tool/spry.py claim <slice> [--owner …] [--no-switch]   # take a slice, then cut its branch
-    python3 spry/tool/spry.py release <slice>    # give back a claimed slice nobody is building
-    python3 spry/tool/spry.py pr-body <slice ID> [--base origin/main]   # for the PR: reviewer page + work order
-    python3 <plugin>/tool/spry.py vendor --root <project>   # copy process/ and the tool into a project
-    python3 <plugin>/tool/spry.py vendor --diff --root <project>   # what differs from the plugin
-    python3 spry/tool/spry.py scrub <file>       # private words left in text about to leave the project
+    python3 spry/tool/spry.py plan new <type> --parent <ID> --title "…" [--owner …]   # mint: main → ID taken on the main branch
+    python3 spry/tool/spry.py plan qa-id <story>      # give each scenario of its checks.md that has none its TS-<story>-<n> ID
+    python3 spry/tool/spry.py slice claim <slice> [--owner …] [--no-switch]   # take a slice, then cut its branch
+    python3 spry/tool/spry.py slice release <slice>    # give back a claimed slice nobody is building
+    python3 spry/tool/spry.py slice pr-body <slice ID> [--base origin/main]   # for the PR: reviewer page + work order
+    python3 <plugin>/tool/spry.py kit vendor --root <project>   # copy process/ and the tool into a project
+    python3 <plugin>/tool/spry.py kit vendor --diff --root <project>   # what differs from the plugin
+    python3 spry/tool/spry.py kit scrub <file>       # private words left in text about to leave the project
     python3 spry/tool/spry.py falsify suggest <slice> [--base main]   # draft a plan from the diff
     python3 spry/tool/spry.py falsify run <plan.json> [--dry-run] [--record <slice>] [--jobs N]
-    python3 spry/tool/spry.py proc <file> ["<section>" …] [--list]   # a process file, or only the sections a skill needs
-    python3 spry/tool/spry.py proc --for <skill>   # everything that skill reads before it starts, in one call
-    python3 spry/tool/spry.py find "<words>"     # search spry/ and AGENTS.md, best sections first
+    python3 spry/tool/spry.py kit proc <file> ["<section>" …] [--list]   # a process file, or only the sections a skill needs
+    python3 spry/tool/spry.py kit proc --for <skill>   # everything that skill reads before it starts, in one call
+    python3 spry/tool/spry.py plan find "<words>"     # search spry/ and AGENTS.md, best sections first
     python3 spry/tool/spry.py check --base origin/main   # also warn on criteria changed under tests or manual checks
-    python3 spry/tool/spry.py codeowners [--check]       # .github/CODEOWNERS from team.review
+    python3 spry/tool/spry.py kit codeowners [--check]       # .github/CODEOWNERS from team.review
     python3 spry/tool/spry.py tests --slowest    # from the JUnit report in tests.junit
     python3 spry/tool/spry.py draw --seed        # a fresh seed for an exploratory walk
     python3 spry/tool/spry.py draw <seed> <n> --pick < choices   # the same choice for ever, per (seed, n)
-    python3 spry/tool/spry.py merge-check <slice> [--base origin/main]   # ready to merge? exit 1 if not
-    python3 spry/tool/spry.py publish <slice> open|review|ready   # a slice's PR: draft opened, body refreshed, marked ready — with the commits and pushes
-    python3 spry/tool/spry.py take <slice> [--for build|close] [--force]   # hold a slice's next stage: commits and pushes the claim
-    python3 spry/tool/spry.py brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer; --break: for the one who only breaks it, no work order); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
-    python3 spry/tool/spry.py backlog [--section NAME]… [--rows N] [--plain]   # the backlog, or only the rows asked for, links as text
-    python3 spry/tool/spry.py merge-ready [<pr>|<slice>] [--wait [MIN]]   # merging.md steps 1–5 in one report, then the ask; --wait waits for pending checks here
-    python3 spry/tool/spry.py merge-finish [<pr>|<slice>] [--ci-local REASON]   # on the yes: squash, main, CI there, tables, issues, unblocked
-    python3 spry/tool/spry.py link <slice> [--branch B] [--pr N] [--owner [NAME]]   # set them in the slice's front-matter
-    python3 spry/tool/spry.py link <item> --issue N   # the GitHub issue a plan item came from, added to its `issues:`
-    python3 spry/tool/spry.py issues [--sync [--dry-run]] [--offline] [--json]   # each linked issue's stage; --sync sets labels and comments
-    python3 spry/tool/spry.py issues --legacy [--close]   # issues spry once made one per slice, still open; --close closes them
-    python3 spry/tool/spry.py merge-message <slice> [--ci-local REASON]   # the squash commit: subject, summary, trailers
+    python3 spry/tool/spry.py slice merge-check <slice> [--base origin/main]   # ready to merge? exit 1 if not
+    python3 spry/tool/spry.py slice publish <slice> open|review|ready   # a slice's PR: draft opened, body refreshed, marked ready — with the commits and pushes
+    python3 spry/tool/spry.py slice take <slice> [--for build|close] [--force]   # hold a slice's next stage: commits and pushes the claim
+    python3 spry/tool/spry.py slice brief <slice> [--diff]   # one call: work order, criteria in words, files changed (--diff: the diff and the reviewer's checks, for a reviewer; --break: for the one who only breaks it, no work order); --as <skill> adds what that skill reads first — its procedure, a plan's parent, feature and `related`, a close's rebase facts; warns when this session's context is past slices.fresh_context
+    python3 spry/tool/spry.py plan backlog [--section NAME]… [--rows N] [--plain]   # the backlog, or only the rows asked for, links as text
+    python3 spry/tool/spry.py slice merge-ready [<pr>|<slice>] [--wait [MIN]]   # merging.md steps 1–5 in one report, then the ask; --wait waits for pending checks here
+    python3 spry/tool/spry.py slice merge-finish [<pr>|<slice>] [--ci-local REASON]   # on the yes: squash, main, CI there, tables, issues, unblocked
+    python3 spry/tool/spry.py plan link <slice> [--branch B] [--pr N] [--owner [NAME]]   # set them in the slice's front-matter
+    python3 spry/tool/spry.py plan link <item> --issue N   # the GitHub issue a plan item came from, added to its `issues:`
+    python3 spry/tool/spry.py plan issues [--sync [--dry-run]] [--offline] [--json]   # each linked issue's stage; --sync sets labels and comments
+    python3 spry/tool/spry.py slice merge-message <slice> [--ci-local REASON]   # the squash commit: subject, summary, trailers
     python3 spry/tool/spry.py gate [--force] [--fast] [--full] [--failed]   # check, fast checks, affected tests — or only the changed ones when the branch adds only tests (--full: affected anyway) — then tests.always (--fast: no tests, no stamp; --failed: only the tests the last red gate named, no stamp); skipped while no code changed
-    python3 spry/tool/spry.py changed --base <ref>   # for CI: code=true when anything but docs changed
-    python3 spry/tool/spry.py agent-hook <name> < payload.json   # one Claude Code hook call (hooks/hooks.json); `hooks` in the config turns each on
-    python3 spry/tool/spry.py review-check <payload.json> --diff <file|-> [--own]   # would GitHub take this review?
-    python3 <plugin>/tool/spry.py install [--agent generic] [--root <project>]   # the skills, for an agent that reads AGENTS.md
+    python3 spry/tool/spry.py kit changed --base <ref>   # for CI: code=true when anything but docs changed
+    python3 spry/tool/spry.py hook agent <name> < payload.json   # one Claude Code hook call (hooks/hooks.json); `hooks` in the config turns each on
+    python3 spry/tool/spry.py slice review-check <payload.json> --diff <file|-> [--own]   # would GitHub take this review?
+    python3 <plugin>/tool/spry.py kit install [--agent generic] [--root <project>]   # the skills, for an agent that reads AGENTS.md
     python3 spry/tool/spry.py worktree list | new [name] | claim <name|index> | release [name] | home [name] | prune [--kept]
 
 Run from anywhere inside the project, or pass --root. The project root is the nearest directory
@@ -98,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.153.0"
+VERSION = "0.154.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}

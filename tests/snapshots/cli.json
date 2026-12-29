@@ -1396,34 +1396,6 @@
        "metavar": null,
        "nargs": 0,
        "required": false
-      },
-      {
-       "choices": null,
-       "const": "True",
-       "default": "False",
-       "dest": "legacy",
-       "flags": [
-        "--legacy"
-       ],
-       "help": "issues spry once made one per slice that are still open",
-       "kind": "_StoreTrueAction",
-       "metavar": null,
-       "nargs": 0,
-       "required": false
-      },
-      {
-       "choices": null,
-       "const": "True",
-       "default": "False",
-       "dest": "close",
-       "flags": [
-        "--close"
-       ],
-       "help": "with --legacy: close them, each with a comment",
-       "kind": "_StoreTrueAction",
-       "metavar": null,
-       "nargs": 0,
-       "required": false
       }
      ],
      "help": null
@@ -1833,6 +1805,25 @@
           }
          ],
          "help": "what spry put in this project; with --yes, take it out on a branch of its own"
+        },
+        "rename": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "dry_run",
+           "flags": [
+            "--dry-run"
+           ],
+           "help": "say what would change, and change nothing",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "this project's documents and workflows moved to the command names --help lists; the old names go on working"
         },
         "scrub": {
          "args": [
@@ -2816,34 +2807,6 @@
            "metavar": null,
            "nargs": 0,
            "required": false
-          },
-          {
-           "choices": null,
-           "const": "True",
-           "default": "False",
-           "dest": "legacy",
-           "flags": [
-            "--legacy"
-           ],
-           "help": "issues spry once made one per slice that are still open",
-           "kind": "_StoreTrueAction",
-           "metavar": null,
-           "nargs": 0,
-           "required": false
-          },
-          {
-           "choices": null,
-           "const": "True",
-           "default": "False",
-           "dest": "close",
-           "flags": [
-            "--close"
-           ],
-           "help": "with --legacy: close them, each with a comment",
-           "kind": "_StoreTrueAction",
-           "metavar": null,
-           "nargs": 0,
-           "required": false
           }
          ],
          "help": "the GitHub issues plan items came from, and the stage each is at"
@@ -3353,6 +3316,25 @@
        "kind": "_AppendAction",
        "metavar": "PATH",
        "nargs": null,
+       "required": false
+      }
+     ],
+     "help": null
+    },
+    "rename": {
+     "args": [
+      {
+       "choices": null,
+       "const": "True",
+       "default": "False",
+       "dest": "dry_run",
+       "flags": [
+        "--dry-run"
+       ],
+       "help": "say what would change, and change nothing",
+       "kind": "_StoreTrueAction",
+       "metavar": null,
+       "nargs": 0,
        "required": false
       }
      ],

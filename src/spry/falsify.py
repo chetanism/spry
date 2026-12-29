@@ -655,7 +655,7 @@ def statusline_ours(command) -> bool:
 
 
 def statusline_install(project: Project, remove: bool = False) -> list:
-    """Point Claude Code's status line at `spry.py statusline`, in `.claude/settings.local.json` of the
+    """Point Claude Code's status line at `spry.py hook statusline`, in `.claude/settings.local.json` of the
     main checkout — this person's, not committed. A status line already set is kept: spry's runs it first.
     `remove` puts back what was there."""
     common = git(project.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()

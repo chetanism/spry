@@ -448,7 +448,7 @@ class Steps(Base):
             self.assertIn("committed step 1 of 2", out)
             self.assertIn("! this session carries 200k tokens of context, over `slices.fresh_context` (150k)", out)
             self.assertIn("[Run] `/clear`, then `/spry:slice-build SL-1`", out)
-            self.assertTrue(out.rstrip().endswith("`spry.py step SL-1` there names step 2"), out)
+            self.assertTrue(out.rstrip().endswith("`spry.py slice step SL-1` there names step 2"), out)
             self.write("src/page.ts", "export const shown = true\n")
             code, out = self.say(True, False, False)
             self.assertIn("committed step 2 of 2", out)
@@ -833,18 +833,17 @@ class Steps(Base):
         s["reviews"] = [{}] * 6
         self.assertTrue(any("6 review agents" in f for f in spry.pace_flags(project, s)))
 
-    def test_slices_mode_is_gone_and_split_still_means_one_change_a_slice(self):
-        """CH-88: every slice is built in steps. A config that still says `split` keeps one step a
-        slice until it is migrated; `check` says how, as a warning."""
+    def test_slices_mode_is_gone_and_no_longer_read(self):
+        """CH-88, CH-263: every slice is built in steps. A config that still says `split` is told how to keep
+        one step a slice, as a warning; the key itself is not read."""
         def warned():
             return [str(p) for p in spry.check(self.t.project()) if p.level == "warning"]
         self.assertEqual(spry.steps_config(self.t.project())["max"], 5)
         self.assertEqual(warned(), [])
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "split"}}))
-        self.assertEqual(spry.steps_config(self.t.project())["max"], 1)
+        self.assertEqual(spry.steps_config(self.t.project())["max"], 5)
         self.assertProblem(warned(), "`slices.mode` is gone:")
         self.assertProblem(warned(), "set `slices.steps.max` to 1")
-        self.assertProblem(self.t.problems(), "2 steps, over `slices.steps.max` (1)")
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "split", "steps": {"max": 3}}}))
         self.assertEqual(spry.steps_config(self.t.project())["max"], 3, "a value the project set wins")
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"mode": "steps"}}))
@@ -862,7 +861,7 @@ class Steps(Base):
         self.assertRegex(out, r"^one step · one reviewer reads the whole diff · git diff \w+ \w+ · Refuse a fifth book$")
 
     def test_the_hook_sends_a_code_commit_to_the_tool(self):
-        self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main", "hooks": {"step_commit": True}}))
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main", "hooks": ["step_commit"]}))
         self.on_branch()
 
         def hook(command):
@@ -871,7 +870,7 @@ class Steps(Base):
             return (reply or {}).get("hookSpecificOutput", {}).get("permissionDecision")
 
         self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main",
-                                                        "hooks": {"step_commit": True, "session": True}}))
+                                                        "hooks": ["step_commit", "session"]}))
         told = spry.agent_hook("session", json.dumps({"cwd": self.t.root}))[1]
         self.assertIn("SL-1 is built in 2 steps", told["hookSpecificOutput"]["additionalContext"])
         self.write("src/lend.ts", "export const limit = 4\n")

@@ -47,8 +47,8 @@ The agent then makes it <em>complete</em>:</p>
   obvious file.</li>
   <li><strong>Shows the list</strong>, one line per file and what changes. Applies it only on your yes, all in one change.</li>
   <li><strong>Writes a change to spry's own files as overlays.</strong> A process file or template that spry ships
-  is never edited in place: <code>spry.py overlay new slicing "Close"</code> starts an overlay on that section in
-  <code>spry/process/local/slicing.md</code>, the change is written there, and <code>spry.py overlay apply</code>
+  is never edited in place: <code>spry.py kit overlay new slicing "Close"</code> starts an overlay on that section in
+  <code>spry/process/local/slicing.md</code>, the change is written there, and <code>spry.py kit overlay apply</code>
   builds <code>spry/process/slicing.md</code> from spry's copy and your overlays. Every reader opens that built
   file as before.</li>
   <li><strong>Records it</strong> as a row in <code>spry/knowledge/process-changes.md</code>: date, change, kind
@@ -63,7 +63,7 @@ The agent then makes it <em>complete</em>:</p>
   <span class="callout-title">Your own changes to the tool are kept too</span>
   <p>A change that needs <code>spry/tool/spry.py</code> is best contributed, so every project gets it.
   Until it ships, edit your copy and save the edit:
-  <code>python3 spry/tool/spry.py patch save utf8-gh --why "gh prints UTF-8 here"</code>. It goes to
+  <code>python3 spry/tool/spry.py kit patch save utf8-gh --why "gh prints UTF-8 here"</code>. It goes to
   <code>spry/tool/patches/</code>, and every update merges it back onto the new release, telling you
   when spry shipped it and the patch is no longer needed. <code>check</code> fails an edit left
   unsaved, so none is ever lost.</p>
@@ -114,7 +114,7 @@ domain words are not contributions.</p>
 
 <ul>
   <li><strong>Everything private is stripped first.</strong> The draft is rewritten in generic terms, then
-  <code>spry.py scrub</code> lists every product name, person, handle, glossary term, email and URL still in it,
+  <code>spry.py kit scrub</code> lists every product name, person, handle, glossary term, email and URL still in it,
   until nothing is left that isn't deliberate.</li>
   <li><strong>It's filed as a GitHub issue — never a pull request</strong> — and only after you've read the
   whole thing and said yes. Nothing leaves your machine before that.</li>
@@ -141,7 +141,7 @@ small piece at a time and turns it into tasks you choose.</p>
   <li><strong>Two scopes.</strong> With no argument, the files changed since the last tidy — new mess,
   found while it is one copy. With an area — a package, folder or feature — the mess already there.
   Never the whole repository in one run.</li>
-  <li><strong>The tool gives signals; the agent judges.</strong> <code>spry tidy-signals</code> lists names
+  <li><strong>The tool gives signals; the agent judges.</strong> <code>spry tidy signals</code> lists names
   defined in more than one file, the files that change most, the largest, the test files the gate
   picks most, and the files slices in progress hold, so the run leaves them alone. The agent reads the
   code and names each finding as a refactoring: Extract Function, Move Function, Remove Dead Code.</li>

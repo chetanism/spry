@@ -18,7 +18,7 @@ def view(project: Project, since: str | None = None) -> list:
         if diff.returncode == 0 and not any(p.startswith("spry/") or any(g.match(p) for g in globs) for p in paths):
             return []
     os.makedirs(native(folder), exist_ok=True)
-    stamp = f"> Local view of this working tree, written {time.strftime('%Y-%m-%d %H:%M')} by `spry view`. Not committed."
+    stamp = f"> Local view of this working tree, written {time.strftime('%Y-%m-%d %H:%M')} by `spry plan backlog --write`. Not committed."
     written = []
     for name, block, make in VIEWS:
         target = os.path.join(folder, name)
@@ -606,7 +606,7 @@ def qa_rows(project: Project) -> list:
 
 def patches_html(project: Project) -> str:
     """The project's own patches to the tool: why each, whether it went upstream, what it changes and
-    its diff — and what `check` says of the tool. Read-only: `spry patch` saves and applies them."""
+    its diff — and what `check` says of the tool. Read-only: `spry kit patch` saves and applies them."""
     import html
     esc = html.escape
     patches, problem = read_patches(project), unsaved_edit(project)
@@ -757,7 +757,7 @@ def qa_html(project: Project) -> str:
 
 def serve_pick(project: Project, hide: set) -> str:
     """The backlog's milestone picker: a box per top-level item, ticked when its rows show. A plain
-    GET form, so a view is a link to keep; nothing is written, and `spry backlog` is unchanged."""
+    GET form, so a view is a link to keep; nothing is written, and `spry plan backlog` is unchanged."""
     import html
     boxes = "".join(f'<label><input type="checkbox" name="show" value="{html.escape(m.id)}"'
                     f'{"" if m.id in hide else " checked"}> {html.escape(m.label)}</label>' for m in project.top)

@@ -65,7 +65,7 @@ commit, a closed slice on the main branch always means a merged one.</p>
 
 <ol class="steps">
   <li><strong>The agent reads first.</strong>
-    <p><code>spry.py brief &lt;story&gt;</code> gives the caps and how far this project's estimates usually miss.
+    <p><code>spry.py slice brief &lt;story&gt;</code> gives the caps and how far this project's estimates usually miss.
     Then the story, its feature's rules, the project's coding conventions and decisions, and the code the
     change will touch.</p></li>
   <li><strong>It proposes the steps, then the slices that hold them, in one reply.</strong>
@@ -79,7 +79,7 @@ commit, a closed slice on the main branch always means a merged one.</p>
   <li><strong>You approve or adjust.</strong>
     <p>Merge two, split one, reorder. This is a developer conversation, so expect paths and code names.</p></li>
   <li><strong>The slice files are created.</strong>
-    <p>One <code>spry.py new slice</code> with a <code>--title</code> per slice, which picks the next IDs and the right folder. Only the
+    <p>One <code>spry.py plan new slice</code> with a <code>--title</code> per slice, which picks the next IDs and the right folder. Only the
     <em>Summary</em>, <code>covers</code>, <code>estimate_lines</code>, <code>blocked_by</code> and each step's heading are filled in now. Everything else waits for
     <a href="building.html">opening the slice</a>.</p></li>
   <li><strong>Checked and committed.</strong>
@@ -179,11 +179,11 @@ the tool, and read by one reviewer.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>What</th><th>How the tool keeps it</th></tr></thead>
   <tbody>
-    <tr><td>One step at a time</td><td><code>spry.py step SL-n</code> names the next step and its plan, worked out from the commits made so far — a new session starts there too</td></tr>
-    <tr><td>Each step one commit</td><td><code>spry.py step SL-n --commit</code> runs the fast checks, then commits with the trailer <code>Step: SL-n/k</code>. It formats the step's files first, when the format check has a <code>fix</code> command, so formatting never stops a commit. With <code>slices.steps.tests</code> on, it first runs the test files the step added or changed, and a failing one stops the commit. The <code>step_commit</code> hook refuses a <code>git commit</code> of code made by hand</td></tr>
+    <tr><td>One step at a time</td><td><code>spry.py slice step SL-n</code> names the next step and its plan, worked out from the commits made so far — a new session starts there too</td></tr>
+    <tr><td>Each step one commit</td><td><code>spry.py slice step SL-n --commit</code> runs the fast checks, then commits with the trailer <code>Step: SL-n/k</code>. It formats the step's files first, when the format check has a <code>fix</code> command, so formatting never stops a commit. With <code>slices.steps.tests</code> on, it first runs the test files the step added or changed, and a failing one stops the commit. The <code>step_commit</code> hook refuses a <code>git commit</code> of code made by hand</td></tr>
     <tr><td>Tests once</td><td>Steps run the fast checks only; the full gate and falsify run once, at close, on the whole slice</td></tr>
     <tr><td>Review one step at a time — above three</td><td>A slice of up to three steps (<code>slices.steps.one_reviewer</code>) has one reviewer for the whole diff. Above that, one fresh reviewer per step, given only that step's diff, and one more for the seams between steps — all at once</td></tr>
-    <tr><td>Clean commits to read</td><td>Review fixes are fixups of their step, folded in by <code>spry.py step SL-n --squash</code> before the gate</td></tr>
+    <tr><td>Clean commits to read</td><td>Review fixes are fixups of their step, folded in by <code>spry.py slice step SL-n --squash</code> before the gate</td></tr>
     <tr><td>Nothing missing</td><td><code>merge-check</code> blocks a step with no commit, one made twice or out of order, code without a trailer, or a fixup not folded in. Over the line cap, it asks you to accept the size</td></tr>
   </tbody>
 </table></div>

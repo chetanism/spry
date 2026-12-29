@@ -19,7 +19,7 @@ An installed plugin cannot see a newer spry on GitHub, so "nothing new" means no
    - A newer version installed → **from here on the plugin root is `…/spry/<new version>`**: read this
      file again from there, and every plugin file after it (no reload needed).
    - Tell the person to run `/reload-plugins` when done, so the other skills run the new copy.
-3. **A git checkout** (`claude --plugin-dir`, or `spry.py install` run from a clone):
+3. **A git checkout** (`claude --plugin-dir`, or `spry.py kit install` run from a clone):
    `git -C <checkout> fetch`; behind its upstream → ask to `git pull --ff-only` first.
 4. **Cannot tell** (no network, another agent) → say which version runs, and go on. Either way, the
    reply says which version this update reads.
@@ -30,7 +30,7 @@ An installed plugin cannot see a newer spry on GitHub, so "nothing new" means no
   the version vendored.
 - `spry/process/local/`: the project's overlays on spry's process files and templates, one a section;
   `spry/knowledge/process-changes.md` says why each was made — **these are kept**.
-- `python3 <plugin>/tool/spry.py vendor --diff --root .`: which files differ from the plugin's.
+- `python3 <plugin>/tool/spry.py kit vendor --diff --root .`: which files differ from the plugin's.
 
 ## 2. What spry gained
 
@@ -64,10 +64,10 @@ For each entry, read the files it touches in the plugin and in the project, and 
   first, for each change the person skips, `overlay capture <file> --section "<section>"` keeps the
   project's section. Then `vendor --update`, which takes each add-on in `addons` too: a file nobody
   edited is taken whole, one with overlays built again on the plugin's copy. An overlay on a section
-  the plugin changed is shown with the change: edit it with the person, then `spry.py overlay rebase
-  <file> "<section>"`. A file edited in place is kept: `python3 spry/tool/spry.py overlay capture
+  the plugin changed is shown with the change: edit it with the person, then `spry.py kit overlay rebase
+  <file> "<section>"`. A file edited in place is kept: `python3 spry/tool/spry.py kit overlay capture
   <file>`, then `vendor --update` again. No `spry/process/.vendored.json` (before overlays): merge by hand.
-- **Tool:** `python3 <plugin>/tool/spry.py --root . patch apply` puts the new tool in place and merges
+- **Tool:** `python3 <plugin>/tool/spry.py --root . kit patch apply` puts the new tool in place and merges
   the project's patches (`spry/tool/patches/`) back. Show each verdict. On a conflict: redo the patch
   with the person, then `--continue`; or `--drop` it on a yes.
 - **Documents written from a template** change only if the entry's `Migrate` says so — then migrate

@@ -350,16 +350,15 @@ class ConfigSchema(Base):
         self.assertEqual(one, ["", "Not set — the default:", "falsify.timeout = 600 — seconds before a test run is stopped"])
         self.assertEqual(spry.config_explain(config, "timout"), ["`timout` is not a spry setting — did you mean `falsify.timeout`?"])
 
-    def test_hooks_is_one_list_and_the_old_object_warns_naming_it(self):
-        """CH-184: the nine booleans are one list of the hooks that are on; the object still works."""
+    def test_hooks_is_one_list_and_the_old_object_is_an_error_naming_it(self):
+        """CH-184: the nine booleans are one list of the hooks that are on; the object before them runs none."""
         self.assertEqual(self.problems({"hooks": ["session", "merge"]}), [])
         self.assertEqual(spry.hooks_on({"hooks": ["merge", "session", "nope"]}), ["session", "merge"])
-        self.assertEqual(spry.hooks_on({"hooks": {"session": True, "merge": False, "check_edit": True}}),
-                         ["session", "check_edit"])
+        self.assertEqual(spry.hooks_on({"hooks": {"session": True, "merge": False, "check_edit": True}}), [])
         self.assertEqual(spry.hooks_on({}), [])
         found = self.problems({"hooks": {"session": True, "merge": False, "sesion": True}})
-        self.assertIn(("warning", '`hooks` is now the list of the hooks that are on — write `"hooks": ["session"]` '
-                                  "(no hook is called sesion); the object still works until then (CH-184)"), found)
+        self.assertIn(("error", '`hooks` is now the list of the hooks that are on — write `"hooks": ["session"]` '
+                                  "(no hook is called sesion); until then no hook runs"), found)
         self.assertIn(("warning", '`hooks` names "sesion", which no hook is — the hooks: session, link_fields, '
                                   "cited_criteria, check_edit, merge, check_stop, step_commit, session_end, long_checks"),
                       self.problems({"hooks": ["sesion"]}))

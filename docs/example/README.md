@@ -26,7 +26,7 @@ Shelf is a lending desk for a small community library. Three people: Asha (produ
 ## Written by people vs generated
 
 - **Written** (by a person, or an agent in an interview): everything outside the marker blocks.
-- **Generated** by `spry index` on `main`: everything between `<!-- spry:… -->` and
+- **Generated** by `spry plan index` on `main`: everything between `<!-- spry:… -->` and
   `<!-- /spry:… -->` — progress tables, proof tables, index lines.
 
 ## Try the tool on it
@@ -34,10 +34,10 @@ Shelf is a lending desk for a small community library. Three people: Asha (produ
 ```bash
 python3 plugins/spry/tool/spry.py --root docs/example check
 python3 plugins/spry/tool/spry.py --root docs/example status
-python3 plugins/spry/tool/spry.py --root docs/example coverage
-python3 plugins/spry/tool/spry.py --root docs/example backlog
-python3 plugins/spry/tool/spry.py --root docs/example done
-python3 plugins/spry/tool/spry.py --root docs/example related \
+python3 plugins/spry/tool/spry.py --root docs/example plan coverage
+python3 plugins/spry/tool/spry.py --root docs/example plan backlog
+python3 plugins/spry/tool/spry.py --root docs/example plan backlog --section done
+python3 plugins/spry/tool/spry.py --root docs/example plan related \
   docs/example/spry/plan/M-1-members-borrow-books/E-1-lending/F-1-lend-at-the-desk/S-2-loan-limit/SL-2-refuse-over-limit.md
 ```
 

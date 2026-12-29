@@ -10,7 +10,7 @@ argument-hint: "[area] [sanity | regular | deep | adversarial] [seed to replay]"
 - **Taken here?** `qa` not in `addons` in `spry/spry.config.json` → take the add-on first, on a yes:
   `python3 spry/tool/spry.py kit addon qa --from <this plugin>` — two folders above this file's
   folder — then commit. The tool says no `addon`: `/spry:update` first.
-- **Procedure:** `spry/process/explore.md` — `python3 spry/tool/spry.py proc explore`. Read `chat.md`
+- **Procedure:** `spry/process/explore.md` — `python3 spry/tool/spry.py kit proc explore`. Read `chat.md`
   beside it.
 - **Instance:** `explore` in `spry/spry.config.json`. Any value still `<…>` → stop and fill it with
   the developer first; never fall back to the development instance.

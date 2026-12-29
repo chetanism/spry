@@ -268,7 +268,7 @@ class TidyMerge(unittest.TestCase):
         self.write({"tests/test_lend.py": self.MERGED.replace("lend(0, True)", "lend(2, True)")})
         self.commit("change a test after the record")
         self.assertEqual(self.merge_line(), ("block", "tidy-merge: ### Equivalence does not hold yet — the tests changed "
-                                                      "since it was written — run `spry.py tidy-merge SL-1` again"))
+                                                      "since it was written — run `spry.py tidy merge SL-1` again"))
 
     def test_the_command_prints_the_record_writes_it_and_exits_on_what_was_lost(self):
         self.write({"tests/test_lend.py": self.MERGED})
@@ -393,7 +393,7 @@ class TidyMerge(unittest.TestCase):
                                                                     if not l.startswith(("- lost:", "- a lost line", "- [ ]")))})
         self.commit("the losses deleted by hand")
         self.assertEqual(self.merge_line(), ("block", "tidy-merge: ### Equivalence does not hold yet — its lines were "
-                                                      "changed by hand — run `spry.py tidy-merge SL-1` again"))
+                                                      "changed by hand — run `spry.py tidy merge SL-1` again"))
 
     def test_the_base_is_origins_main_when_the_clone_has_it(self):
         """Review: merge-check reads the record against origin/<main>, so tidy-merge writes it against that."""

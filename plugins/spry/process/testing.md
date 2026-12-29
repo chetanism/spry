@@ -56,7 +56,7 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
 1. **Scope:** a package, folder, feature or file — `$ARGUMENTS`, else ask, offering the slowest
    (`spry.py tests --slowest` when `tests.junit` is set). Never the whole repository in one run.
 2. **Read** the scope's test files and the code they import. A candidate group is one of the
-   *Test kinds* in `slicing.md` (`spry.py proc slicing "Test kinds"`), which a plan is shaped against.
+   *Test kinds* in `slicing.md` (`spry.py kit proc slicing "Test kinds"`), which a plan is shaped against.
    Not a candidate: tests citing one criterion that check different behaviour — coverage; say how many.
 3. **What a merge keeps:** every criterion ID, in the name; every assertion, or one equal or
    stronger; the same files — within one, or into one that already exists, so the code before can
@@ -65,7 +65,7 @@ Fewer tests, nothing they notice lost. Each merge it finds becomes a task; this 
    when JUnit says. Then totals, and the scope's guards `spry/baseline.json` lists (no test
    noticed them on main): a test each. `ASK` all · named · none.
 5. **On a yes:** a task (`proc --for task`) with the groups as its steps, `tidy: tests`, built as any slice. At
-   close, `spry.py tidy-merge <SL>` (falsify's coverage commands; `--also <files>` for tests whose
+   close, `spry.py tidy merge <SL>` (falsify's coverage commands; `--also <files>` for tests whose
    code others now test): the old tests run where the branch began, the new ones now; every line,
    branch and function the old ran, the new must. Each old assertion is found word for word or
    listed to read, as is each table test changed. It writes `### Equivalence`; the reviewer ticks

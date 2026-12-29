@@ -82,7 +82,7 @@ lookups are rate-limited without a User-Agent: about 100 lookups per 5 minutes, 
 useful in an index; "Rate limit notes" is not.</p>
 
 <h2>Search</h2>
-<p><code>spry find &lt;query&gt;</code> searches <code>spry/</code> and <code>AGENTS.md</code> and lists the best
+<p><code>spry plan find &lt;query&gt;</code> searches <code>spry/</code> and <code>AGENTS.md</code> and lists the best
 sections first. It uses SQLite's full-text search (FTS5), through the standard library's <code>sqlite3</code>, with one
 row per section — document title, heading, body — leaving out link targets and generated blocks. The
 index lives in <code>.spry/index.db</code> and refreshes per file when it changes. Where FTS5 isn't

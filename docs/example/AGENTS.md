@@ -16,7 +16,7 @@ agent breaks by default**, or a **rule that cannot be checked by a tool**. Every
 - Follow `spry/process/` — chat (`chat.md`), writing (`writing.md`), conflict check (`conflicts.md`).
 - Work arrives as a slice: `/spry:slice-open` before any code, `/spry:slice-close` before merge.
 - Start from this file and the work order; open a process file only when a step names it, and
-  search before planning or coding: `python3 spry/tool/spry.py find "<words>"`.
+  search before planning or coding: `python3 spry/tool/spry.py plan find "<words>"`.
 - Use the words in `spry/knowledge/glossary.md`; never their banned synonyms.
 
 ## Replies

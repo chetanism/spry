@@ -6,7 +6,7 @@ class Worktrees(Base):
     """Worktrees made, claimed, listed, sent home and pruned by the tool (§24)."""
 
     def setUp(self):
-        config = {**CONFIG, "main_branch": "main", "hooks": {"session": True, "session_end": True},
+        config = {**CONFIG, "main_branch": "main", "hooks": ["session", "session_end"],
                   "worktrees": {"max": 2, "setup": SETUP_SEEN, "share": [".env.example"]}}
         self.t = self.tree(**{"spry__spry.config.json": json.dumps(config), ".gitignore": ".claude/\n.spry/\n.setup-seen\n",
                               ".env.example": "PORT=1\n"})
@@ -261,7 +261,7 @@ class Worktrees(Base):
         self.assertIn("one · #1 · `alt1` · free", self.run_tool("worktree", "list")[1])
 
     def test_no_worktrees_block_no_change(self):
-        t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "hooks": {"session": True}})})
+        t = self.tree(**{"spry__spry.config.json": json.dumps({**CONFIG, "hooks": ["session"]})})
         git_repo(t.root)
         code, out = self.run_tool("worktree", "list", root=t.root)
         self.assertEqual(code, 2)

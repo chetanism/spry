@@ -1786,3 +1786,30 @@ Format:
 - CH-262 · `/spry:try`: spry on one change before a project adopts it — trying it meant the whole set-up first. One page, four checks around each
   change (a plan, the project's own style, a test, a review by a second agent), and a report card. All of it stays in `.spry-trial/`, which git
   ignores; `/spry:remove` deletes it and `/spry:adopt` keeps what it learned. A project that has spry sees no change.
+
+## 0.154.0 · 2026-12-29
+
+### CH-263 · One name for each command
+
+- **Touches:** tool (`kit rename`, `kit vendor --update`), every process file, template, skill and agent that names a command
+- **Why:** since 0.142.0 `--help` lists commands in groups (`spry.py slice step`), while the documents still said `spry.py step`:
+  two names for one thing.
+- **What changes:**
+  - Every shipped text says the listed name. **The old names go on working**, so an open branch, a workflow or a script needs nothing.
+  - An overlay on a section where only command names changed is carried over by `kit vendor --update`; nobody rereads it.
+  - `kit rename [--dry-run]` moves the project's own documents, workflows and overlays. It leaves the plan and the knowledge, and only
+    lists what it finds in code.
+- **Adapt:** nothing.
+- **Migrate:** after the update, `python3 spry/tool/spry.py kit rename --dry-run`, then without it. Optional. A project whose tool is older
+  than 0.142.0 has no groups: run `/spry:update` there before any other skill of this release.
+
+### CH-264 · Four readers of old formats are gone
+
+- **Touches:** tool (`check`, `issues`, `proc`, the agent hooks)
+- **Why:** each read a shape spry stopped writing long ago, and every change to the code beside it had to allow for both.
+- **What changes:** `issues --legacy` is gone. `hooks` written as an object of booleans turns none on, and `check` fails with the list to
+  write. `slices.mode: split` is no longer read; `check` still names its replacement. A `slicing.md` from before 0.130.0 is no longer
+  read around.
+- **Adapt:** nothing.
+- **Migrate:** `hooks` an object in `spry/spry.config.json` → the list `check` prints. `slices.mode` there → remove it, with
+  `"steps": {"max": 1}` under `slices` to keep one change a slice.

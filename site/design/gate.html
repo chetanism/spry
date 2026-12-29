@@ -209,7 +209,7 @@ many of how many, and about how long is left, from the usual time of each step i
 waits for the lock, it says whose run it waits on, its place in line, and about when it starts. <code>spry.py runs</code> lists every run in the clone
 with the machine's load, and the agent runs it when you ask how a run is going.</p>
 <p>To see it without asking, put it in Claude Code's status line, once per clone:</p>
-<pre><code>python3 spry/tool/spry.py statusline --install</code></pre>
+<pre><code>python3 spry/tool/spry.py hook statusline --install</code></pre>
 <pre><code>gate SL-821 · affected tests (5 of 6) · 6m00 in · about 5m40s left · machine busy</code></pre>
 <p>It goes in <code>.claude/settings.local.json</code>, which is yours and not committed, and refreshes every
 5 seconds, so it moves while you wait. A status line you already had runs first and stays.

@@ -202,7 +202,7 @@ class BreakReview(WholeTree):
         self.assertIsNone(spry.risk(project, project.items["SL-1"]), "every design is read: `design_review` is always")
         self.assertNotIn("break it", self.ranges(project), "routine")
         said = self.ranges(self.built({"break_review": "risk", "review_effort": "high"}, risk="risk: money\n"))
-        self.assertIn("break it · one more reviewer, at the same time, given no work order: only `spry.py brief SL-1 --break` "
+        self.assertIn("break it · one more reviewer, at the same time, given no work order: only `spry.py slice brief SL-1 --break` "
                       "· risky: `risk: money`", said)
         self.assertIn("start each reviewer at effort `high`", said)
 

@@ -38,7 +38,7 @@ python3 src/build.py --check
 python3 tests/test_spry.py
 python3 tests/test_site.py
 python3 plugins/spry/tool/spry.py --root docs/example check
-python3 plugins/spry/tool/spry.py --root docs/example index --check
+python3 plugins/spry/tool/spry.py --root docs/example plan index --check
 claude plugin validate plugins/spry
 claude plugin validate plugins/spry-qa
 claude plugin validate plugins/spry-audit

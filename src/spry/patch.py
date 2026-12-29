@@ -310,7 +310,7 @@ def compiles(text: str) -> str:
 
 
 COPIED_OVER = ("a release was copied over the patched tool, its patches out of it — "
-               "`python3 <plugin>/tool/spry.py patch apply` merges them back")
+               "`python3 <plugin>/tool/spry.py kit patch apply` merges them back")
 
 
 def unsaved_edit(project) -> str:
@@ -327,7 +327,7 @@ def unsaved_edit(project) -> str:
     if tool_hash(text) != record["patched"]:
         if carried != files:
             return COPIED_OVER
-        return ("edited and not saved as a patch: an update would overwrite it — `spry.py patch save <name> "
+        return ("edited and not saved as a patch: an update would overwrite it — `spry.py kit patch save <name> "
                 "--why \"…\"`, or put it back")
     if carried != files:
         return (f"carries {carried} local patch{'es' if carried != 1 else ''} but spry/tool/patches/ holds {files} — "
@@ -374,7 +374,7 @@ def patch_save(project, name: str, why: str = "", upstream: str = "") -> list:
     if tool_line(stock, "VERSION") != tool_line(current, "VERSION"):
         raise SystemExit(f"the tool says {tool_line(current, 'VERSION')} but came from spry "
                          f"{tool_line(stock, 'VERSION')}: a release was copied over it — `python3 <plugin>/tool/spry.py "
-                         "patch apply`")
+                         "kit patch apply`")
     same = [p for p in patches if p.name == name]
     if same and same[0] is not patches[-1]:
         raise SystemExit(f"`{name}` is not the last patch: save this change under a new name")
@@ -504,7 +504,7 @@ def no_record_check(project, current: str, here: str) -> str:
         if how == "plugin" and tool_line(text, "VERSION") == version:
             if without_count(text) != without_count(current):
                 raise SystemExit(f"spry/tool/spry.py differs from spry {version} as shipped — save the edit first "
-                                 "(`spry.py patch save <name> --why \"…\"`), or put it back")
+                                 "(`spry.py kit patch save <name> --why \"…\"`), or put it back")
             return ""
     return f" (no copy of {version} to compare with: the old tool was replaced whole)"
 

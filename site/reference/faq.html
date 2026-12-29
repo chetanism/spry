@@ -27,7 +27,7 @@ exists.</p>
 <h3>Do I need Claude Code?</h3>
 <p>No. spry is built as a Claude Code plugin, and that is the smoothest way to run it, but the skills
 also install for any agent that reads <code>AGENTS.md</code> — Codex and Cursor among them:</p>
-<pre data-label="Terminal"><code><span class="p">$ </span>python3 &lt;clone of spry&gt;/plugins/spry/tool/spry.py install</code></pre>
+<pre data-label="Terminal"><code><span class="p">$ </span>python3 &lt;clone of spry&gt;/plugins/spry/tool/spry.py kit install</code></pre>
 <p>The rules live in process files and the tool, not in the agent, so switching agents mid-slice loses
 nothing. One limit: reviews by fresh eyes need an agent that can start a second agent; without one,
 the review asks you to run it in a new session. <a href="../guides/other-agents.html">Use another agent</a>.</p>
@@ -125,7 +125,7 @@ agent's routine step. <a href="../design/gate.html">The gate and test speed</a>.
 <p>spry does not publish numbers, and it will vary with your project. What it does to keep the cost
 down: <code>AGENTS.md</code> — read on every task — has a hard line budget; agents open a process file
 only when a step names it; knowledge is split into an index plus one file per item, so an agent reads
-one line per item and opens the one it needs; and <code>spry find</code> searches instead of reading
+one line per item and opens the one it needs; and <code>spry plan find</code> searches instead of reading
 everything. The reviews, interviews and falsify runs are extra work compared with "just write the code"
 — that work is what you are buying.</p>
 
@@ -135,7 +135,7 @@ everything. The reviews, interviews and falsify runs are extra work compared wit
 <p>Yes — it is yours. <code>/spry:process-change</code> changes a rule, a template or a step in every
 file it touches at once — a change to spry's own files as an overlay on the section it changes — and
 records it, so <code>/spry:update</code> keeps it and asks only where spry changed that section. A change to the tool is
-best offered back with <code>/spry:contribute</code>; until it ships, <code>spry patch save</code> keeps
+best offered back with <code>/spry:contribute</code>; until it ships, <code>spry kit patch save</code> keeps
 your edit, and updates merge it back.
 <a href="../guides/maintaining.html">Keep spry yours</a>.</p>
 

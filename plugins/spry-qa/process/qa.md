@@ -19,9 +19,9 @@ the code passes the bug it should catch.
 2. **Can each criterion be tested as written?** One with no unit, no anchor ("soon", "large"), no
    default, or that collides with another rule, goes to its owner as a question; never write a
    scenario to a guess.
-3. `python3 spry/tool/spry.py new checks --parent S-<n> --title x` creates `checks.md` from the
+3. `python3 spry/tool/spry.py plan new checks --parent S-<n> --title x` creates `checks.md` from the
    template; an existing one is extended, never rewritten. Each scenario is `### TS-<story>-<n> ·
-   <short name>`, its ID never reused; `python3 spry/tool/spry.py qa-id S-<n>` gives one to each
+   <short name>`, its ID never reused; `python3 spry/tool/spry.py plan qa-id S-<n>` gives one to each
    scenario that has none, `### AC-n · …` included, keeping its name, so old log rows still read.
 4. At least one scenario covers each criterion that is not dropped, in criterion order; one may cover
    several, another story's too (`S-2/AC-2`). `spry check` fails on a criterion that does not exist.

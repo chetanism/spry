@@ -87,10 +87,6 @@ class Issues(Base):
         p = self.tree(**{self.key(f"{S}/SL-1-a.md"): text}).project()
         self.assertNotIn("Closes", spry.merge_message(p, "SL-1"))
         self.assertNotIn("issue", spry.pr_body(p, "SL-1").split("\n")[0])
-        self.assertEqual([(s.id, n) for s, n in spry.legacy_issues(p)], [("SL-1", 12)])
-        titles = {12: "SL-1 Slice SL-1", 30: "SL-1 again", 31: "SL-9 not in this plan", 32: "Lend more books"}
-        self.assertEqual([(s.id, n) for s, n in spry.legacy_issues(p, titles)], [("SL-1", 12), ("SL-1", 30)],
-                         "a slice still on its branch has its issue: there; its title names it")
 
     def test_issues_sync_edits_then_comments_through_gh(self):
         p = self.tree(**{self.key(f"{S}/README.md"): self.named(story("S-1"))}).project()
@@ -101,7 +97,7 @@ class Issues(Base):
             out = "[]" if args[:2] == ("label", "list") else ""
             return subprocess.CompletedProcess(args, 0, out, "")
 
-        args = spry.argparse.Namespace(legacy=False, close=False, sync=True, dry_run=False, offline=False, json=False)
+        args = spry.argparse.Namespace(sync=True, dry_run=False, offline=False, json=False)
         with unittest.mock.patch.object(spry, "gh_run", gh), \
                 unittest.mock.patch.object(spry, "issue_states", lambda *_: {5: {"state": "open", "labels": []}}), \
                 contextlib.redirect_stdout(io.StringIO()) as out:

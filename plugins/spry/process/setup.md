@@ -12,18 +12,18 @@ record it under Open questions.
 ## 0. Bring spry in
 
 ```
-python3 <plugin>/tool/spry.py vendor --root .
+python3 <plugin>/tool/spry.py kit vendor --root .
 ```
 
 Copies `process/` and the tool into `spry/process/` and `spry/tool/`. From then on, every agent
 uses `python3 spry/tool/spry.py`. Then write `spry/spry.config.json` from `templates/spry.config.json`
 at once — the tool needs it from topic d on — and run `python3 <plugin>/tool/spry.py --root .
-patch apply`, which records the tool as shipped, so `check` fails an edit to it left unsaved. Set
+kit patch apply`, which records the tool as shipped, so `check` fails an edit to it left unsaved. Set
 `main_branch` in the config then, to the repository's default branch —
 `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`, else
 `git symbolic-ref --short refs/remotes/origin/HEAD` without `origin/` — never assumed to be `main`.
 The interview fills in the rest; `<…>` values wait for their topic. Team members on another agent run
-`python3 <plugin>/tool/spry.py install`, which writes the skills to `spry/skills/` and lists them in
+`python3 <plugin>/tool/spry.py kit install`, which writes the skills to `spry/skills/` and lists them in
 `AGENTS.md`, which any agent reads.
 
 **Resuming.** Setup is finished when `spry/README.md` exists — §3 writes it last. A `spry/` without
@@ -42,7 +42,7 @@ document both work. Everything after is drafted from it, so read it twice.
 | a | Product and the people who use it | roadmap `Where we are going`; glossary rows for each role |
 | b | Team — names, GitHub handles, roles (product, developer, qa, …), who reviews what; whether people outside the team ask for work in GitHub issues (then the issue forms and the `spry:` labels go in — `planning.md` → *From a GitHub issue*), how many steps one slice holds — up to five, so a story's fixed costs are paid once, or one, so every change is its own pull request (`slicing.md` → *Split*); whether the main branch takes a direct commit of documents only — then IDs and slice claims are taken there, so two sessions never take one number or one slice (`slicing.md` → *IDs and claims*) | `team`, `slices.steps.max` (5, or 1), `mint` (`main` / `local`) in config; empty team = solo |
 | c | Plan shape — levels (offer dropping Epic for small projects); ID prefixes (offer the defaults, shown as `S-12 · Book a walk-in`) | `levels`, `ids` in config |
-| d | Roadmap — the milestones in order; the next 1–3 in a sentence each | one `spry.py new milestone` with a `--title` for each near one (title + `Why` only, `draft`); the rest as `Later` lines |
+| d | Roadmap — the milestones in order; the next 1–3 in a sentence each | one `spry.py plan new milestone` with a `--title` for each near one (title + `Why` only, `draft`); the rest as `Later` lines |
 | e | Constraints — dates, budget, hosting, regulation, systems that must be used | `knowledge/constraints.md` (`templates/knowledge-topic.md`) |
 | f | Security — who may see what, personal data, sign-in, audit | `knowledge/security.md`, rules `SEC-n` (`templates/knowledge-topic.md`) |
 | g | Performance — load, response times, devices, data volumes | `knowledge/performance.md`, rules `PERF-n` (`templates/knowledge-topic.md`) |
@@ -66,19 +66,19 @@ document both work. Everything after is drafted from it, so read it twice.
 | `.gitignore` | add `.spry/` |
 | deploy exclusion | `spry/` in `.dockerignore`, or each stack's build ignore — `stacks/<stack>.md` |
 | `.github/workflows/spry.yml` | by `ci.mode`, from topic i's plan and visibility: `light` (the default) `templates/ci-light.yml`; `full` (a paid plan or a public repository) `templates/ci-github.yml`, commands filled in; `off`, none |
-| `.github/CODEOWNERS` | `python3 spry/tool/spry.py codeowners`; skip when solo |
+| `.github/CODEOWNERS` | `python3 spry/tool/spry.py kit codeowners`; skip when solo |
 | `.github/ISSUE_TEMPLATE/request.yml`, `bug.yml` | `templates/issue-forms/`, when people ask for work in issues (topic b); the `spry:` labels are made by the first `issues --sync` |
 | `spry/README.md` | `templates/project-readme.md` — **last**: it marks setup finished |
 
 ## 4. Finish
 
-1. `python3 spry/tool/spry.py check` and `python3 spry/tool/spry.py index` (this once; from here on
+1. `python3 spry/tool/spry.py check` and `python3 spry/tool/spry.py plan index` (this once; from here on
    CI on `main` runs `index`); fix what they report.
 2. Show what was written, at the person's tone, grouped: plan · knowledge · process · CI.
 3. Commit `chore(spry): set up spry`, after asking. Keep `mint: local` in it: `mint: main` takes
    IDs from the main branch, where spry is not yet. When topic b chose `main`, set it once the
    setup is on the main branch.
-4. Offer `python3 spry/tool/spry.py hooks` — per clone, so each person runs it once: after a checkout
+4. Offer `python3 spry/tool/spry.py hook git` — per clone, so each person runs it once: after a checkout
    or a pull that changed the plan or a test, it refreshes the backlog, coverage and done pages in
    `.spry/view/` and says so. The committed pages show the main branch as of CI's last run.
    Offer `statusline --install` too: a gate's or falsify's step and time left in Claude Code's status line.

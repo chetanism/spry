@@ -105,7 +105,7 @@ and spry checks you stick to it.</p>
   progress tables on the main branch. <a href="../design/gate.html">The gate and test speed</a>.</dd>
 
   <dt>Claim</dt>
-  <dd>Taking a slice before opening it (<code>spry claim</code>), so nobody else starts the same one.
+  <dd>Taking a slice before opening it (<code>spry slice claim</code>), so nobody else starts the same one.
   The claim is the slice's <code>branch:</code> being set while it is still <code>planned</code>.
   <a href="../guides/team.html">Work as a team</a>.</dd>
 
@@ -243,7 +243,7 @@ and spry checks you stick to it.</p>
 
   <dt>Generated block</dt>
   <dd>The part of a page between <code>&lt;!-- spry:… --&gt;</code> and <code>&lt;!-- /spry:… --&gt;</code>
-  markers — progress tables, proof tables, index lines — written by <code>spry index</code> on the main
+  markers — progress tables, proof tables, index lines — written by <code>spry plan index</code> on the main
   branch only. Branches never change them, so they never conflict. <a href="../design/pages.html">Generated pages</a>.</dd>
 
   <dt>Glossary</dt>
@@ -263,7 +263,7 @@ and spry checks you stick to it.</p>
   <a href="../design/knowledge.html">Knowledge and size</a>.</dd>
 
   <dt>Merge-check</dt>
-  <dd><code>spry merge-check</code>: is a closed slice ready to merge? It blocks on a missing falsify
+  <dd><code>spry slice merge-check</code>: is a closed slice ready to merge? It blocks on a missing falsify
   row, a bare survivor, criteria changed with code without the owner's approval, a missing
   <code>closed:</code> date or PR number, or an unclean <code>check</code>. A criterion no test cites
   is a <code>!</code> the merge asks you about. <a href="tool.html">Tool commands</a>.</dd>
@@ -290,7 +290,7 @@ and spry checks you stick to it.</p>
 <h2>O–R</h2>
 <dl class="terms">
   <dt>Owner (slice)</dt>
-  <dd>Who built the slice — set when it is opened, required at merge. <code>spry work</code> and
+  <dd>Who built the slice — set when it is opened, required at merge. <code>spry plan work</code> and
   <code>/spry:status work</code> list a person's slices by it. <a href="../guides/team.html">Work as a team</a>.</dd>
 
   <dt>Open</dt>
@@ -347,7 +347,7 @@ and spry checks you stick to it.</p>
   <a href="../guides/closing.html">Close and merge a slice</a>.</dd>
 
   <dt>Related</dt>
-  <dd>The <code>related</code> list in front-matter, and <code>spry related</code>, which lists the
+  <dd>The <code>related</code> list in front-matter, and <code>spry plan related</code>, which lists the
   candidates a conflict check must read. <a href="../design/conflicts.html">The conflict check</a>.</dd>
 
   <dt>Rule (feature rule)</dt>
@@ -422,7 +422,7 @@ and spry checks you stick to it.</p>
   Fix that first. <a href="../design/falsify.html">Falsify</a>.</dd>
 
   <dt>Vendor</dt>
-  <dd>Copying the process files and the tool into a project (<code>spry vendor</code>), so every agent
+  <dd>Copying the process files and the tool into a project (<code>spry kit vendor</code>), so every agent
   reads the same rules and CI runs without any agent. <a href="../start/install.html">Installation</a>.</dd>
 
   <dt>Wide</dt>

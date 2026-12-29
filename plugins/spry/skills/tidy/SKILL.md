@@ -7,7 +7,7 @@ argument-hint: "[package, folder or feature — default: what changed since the 
 
 # spry — tidy
 
-- **Procedure:** `spry/process/tidying.md` — print it: `python3 spry/tool/spry.py proc tidying`.
+- **Procedure:** `spry/process/tidying.md` — print it: `python3 spry/tool/spry.py kit proc tidying`.
   Read `chat.md` beside it.
 - **Scope:** `$ARGUMENTS`, else the files changed since the last run in `spry/knowledge/tidy.md`.
   Never the whole repository in one run.

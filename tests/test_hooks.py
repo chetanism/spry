@@ -5,7 +5,7 @@ from common import *  # noqa: F401,F403
 class AgentHooks(Base):
     """Claude Code's hooks: each acts only when the config turns it on, and says what the checks would say later."""
 
-    ON = {**CONFIG, "main_branch": "main", "hooks": {name: True for name in spry.AGENT_HOOKS}}
+    ON = {**CONFIG, "main_branch": "main", "hooks": list(spry.AGENT_HOOKS)}
 
     def setUp(self):
         self.t = self.tree(**{"spry__spry.config.json": json.dumps(self.ON)})
@@ -161,6 +161,18 @@ class AgentHooks(Base):
             handle.write(f'import json, sys\nVERSION = "{spry.VERSION}"\nPATCHES = 1\nprint(json.dumps({{"patched": 1}}))\n')
         self.assertEqual(self.edit("link_fields", self.slice, "pr: 1", "pr: 7"), {"patched": 1},
                          "the same version with local patches runs its own hooks")
+
+    def test_a_project_not_updated_yet_keeps_the_hooks_its_object_turns_on(self):
+        """CH-264: this tool reads no object of booleans, but the plugin's hooks reach projects before their update does."""
+        own = os.path.join(self.t.root, "spry", "tool", "spry.py")
+        os.makedirs(os.path.dirname(own))
+        with open(os.path.join(self.t.root, "spry", "spry.config.json"), "w", encoding="utf-8") as handle:
+            json.dump({**self.ON, "hooks": {"link_fields": True, "check_edit": False}}, handle)
+        self.assertIsNone(self.edit("link_fields", self.slice, "pr: 1", "pr: 7"), "this version's own project: check says so")
+        with open(own, "w", encoding="utf-8") as handle:
+            handle.write('import json, sys\nVERSION = "0.153.0"\nprint(json.dumps({"from": sys.argv[1:]}))\n')
+        self.assertEqual(self.edit("link_fields", self.slice, "pr: 1", "pr: 7"), {"from": ["agent-hook", "link_fields"]})
+        self.assertIsNone(self.edit("check_edit", self.slice, "pr: 1", "pr: 7"), "off there")
 
     def test_a_long_check_runs_in_the_background(self):
         """CH-95, #91: a gate, a falsify run, a step's commit or `merge-ready` in the foreground is refused; fast ones and

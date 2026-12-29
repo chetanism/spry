@@ -210,7 +210,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
         return ("claim it", [f"Plan step 0: nobody plans {sid} until it is claimed."], f"`spry.py next {sid} --claim`")
     if stage == "work order":
         lines = ["Plan steps 1–3: read what the brief names, write every `###` under `## Work order`, then the "
-                 "conflict check (`spry.py related <slice file>`, `brief " + sid + " --guides`)."]
+                 "conflict check (`spry.py plan related <slice file>`, `brief " + sid + " --guides`)."]
         if rec.get("stage") == "work order":
             lines.append(f"! not written yet: {detail}")
         return "write the work order", lines, again
@@ -223,7 +223,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
         return ("show the summary and the plan",
                 ["Plan step 5: show them; ask to approve only when the plan does something hard to undo, departs "
                  "from the story, or the design review left a Blocker. A document it adds near its budget is "
-                 "compacted first (`spry.py proc --for compact`).",
+                 "compacted first (`spry.py kit proc --for compact`).",
                  f"When nothing waits on the person, {again} publishes it: the work order committed and pushed, "
                  "a draft PR."], again)
     if stage == "branch":
@@ -231,7 +231,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                                          "person's `/spry:worktree`); never a new branch."], again)
     if stage == "who builds":
         return ("who builds it", ["Build step 1: git names no team member at this clone — ask who builds it, then "
-                                  f"`spry.py take {sid} --owner <name>`."], again)
+                                  f"`spry.py slice take {sid} --owner <name>`."], again)
     if stage == "step":
         steps = [s for s in slice_steps(item.text) if s["n"]]
         k = int(detail)
@@ -248,11 +248,11 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                            f"lacks — `git rebase {main}`, then `spry.py gate --fast`."], again)
     if stage == "uncommitted":
         return ("commit first", ["The tree has uncommitted changes outside `spry/`: a fix is `git commit "
-                                 "--fixup=<its step's commit>` (`spry.py step " + sid + " --ranges` names each)."], again)
+                                 "--fixup=<its step's commit>` (`spry.py slice step " + sid + " --ranges` names each)."], again)
     if stage == "close notes":
         return ("write the close notes",
                 ["Close steps 2–4: `What changed` (only where the diff differs from the plan), the proof of every "
-                 "criterion in `covers`, and the follow-ups — `spry.py new …`; a decision or pattern: `spry.py proc "
+                 "criterion in `covers`, and the follow-ups — `spry.py plan new …`; a decision or pattern: `spry.py kit proc "
                  "--for record`.", f"Then {again} publishes them for the review: committed, pushed, the PR body "
                  "replaced; the PR stays a draft."], again)
     if stage == "review":
@@ -270,7 +270,7 @@ def next_action(project: Project, item: Item, stage: str, detail: str, rec: dict
                                "step's commit>`."] + said
                 + (["Record the one who breaks it under `### Review` too: `- Break review: <n> found by it alone`."]
                    if any(line.startswith("break it") for line in said) else [])
-                + ["The review's own steps: `spry.py proc --for review`."], again)
+                + ["The review's own steps: `spry.py kit proc --for review`."], again)
     if stage == "falsify":
         lines = ["Close step 6: `spry.py falsify suggest " + sid + "`, keep every control it drafts and narrow each "
                  "`expect`; then `falsify run .spry/falsify/" + sid + ".json --dry-run`, and again with `--record "
@@ -335,7 +335,7 @@ def next_claim(project: Project, slice_id: str | None, say=print) -> str | None:
             if row[2] == "needs a builder":
                 say(f"– {row[0].id} is planned and waits for a builder: `/spry:slice-build {row[0].id}`")
         if not rows:
-            say("nothing is ready to claim — `spry.py backlog` says what waits")
+            say("nothing is ready to claim — `spry.py plan backlog` says what waits")
             return None
     if slice_id and current_branch(project) in (branch_of(rows[0][0]), slice_branch(rows[0][0])):
         say(f"✓ {slice_id} is claimed already: this tree is on its branch")
@@ -354,7 +354,7 @@ def next_claim(project: Project, slice_id: str | None, say=print) -> str | None:
         said = order_said(item) if not slice_id else "named"
         say(f"✓ {item.id} claimed" + (f" by {planner}" if planner else "") + f"; branch `{branch}` — {said}")
         return item.id
-    say("✗ every ready slice was claimed first — `spry.py backlog` says what is left")
+    say("✗ every ready slice was claimed first — `spry.py plan backlog` says what is left")
     return None
 
 

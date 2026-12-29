@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Builds what `/spry:new` shaped, and comes back to the person at each checkpoint.
 
-1. **Read, then look, in one call:** `python3 spry/tool/spry.py proc --for build; python3 spry/tool/spry.py build --status`. The
+1. **Read, then look, in one call:** `python3 spry/tool/spry.py kit proc --for build; python3 spry/tool/spry.py build --status`. The
    first is `quick.md` → *Build*, the only copy of the rules.
 2. **By where it is:**
    - No `quick` in the config → *Ask*; with `graduate`, say it is done already. Nothing starts before the person says "go".

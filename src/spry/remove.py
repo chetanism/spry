@@ -1,7 +1,7 @@
 # module: remove.py
 # ---------------------------------------------------------------- remove: taking spry out of a project (§31)
 
-# `spry.py remove` lists what spry put here and changes nothing; `--yes` deletes, on a branch of its own, what the project
+# `spry.py kit remove` lists what spry put here and changes nothing; `--yes` deletes, on a branch of its own, what the project
 # never made its own. What spry's files record — the plan, the knowledge — stays: products read it from their own tests.
 
 REMOVE_BRANCH = "remove-spry"

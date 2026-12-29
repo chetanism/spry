@@ -361,7 +361,7 @@ class Branch(Base):
         self.assertEqual(written, [".spry/view/BACKLOG.md", ".spry/view/COVERAGE.md", ".spry/view/DONE.md"])
         with open(os.path.join(self.t.root, ".spry/view/COVERAGE.md"), encoding="utf-8") as handle:
             text = handle.read()
-        self.assertIn("by `spry view`. Not committed.", text)
+        self.assertIn("by `spry plan backlog --write`. Not committed.", text)
         self.assertIn("(../../spry/plan/M-1-m/README.md)", text)
         with open(os.path.join(self.t.root, "notes.txt"), "w", encoding="utf-8") as handle:
             handle.write("x")
