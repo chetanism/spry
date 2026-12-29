@@ -82,14 +82,21 @@ BACKLOG_PAGE = "---\ntitle: Backlog\naudience: 4\n---\n# Backlog\n\n<!-- spry:ba
 
 
 def rmtree(path, ignore_errors=False):
-    """shutil.rmtree, read-only files too: git's objects are read-only, and Windows refuses to remove them."""
+    """shutil.rmtree, read-only files too: git's objects are read-only, and Windows refuses to remove them.
+    It also refuses a file or folder that a process just ended still holds, for a moment: that is tried again."""
     def unlock(func, failed, _info):
-        try:
-            os.chmod(failed, stat.S_IWRITE)
-            func(failed)
-        except OSError:
-            if not ignore_errors:
-                raise
+        for left in range(20, -1, -1):
+            try:
+                os.chmod(failed, stat.S_IWRITE)
+                func(failed)
+                return
+            except OSError as e:
+                if getattr(e, "winerror", None) == 32 and left:
+                    time.sleep(0.25)
+                elif ignore_errors:
+                    return
+                else:
+                    raise
     shutil.rmtree(path, onerror=unlock)
 
 
