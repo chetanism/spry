@@ -273,7 +273,7 @@ class Kit(unittest.TestCase):
                 self.assertEqual(theirs & set(spry.overlay_rel_files(core)), set(), f"{plugin} ships a file the core does")
 
     # DESIGN.md's budget: lowered as content leaves, raised only with the reason in the commit (AGENTS.md).
-    DESIGN_BUDGET = 2115
+    DESIGN_BUDGET = 1285
 
     def test_design_keeps_to_its_budget_and_cites_no_change_or_version(self):
         """DESIGN.md says what spry is; the changelog says when each part came (course check, 2026-12-17)."""
