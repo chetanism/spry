@@ -298,6 +298,21 @@ class Kit(unittest.TestCase):
             keys = sorted(json.load(handle))
         self.assertEqual(sorted(part("### Config keys a person sets")), keys)
 
+    def test_the_parts_ci_runs_hold_every_test_once(self):
+        """The Windows job splits the suite over machines: a test in no part would pass by never running."""
+        import test_spry as runner
+        work = runner.batches([("m", c, f"t{i}") for c, n in (("Build", 9), ("Big", 50), ("Small", 3)) for i in range(n)])
+        with open(os.path.join(REPO, ".github", "workflows", "kit.yml"), encoding="utf-8") as handle:
+            text = handle.read()
+        parts = [int(n) for n in re.search(r"part: \[(.*)\]", text).group(1).split(",")]
+        total = int(re.search(r"--part \$\{\{ matrix\.part \}\}/(\d+)", text).group(1))
+        self.assertEqual(parts, list(range(1, total + 1)))
+        dealt = [t for n in parts for batch in runner.share(work, f"{n}/{total}") for t in batch]
+        self.assertEqual(sorted(dealt), sorted(t for batch in work for t in batch))
+        for wrong in ("0/4", "5/4", "2", "?"):
+            with self.assertRaises(SystemExit):
+                runner.share(work, wrong)
+
     def test_the_reviewer_agent_cannot_edit(self):
         """CH-85: the plugin's reviewer is read-only by its tools, and every command it names exists."""
         path = os.path.join(REPO, "plugins", "spry", "agents", "reviewer.md")

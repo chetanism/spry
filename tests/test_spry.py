@@ -2,6 +2,7 @@
 
     python3 tests/test_spry.py                     # every test file in tests/, test_site.py aside
     python3 tests/test_spry.py Falsify Pace.test_x # only these classes or tests
+    python3 tests/test_spry.py --part 2/4          # the second of four shares, for four machines at once
 
 Each test file runs alone too (`python3 tests/test_falsify.py`). The tests go out in batches of a few,
 each batch its own process, as many at once as the machine has cores; a test that measures time (`TIMED`)
@@ -56,6 +57,16 @@ def batches(found) -> list:
     return out
 
 
+def share(work, part) -> list:
+    """The batches of one part, `2/4`: dealt out in turn, so every part gets its share of the long ones."""
+    if not part:
+        return work
+    m = re.fullmatch(r"(\d+)/(\d+)", part)
+    if not m or not 1 <= int(m[1]) <= int(m[2]):
+        raise SystemExit(f"--part {part}: write it as 2/4, the second of four")
+    return work[int(m[1]) - 1::int(m[2])]
+
+
 def run(ids, pool=True):
     env = {**os.environ, POOL: "1"} if pool else {k: v for k, v in os.environ.items() if k != POOL}
     done = subprocess.run([sys.executable, "-m", "unittest", *ids], cwd=HERE, env=env, capture_output=True, text=True)
@@ -65,13 +76,16 @@ def run(ids, pool=True):
 
 def main(names) -> int:
     started = time.time()
+    part = ""
+    if names and names[0] == "--part":
+        part, names = (names[1] if len(names) > 1 else "?"), names[2:]
     found = tests(names)
     if not found:
         print(f"no test named {' '.join(names)}")
         return 1
-    ids = {f"{m}.{c}.{t}" for m, c, t in found}
+    work = share(batches(found), part)
+    ids = {t for batch in work for t in batch}
     timed = [t for t in TIMED if t in ids]
-    work = batches(found)
     failed, count = [], 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         for code, ran, out in pool.map(run, work):
@@ -85,7 +99,7 @@ def main(names) -> int:
     for out in failed:
         print(out.rstrip() + "\n", file=sys.stderr)
     print(f"Ran {count} tests in {time.time() - started:.1f}s, {len(work)} batches in parallel"
-          + (f", {len(timed)} timed alone" if timed else ""))
+          + (f", {len(timed)} timed alone" if timed else "") + (f", part {part}" if part else ""))
     print("FAILED" if failed else "OK")
     return 1 if failed else 0
 
