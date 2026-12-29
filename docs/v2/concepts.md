@@ -17,7 +17,15 @@ skills run them.
 
 ## Trial
 
-Not built: release 7 writes this list, 10 or fewer.
+All a person meets in `/spry:try`, against a ceiling of 10.
+
+- the trial, in its folder `.spry-trial/`
+- plan first
+- follow the project
+- tests
+- review
+- a convention
+- the report card
 
 ## Full adopter
 
@@ -151,6 +159,7 @@ Not built: release 7 writes this list, 10 or fewer.
 - `/spry:remove`
 - `/spry:contribute`
 - `/spry:worktree`
+- `/spry:try`
 
 ### Config keys a person sets
 

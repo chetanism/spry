@@ -4713,6 +4713,218 @@
      ],
      "help": null
     },
+    "trial": {
+     "args": [
+      {
+       "commands": {
+        "brief": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "paths",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": "PATH",
+           "nargs": "+",
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "also",
+           "flags": [
+            "--also"
+           ],
+           "help": "more files for the change already started",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "before a change: the checks on, and the conventions of the files it will touch"
+        },
+        "card": {
+         "args": [],
+         "help": "the report card"
+        },
+        "done": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "title",
+           "flags": [],
+           "help": null,
+           "kind": "_StoreAction",
+           "metavar": null,
+           "nargs": null,
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "0",
+           "dest": "tests",
+           "flags": [
+            "--tests"
+           ],
+           "help": "tests added",
+           "kind": "_StoreAction",
+           "metavar": "N",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "0",
+           "dest": "found",
+           "flags": [
+            "--found"
+           ],
+           "help": "what the review found and held",
+           "kind": "_StoreAction",
+           "metavar": "N",
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "0",
+           "dest": "fixed",
+           "flags": [
+            "--fixed"
+           ],
+           "help": "how many of those were fixed",
+           "kind": "_StoreAction",
+           "metavar": "N",
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "after a change: note it for the report card"
+        },
+        "init": {
+         "args": [
+          {
+           "choices": [
+            "plan",
+            "follow",
+            "tests",
+            "review"
+           ],
+           "const": "None",
+           "default": "[]",
+           "dest": "on",
+           "flags": [
+            "--on"
+           ],
+           "help": "turn a check on",
+           "kind": "_AppendAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": [
+            "plan",
+            "follow",
+            "tests",
+            "review"
+           ],
+           "const": "None",
+           "default": "[]",
+           "dest": "off",
+           "flags": [
+            "--off"
+           ],
+           "help": "turn a check off (all four start on)",
+           "kind": "_AppendAction",
+           "metavar": null,
+           "nargs": null,
+           "required": false
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "test",
+           "flags": [
+            "--test"
+           ],
+           "help": "the command that runs this project's tests",
+           "kind": "_StoreAction",
+           "metavar": "COMMAND",
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "start a trial here, or change which checks are on"
+        },
+        "remove": {
+         "args": [
+          {
+           "choices": null,
+           "const": "True",
+           "default": "False",
+           "dest": "yes",
+           "flags": [
+            "--yes"
+           ],
+           "help": "on the person's yes: delete the folder",
+           "kind": "_StoreTrueAction",
+           "metavar": null,
+           "nargs": 0,
+           "required": false
+          }
+         ],
+         "help": "what the trial holds; with --yes, delete it"
+        },
+        "review": {
+         "args": [
+          {
+           "choices": null,
+           "const": "None",
+           "default": "None",
+           "dest": "paths",
+           "flags": [],
+           "help": "only these (default: everything changed)",
+           "kind": "_StoreAction",
+           "metavar": "PATH",
+           "nargs": "*",
+           "required": true
+          },
+          {
+           "choices": null,
+           "const": "None",
+           "default": "'HEAD'",
+           "dest": "base",
+           "flags": [
+            "--base"
+           ],
+           "help": "the commit before the change (default: HEAD, nothing committed yet)",
+           "kind": "_StoreAction",
+           "metavar": "COMMIT",
+           "nargs": null,
+           "required": false
+          }
+         ],
+         "help": "for the reviewer: what to check, and the diff with new files in it"
+        }
+       },
+       "dest": "action",
+       "required": true
+      }
+     ],
+     "help": "spry on a project that has not adopted it: start, brief, review and note a change, leave"
+    },
     "vendor": {
      "args": [
       {

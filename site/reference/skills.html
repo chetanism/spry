@@ -37,7 +37,7 @@ your project. This page lists all 34, grouped by when you reach for them.</p>
 <table>
   <thead><tr><th>Group</th><th>Skills</th></tr></thead>
   <tbody>
-    <tr><td>Set up</td><td><a href="#spryinit"><code>init</code></a>, <a href="#sprynew"><code>new</code></a>, <a href="#spryadopt"><code>adopt</code></a></td></tr>
+    <tr><td>Set up</td><td><a href="#spryinit"><code>init</code></a>, <a href="#sprynew"><code>new</code></a>, <a href="#spryadopt"><code>adopt</code></a>, <a href="#sprytry"><code>try</code></a></td></tr>
     <tr><td>Plan</td><td><a href="#spryplan"><code>plan</code></a>, <a href="#sprybug"><code>bug</code></a>, <a href="#sprytask"><code>task</code></a></td></tr>
     <tr><td>Build</td><td><a href="#spryslice"><code>slice</code></a>, <a href="#spryslice-open"><code>slice-open</code></a>, <a href="#spryslice-plan"><code>slice-plan</code></a>, <a href="#spryslice-build"><code>slice-build</code></a>, <a href="#spryslice-close"><code>slice-close</code></a>, <a href="#spryworktree"><code>worktree</code></a></td></tr>
     <tr><td>Review and merge</td><td><a href="#spryreview"><code>review</code></a>, <a href="#sprymerge"><code>merge</code></a></td></tr>
@@ -395,11 +395,21 @@ itself are listed together and taken without asking. Your own process changes ar
   <li><strong>Guide:</strong> <a href="../guides/maintaining.html">Keep spry yours</a>.</li>
 </ul>
 
+<h3 id="sprytry">/spry:try</h3>
+<p>Spry around one change at a time, in a project that has not adopted it. You answer one page, then ask for changes as usual.</p>
+<ul>
+  <li><strong>When:</strong> you have an existing project and want to see spry before setting it up.</li>
+  <li><strong>Arguments:</strong> what to change first, optional.</li>
+  <li><strong>Audience:</strong> 6.</li>
+  <li><strong>Writes:</strong> <code>.spry-trial/</code>, which git ignores, and the code you asked for.</li>
+  <li><strong>Never:</strong> adds a plan, an ID, a hook, a CI file or a line to <code>AGENTS.md</code>.</li>
+</ul>
+
 <h3 id="spryremove">/spry:remove</h3>
 <p>Takes spry out of a project. It lists what spry put there, what you changed and what would break, and asks once. Then it
 deletes on a branch of its own, mends what broke, and runs your own checks.</p>
 <ul>
-  <li><strong>When:</strong> you want to leave spry.</li>
+  <li><strong>When:</strong> you want to leave spry, or a trial of it: then it only deletes <code>.spry-trial/</code>.</li>
   <li><strong>Arguments:</strong> none.</li>
   <li><strong>Audience:</strong> 7.</li>
   <li><strong>Writes:</strong> the branch <code>remove-spry</code>, one commit.</li>

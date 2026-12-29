@@ -444,9 +444,15 @@ def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
         payload = json.loads(stdin or "{}")
     except ValueError:
         return 0, None
-    root = root or find_root(payload.get("cwd") or os.getcwd())
+    start = payload.get("cwd") or os.getcwd()
+    root = root or find_root(start)
     if not root:
-        return 0, None
+        trial = find_trial(start) if name == "session" else None
+        try:
+            return 0, trial_session(trial[0]) if trial else None
+        except (OSError, SystemExit) as e:
+            print(f"spry hook {name}: {e}", file=sys.stderr)
+            return 0, None
     try:
         config = json.loads(read(os.path.join(root, "spry", "spry.config.json")))
     except (OSError, ValueError):

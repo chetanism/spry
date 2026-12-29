@@ -872,6 +872,23 @@ block of <code>AGENTS.md</code>, which any agent that reads <code>AGENTS.md</cod
 <pre><code>spry codeowners [--check]</code></pre>
 <p><code>--check</code> — change nothing; exit 1 if it is stale.</p>
 
+<h3 id="trial">trial</h3>
+<p>Spry on a project that has not adopted it. <a href="skills.html#sprytry"><code>/spry:try</code></a> runs it, from the plugin's copy.
+It writes only in <code>.spry-trial/</code>.</p>
+<pre><code>spry trial init [--on CHECK] [--off CHECK] [--test COMMAND]
+spry trial brief PATH… [--also]
+spry trial review [PATH…] [--base COMMIT]
+spry trial done TITLE [--tests N] [--found N] [--fixed N]
+spry trial card
+spry trial remove [--yes]</code></pre>
+<ul>
+  <li><code>init</code> — start a trial, or turn a check on or off: <code>plan</code>, <code>follow</code>, <code>tests</code>, <code>review</code>. All four start on.</li>
+  <li><code>brief</code> — before a change: the checks on, the test command, and the conventions learned for those files.</li>
+  <li><code>review</code> — for the reviewing agent: what to check, and the diff with new files in it.</li>
+  <li><code>done</code> — note a finished change. Every third one prints the report card, as <code>card</code> does.</li>
+  <li><code>remove</code> — list the folder; <code>--yes</code> deletes it.</li>
+</ul>
+
 <h3 id="remove">remove</h3>
 <p>Lists what spry put in this project, what the project changed, what stays, and what would break. Run the plugin's copy;
 <a href="skills.html#spryremove"><code>/spry:remove</code></a> does. See <a href="../guides/maintaining.html#leave">Leave</a>.</p>

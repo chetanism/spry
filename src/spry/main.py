@@ -2,7 +2,7 @@
 COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs", "heavy",
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "addon", "patch", "overlay", "scrub", "proc", "find", "install",
-                 "codeowners", "remove", "tests", "draw", "merge-check", "merge-message", "publish", "take",
+                 "codeowners", "remove", "trial", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "step", "gate", "build", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
                  "review-check"]
@@ -12,7 +12,7 @@ COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "wo
 # lists its names and the command each runs. Every name in `COMMAND_ORDER` still parses, unlisted, so
 # vendored text that names one keeps working until 2.0 moves it onto these.
 TOP = ["check", "status", "config", "plan", "slice", "next", "build", "gate", "falsify", "pace", "runs", "heavy", "worktree",
-       "serve", "tests", "tidy", "memory-check", "hook", "kit", "draw"]
+       "serve", "tests", "tidy", "memory-check", "hook", "kit", "draw", "trial"]
 GROUPS = {
     "plan": ("the plan's items: create, link and order them; the backlog, coverage, issues and who built what",
              [("new", "new"), ("link", "link"), ("order", "order"), ("backlog", "backlog"), ("coverage", "coverage"),

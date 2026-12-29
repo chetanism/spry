@@ -10,6 +10,10 @@ disable-model-invocation: true
 - **Plugin root:** two folders above this file's folder (`…/plugins/spry`). Run its `tool/spry.py`, never the project's copy,
   which this deletes. Replies: `<plugin root>/process/chat.md`.
 
+**A trial** (`.spry-trial/`): `… --root . trial remove` lists its folder. One ask; on the yes, the same with `--yes`. With no
+`spry/spry.config.json`, nothing else of spry is in the project, so stop there: no branch, no commit. With one, ask which they are leaving: the
+old trial's folder, or spry itself, and then both.
+
 1. **List.** `python3 <plugin root>/tool/spry.py --root . remove` changes nothing. Show it short: what goes, by folder, and which of it
    holds the project's words; what the
    project changed, each with what it is; what stays; how many files would break, by what they do; the GitHub check, if one is
