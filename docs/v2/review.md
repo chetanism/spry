@@ -1405,10 +1405,11 @@ of every session. Line counts after release 8 are estimates.
 | 7b | **Try it** — **built, 0.153.0**, cut down from the plan | `/spry:try`, as §6 *Trying spry (0.153.0), as built* says. Not built, taken up only if someone asks: `pace --share` and the *pace* kind of `/spry:contribute`, conventions learned at `adopt`, the site's new opening | owed: cost against plain Claude Code on small changes in an unfamiliar project; time to the first change for someone new to spry |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
 | 8q | **Quick: build** — **built, 0.150.0**, before 7 (the product owner, 2026-12-28) | `/spry:build` and `spry.py build`, as §6 *Quick: build (0.150.0), as built* says; graduating and `/spry:remove` came in 7a. Parallel building is a later stage | cost, time and defects against plain Claude Code on one idea, built from the same spec: owed |
-| 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the falsify lexer removed where coverage exists (about 480 lines of `falsify.py` from `skip_code` on, decided on maintenance — its patches since 0.133.0 counted first); the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
+| 8c | **One name for each command** — **built, 0.154.0**, cut down from the plan | §6 *One name for each command (0.154.0), as built*. Dropped: removing the old names, the falsify lexer and the process budgets' cut. DESIGN's rewrite is a pull request of its own | — |
+| 9 | **2.0** — the new defaults | whole stories, design and break reviews by risk, falsify off, for new projects; an update writes a project's present values down first, so no project changes by updating. Falsify's steps then leave the main procedure | the gate comparison of 30–31 December and about 15 real whole stories |
 
-The riskiest is 8c, which changes every project's files. It comes last, after the measured releases
-have shown what to keep. Release 7 adds a way in. For projects already on spry it changes the vendored `interview.md` and
+The riskiest was to be 8c, which would have changed every project's files; as built it changes none that a project
+must act on. 2.0 comes last, after the measured releases have shown what to keep. Release 7 adds a way in. For projects already on spry it changes the vendored `interview.md` and
 `setup.md`, and marks spry's lines in their `AGENTS.md`, each a CH entry of its own. Neither
 project has a separate spry block — spry's lines and the project's rules are interleaved — so only
 lines that match `templates/agents.md` are marked, and the person sees the result before it is
@@ -3049,11 +3050,35 @@ Merged on 2026-12-29, #198. The second part of 7. One entry, CH-262, under *Take
   2,115; config keys 125 (+0); commands listed 21 (+1); spry.py 26,522 lines (+335); concepts, trial 7 of 10 (new); full adopter
   139 (+1, the skill; nothing was removed for it).
 
+### One name for each command (0.154.0), as built
+
+Merged on 2026-12-29, #200. What 8c became, approved that day. CH-263 and CH-264.
+
+- **What it is:** every shipped text says the name `--help` lists. `kit vendor --update` carries over an overlay whose section changed
+  only by those names, and `kit rename` moves a project's own documents and workflows.
+- **Changed from the plan,** each checked against the code and both pilots first:
+  - **The old names stay, for good.** They cost a few lines; removing them would break open branches, CI and projects not yet updated.
+    So the warning 8b was to add, never built, is not needed.
+  - **The falsify lexer stays.** The test was its patches since 0.133.0: none, in 473 lines. `tidy` and the warm runner use parts of it.
+  - **No writer of an old shape was left to remove.** Four readers went. A Falsify table inside its slice is still read: about 2,000
+    of the pilots' slices have the heading.
+  - **`worktree` and the budgets are as they were:** the skill is 34 lines, read only when run, and the budgets had 9 lines to spare. The next
+    real cut is falsify's steps, once it is off by default.
+- **Why overlays are carried over:** a plain rename handed 26 of the pilots' 65 back to a person. As built, none, on scratch copies of both.
+- **`kit rename` leaves code alone:** on connect it had changed a test's expected command and not the code that builds it from parts.
+- **The review before the pull request** found 2 Blockers, 3 Shoulds and 5 Nits, all addressed: an overlay could move to another section with
+  the same words, and the new plugin turned off the hooks of a project not updated yet that still wrote them as an object.
+- **Checked:** 965 tests, CI on Linux and Windows.
+- **For the pilots:** one ordinary update, `kit rename` after it if they like. No hurry.
+- **Counts** at 0.154.0, against 0.153.0: skills 29 (+0); process lines 1,988 (+0); DESIGN 2,114 (−1) of 2,115; config keys 125 (+0);
+  commands listed 21 (+0); spry.py 26,617 lines (+95); concepts, trial 7 of 10 (+0); full adopter 139 (+0).
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
 2026-12-09, each settled by the release that needs it:
 
+- **The new defaults (2.0):** decided from the gate comparison and about 15 real whole stories.
 - **The measure against plain Claude Code (M):** run on 2026-12-20, *M … as measured* in §6; what
   follows from it is open.
 - **Trial's four checks:** tried on someone who has never seen spry before the site says more than its reference pages.
