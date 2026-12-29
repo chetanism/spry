@@ -1402,7 +1402,7 @@ of every session. Line counts after release 8 are estimates.
 | 8b | **Conductor** | `next`, with `--claim` falling back to plan order where no `order:` is set, with chains through `next` and the six skills that become user-invoked — one entry, not declinable, since the plugin flips the skills; `spry run` decided against `next`; `view`, `hooks` and `done` folded; `plan <level>`; `status` with `work-report`; the QA add-on (*Adapt*: install it — pulse-v2 uses it); the audit add-on with `app-review`'s ledger; `product-docs` and `product-guide` to `spry-web` ; commands grouped, every old name an alias (§3 *The tool*) | requests a slice; description tokens (from ~640) |
 | M | **Against plain Claude Code** — a measure, not a release | about 10 closed pulse-v2 tickets built twice, each at its own pin with today's spry laid over it, plan mode plus one review and spry, gotchas from evidence found after the merge (§2); once, pinned to 8b, before 7 | cost, time, gotchas missed, defects a blind judge finds, per arm |
 | 7a | **Leave, and go on after a build** — **built, 0.152.0** (the product owner split 7 on 2026-12-29) | `/spry:remove` and `/spry:build graduate`, as §6 *Leaving and graduating (0.152.0), as built* says. 0.151.0, a build that says what it is doing, came before it | nothing measured: a list and a deletion |
-| 7b | **Try it** | `/spry:try`, `trial.md`, the tool and process run from the plugin, the tool finding a trial root, `trial start` and `trial done` running `check --trial` and writing the change log `pace` reads, `brief --files`, `falsify suggest --diff` writing inside `.spry-trial/`, `hosting`, the four-toggle interview and report card, `pace --share` and the *pace* kind of `/spry:contribute` (the report card's numbers in a trial), conventions learned from code (trial and `adopt`), a trial's graduation in `adopt` — one line under *Taken with the tool*, since it runs from the plugin; the *local diff* review kind; interviews that never ask what can be read; the `setup.md` additions and epic off by default, *Adapt*: nothing for an adopted project; the newcomer's opening on the site and README, the comparison page (`site/start/compare.html`) rewritten from §0 *Other tools*; DESIGN's new principle (§3) | not by `pace`: time from install to the first change and to graduation, on a cold repository; concepts a newcomer meets (≤ 10) |
+| 7b | **Try it** — **built, 0.153.0**, cut down from the plan | `/spry:try`, as §6 *Trying spry (0.153.0), as built* says. Not built, taken up only if someone asks: `pace --share` and the *pace* kind of `/spry:contribute`, conventions learned at `adopt`, the site's new opening | owed: cost against plain Claude Code on small changes in an unfamiliar project; time to the first change for someone new to spry |
 | 7x | **The code map** — an experiment after 7 | the code map behind a flag, measured with and without | helpers written again, files read, tokens; shipped on a gain |
 | 8q | **Quick: build** — **built, 0.150.0**, before 7 (the product owner, 2026-12-28) | `/spry:build` and `spry.py build`, as §6 *Quick: build (0.150.0), as built* says; graduating and `/spry:remove` came in 7a. Parallel building is a later stage | cost, time and defects against plain Claude Code on one idea, built from the same spec: owed |
 | 8c | **2.0** | vendored text moved to the new command names, once; the old names' aliases removed, with a migration that rewrites every caller (`spry.yml`, local process changes, `spry/tool/patches/`, `catch-up.md`, `AGENTS.md`, git hooks) and, one release earlier in 8b, a `check` warning on an old name in the project's own files; budgets lowered where content left; writers of old shapes removed; the falsify lexer removed where coverage exists (about 480 lines of `falsify.py` from `skip_code` on, decided on maintenance — its patches since 0.133.0 counted first); the `memory-check` and `worktree` skills trimmed; DESIGN rewritten | process lines |
@@ -3029,6 +3029,26 @@ Merged on 2026-12-29, #195. The first part of 7.
   2,102; config keys 125 (+1); commands listed 20 (+0); spry.py 26,187 lines (+381); concepts, full adopter
   138 (+1; nothing was removed for it).
 
+### Trying spry (0.153.0), as built
+
+Merged on 2026-12-29, #198. The second part of 7. One entry, CH-262, under *Taken with the tool*.
+
+- **What it is:** `/spry:try` asks one page, then puts up to four checks around each change: a plan, the project's own style, a test, a
+  review by a second agent. Everything of spry's is in `.spry-trial/`; the tool and the rules run from the plugin.
+- **Changed from the plan** (§3 *Trying and adopting*; why: `docs/decisions/v2.md` §30): all four checks start on, not off. No block in
+  `AGENTS.md`, no offer to falsify, no `hosting` setting, no cost figure, no code map. `trial brief` starts a change's clock, so there
+  is no `trial start`. `check --trial` became a line `trial done` prints. The review's diff names what it leaves out.
+- **The review before the pull request** found 1 Blocker, 10 Shoulds and 4 Nits, nearly all reproduced: in a worktree inside the project
+  the reviewer was given the main checkout's diff; a git setting could empty a diff; a start could overwrite a `.spry-trial/` that was
+  not spry's. All fixed. The seven tests written before it had shown none of them.
+- **Checked:** 958 tests, CI on Linux and Windows. Every hook prints nothing in a project with neither spry nor a trial.
+- **Limits:** the skill has not been run from start to finish by an agent, and its cost against plain Claude Code is not known.
+- **With it, #197:** the Windows tests run on four machines, under 7 minutes against 17, and a pull request's checks run once, not twice.
+- **For the pilots:** nothing. Both have adopted spry.
+- **Counts** at 0.153.0, against 0.152.0: skills 29 (+1); process lines 1,988 (+58); DESIGN 2,115 (+13) of
+  2,115; config keys 125 (+0); commands listed 21 (+1); spry.py 26,522 lines (+335); concepts, trial 7 of 10 (new); full adopter
+  139 (+1, the skill; nothing was removed for it).
+
 ## 8. Open
 
 Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 0.135.0. Open since
@@ -3036,10 +3056,10 @@ Batched small work (`absorbs:`) and `order:`, decided on 2026-12-07, shipped in 
 
 - **The measure against plain Claude Code (M):** run on 2026-12-20, *M … as measured* in §6; what
   follows from it is open.
-- **Trial's four toggles:** tried on someone who has never seen spry before release 7b ships.
+- **Trial's four checks:** tried on someone who has never seen spry before the site says more than its reference pages.
 - **The code map's worth:** shipped only on a gain in helpers written again, files read or tokens.
 - **A conventions budget an area,** so the page costs less than it saves.
-- **The figures on trial's bar:** review's and conventions' costs measured on pulse-v2 slices first.
+- **What a trial costs against plain Claude Code:** measured on small changes in a project none of us has worked on; until then the page gives no figure.
 - **A patch that merges cleanly and is wrong** (3b): upstream changes what the patch relied on and
   `git merge-file` reports success. 3b runs `check` and `index --check` and shows each verdict;
   whether the tool should ship a small self-test a project can run after an update is settled by
