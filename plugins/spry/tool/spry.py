@@ -98,7 +98,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.150.0"
+VERSION = "0.151.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -300,6 +300,8 @@ CONFIG = [
     ("quick.live", "bool", False, "the app holds real data: a dropped or retyped column is the person's to allow"),
     ("quick.permissions", "text", "auto", "Claude Code's permission mode for the build's sessions"),
     ("quick.budget", "number", 0, "dollars at list price after which the build stops; 0 is off"),
+    ("quick.updates", "bool", False, "a message in the chat for each story the build finishes or sets aside"),
+    ("quick.notify", "bool", False, "a desktop notification when the build waits on the person or stops"),
     ("quick.allow", "object", None, "what the build's sessions may use without asking"),
     ("quick.allow.packages", "list|text", [], "the packages a story may add, or any"),
     ("quick.allow.services", "list", [], "the outside services and accounts it may use"),
@@ -7668,8 +7670,8 @@ def runs_report(project: Project) -> list:
 
 
 def statusline(given: str, after: str | None, root: str | None) -> str:
-    """The status line: the line `after` printed (a status line the person had), then this clone's heavy
-    runs — the one in this session's folder first, the rest counted. Never fails; nothing when idle."""
+    """The status line: the line `after` printed (a status line the person had), then the build that runs
+    here, then this clone's heavy runs — the one in this session's folder first, the rest counted. Never fails; nothing when idle."""
     try:
         payload = json.loads(given) if given.strip() else {}
     except ValueError:
@@ -7684,7 +7686,11 @@ def statusline(given: str, after: str | None, root: str | None) -> str:
     with contextlib.suppress(Exception):
         found = root or find_root(here)
         if found:
-            rows = live_runs(Project(found, load=False))
+            home = Project(found, load=False)
+            with contextlib.suppress(Exception):   # a build's odd state never hides the gate's line
+                line = quick_line(home, quick_state(home))
+                out += [line] if line else []
+            rows = live_runs(home)
             if rows:
                 mine = [r for r in rows if os.path.realpath(r.get("root") or "") == os.path.realpath(found)] or rows
                 line = run_line(mine[0], rows=rows) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
@@ -10170,7 +10176,7 @@ def cmd_statusline(project, args) -> int:
     return 0
 
 
-command("statusline", "Claude Code's status line: this clone's heavy runs (reads the session's JSON on stdin)",
+command("statusline", "Claude Code's status line: this folder's build and this clone's heavy runs (reads the session's JSON on stdin)",
         args_statusline, cmd_statusline, needs=lambda args: "light" if args.install or args.remove else "none")
 
 
@@ -22676,7 +22682,7 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
         next_save(project, sid, rec)   # the session's skill and what was told stand, for after the fix
     elif then:
         same = rec.get("stage") == stage
-        next_save(project, sid, {**rec, "stage": stage, "at": rec["at"] if same and rec.get("at") else time.time(),
+        next_save(project, sid, {**rec, "stage": stage, "at": rec["at"] if same and rec.get("at") else time.time(), "asked": time.time(),
                                  "skill": skill or rec.get("skill")})
     else:
         try:
@@ -22751,7 +22757,7 @@ def quick_config(project: Project) -> dict | None:
     given = project.config.get("quick")
     if not isinstance(given, dict):
         return None
-    conf = defaults("quick", "checkpoint", "merge", "live", "permissions", "budget")
+    conf = defaults("quick", "checkpoint", "merge", "live", "permissions", "budget", "updates", "notify")
     conf.update({k: given[k] for k in conf if type(given.get(k)) is type(conf[k]) or
                  (k == "budget" and type(given.get(k)) in (int, float))})
     for key in ("checkpoint", "merge", "permissions"):
@@ -22801,7 +22807,13 @@ def quick_save(project: Project, state: dict) -> None:
     path = quick_path(project)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path + ".new", json.dumps(state, indent=1) + "\n")
-    os.replace(native(path + ".new"), native(path))
+    for left in range(20, -1, -1):
+        try:
+            return os.replace(native(path + ".new"), native(path))
+        except PermissionError:   # Windows, while the status line or `--watch` reads it
+            if not left:
+                raise
+            time.sleep(0.05)
 
 
 def quick_stop_path(project: Project) -> str:
@@ -22815,7 +22827,8 @@ def quick_stopping(project: Project) -> bool:
 def quick_born(pid: int) -> str:
     """When a process started, so that a number the system gave out again is not taken for it; "" where `ps` cannot say."""
     try:
-        return subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        return subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True,
+                              env={**os.environ, "LC_ALL": "C", "TZ": "UTC"}).stdout.strip()   # the same words to every reader
     except OSError:
         return ""
 
@@ -23064,9 +23077,11 @@ def quick_session(project: Project, state: dict, prompt: str, slice_id: str, say
         done = subprocess.Popen(command, cwd=project.root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         state["session"] = [done.pid, quick_born(done.pid)]   # one a killed build left behind still works in this folder
+        skill = re.match(r"/spry:(\S+)", prompt)
+        on = state["now"] = {**(state.get("now") or {}), "skill": skill.group(1) if skill else "fix", "since": round(started), "until": None}
         quick_save(project, state)
         printed, wrong = done.communicate()
-        state["session"] = None
+        state["session"], on["since"] = None, None
         try:
             out = json.loads(printed)
         except ValueError:
@@ -23081,14 +23096,20 @@ def quick_session(project: Project, state: dict, prompt: str, slice_id: str, say
         quick_save(project, state)
         say(f"  {duration(row['seconds'])} · ${row['cost']:.2f}" + (f" · refused: {', '.join(row['refused'])}" if row["refused"] else ""))
         if not failed:
+            on.pop("why", None)   # the next limit is another one
             return row
         limited = bool(QUICK_LIMIT.search(row["said"]))
         failures += 0 if limited and not row["cost"] else 1
         if failures >= 3:
             raise SystemExit(f"a session failed three times: {row['said'][-200:] or 'no output'} — "
                              "`spry.py build` goes on from here")
-        say(f"  {'usage limit' if limited else 'failed: ' + row['said'][-120:]} — again in {duration(pause)}")
         until = time.time() + pause
+        what = "usage limit" if limited else "failed: " + quick_plain(row["said"])[-120:]
+        say(f"  {what} — again in {duration(pause)}")
+        if on.get("why") != what:   # a limit met again at every try is said once
+            quick_event(project, state, f"! {slice_id or 'the fix'}: {what} — it tries again every {duration(pause)}")
+        on.update(until=until, why=what)
+        quick_save(project, state)
         while time.time() < until and not quick_stopping(project):
             time.sleep(max(0, min(5, until - time.time())))
 
@@ -23109,7 +23130,9 @@ def quick_aside(project: Project, state: dict, unit: Item, sid: str, why: str, b
         quick_git(project, "checkout", "-q", branch)
     state["aside"][unit.id] = {"slice": sid, "why": why, "accept": accept}
     quick_save(project, state)
-    say(f"! {unit.id} {unit.title} is set aside: {why.splitlines()[0][:160]}")
+    text = f"! {unit.id} {unit.title} is set aside: {why.splitlines()[0][:160]}"
+    say(text)
+    quick_event(project, state, text, f"{unit.id} {unit.title} waits on you")
 
 
 def quick_moved(project: Project, state: dict, sid: str, onto: str, say) -> None:
@@ -23263,7 +23286,8 @@ def quick_beyond(project: Project, conf: dict, base: str, head: str) -> list:
 
     def given(rev):
         try:
-            return json.loads(git(project.root, "show", f"{rev}:./spry/spry.config.json").stdout).get("quick")
+            quick = json.loads(git(project.root, "show", f"{rev}:./spry/spry.config.json").stdout).get("quick")
+            return {k: v for k, v in quick.items() if k not in ("updates", "notify")}   # how it speaks allows nothing
         except (ValueError, AttributeError):
             return None
     if given(fork) is not None and given(fork) != given(head):
@@ -23526,24 +23550,36 @@ def quick_build(project: Project, until: str | None, say=print) -> int:
     if quick_alive(state.get("session")):
         raise SystemExit(f"a session of a build that was killed still works in this folder (process {state['session'][0]}): let it end, or "
                          "stop that process, then run this again")
-    state.update(pid=[os.getpid(), quick_born(os.getpid())], session=None)
+    state.update(pid=[os.getpid(), quick_born(os.getpid())], session=None, now=None)   # a killed build cleared nothing
     if quick_stopping(project):
         os.remove(native(quick_stop_path(project)))
     if until:
         state["until"] = until
     quick_save(project, state)
     awake = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())]) if shutil.which("caffeinate") else None
+    ended = ""
     try:
-        return quick_loop(project, state, say)
+        code = quick_loop(project, state, say)
+        ended = "it waits for you: `/spry:build`" if code == 0 else "tests still fail at the feature's end"
+        return code
     except QuickStop as stop:
+        ended = str(stop)
         branch = quick_home(Project(project.root), state, say)
         say(str(stop))
         return quick_stop_here(Project(project.root), state, branch, say)
+    except (Exception, SystemExit) as wrong:
+        ended = str(wrong) or type(wrong).__name__
+        raise
     finally:
-        if awake:
-            awake.terminate()
-        state["pid"] = None
-        quick_save(project, state)
+        state["now"] = None
+        try:
+            if ended:   # not a Ctrl-C: the person is there
+                quick_event(project, state, f"■ The build stopped: {ended}", "" if ended.startswith("stopped, as asked") else f"The build stopped: {ended}")
+        finally:
+            if awake:
+                awake.terminate()
+            state["pid"] = None
+            quick_save(project, state)
 
 
 def quick_loop(project: Project, state: dict, say) -> int:
@@ -23567,12 +23603,17 @@ def quick_loop(project: Project, state: dict, say) -> int:
                 quick_mint(project, [u for u in quick_units(project) if quick_feature(u).id == feature], branch, say)
                 project = Project(root)
                 unit = project.items[unit.id]
-            quick_story(project, state, unit, branch, say)
+            quick_mark(project, state, unit)
+            sid = state["now"]["slice"]
+            if quick_story(project, state, unit, branch, say):
+                quick_story_event(Project(root), state, unit, sid)
             continue
         if feature is None:
             say("nothing more can be built" if quick_units(project) else "every ready story is built")
             return quick_stop_here(project, state, branch, say)
         label = project.items[feature].label if feature in project.items else feature
+        state["now"] = {"title": f"every test, after {label}", "feature": label, "counts": quick_counts(project)}
+        quick_save(project, state)
         if not quick_every_test(project, state, label, branch, say):
             quick_pr(Project(root), state, branch, say)
             return 1
@@ -23581,9 +23622,11 @@ def quick_loop(project: Project, state: dict, say) -> int:
         waits = [u.id for u in left if quick_held(project, state, u)]
         later = [u.id for u in left if u.id not in waits]   # on another feature's story: built once that is
         beyond = quick_beyond(project, conf, f"{REMOTE}/{trunk(project)}", "HEAD") if conf["merge"] == "feature" else []
-        say(f"✓ {label} is built, and {passes}" if not left else f"! {label}: {passes}"
-            + (f"; {', '.join(waits)} wait{'s' if len(waits) == 1 else ''} for you" if waits else "")
-            + (f"; {', '.join(later)} wait{'s' if len(later) == 1 else ''} for another feature" if later else ""))
+        text = (f"✓ {label} is built, and {passes}" if not left else f"! {label}: {passes}"
+                + (f"; {', '.join(waits)} wait{'s' if len(waits) == 1 else ''} for you" if waits else "")
+                + (f"; {', '.join(later)} wait{'s' if len(later) == 1 else ''} for another feature" if later else ""))
+        say(text)
+        quick_event(project, state, text)
         feature = state["feature"] = None
         quick_save(project, state)
         if until == "feature":
@@ -23600,7 +23643,9 @@ def quick_loop(project: Project, state: dict, say) -> int:
                 continue
         state["held"] = True
         quick_save(project, state)
-        say(f"! {label} waits for you to merge it" + (f" ({'; '.join(beyond)})" if beyond else "") + "; the next feature is built on top of it")
+        text = f"! {label} waits for you to merge it" + (f" ({'; '.join(beyond)})" if beyond else "") + "; the next feature is built on top of it"
+        say(text)
+        quick_event(project, state, text, f"{label} waits for you to merge it")
 
 
 def quick_stop_here(project: Project, state: dict, branch: str, say) -> int:
@@ -23624,7 +23669,7 @@ def quick_status(project: Project, state: dict) -> list:
            + f" · {len(units) - len(left)} of {len(units)} built · {len(state['aside'])} set aside · "
            f"{len(state['sessions'])} sessions, ${quick_spent(state):.2f} at list price"]
     if quick_running(state) and state["sessions"]:
-        out.append("last session: " + state["sessions"][-1]["prompt"])
+        out.append(quick_line(project, state) or "last session: " + state["sessions"][-1]["prompt"])
     refused = sorted({t for s in state["sessions"] for t in s.get("refused") or []})
     if refused:
         out.append("! the permission mode refused some calls: " + ", ".join(refused))
@@ -23633,6 +23678,8 @@ def quick_status(project: Project, state: dict) -> list:
 
 def args_build(p):
     p.add_argument("--status", action="store_true", help="what is built, what waits on the person, and what it cost")
+    p.add_argument("--watch", action="store_true", help="follow the running build: a live page in a terminal, a line an event anywhere else")
+    p.add_argument("--next", nargs="?", type=int, const=-1, metavar="N", help="as --watch, but end at the first event, or at the first one after event N")
     p.add_argument("--stop", action="store_true", help="stop the running build after its current session")
     p.add_argument("--until", choices=["feature", "end"], help="stop at the next feature's end, or only when nothing is left")
     p.add_argument("--answer", nargs=2, metavar=("ITEM", "TEXT"), help="answer what a story set aside waits on; the next build goes on with it")
@@ -23645,6 +23692,11 @@ def cmd_build(project, args) -> int:
     if args.status:
         print("\n".join(quick_status(project, state)))
         return 0
+    if args.watch or args.next is not None:   # `--next` alone never starts a build
+        try:
+            return quick_watch(project, args.next if (args.next or 0) >= 0 else None, args.next is not None)
+        except KeyboardInterrupt:
+            return 0
     if args.stop:
         if not quick_running(state):
             print("no build is running here")
@@ -23681,7 +23733,235 @@ def cmd_build(project, args) -> int:
     return quick_build(project, args.until)
 
 
-command("build", "build a shaped app story after story, in sessions with nobody at the keyboard, to the next checkpoint", args_build, cmd_build)
+command("build", "build a shaped app story after story, in sessions with nobody at the keyboard, to the next checkpoint", args_build, cmd_build,
+        needs=lambda args: "light" if args.watch or args.next is not None or args.stop else "plan")
+# module: watch.py
+# module: watch.py
+# ---------------------------------------------------------------- watching a build (§30)
+
+# While `spry.py build` works, `.spry/build.json` says what it is on (`now`) and what happened (`events`). The status
+# line, `build --watch`, the chat and the desktop notification all read those: nothing here loads the plan, so a reader
+# may ask every few seconds, whatever branch the build has checked out.
+
+QUICK_EVENTS = 100     # events kept
+QUICK_USUAL = 3        # stories built before a time left is said: with fewer it would be a guess
+QUICK_PHASES = {"work order": "planning", "design review": "plan review", "summary": "planning", "step": "writing code", "commit": "writing code",
+                "wrong": "writing code", "close notes": "writing it up", "review": "review", "rebase": "review", "uncommitted": "review",
+                "falsify": "checking the tests", "gate": "final tests", "every test": "final tests"}   # by `next`'s stage
+QUICK_SKILLS = {"slice-open": "planning", "slice-build": "writing code", "slice-close": "finishing"}   # before `next` was asked
+
+
+def quick_plain(text) -> str:
+    """A session's or a person's words on one line, with nothing a terminal would act on."""
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?", "", str(text))
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff]", " ", text).split())
+
+
+def quick_counts(project: Project) -> tuple:
+    """(built, all) of the ready stories, tasks and bugs."""
+    units = [i for i in project.items.values() if i.type in ("story", "task", "bug") and not gone(i) and i.state == "ready"]
+    return len(units) - len(quick_units(project)), len(units)
+
+
+def quick_took(state: dict, sid: str) -> tuple:
+    """(seconds, dollars) of a slice's sessions: a wait for a usage limit, or for the person, is in neither."""
+    rows = [s for s in state["sessions"] if sid and s.get("slice") == sid]
+    return sum(float(s.get("seconds") or 0) for s in rows), sum(float(s.get("cost") or 0) for s in rows)
+
+
+def quick_mark(project: Project, state: dict, unit: Item) -> None:
+    """What the build is on from here, with what its time left is worked out from: how long this app's own stories took,
+    and what else its feature holds."""
+    usual: dict = {}
+    for item in project.items.values():
+        if item.type in ("story", "task", "bug") and quick_built(project, item):
+            seconds = sum(quick_took(state, s.id)[0] for s in item.children if s.type == "slice")
+            if seconds:
+                usual.setdefault(item.type, []).append(round(seconds))
+    home, there = quick_feature(unit), quick_slice_of(unit)
+    state["now"] = {"item": unit.id, "title": unit.title, "type": unit.type, "slice": there.id if there else "", "feature": home.label,
+                    "counts": quick_counts(project), "usual": usual,
+                    "ahead": [u.type for u in quick_units(project) if u.id != unit.id and quick_feature(u).id == home.id and not quick_held(project, state, u)]}
+    quick_save(project, state)
+
+
+def quick_event(project: Project, state: dict, text: str, call: str = "") -> None:
+    """Something the person would want to hear: kept for `--watch` and the chat; `call` is said on the desktop too, where
+    `quick.notify` is on."""
+    events = state.setdefault("events", [])
+    events.append({"n": (events[-1]["n"] if events else 0) + 1, "at": round(time.time()), "text": quick_plain(text)[:300]})
+    del events[:-QUICK_EVENTS]
+    quick_save(project, state)
+    if call and (state.get("conf") or {}).get("notify"):
+        quick_notify(f"spry · {project.config.get('product') or os.path.basename(project.root)}", quick_plain(call)[:200])
+
+
+def quick_notify(title: str, text: str) -> None:
+    """A desktop notification, on macOS and on a Linux desktop. Its words are arguments, never script; it never fails a build."""
+    if shutil.which("osascript"):
+        command = ["osascript", "-e", "on run argv", "-e", 'display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"',
+                   "-e", "end run", title, text]
+    elif shutil.which("notify-send"):
+        command = ["notify-send", "--", title, text]
+    else:
+        return
+    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+        subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
+
+
+def quick_story_event(project: Project, state: dict, unit: Item, sid: str) -> None:
+    """One story merged: how long it took, how far the build is, and what comes next."""
+    seconds, cost = quick_took(state, sid)
+    built, total = quick_counts(project)
+    then = quick_next(project, state, state.get("feature"))
+    quick_event(project, state, f"✓ {unit.id} {unit.title} · {duration(seconds)}, ${cost:.2f} · {built} of {total} built, ${quick_spent(state):.2f} so far"
+                + (f" · next: {then.id} {then.title}" if then else ""))
+
+
+# ---- time left
+
+def quick_range(low: float, high: float) -> str:
+    """`20–40 min`, `1.5–3 h`: rounded as coarsely as it is known."""
+    if high < 90 * 60:
+        step = 5 if high > 600 else 1
+        a, b = (max(1, round(v / 60 / step) * step) for v in (low, high))
+        return f"{a}–{b} min" if a < b else f"{b} min"
+    a, b = (f"{round(v / 1800) / 2:g}" for v in (max(low, 1800), high))
+    return f"{a}–{b} h" if a != b else f"{b} h"
+
+
+def quick_quarters(values: list) -> tuple:
+    """The first and the third quarter of sorted numbers."""
+    at = lambda q: values[int(q)] + (values[min(int(q) + 1, len(values) - 1)] - values[int(q)]) * (q % 1)
+    return at((len(values) - 1) * 0.25), at((len(values) - 1) * 0.75)
+
+
+def quick_spent_on(state: dict, now: float) -> float:
+    """Seconds of work on the current item: its ended sessions and the one that runs."""
+    on = state["now"]
+    return quick_took(state, on.get("slice") or "")[0] + (max(0.0, now - on["since"]) if on.get("since") else 0)
+
+
+def quick_left(state: dict, now: float) -> tuple | None:
+    """(low, high) seconds the current item still needs: what the stories that took longer than it has so far still needed
+    from there, the middle half of them. None before enough are built; () when it outlasts all but one of them."""
+    on = state["now"]
+    took = [float(s) for s in (on.get("usual") or {}).get(on.get("type")) or []]
+    if len(took) < QUICK_USUAL:
+        return None
+    spent = quick_spent_on(state, now)
+    rest = sorted(s - spent for s in took if s > spent)
+    return quick_quarters(rest) if len(rest) > 1 else ()
+
+
+def quick_feature_left(state: dict, now: float) -> tuple | None:
+    """(low, high) seconds the current feature still needs, or None where a kind it holds has too few built to say."""
+    on, mine = state["now"], quick_left(state, now)
+    usual, low, high, spread = on.get("usual") or {}, 0.0, 0.0, 0.0
+    if not mine or any(len(usual.get(kind) or []) < QUICK_USUAL for kind in on.get("ahead") or []):
+        return None
+    low, high = mine
+    for kind in on.get("ahead") or []:
+        took = usual[kind]
+        mean = sum(took) / len(took)
+        low, high, spread = low + mean, high + mean, spread + sum((t - mean) ** 2 for t in took) / (len(took) - 1)
+    return max(0.0, low - spread ** 0.5), high + spread ** 0.5
+
+
+# ---- what it is on, in one line
+
+def quick_phase(project: Project, on: dict) -> str:
+    if not on.get("since"):
+        return "merging" if on.get("skill") else "starting"
+    if on.get("skill") == "fix":
+        return "fixing what failed"
+    rec = next_record(project, on.get("slice") or "")
+    stage = rec.get("stage") if float(rec.get("asked") or rec.get("at") or 0) >= on["since"] else None
+    return QUICK_PHASES.get(stage) or QUICK_SKILLS.get(on.get("skill"), "working")
+
+
+def quick_line(project: Project, state: dict, now: float | None = None) -> str:
+    """`▶ S-31 Change my email · writing code · 28 min in · about 20–40 min left · 22 of 47 built`; "" when nothing builds."""
+    on, now = state.get("now"), time.time() if now is None else now
+    if not isinstance(on, dict) or not quick_running(state):
+        return ""
+    title = str(on.get("title") or "")
+    out = [f"▶ {on.get('item') or ''} {title if len(title) <= 44 else title[:43].rstrip() + '…'}".replace("▶  ", "▶ ")]
+    if on.get("until"):
+        out.append(f"{on.get('why') or 'waiting'}, again at {time.strftime('%H:%M', time.localtime(on['until']))}")
+    elif on.get("item"):
+        out.append(quick_phase(project, on))
+        spent = int(quick_spent_on(state, now) // 60)
+        out.append(f"{spent} min in" if spent < 60 else f"{spent // 60}h{spent % 60:02d}m in")
+        left = quick_left(state, now)
+        if left is not None:
+            out.append(f"about {quick_range(*left)} left" if left else "longer than usual")
+    elif on.get("skill") == "fix" and on.get("since"):
+        out.append("fixing what failed")
+    if on.get("counts"):
+        out.append("{} of {} built".format(*on["counts"]))
+    return " · ".join(out)
+
+
+# ---- watching
+
+def quick_screen(project: Project, state: dict) -> list:
+    """The live page: where the build is, what it is on, what waits on the person and what happened last."""
+    on, now = state.get("now") or {}, time.time()
+    out = [f"{state.get('branch') or 'the build'}" + (f" · {on['feature']}" if on.get("feature") else "")
+           + f" · {len(state['sessions'])} session{'s' if len(state['sessions']) != 1 else ''}, ${quick_spent(state):.2f} at list price", "", quick_line(project, state, now) or "not building"]
+    rows = [r for r in live_runs(project) if os.path.realpath(r.get("root") or "") == os.path.realpath(project.root)]
+    out += ["  " + run_line(r) for r in rows[:2]]
+    if on.get("item") and quick_running(state):
+        left, more = quick_feature_left(state, now), len(on.get("ahead") or [])
+        out.append(("  the last of its feature" if not more else f"  this feature: {more} more after it") + (f", about {quick_range(*left)} in all" if left and more else ""))
+    if state["aside"]:
+        out += ["", "Waiting on you"] + [f"  {ident}: {quick_plain(row.get('why'))[:150]}" for ident, row in state["aside"].items()]
+    if state.get("events"):
+        out += ["", "Lately"] + [f"  {time.strftime('%H:%M', time.localtime(e['at']))}  {e['text']}" for e in state["events"][-8:]]
+    return out + ["", "Ctrl-C closes this page, not the build."]
+
+
+def quick_watch(project: Project, after: int | None = None, once: bool = False, live: bool | None = None, every: float = 2, wait: float = 60, show=None) -> int:
+    """`build --watch`: in a terminal, the page, drawn again every two seconds; anywhere else, a line for each event. Ends when the
+    build does; a build being started is waited for. `once` ends at the first event past `after` and says how to wait for the
+    one after it: a chat is told when a background command ends, and one that ends at each event needs no time limit."""
+    live = not once and (sys.stdout.isatty() if live is None else live)
+    show = show or (lambda line: print(line, flush=True))
+
+    def look() -> tuple:
+        """The state, whether it runs, its last event's number; read again when it ended, whose last word may just have come."""
+        state = quick_state(project)
+        if not quick_running(state):
+            state = quick_state(project)
+        return state, quick_running(state), (state.get("events") or [{"n": 0}])[-1]["n"]
+    state, running, last = look()
+    seen, until = last if after is None else after, time.time() + wait
+    while not running and last <= seen and time.time() < until:
+        time.sleep(min(every, 0.5))
+        state, running, last = look()
+    if not running and last <= seen:
+        show("no build is running here")
+        return 0
+    while True:
+        if live:
+            width = shutil.get_terminal_size().columns
+            show("\x1b[H\x1b[2J" + "\n".join(line[:width - 1] for line in quick_screen(project, state)))
+        else:
+            new = [e for e in state.get("events") or [] if e["n"] > seen]
+            for event in new:
+                show(event["text"])
+                seen = event["n"]
+            if once and new:
+                if running and not new[-1]["text"].startswith("■"):
+                    show(f"wait for the next: build --watch --next {seen}")
+                return 0
+        if not running:
+            if once:
+                show("the build ended without a word: build --status")
+            return 0
+        time.sleep(every)
+        state, running, last = look()
 # module: memory.py
 # ---------------------------------------------------------------- memory-check
 

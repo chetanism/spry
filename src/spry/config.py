@@ -148,6 +148,8 @@ CONFIG = [
     ("quick.live", "bool", False, "the app holds real data: a dropped or retyped column is the person's to allow"),
     ("quick.permissions", "text", "auto", "Claude Code's permission mode for the build's sessions"),
     ("quick.budget", "number", 0, "dollars at list price after which the build stops; 0 is off"),
+    ("quick.updates", "bool", False, "a message in the chat for each story the build finishes or sets aside"),
+    ("quick.notify", "bool", False, "a desktop notification when the build waits on the person or stops"),
     ("quick.allow", "object", None, "what the build's sessions may use without asking"),
     ("quick.allow.packages", "list|text", [], "the packages a story may add, or any"),
     ("quick.allow.services", "list", [], "the outside services and accounts it may use"),

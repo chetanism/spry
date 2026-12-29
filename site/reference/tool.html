@@ -355,7 +355,8 @@ log for <code>pace</code>. Ends with the command's exit code. <code>--as</code> 
 <pre><code>spry heavy [--as &lt;name&gt;] [--no-lock] -- &lt;command&gt;</code></pre>
 
 <h3 id="statusline">statusline</h3>
-<p>Claude Code's status line: the heavy run in the session's folder and how many others, from the JSON
+<p>Claude Code's status line: what a <a href="#build">build</a> in this folder is on and about how long it has left, then
+the heavy run in the session's folder and how many others, from the JSON
 Claude Code sends on stdin; nothing when none runs. <code>--install</code> sets it in
 <code>.claude/settings.local.json</code>, refreshed every 5 seconds, keeping a status line you had
 (it runs first); <code>--remove</code> puts that back.</p>
@@ -445,11 +446,13 @@ spry next type</code></pre>
 nobody at the keyboard, each story merged into the build's own branch, until the next checkpoint. Only in a project
 with <a href="config.html"><code>quick</code></a> in its config. See
 <a href="../guides/quick-build.html">Build an app from an idea</a>.</p>
-<pre><code>spry build [--status] [--stop] [--until feature|end]
+<pre><code>spry build [--status] [--watch [--next [N]]] [--stop] [--until feature|end]
 spry build --answer ITEM TEXT | --accept ITEM | --merge</code></pre>
 <ul>
   <li>No option: build to the next checkpoint. Run it again after a stop, and it goes on from the plan.</li>
   <li><code>--status</code> — what is built, what to try, what was decided alone, what waits on you, and the cost at list price.</li>
+  <li><code>--watch</code> — follow the running build: a live page in a terminal, a line for each event anywhere else.
+  <code>--next</code> ends at the first event, or at the first one after event N.</li>
   <li><code>--stop</code> — stop once the current session ends.</li>
   <li><code>--until feature|end</code> — where to stop next, over <code>quick.checkpoint</code>.</li>
   <li><code>--answer ITEM TEXT</code> — answer what a story set aside waits on; <code>--accept ITEM</code> — let it merge as it is.</li>
