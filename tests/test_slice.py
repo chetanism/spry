@@ -591,7 +591,7 @@ class Steps(Base):
         self.assertEqual(spry.statusline(given, "echo mine", None).split("\n")[0], "mine", "a status line kept runs first")
         os.remove(os.path.join(folder, f"{os.getpid()}.json"))
         self.assertEqual(spry.statusline(given, None, None), "", "nothing when idle")
-        self.assertEqual(spry.statusline("not json", "echo mine", None), "mine")
+        self.assertEqual(spry.statusline("not json", "echo mine", self.t.root), "mine")
 
     def test_statusline_install_keeps_the_status_line_you_had_and_remove_puts_it_back(self):
         self.on_branch()

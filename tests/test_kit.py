@@ -272,6 +272,15 @@ class Kit(unittest.TestCase):
                 theirs = set(spry.overlay_rel_files(folder))
                 self.assertEqual(theirs & set(spry.overlay_rel_files(core)), set(), f"{plugin} ships a file the core does")
 
+    def test_the_release_this_repository_runs_on_is_not_edited(self):
+        """`spry/process/` and `spry/tool/` are the last release, installed; a change to spry goes in `plugins/spry/`."""
+        project = spry.Project(REPO)
+        gone = [f for f in spry.overlay_manifest(REPO) if not os.path.isfile(os.path.join(REPO, "spry", "process", f))]
+        self.assertEqual(gone, [], "a file of the installed release was deleted")
+        self.assertEqual(spry.overlay_status(REPO), [], "edit plugins/spry/process/, never spry/process/")
+        said = [str(p) for p in spry.check(project) if "spry/tool" in str(p) or "spry/process" in str(p)]
+        self.assertEqual(said, [], "edit src/spry/, never spry/tool/")
+
     # DESIGN.md's budget: lowered as content leaves, raised only with the reason in the commit (AGENTS.md).
     DESIGN_BUDGET = 1285
 

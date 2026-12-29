@@ -1,0 +1,112 @@
+{
+  "spry": "0.154.1",
+  "spry_baseline": "CH-267",
+  "product": "<product name>",
+  "levels": ["milestone", "epic", "feature", "story"],
+  "ids": {
+    "milestone": "M", "epic": "E", "feature": "F", "story": "S",
+    "slice": "SL", "task": "T", "bug": "B", "decision": "D", "pattern": "P"
+  },
+  "team": {
+    "members": [],
+    "review": {},
+    "approval": {"missing": "block", "exempt": []}
+  },
+  "budgets": {
+    "AGENTS.md": 150,
+    "spry/knowledge/**": 120,
+    "spry/plan/**/README.md": 150,
+    "spry/plan/**/SL-*.md": 200
+  },
+  "budget_warn": 0.9,
+  "tidy": {"falsify_cap": 30, "tests": []},
+  "glossary": "spry/knowledge/glossary.md",
+  "always_check": [
+    "spry/knowledge/security.md",
+    "spry/knowledge/performance.md",
+    "spry/knowledge/decisions/INDEX.md"
+  ],
+  "checks": {
+    "fast": [
+      {"name": "format", "run": "<formatter in check mode>", "fix": "<formatter in write mode> {files}"},
+      {"name": "lint", "run": "<linter, with its cache>"},
+      {"name": "types", "run": "<type checker, if the language has one>"}
+    ],
+    "docs": ["spry/**", "**/*.md"],
+    "generated": [],
+    "baselines": [],
+    "lock": {"slots": "auto", "long": 15}
+  },
+  "tests": {
+    "match": ["<glob of test files, e.g. **/*.test.ts>"],
+    "affected": "<command that runs only tests affected by the working tree>",
+    "retry": "",
+    "always": [],
+    "all": "<command that runs every test, in parallel>",
+    "junit": "<path the runner writes JUnit XML to>",
+    "file_seconds": 0,
+    "load_ratio": 2,
+    "load_seconds": 20,
+    "list": "",
+    "parts": [
+      {"name": "unit", "run": "<command>", "stack": false},
+      {"name": "integration", "run": "<command>", "stack": true}
+    ]
+  },
+  "ci": {"mode": "light", "index": "daily"},
+  "merge": {"ask": "always"},
+  "gate": {"keep_going": "fast"},
+  "stack": {
+    "running": "<command that exits 0 when the local services are up>",
+    "up": "<command that starts them and waits until healthy>",
+    "down": "<command that stops them, keeping their data>"
+  },
+  "falsify": {
+    "parallel": false,
+    "timeout": 600,
+    "share": [],
+    "keep_worktrees": true,
+    "setup": "",
+    "controls": "guards",
+    "exclude": [],
+    "runners": [
+      {"match": ["<glob of test files>"], "cwd": "package", "command": "<runner with fail-fast flag> {files}", "named": "", "warm": "", "coverage": "", "coverage_named": ""}
+    ],
+    "experimental": [],
+    "coverage": {"command": "", "named": "", "lcov": ""}
+  },
+  "pace": {
+    "away": 30,
+    "logs": [],
+    "flags": {"falsify_share": 0.2, "session_share": 0.2, "lock_share": 0.15, "merge_wait_share": 0.5, "review_agents": 3, "lone_share": 0.15},
+    "token_weights": {"input": 1, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2, "output": 5},
+    "buckets": [300, 700, 1300, 2500]
+  },
+  "hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit",
+            "session_end", "long_checks"],
+  "memory": {"index_lines": 60, "index_bytes": 8000, "line_chars": 200, "stale_days": 30},
+  "brief": {"max_chars": 0, "related_min": 0.35},
+  "rigor": 1,
+  "slices": {
+    "fresh_context": 150000,
+    "stop_after_plan": false,
+    "story": {"whole": false, "max_lines": 4000, "max_steps": 10, "test_all": false},
+    "design_review": "always",
+    "risk": ["**/migrations/**", "**/*.sql"],
+    "review_effort": "session",
+    "break_review": "never",
+    "light": {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]},
+    "steps": {"max": 5, "one_reviewer": 3, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": "", "tests_at": "each"}
+  },
+  "worktrees": {
+    "dir": ".claude/worktrees",
+    "home_branch": "alt{index}",
+    "max": 4,
+    "setup": "",
+    "share": [],
+    "stale_after": 12
+  },
+  "main_branch": "main",
+  "mint": "local",
+  "claims": {"branch": false, "stale_after": 72}
+}

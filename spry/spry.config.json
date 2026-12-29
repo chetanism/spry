@@ -1,0 +1,58 @@
+{
+  "spry": "0.154.1",
+  "spry_baseline": "CH-267",
+  "product": "spry",
+  "levels": ["milestone", "feature", "story"],
+  "ids": {
+    "milestone": "M", "feature": "F", "story": "CH",
+    "slice": "SL", "task": "T", "bug": "B", "decision": "D", "pattern": "P"
+  },
+  "team": {"members": []},
+  "budgets": {
+    "AGENTS.md": 150,
+    "spry/knowledge/**": 120,
+    "spry/plan/**/README.md": 150,
+    "spry/plan/**/SL-*.md": 200
+  },
+  "glossary": "spry/knowledge/glossary.md",
+  "always_check": [
+    "spry/knowledge/security.md",
+    "spry/knowledge/constraints.md",
+    "spry/knowledge/decisions/INDEX.md"
+  ],
+  "checks": {
+    "fast": [
+      {"name": "build", "run": "python3 src/build.py --check"},
+      {"name": "example", "run": "python3 plugins/spry/tool/spry.py --root docs/example check && python3 plugins/spry/tool/spry.py --root docs/example plan index --check"},
+      {"name": "site", "run": "python3 tests/test_site.py"},
+      {"name": "plugins", "run": "claude plugin validate plugins/spry && claude plugin validate plugins/spry-qa && claude plugin validate plugins/spry-audit"}
+    ],
+    "docs": ["spry/plan/**", "spry/knowledge/**", "spry/*.md", "AGENTS.md", "CLAUDE.md", "docs/decisions/**", "docs/v2/review.md", "docs/spikes/**"],
+    "generated": ["plugins/spry/tool/spry.py", "tests/snapshots/**"],
+    "lock": {"slots": 2, "long": 6, "untimed": "short"},
+    "lock_path": "~/.spry-heavy.lock"
+  },
+  "tests": {
+    "match": ["tests/test_*.py"],
+    "affected": "python3 tests/test_spry.py",
+    "all": "python3 tests/test_spry.py && python3 tests/test_site.py"
+  },
+  "falsify": {
+    "enabled": false,
+    "runners": [{"match": ["tests/test_*.py"], "command": "PYTHONPATH=tests python3 -m unittest -f {files}"}]
+  },
+  "slices": {
+    "story": {"whole": true},
+    "design_review": "risk",
+    "break_review": "risk",
+    "risk": ["src/spry/remove.py", "src/spry/merge.py", "src/spry/worktree.py", "src/spry/overlay.py", "src/spry/patch.py", "plugins/spry/hooks/**"]
+  },
+  "hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit", "session_end", "long_checks"],
+  "ci": {"mode": "light", "index": "daily"},
+  "main_branch": "main",
+  "mint": "local",
+  "tool": {
+    "stock": "0908fe8f3afc14aa",
+    "patched": "0908fe8f3afc14aa"
+  }
+}

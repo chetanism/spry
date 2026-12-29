@@ -21,6 +21,9 @@ sys.path.insert(0, os.path.join(REPO, "plugins", "spry", "tool"))
 # git 2.5x runs maintenance in the background after a commit, and it can still be writing in a test's
 # repository while the test removes it (`maintenance.lock`). The tests' repositories need none.
 os.environ.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false"})
+# This repository's own gate runs these tests: what it tells its commands (the lock is held, a build runs) is not theirs.
+for name in ("SPRY_LOCK_HELD", "SPRY_RUN"):
+    os.environ.pop(name, None)
 import spry  # noqa: E402
 
 EXAMPLE = os.path.join(REPO, "docs", "example")
