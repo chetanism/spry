@@ -93,3 +93,9 @@ in the background: it ends at the next event. Say that line and no more, then ru
    marked *yours to accept* merge as it is, only on their word. Then: is the app holding real data yet? Yes → `quick.live: true`.
 4. **One ask:** merge and go on · build the answers first · stop here — with the page above, for changes. On the merge,
    `build --merge`; a failed criterion does not block it. Then `build`, with `--until end` for the rest without stopping.
+
+**Graduate** — once every story is built and merged, offered at that checkpoint, or on `/spry:build graduate`. `spry.py build --graduate` refuses
+while something is left, saying what, else prints the settings the build ran with. One page, each line with a recommendation: **CI** `light`
+where others will push, else `off` · reviews by risk, `rigor`, whole stories, falsify: as they are · **does the app hold real data?** Yes → its
+migration paths into `slices.risk` · security and performance pages that still say "none yet": fill them now? On "go": `--graduate --yes`, the
+answers, `templates/ci-light.yml` for CI, one commit shown first, `chore(spry): graduate`. From here on, `/spry:plan` and `/spry:slice`.

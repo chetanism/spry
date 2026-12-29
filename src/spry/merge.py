@@ -221,10 +221,11 @@ NITS_APART = re.compile(r"fixed\s*(?:·|;|,)\s*(\d+)\s+Nits?\b", re.I)
 
 
 def critical_lines(project: Project, item: Item) -> list:
-    """Where `quick` is set, a slice's `critical` criteria each need a test that names them: nobody watched the build,
-    so what loses data, money or access is not left to a try by hand."""
+    """Where `quick` is set, or `merge.critical_tests` keeps it after, a slice's `critical` criteria each need a test that names
+    them: what loses data, money or access is not left to a try by hand."""
     story = item.parent
-    if not isinstance(project.config.get("quick"), dict) or story is None or not isinstance(story.fm.get("critical"), list):
+    on = isinstance(project.config.get("quick"), dict) or (project.config.get("merge") or {}).get("critical_tests") is True
+    if not on or story is None or not isinstance(story.fm.get("critical"), list):
         return []
     covers = item.fm.get("covers") if isinstance(item.fm.get("covers"), list) else []
     return [("block", f"{story.id}/{a} is `critical` and no test names it — write one") for a in story.fm["critical"]

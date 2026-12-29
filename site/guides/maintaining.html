@@ -400,6 +400,19 @@ gets plain words; a developer closing a slice gets paths and commands. Override 
 <p>The setting is yours only — stored in <code>.spry/tone</code>, which is never committed. More in
 <a href="../design/audience.html">Written for its reader</a>.</p>
 
+<h2 id="leave">Leave — /spry:remove</h2>
+<p>If spry isn't for you, one command takes it out. It first lists everything and changes nothing:</p>
+<ul>
+  <li><strong>What goes:</strong> spry's process, tool, config, its own README and generated pages, and the CI file and forms you
+  never changed.</li>
+  <li><strong>What you changed,</strong> kept unless you name it: your own process rules, tool patches, a CI file you filled in.</li>
+  <li><strong>What stays:</strong> your plan, your knowledge pages and your tests, where they are, as plain documents.</li>
+  <li><strong>What would break:</strong> each script or job of yours that runs spry, with its line.</li>
+</ul>
+<p>On your yes it works on a branch, <code>remove-spry</code>: it deletes, mends what would break, and runs your own checks. You
+merge that branch, or ask to undo it, and your project is as it was. If GitHub requires one of spry's checks before a merge, lift that
+first, or later pull requests can't merge.</p>
+
 <h2>Next</h2>
 
 <div class="cards">

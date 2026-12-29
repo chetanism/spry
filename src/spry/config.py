@@ -64,6 +64,7 @@ CONFIG = [
     ("ci.mode", "text", "full", "light: check alone, the tests in the local gate · off: no workflow · full: the tests in CI too"),
     ("ci.index", "text", "merge", "who refreshes the progress tables: daily (CI, once a day; the template's) or merge (merge-finish, after each merge); off always merges"),
     ("merge", "object", None, "how a slice's pull request merges"),
+    ("merge.critical_tests", "bool", False, "merge-check blocks a slice whose `critical` criterion no test names; always so while `quick` is set"),
     ("merge.ask", "text", "always", "always: every merge is asked · full: a light slice whose close review found nothing for a person merges without the ask"),
     ("gate", "object", None, "the gate"),
     ("gate.keep_going", "text", "fast", "after a failed check: fast, all or off"),

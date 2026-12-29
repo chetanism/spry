@@ -252,7 +252,7 @@ class Kit(unittest.TestCase):
     PROCESS_BUDGETS = {"slicing.md": 403, "reviewing.md": 295, "merging.md": 115, "chat.md": 85, "writing.md": 50,
                        "conflicts.md": 55, "planning.md": 145, "interview.md": 65, "testing.md": 95,
                        "setup.md": 115, "updating.md": 83, "compacting.md": 75, "contributing.md": 55,
-                       "recording.md": 45, "changing.md": 25, "tidying.md": 75, "quick.md": 95, "whole.md": 55}
+                       "recording.md": 45, "changing.md": 25, "tidying.md": 75, "quick.md": 101, "whole.md": 55}
 
     # An add-on's process files, read only where it is taken.
     ADDON_BUDGETS = {"spry-audit": {"audits.md": 77}, "spry-qa": {"explore.md": 118, "qa.md": 51}}
@@ -273,7 +273,7 @@ class Kit(unittest.TestCase):
                 self.assertEqual(theirs & set(spry.overlay_rel_files(core)), set(), f"{plugin} ships a file the core does")
 
     # DESIGN.md's budget: lowered as content leaves, raised only with the reason in the commit (AGENTS.md).
-    DESIGN_BUDGET = 2079
+    DESIGN_BUDGET = 2102
 
     def test_design_keeps_to_its_budget_and_cites_no_change_or_version(self):
         """DESIGN.md says what spry is; the changelog says when each part came (course check, 2026-12-17)."""

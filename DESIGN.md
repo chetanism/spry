@@ -1611,6 +1611,7 @@ read both forms.
 | `worktree` | 8 | Move the session into a worktree of its own: claim one by name or index, or make one set up by the project's script; never one another session claimed (§24) |
 | `process-change` | 7 | Change the process in every file it touches |
 | `update` | 7 | Offer a project what spry gained since it was set up; port only what is chosen |
+| `remove` | 7 | List what spry put in a project, then take it out on a branch of its own; the record and what the project changed stay (§29) |
 | `contribute` | 7 | Offer spry what a project built; files an issue, never a PR |
 | `adopt` | 5 | Put spry around an existing codebase: survey, seed knowledge from what exists, plan from the next work — built with `init` |
 | `spry-qa:test-scenarios`, `spry-qa:explore`, `spry-audit:audit` | 4 · 8 · 8 | The add-ons' (§3): scenarios in a story's `checks.md` from its ACs; a seeded, replayable walk over an isolated instance, its oracles the area's ACs; a security or pre-launch audit whose findings a new agent tries to refute and a ledger keeps. Report only |
@@ -1811,13 +1812,17 @@ hand. The first two write a `quick` object in the config, and `spry.py build` bu
   beyond the page since the last merge. The pull request is rebased, so each story stays one commit. One feature held back
   holds the ones built on it. A push by force first makes sure the remote has no commit this folder lacks.
 - **Every test runs at each feature's end,** both ways: red gets one session to fix it, and red again stops the build.
-- **A `critical` criterion needs a test** at `merge-check` where `quick` is set. The others may be tried by the person at the
+- **A `critical` criterion needs a test** at `merge-check` where `quick` is set, or `merge.critical_tests`. The others may be tried by the person at the
   checkpoint, as `pass` rows in `checks.md`; an item built but not yet proven does not hold up the ones after it.
 - **The plan is the state.** `.spry/build.json` keeps only what it cannot say: the process, the sessions and their cost, what was
   set aside, the answers, what it is on and what happened. Losing it loses no work.
 - **Watching it reads that file alone,** never the plan, whose branch changes under the reader: the status line, `build --watch`, the
   chat (`quick.updates`) and the desktop (`quick.notify`). Time left is a range from how long this app's own items took, and unsaid
   below three of a kind. The chat waits with `--next`, which ends at one event: a turn is spent when something happened, never on a timer.
+
+- **Graduating ends it.** `build --graduate` refuses while a story is unbuilt, set aside or unmerged. Then one page shows the settings the
+  build ran with, and on the person's yes `quick` leaves the config and `merge.critical_tests` keeps the check it carried. The rest
+  stays as it was: a build already runs on the settings a project worked by hand does well with.
 
 Rejected alternatives: `docs/decisions/v2.md` (§26).
 
@@ -2077,3 +2082,21 @@ must read come last, and are short.
   review guide. A rule that matters becomes a lint rule, not a line that says "follow the guide".
 
 Rejected alternatives: `docs/decisions/v2.md` (§28).
+
+## 29. Remove — leaving is one command
+
+A project tries spry more easily when it can leave. `/spry:remove` runs the plugin's copy of the tool, since the project's own goes.
+
+- **It lists before it asks,** in five parts: spry's files as spry wrote them, and the config, `README.md` and baseline, which hold the
+  project's words, all of which go; the ones the project changed, each with what it is; the record; and the lines anywhere else in the
+  repository that run or read a file about to go.
+- **Beyond those three, only what is proven unchanged goes.** A process file against `.vendored.json`, the tool against the config's two hashes, CI and the
+  issue forms against their templates, `CODEOWNERS` against `team.review`. Everything else is the project's until the person names it.
+- **The record stays where it is:** `spry/plan/`, `spry/knowledge/`, `spry/history/`, and the criteria IDs in test names. Products read
+  those pages from their own tests, so moving them would break the product.
+- **On a branch, staged and not committed.** `remove-spry` is cut from the main branch in a clean repository. A failure puts back
+  the files it deleted, never the whole tree. The agent mends what broke and proves it with the project's own checks before one commit; the merge is the person's.
+- **What no file holds is said:** a check GitHub requires that spry made would block every later pull request, other clones keep their
+  hooks, and the labels and the plugin stay.
+
+Rejected alternatives: `docs/decisions/v2.md` (§29).

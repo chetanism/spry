@@ -2,7 +2,7 @@
 COMMAND_ORDER = ["check", "config", "status", "coverage", "backlog", "done", "work", "view", "serve", "runs", "heavy",
                  "statusline", "hooks", "index", "related", "link", "order", "claim", "release", "next",
                  "new", "qa-id", "issues", "brief", "pr-body", "vendor", "addon", "patch", "overlay", "scrub", "proc", "find", "install",
-                 "codeowners", "tests", "draw", "merge-check", "merge-message", "publish", "take",
+                 "codeowners", "remove", "tests", "draw", "merge-check", "merge-message", "publish", "take",
                  "merge-ready", "merge-finish", "step", "gate", "build", "pace", "memory-check",
                  "changed", "tidy-signals", "tidy-split", "tidy-merge", "falsify", "agent-hook", "worktree",
                  "review-check"]
@@ -30,7 +30,7 @@ GROUPS = {
     "kit": ("spry's own files in a project: the vendored process and tool, its patches and overlays, the skills",
             [("vendor", "vendor"), ("addon", "addon"), ("patch", "patch"), ("overlay", "overlay"), ("install", "install"),
              ("proc", "proc"),
-             ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed")]),
+             ("scrub", "scrub"), ("codeowners", "codeowners"), ("changed", "changed"), ("remove", "remove")]),
 }
 # Old names folded into another command's flags: `backlog --section done`, `backlog --write`.
 FOLDED = {"done": "plan backlog --section done", "view": "plan backlog --write"}

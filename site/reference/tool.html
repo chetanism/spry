@@ -58,7 +58,7 @@ are one command.</p>
     <tr><td><code>slice</code></td><td><code>claim</code>, <code>release</code>, <code>brief</code>, <code>take</code>, <code>step</code>, <code>publish</code>, <code>pr-body</code>, <code>review-check</code>, <code>merge-check</code>, <code>merge-message</code>, <code>merge-ready</code>, <code>merge-finish</code> — <a href="#next">next</a> runs most of them</td></tr>
     <tr><td><code>tidy</code></td><td><code>signals</code>, <code>split</code>, <code>merge</code> (<code>tidy-signals</code>, <code>tidy-split</code>, <code>tidy-merge</code>)</td></tr>
     <tr><td><code>hook</code></td><td><code>agent</code> (<code>agent-hook</code>), <code>statusline</code>, <code>git</code> (<code>hooks</code>)</td></tr>
-    <tr><td><code>kit</code></td><td><code>vendor</code>, <code>patch</code>, <code>overlay</code>, <code>install</code>, <code>proc</code>, <code>scrub</code>, <code>codeowners</code>, <code>changed</code></td></tr>
+    <tr><td><code>kit</code></td><td><code>vendor</code>, <code>patch</code>, <code>overlay</code>, <code>install</code>, <code>proc</code>, <code>scrub</code>, <code>codeowners</code>, <code>changed</code>, <code>remove</code></td></tr>
   </tbody>
 </table>
 <p>The rest stand alone: <code>check</code>, <code>status</code>, <code>config</code>, <code>next</code>,
@@ -447,7 +447,7 @@ nobody at the keyboard, each story merged into the build's own branch, until the
 with <a href="config.html"><code>quick</code></a> in its config. See
 <a href="../guides/quick-build.html">Build an app from an idea</a>.</p>
 <pre><code>spry build [--status] [--watch [--next [N]]] [--stop] [--until feature|end]
-spry build --answer ITEM TEXT | --accept ITEM | --merge</code></pre>
+spry build --answer ITEM TEXT | --accept ITEM | --merge | --graduate [--yes]</code></pre>
 <ul>
   <li>No option: build to the next checkpoint. Run it again after a stop, and it goes on from the plan.</li>
   <li><code>--status</code> — what is built, what to try, what was decided alone, what waits on you, and the cost at list price.</li>
@@ -457,6 +457,8 @@ spry build --answer ITEM TEXT | --accept ITEM | --merge</code></pre>
   <li><code>--until feature|end</code> — where to stop next, over <code>quick.checkpoint</code>.</li>
   <li><code>--answer ITEM TEXT</code> — answer what a story set aside waits on; <code>--accept ITEM</code> — let it merge as it is.</li>
   <li><code>--merge</code> — on your yes: the build's branch into the main branch, once every test passes on it.</li>
+  <li><code>--graduate</code> — once everything is built and merged: the settings the build ran with. With <code>--yes</code>, takes
+  <code>quick</code> out of the config and sets <code>merge.critical_tests</code>.</li>
 </ul>
 
 <h3 id="claim">claim</h3>
@@ -869,6 +871,16 @@ block of <code>AGENTS.md</code>, which any agent that reads <code>AGENTS.md</cod
 <p>Writes <code>.github/CODEOWNERS</code> from <code>team.review</code> in the config.</p>
 <pre><code>spry codeowners [--check]</code></pre>
 <p><code>--check</code> — change nothing; exit 1 if it is stale.</p>
+
+<h3 id="remove">remove</h3>
+<p>Lists what spry put in this project, what the project changed, what stays, and what would break. Run the plugin's copy;
+<a href="skills.html#spryremove"><code>/spry:remove</code></a> does. See <a href="../guides/maintaining.html#leave">Leave</a>.</p>
+<pre><code>spry remove [--yes [--also PATH]]</code></pre>
+<ul>
+  <li><code>--yes</code> — on your yes: delete what is spry's alone, on the branch <code>remove-spry</code>, cut from the main
+  branch. Refused with uncommitted changes, or while a build runs. Nothing is committed.</li>
+  <li><code>--also PATH</code> — delete this file or folder too, which would be kept. Once for each.</li>
+</ul>
 
 <h2>Testing helpers</h2>
 
