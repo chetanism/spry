@@ -78,3 +78,20 @@ the first daily commit after the merge; AC-3 rests on its test, as this reposito
 ### Design review
 
 - 0 Blocker, 5 Should — 0 asked
+
+## Close summary
+
+### What changed
+
+- `plugins/spry/process/templates/ci-github.yml` — each job names `contents: read` too, beside the block at the top: added to a workflow
+  the project already has, the jobs alone would take the repository's default access.
+- `plugins/spry/CHANGELOG.md` — `CH-268` also says where a step the project added goes, and what to do when spry's jobs share a file.
+- `docs/decisions/design-detail.md` — the same "one job a run" as `DESIGN.md`; the plan had missed it.
+- By hand, AC-2: this pull request's run gave `check` `Contents: read` and `Metadata: read` alone, and skipped `main`.
+
+### Review
+
+- 0 Blocker, 2 Should — 2 fixed · 3 Nit
+- Break review: 2 found by it alone
+- Re-review of the fixes: 0 Blocker, 0 Should — 0 fixed · 1 Nit
+- Recommended a · choices taken: all easy to undo
