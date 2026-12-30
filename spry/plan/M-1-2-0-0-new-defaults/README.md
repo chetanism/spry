@@ -22,7 +22,8 @@ related: []
 
 ## In scope
 
-<!-- guide: bullets. The big pieces of work, in plain words. Not features yet. -->
+- The new way of working as what a new project starts with.
+- Faults found while spry is built with spry, each released as it is fixed.
 
 ## Out of scope
 
