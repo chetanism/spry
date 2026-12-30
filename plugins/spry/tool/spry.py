@@ -3263,16 +3263,28 @@ def page_trim(text: str, sections: list | None = None, rows: int | None = None, 
     return out
 
 
+def backlog_who(project: Project, item: Item, who: str | None = None) -> str:
+    """The name a backlog row counts under, `"—"` for nobody: `who` for a row in progress, else its owner,
+    else, for a slice, the owner of what it builds. A login and a name are the same member."""
+    if who is None:
+        who = owner_of(item) or (owner_of(item.parent) if item.type == "slice" and item.parent is not None else "")
+    member = member_named(project, who) if who else None
+    return member["name"] if member else who or "—"
+
+
 def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None,
-                  local: dict | None = None, stale=None) -> str:
+                  local: dict | None = None, stale=None, hide_types: set | None = None, for_owner: str = "",
+                  items: dict | None = None) -> str:
     """The backlog page: what is being built, what to build next, and what stands in the way. With
     `ready_only` the slices table is *Ready to build*, its blocked rows left out — what an agent
     choosing a slice reads. `hide` leaves out the rows under those top-level items (`serve`'s
-    milestone picker); a blocker under one is still named, so a row never loses why it waits. `local`
+    milestone picker), `hide_types` those of a kind of work, and `for_owner` keeps one person's alone
+    (`"—"`: nobody's); a blocker among them is still named, so a row never loses why it waits. `local`
     (`serve` alone, `backlog_local`) adds what this clone's git history says: an *Added* column on every
-    table, and on *In progress* since when the slice is at its stage. `stale(slice)` (the live views
+    table, and on *In progress* since when the slice is at its stage; and a planned slice nobody owns
+    shows the owner of what it builds. `items` is a `backlog(project)` already read. `stale(slice)` (the live views
     alone, never the generated page, which would change with the clock) marks a claim gone stale."""
-    items = backlog(project)
+    items = backlog(project) if items is None else items
     where = {}
     for key, label in (("planning", "needs planning"), ("slicing", "needs slicing"), ("blocked", "blocked"),
                        ("ready", "ready to build"), ("progress", "in progress")):
@@ -3284,10 +3296,15 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
             for ref in i.fm.get("blocked_by") if isinstance(i.fm.get("blocked_by"), list) else []:
                 waiters.setdefault(ref, []).append(i)
 
-    def shown(item):
-        return not hide or ([item] + item.ancestors())[-1].id not in hide
+    def shown(item, who=None):
+        return (not (hide and ([item] + item.ancestors())[-1].id in hide)
+                and not (hide_types and work_type(item) in hide_types)
+                and (not for_owner or backlog_who(project, item, who).lower() == for_owner.lower()))
 
     def owner(item):
+        above = item.parent if local and item.type == "slice" and not owner_of(item) else None
+        if above is not None and owner_of(above):
+            return f"{owner_of(above)} ({above.type})"
         return owner_of(item) or "—"
 
     def under(item):
@@ -3351,7 +3368,7 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
                    "leave the rest to whoever holds them.",
                    "| Slice | Type | Part of | Stage | Who | Where | Unblocks |",
                    [(s, f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage}{since(s, stage)} | {held(stage, who)} | {branch}{stale(s) if stale else ''} | {unblocks(s)} |")
-                    for s, branch, stage, who in items["progress"] if shown(s)])
+                    for s, branch, stage, who in items["progress"] if shown(s, who)])
     if ready_only:
         out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
                        "| Slice | Type | Part of | Covers | Owner | Unblocks |",

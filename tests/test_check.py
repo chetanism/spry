@@ -572,6 +572,74 @@ class Backlog(Base):
         self.assertIn("| 1 | [SL-2", page)
         self.assertIn("[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build (A)", page)
 
+    def people(self):
+        """Two milestones, a story, tasks and a bug, each with slices: planned, built, waiting for a builder."""
+        m2 = "spry__plan__M-2-n"
+        def planned(ident, owner):
+            return owned(slice_(ident, state="planned", covers="[]"), owner)
+        return self.tree(**{
+            "spry__spry.config.json": json.dumps(TEAM),
+            self.key(f"{S}/README.md"): owned(story("S-1"), "asha-k"),
+            self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", state="planned"), ""),
+            self.key(f"{self.T}/README.md"): owned(item("T-1"), "Ravi"),
+            self.key(f"{self.T}/SL-2-b.md"): planned("SL-2", "Ravi"),
+            self.key(f"{self.T}/SL-4-d.md"): owned(slice_("SL-4", state="open", covers="[]"), "Asha"),
+            self.key(f"{self.T}/SL-5-e.md"): slice_("SL-5", state="open", covers="[]").replace("owner: A\n", "planned_by: Ravi\n"),
+            self.key(f"{self.T}/SL-6-f.md"): slice_("SL-6", state="open", covers="[]").replace("owner: A\n", ""),
+            f"{m2}__README.md": item("M-2"),
+            f"{m2}__bugs__B-1-b__README.md": owned(item("B-1", check=False), ""),
+            f"{m2}__bugs__B-1-b__SL-3-c.md": planned("SL-3", "").replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n"),
+            f"{m2}__tasks__T-2-u__README.md": owned(item("T-2"), "ASHA")})
+
+    def rows(self, t, **choices):
+        """The IDs of the page's rows, and the page."""
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"), **choices)
+        return set(re.findall(r"(?m)^\| \d+ \| \[([A-Z]+-\d+) ", page)), page
+
+    def test_one_owner_s_rows_stay(self):
+        """CH-271/AC-1: by name or login, whatever the capitals; a planned slice nobody owns is its parent's."""
+        t = self.people()
+        everyone, plain = self.rows(t)
+        self.assertEqual(everyone, {"SL-1", "SL-2", "SL-3", "SL-4", "SL-5", "SL-6", "T-2", "M-2"})
+        for who in ("Asha", "asha"):
+            self.assertEqual(self.rows(t, for_owner=who)[0], {"SL-1", "SL-4", "T-2"}, who)
+        self.assertEqual(self.rows(t, for_owner="Ravi")[0], {"SL-2", "SL-5"})
+        self.assertEqual(self.rows(t, for_owner="Nobody here")[0], set())
+        self.assertNotIn("(story)", plain)
+        local = {"added": lambda item: "today", "since": lambda item, stage: ""}
+        ids, page = self.rows(t, for_owner="Asha", local=local)
+        self.assertEqual(ids, {"SL-1", "SL-4", "T-2"})
+        self.assertIn("| asha-k (story) |", page)
+        self.assertIn("| Ravi |", self.rows(t, local=local)[1])
+        project = t.project()
+        self.assertEqual(self.rows(t, items=spry.backlog(project))[1], plain)
+
+    def test_no_owner_keeps_the_rows_nobody_owns(self):
+        """CH-271/AC-2: a slice of a bug nobody owns, and one in progress whose *Who* is empty — though its task has an owner."""
+        self.assertEqual(self.rows(self.people(), for_owner="—")[0], {"SL-3", "SL-6"})
+
+    def test_a_type_hidden_takes_its_slices_along(self):
+        """CH-271/AC-3: a slice's type is what it builds."""
+        t = self.people()
+        self.assertEqual(self.rows(t, hide_types={"task"})[0], {"SL-1", "SL-3", "M-2"})
+        self.assertEqual(self.rows(t, hide_types={"story", "bug"})[0], {"SL-2", "SL-4", "SL-5", "SL-6", "T-2", "M-2"})
+        self.assertEqual(self.rows(t, hide_types={"story", "task", "bug", "milestone"})[0], set())
+
+    def test_milestone_owner_and_type_narrow_together(self):
+        """CH-271/AC-4: a row stays only when it matches all three."""
+        t = self.people()
+        self.assertEqual(self.rows(t, hide={"M-2"}, for_owner="Asha", hide_types={"story"})[0], {"SL-4"})
+        self.assertEqual(self.rows(t, hide={"M-1"}, for_owner="Asha", hide_types={"story"})[0], {"T-2"})
+
+    def test_a_row_still_names_the_work_it_waits_on_when_that_is_hidden(self):
+        """CH-271/AC-5: hidden by the owner or by the type, the blocker keeps its name and where it stands."""
+        t = self.people()
+        for choice in ({"for_owner": "—"}, {"hide_types": {"story"}}):
+            ids, page = self.rows(t, **choice)
+            self.assertIn("SL-3", ids)
+            self.assertNotIn("SL-1", ids)
+            self.assertIn("[SL-1 Slice SL-1](plan/M-1-m/E-1-e/F-1-f/S-1-s/SL-1-a.md) · ready to build", page)
+
     def test_rows_say_what_they_unblock_and_where_a_blocker_stands(self):
         waits = slice_("SL-2", state="planned", covers="[]").replace("pr: 1\n", "pr: 1\nblocked_by: [SL-1]\n")
         t = self.tree(**{self.key(f"{S}/SL-1-a.md"): slice_("SL-1", state="planned"),
