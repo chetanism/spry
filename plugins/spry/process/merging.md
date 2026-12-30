@@ -80,11 +80,11 @@ from the argument (`SL-n` or a PR number), or from the current branch's `open` /
    main checkout holds `<main>`.
 8. **After the merge** (`merge-finish`):
    - `git checkout <main> && git pull --ff-only && git fetch --prune`; delete the local branch with
-     `git branch -D` (a squash merge makes `-d` refuse). In a worktree spry made, the main checkout
-     holds `<main>`: `python3 spry/tool/spry.py worktree home` instead of the checkout — the worktree
-     back on its home branch at the main branch's head — then `git fetch --prune` and the branch
-     deleted as above. The steps below run there; a push to `<main>` is
-     `git push origin HEAD:<main>`, and a `git pull --ff-only` is `worktree home` again.
+     `git branch -D` (a squash merge makes `-d` refuse). Another worktree holds `<main>` → instead of the
+     checkout and each pull, in a worktree spry made `python3 spry/tool/spry.py worktree home`, in any other
+     `git fetch origin <main> && git checkout --detach origin/<main>`: this tree is at the main branch's head,
+     and the next claim starts there. Name the other worktree, and leave it as it is.
+     The steps below run here; a push to `<main>` is `git push origin HEAD:<main>`.
    - **Did the main branch move under it?** `python3 spry/tool/spry.py kit changed --base "$head"`
      compares the PR's head with the main branch as it is now.
      - `code=false`: the main branch's code is exactly what the PR's checks passed — the only

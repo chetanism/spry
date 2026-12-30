@@ -643,8 +643,11 @@ def quick_every_test(project: Project, state: dict, what: str, branch: str, say,
                       "code, or the test where the plan's criteria say the test is wrong. Run them again. Then commit on this branch as "
                       f"`fix: <what> after {what}` and push it. Open no slice, and change nothing else.", "", say)
         if git(project.root, "status", "--porcelain").stdout.strip():
-            quick_git(project, "add", "-A")
-            quick_git(project, "commit", "-q", "-m", f"fix: every test green after {what}")
+            left = left_out_ever(project)
+            say_left_out(project, say, left=left)
+            add_step(project, left)
+            if git(project.root, "diff", "--cached", "--quiet").returncode != 0:
+                quick_git(project, "commit", "-q", "-m", f"fix: every test green after {what}")
         quick_push(project, branch)
         project = Project(project.root)
     return False

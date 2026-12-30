@@ -72,6 +72,146 @@ class Steps(Base):
         self.assertRegex(out, r"step 1 · git diff \w+\^ \w+ · Refuse a fifth book · AC-1")
         self.assertIn("seams · git diff", out)
 
+    def committed(self):
+        return self.run_git_out("-c", "core.quotePath=false", "show", "--name-only", "--format=", "HEAD").splitlines()
+
+    def claimed(self, *names):
+        """The slice's branch claimed here with these untracked files already in the tree."""
+        self.on_branch()
+        for name in names:
+            self.write(name, "mine\n")
+        spry.before_record(self.t.project(), "sl-1-a")
+
+    def test_a_file_there_before_the_claim_stays_out_of_the_step(self):
+        """CH-269/AC-2: a file untracked before the claim is not in the step's commit, and is named; so with a
+        space, an accent or a glob's characters in its name."""
+        mine = ["last_session", "notes/my café.txt", "notes/[a].txt"]
+        self.claimed(*mine)
+        self.assertEqual(self.say(True, False, False)[1], "nothing changed — build step 1 first\n– left out, here before the slice: "
+                         "last_session, notes/[a].txt, notes/my café.txt — git add takes one in", "they are no change of the slice's")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.write("notes/a.txt", "the slice's: only `[a].txt` itself is left out\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.committed(), ["notes/a.txt", "src/lend.ts"])
+        self.assertIn("– left out, here before the slice (the checks ran with them there): "
+                      "last_session, notes/[a].txt, notes/my café.txt — git add takes one in", out)
+        for name in mine:
+            self.assertTrue(os.path.isfile(os.path.join(self.t.root, name)), name)
+
+    def test_git_add_takes_a_file_left_out_into_the_step(self):
+        """CH-269/AC-3: `git add` of a file left out brings it into the step's commit."""
+        self.claimed("last_session", "src/lend.ts")
+        self.run_git("add", "src/lend.ts")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.committed(), ["src/lend.ts"])
+        self.assertIn("there): last_session — git add", out)
+
+    def test_a_file_made_after_the_claim_is_the_slice_s(self):
+        """CH-269/AC-4: a new file made after the claim is committed, and nothing is said of it; the same with no
+        record, a broken one, or another branch's."""
+        self.claimed()
+        before = os.path.join(self.t.root, ".spry", "before.json")
+        for k, held in ((1, None), (2, "{broken")):
+            if held:
+                with open(before, "w", encoding="utf-8") as handle:
+                    handle.write(held)
+            self.write(f"src/new{k}.ts", "export const n = 1\n")
+            code, out = self.say(True, False, False)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(self.committed(), [f"src/new{k}.ts"])
+            self.assertNotIn("left out", out)
+        self.write("src/new3.ts", "export const n = 1\n")
+        for held in ('{"other": ["src/new3.ts"]}', "[]", '{"sl-1-a": 3}'):
+            with open(before, "w", encoding="utf-8") as handle:
+                handle.write(held)
+            self.assertEqual(spry.step_paths(self.t.project()), ["src/new3.ts"], held)
+        os.remove(before)
+        self.assertEqual(spry.step_paths(self.t.project()), ["src/new3.ts"])
+
+    def test_a_file_ignored_at_the_claim_stays_out_when_the_slice_stops_ignoring_it(self):
+        """CH-269/AC-2: a file git ignored before the claim is left out and named once `.gitignore` lets it through."""
+        self.write(".gitignore", "secret.env\nprivate/\n")
+        self.on_branch()
+        self.write("secret.env", "KEY=1\n")
+        self.write("private/a.txt", "mine\n")
+        spry.before_record(self.t.project(), "sl-1-a")
+        self.write(".gitignore", "\n")
+        self.write("private/new.ts", "the slice's\n")
+        older = lambda _project, _branch, paths: [p for p in paths if p == "private/a.txt"]
+        with unittest.mock.patch.object(spry, "before_guess", older):
+            code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.committed(), [".gitignore", "private/new.ts"])
+        self.assertIn("there): private/a.txt, secret.env — git add", out)
+
+    def test_a_folder_that_holds_only_an_ignored_file_is_open_to_the_slice(self):
+        """CH-269/AC-4: a new file beside an ignored one there before the claim is committed."""
+        self.write(".gitignore", ".DS_Store\n__pycache__/\ngen/\n")
+        self.on_branch()
+        for name in ("docs/.DS_Store", "src/old/__pycache__/x.pyc", "gen/a.txt"):
+            self.write(name, "x\n")
+        for guess in (False, True):
+            with unittest.mock.patch.object(spry, "reached_at", return_value=1 << 40):
+                spry.before_record(self.t.project(), "sl-1-a", guess)
+            self.assertEqual(sorted(spry.before_all(self.t.project())["sl-1-a"]), ["docs/.DS_Store", "gen/", "src/old/__pycache__/"])
+        self.write("docs/guide.ts", "export const g = 1\n")
+        self.write("src/old/new.ts", "export const n = 1\n")
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.committed(), ["docs/guide.ts", "src/old/new.ts"])
+        self.assertNotIn("left out", out)
+
+    def test_a_branch_come_to_without_a_claim_leaves_out_what_is_older(self):
+        """CH-269/AC-2: after `--no-switch`, or in another worktree or clone, a file older than this checkout's first
+        visit to the branch stays out; one made since is the slice's (AC-4)."""
+        self.on_branch()
+        self.write("last_session", "mine\n")
+        self.write("src/lend.ts", "export const limit = 4\n")
+        made = os.lstat(os.path.join(self.t.root, "src", "lend.ts")).st_ctime
+        with unittest.mock.patch.object(spry, "reached_at", return_value=int(made)):
+            self.assertEqual(spry.left_out(self.t.project()), [], "made in the second it came, or since: the slice's")
+        real = os.lstat
+
+        def older(path, *a, **k):
+            found = real(path, *a, **k)
+            return unittest.mock.Mock(st_ctime=0) if str(path).endswith("last_session") else found
+        with unittest.mock.patch.object(spry.os, "lstat", older):
+            self.assertEqual(spry.left_out(self.t.project()), ["last_session"])
+            spry.before_meet(self.t.project())
+        self.assertEqual(spry.before_all(self.t.project()), {"sl-1-a": ["last_session"]})
+        code, out = self.say(True, False, False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.committed(), ["src/lend.ts"])
+        self.assertIn("there): last_session — git add", out)
+
+    def test_a_checkout_knows_when_it_first_came_to_a_branch(self):
+        def at(when, *args):
+            subprocess.run(["git", *args], cwd=self.t.root, check=True, capture_output=True,
+                           env={**os.environ, "GIT_COMMITTER_DATE": f"{when} +0000"})
+        self.on_branch()
+        at(2000000000, "switch", "-q", "-c", "sl-9-z")
+        at(2000000100, "switch", "-q", "sl-1-a")
+        at(2000000200, "switch", "-q", "sl-9-z")
+        self.assertEqual(spry.reached_at(self.t.project(), "sl-9-z"), 2000000000)
+        beside = self.t.root + "-beside"
+        self.addCleanup(shutil.rmtree, beside, True)
+        at(2000000300, "worktree", "add", "-q", beside, "sl-1-a")
+        self.assertEqual(spry.reached_at(spry.Project(beside), "sl-1-a"), 2000000300, "a new worktree: when it was made")
+
+    def test_a_long_list_left_out_is_cut_and_its_file_named(self):
+        self.claimed(*[f"n{i:02}.txt" for i in range(12)])
+        said = []
+        spry.say_left_out(self.t.project(), said.append)
+        self.assertIn("n09.txt and 2 more, in .spry/before.json — git add", said[0])
+        self.assertNotIn("n10.txt", said[0])
+        self.run_git("branch", "gone")
+        spry.before_record(self.t.project(), "gone")
+        self.run_git("branch", "-D", "gone")
+        spry.before_record(self.t.project(), "sl-1-a")
+        self.assertEqual(list(spry.before_all(self.t.project())), ["sl-1-a"], "a branch that is gone is dropped")
+
     def test_a_reviewer_diff_leaves_generated_files_out(self):
         """CH-93: `brief --diff` and `step --ranges` leave `checks.generated` out, and say what they left."""
         path = os.path.join(self.t.root, "spry/spry.config.json")
@@ -970,6 +1110,20 @@ class Publish(unittest.TestCase):
         self.assertNotIn("this session carries", out, "off unless set")
         self.assertIn("next: build SL-2", out)
 
+    def test_a_file_there_before_the_claim_stays_out_of_the_pull_request(self):
+        """CH-269/AC-1: `publish` goes on past a file untracked before the claim, leaves it out and names it."""
+        self.git("switch", "-q", "main")
+        self.git("branch", "-D", "sl-2-b")
+        with open(os.path.join(self.root, "last_session"), "w", encoding="utf-8") as handle:
+            handle.write("mine\n")
+        self.assertEqual(spry.claim(spry.Project(self.root), "SL-2"), "sl-2-b")
+        code, out = self.run_tool("publish", "SL-2", "open")
+        self.assertEqual(code, 0, out)
+        self.assertIn("– left out, here before the slice (the checks ran with them there): last_session — git add takes one in", out)
+        self.assertNotIn("last_session", self.git("ls-tree", "-r", "--name-only", "origin/sl-2-b"))
+        self.assertIn("- working tree: committed", spry.brief_close(spry.Project(self.root), "origin/main"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "last_session")))
+
     def test_open_refuses_code_and_a_work_order_check_refuses(self):
         with open(os.path.join(self.root, "src", "a.test.ts"), "a", encoding="utf-8") as handle:
             handle.write("// more\n")
@@ -1096,6 +1250,24 @@ class Publish(unittest.TestCase):
         self.assertEqual(subprocess.run(["git", "-C", ravi, "log", "-1", "--format=%s"], capture_output=True, text=True)
                          .stdout.strip(), "docs(slice): SL-2 closing taken over from Asha by Ravi")
         self.assertEqual(row(self.root), ("building", "Ravi"), "its own builder's close shows once the close notes are pushed")
+
+    def test_a_builder_elsewhere_keeps_their_own_files_too(self):
+        """CH-269/AC-2: `take` in a second clone writes down what was untracked there, once."""
+        self.assertEqual(self.run_tool("publish", "SL-2", "open")[0], 0)
+        ravi = self.clone("Ravi")
+        with open(os.path.join(ravi, "mine.txt"), "w", encoding="utf-8") as handle:
+            handle.write("mine\n")
+        with unittest.mock.patch.object(spry, "reached_at", return_value=1 << 40):
+            self.assertEqual(self.at(ravi, "take", "SL-2")[0], 0)
+        self.assertEqual(spry.left_out(spry.Project(ravi)), ["mine.txt"])
+        with open(os.path.join(ravi, "new.txt"), "w", encoding="utf-8") as handle:
+            handle.write("the slice's\n")
+        self.assertEqual(self.at(ravi, "take", "SL-2", "--owner", "Asha", "--force")[0], 0)
+        self.assertEqual(spry.left_out(spry.Project(ravi)), ["mine.txt"], "a record once made is kept")
+        os.remove(os.path.join(ravi, ".spry", "before.json"))
+        with unittest.mock.patch.object(spry, "reached_at", return_value=1 << 40):
+            self.assertIn("nothing to take", self.at(ravi, "take", "SL-2", "--owner", "Asha")[1])
+        self.assertEqual(spry.left_out(spry.Project(ravi)), ["mine.txt", "new.txt"], "a stage already theirs is met too")
 
     def test_take_names_its_owner_when_git_names_no_member(self):
         """CH-116: a clone whose git identity matches no one in team.members takes with `--owner`."""

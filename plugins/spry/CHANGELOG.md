@@ -1854,3 +1854,14 @@ Format:
   - **Full:** `permissions:` with `contents: read` above `jobs:`, and `contents: read` beside `issues: write` in the job `issues`.
     A job that needs more, such as `packages: read` for private packages, then names it itself, with `contents: read`. When spry's jobs
     share a file with your own, leave the top as it is and give each of spry's that names no access `contents: read` instead.
+
+## 0.154.3 · 2026-12-30
+
+### CH-269 · A slice leaves alone what was there before it, and a merge finishes in any of the project's folders
+
+- **Touches:** `process/merging.md`
+- **Why:** a step's commit took every untracked file in the folder, so a file of yours that was there before the slice could reach its
+  pull request. Now it is left out and named, and `git add` takes it in. A merge also stopped halfway when another folder had the main
+  branch checked out; it now finishes, and the next slice starts from the merged code.
+- **Adapt:** nothing.
+- **Migrate:** nothing.

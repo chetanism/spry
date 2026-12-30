@@ -1202,7 +1202,8 @@ def claim_base(project: Project) -> tuple:
 
 def switch_to_claim(project: Project, slice_id: str, branch: str, commit: str, switch: bool) -> None:
     here = git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").stdout.strip()
-    if here and current_branch(project) == branch:
+    on = current_branch(project) == branch
+    if here and on:
         done = git(project.root, "merge", "-q", "--ff-only", commit)
     elif here:
         done = git(project.root, "branch", "-q", "-f", branch, commit)
@@ -1214,6 +1215,8 @@ def switch_to_claim(project: Project, slice_id: str, branch: str, commit: str, s
         raise SystemExit(f"{slice_id} is yours: `{REMOTE}/{branch}` holds the claim — do not claim it again — but "
                          f"bringing `{branch}` here failed: {last_line(done)}. Then: `git switch {branch}`")
     git(project.root, "branch", "-q", f"--set-upstream-to={REMOTE}/{branch}", branch)
+    if switch and not on:
+        before_record(project, branch)
 
 
 def claim(project: Project, slice_id: str, owner: str | None = None, switch: bool = True, planner: str | None = None) -> str:
@@ -1241,11 +1244,22 @@ def claim(project: Project, slice_id: str, owner: str | None = None, switch: boo
 
     if not shared:
         branch = refuse(slice_named(Names(project), slice_id), "")
-        start = main if git(project.root, "rev-parse", "-q", "--verify", main).returncode == 0 else f"{REMOTE}/{main}"
+        # The remote's, as last fetched, when it holds all this clone's main branch does: another worktree may
+        # hold that one, and a merge from here leaves it behind. With commits of its own there, it is that worktree's.
+        ours, theirs = f"refs/heads/{main}", f"{REMOTE}/{main}"
+        has = {ref: git(project.root, "rev-parse", "-q", "--verify", ref).returncode == 0 for ref in (ours, theirs)}
+        holds = lambda one, other: git(project.root, "merge-base", "--is-ancestor", other, one).returncode == 0
+        start = main if has[ours] and not holds(theirs, ours) else theirs
+        beside = main_held(project) if start == main and has[theirs] and not holds(ours, theirs) else ""
+        if beside:
+            start = theirs
+            print(f"– `{branch}` starts from {theirs}: {main} in {beside} has commits not pushed, and lacks some of {theirs}'s")
         make = ["switch", "-q", "--no-track", "-c", branch, start] if switch else ["branch", "--no-track", branch, start]
         done = git(project.root, *make)
         if done.returncode != 0:
             raise SystemExit(f"making `{branch}` failed: {last_line(done)}. Then: `git {' '.join(make[:1] + make[2:])}`")
+        if switch:
+            before_record(project, branch)
         return branch
     if switch and git(project.root, "diff", "--quiet", "HEAD").returncode != 0:
         raise SystemExit("nothing written: this tree has uncommitted changes, and claim switches to the slice's "
@@ -2129,10 +2143,10 @@ def brief_close(project: Project, base: str) -> str:
     and how far the main branch has moved since the branch left it (after a fetch; quiet offline)."""
     main = base.split("/", 1)[1]
     git(project.root, "fetch", "-q", REMOTE, main)
-    dirty = [line for line in git(project.root, "status", "--porcelain").stdout.split("\n") if line.strip()]
+    dirty, left = tree_changes(project), left_out(project)
     behind = git(project.root, "rev-list", "--count", f"HEAD..{base}").stdout.strip()
     rows = [f"- working tree: {len(dirty)} uncommitted file{'s' if len(dirty) != 1 else ''} — commit first" if dirty
-            else "- working tree: committed",
+            else "- working tree: committed" + (f" ({len(left)} left out, here before the slice)" if left else ""),
             f"- `{base}` has {behind} commit{'s' if behind != '1' else ''} this branch lacks — `git rebase {base}`"
             if behind.isdigit() and int(behind) else f"- `{base}` has not moved: no rebase"]
     return "## Before the close\n\n" + "\n".join(rows) + "\n"

@@ -597,6 +597,9 @@ time in the agent's hands and in each reviewer's scope.
 - **One commit per step, made by the tool.** `spry.py slice step SL-<n>` prints the next step, worked out from the commits on the branch,
   so a new session carries on where the last stopped. `--commit` runs every `fix`, then `gate --fast`, and commits with the trailer
   `Step: SL-<n>/<k>`. It refuses on a red gate, on no change, or when the step is committed.
+  - Untracked files outside `spry/` that were there at the claim (`.spry/before.json`) are not the slice's: its commits and `publish` leave
+    them out and name them, and `git add` takes one in. The checks still see them. A file made later is the slice's. In a checkout the
+    claim did not switch, those last touched before it first came to the branch count as there.
   - `slices.steps.tests` runs the step's own test files first; `slices.steps.related` runs the runner's related tests on the code
     changed. `tests_at: "last"` does both once, at the last step. `tests_skip` lists tests left to the gate.
   - `brief` shows the rules that turned most gates red before the code is written.
@@ -978,25 +981,22 @@ what each is doing, without a token spent on telling it.
   spry knows nothing of what the script isolates — a database, ports, an `.env`. A failed set-up
   is said; the worktree stays for the person to fix. A worktree made by hand is taken as it is: the
   first claim records it, with the index its name ends in when that one is free.
-- **Claims** — `.spry/worktrees/<name>.json` in the main checkout, found from every worktree
-  through `git rev-parse --git-common-dir` — hold the session id, the process and the time, written
-  under a file lock so two sessions cannot both win. The process is `CLAUDE_PID` when Claude Code
-  runs the command, else the agent found among the command's ancestors, else its shell;
-  `SPRY_SESSION_PID` overrides. The session is `CLAUDE_CODE_SESSION_ID`, else the one the
-  session-start hook noted for that process. **Stale** when the process is gone or no command
-  renewed it for `stale_after` hours; a stale claim is taken and said. The
-  `session_end` hook drops the session's claims, except on `/clear`, which goes on in the same
-  process: the session-start hook moves the claim to the new session id. The main
-  checkout is never claimed.
-- **Home:** `worktree home` checks the worktree's home branch out at the main branch's head, after
-  a fetch, refusing uncommitted changes. `/spry:merge` runs it after the squash, because the main
-  checkout holds the main branch and a worktree cannot check it out.
-- **Falsify slots** run `worktrees.setup` with `SPRY_FALSIFY_SLOT` set as well, in place of
-  `falsify.setup` (§16): one script isolates a worktree and a slot the same way. `worktree prune`
-  removes slot trees no run holds — those of interrupted runs, and kept ones whose checkout is
-  gone; `--kept` also the warm ones — and the records of worktrees deleted by hand.
-- **Renewed by work:** `step --commit`, `gate`, `falsify run`, `review-check`, `merge-check`, the PR
-  commands and `worktree home` renew the claim of the worktree they run in. Nothing is logged.
+- **Claims** — `.spry/worktrees/<name>.json` in the main checkout, found from every worktree through `git rev-parse --git-common-dir` —
+  hold the session id, the process and the time, written under a file lock so two sessions cannot both win. The process is `CLAUDE_PID`
+  when Claude Code runs the command, else the agent found among the command's ancestors, else its shell; `SPRY_SESSION_PID` overrides. The
+  session is `CLAUDE_CODE_SESSION_ID`, else the one the session-start hook noted for that process. **Stale** when the process is gone or
+  no command renewed it for `stale_after` hours; a stale claim is taken and said. The `session_end` hook drops the session's claims,
+  except on `/clear`, which goes on in the same process: the session-start hook moves the claim to the new session id. The main checkout
+  is never claimed.
+- **Home:** `worktree home` checks the worktree's home branch out at the main branch's head, after a fetch, refusing uncommitted
+  changes. `/spry:merge` runs it after the squash, as another checkout holds the main branch. A tree with no home branch goes to that
+  head on no branch instead; the checkout that holds the main branch is named, not updated, so a claim starts from the remote's,
+  also when that checkout has commits not pushed.
+- **Falsify slots** run `worktrees.setup` with `SPRY_FALSIFY_SLOT` set as well, in place of `falsify.setup` (§16): one script isolates
+  a worktree and a slot the same way. `worktree prune` removes slot trees no run holds — those of interrupted runs, and kept ones whose
+  checkout is gone; `--kept` also the warm ones — and the records of worktrees deleted by hand.
+- **Renewed by work:** `step --commit`, `gate`, `falsify run`, `review-check`, `merge-check`, the PR commands and `worktree home` renew
+  the claim of the worktree they run in. Nothing is logged.
 - **`worktree list`:** per worktree — name, index, branch, claim; the story, task or bug the slice
   sits under, the slice and its step (`step 2 of 4 · <title>`, from the work order and the branch's
   `Step:` trailers); and, from the newest Claude Code session log of the worktree, what the session

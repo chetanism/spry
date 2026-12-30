@@ -369,6 +369,12 @@ def worktree_release(project: Project, conf: dict, given: str | None, say=print,
     return 0
 
 
+def own_branch(row: dict, conf: dict) -> str:
+    """The branch a worktree rests on between slices; "" for one spry did not make."""
+    record = row.get("record") or {}
+    return record.get("home") or (home_branch(conf, row["name"], record["index"]) if record.get("index") else "")
+
+
 def worktree_home(project: Project, conf: dict, given: str | None, say=print) -> int:
     rows = worktree_rows(project, conf)
     row = find_worktree(rows, given) if given else here_row(project, rows)
@@ -378,8 +384,7 @@ def worktree_home(project: Project, conf: dict, given: str | None, say=print) ->
     if row["main"]:
         say(f"the main checkout rests on `{trunk(project)}`: `git checkout {trunk(project)} && git pull --ff-only`")
         return 1
-    record = row.get("record") or {}
-    home = record.get("home") or (home_branch(conf, row["name"], record["index"]) if record.get("index") else "")
+    home = own_branch(row, conf)
     if not home:
         say(f"{row['name']} has no home branch yet — `worktree claim {row['name']}` gives it one")
         return 1

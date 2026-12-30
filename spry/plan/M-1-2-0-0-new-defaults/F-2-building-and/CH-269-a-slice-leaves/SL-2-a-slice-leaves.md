@@ -1,16 +1,16 @@
 ---
 id: SL-2
 title: A slice leaves alone what was there before it, and a merge finishes in any worktree
-state: planned
-owner:
+state: closed
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
 estimate_lines: 110
 risk: an interface others use — what a step commits and publishes in every project
-branch:
-pr:
-closed:
+branch: sl-2-a-slice-leaves
+pr: 207
+closed: 2026-12-30
 blocked_by: []
 related: []
 ---
@@ -89,7 +89,9 @@ Covers: —
 ### Choices taken
 
 - No setting for it: leaving a file out is a repair, and a project that wants one in runs `git add`. A setting would keep the leak as a choice.
-- Files are told apart by name at the claim, not by age or by asking: a new file made later is the slice's, as today.
+- Files are told apart by name at the claim, not by age or by asking: a new file made later is the slice's, as today. Where no claim switched
+  the checkout, another clone or worktree or `--no-switch`, there are no names: a file last touched before the checkout first came to the
+  branch is taken as older, and one touched in that second or since as the slice's. So is a file in a folder that was ignored at the claim.
 - A new file under `spry/` is still taken, as the plan has to be published whole.
 - After the merge the tree is on no branch, not on a new resting branch: nothing to clean up, and the next claim starts from `origin/<main>`.
 - The other worktree is named and not updated: someone may be working in it.
@@ -100,3 +102,28 @@ Covers: —
 ### Design review
 
 - 0 Blocker, 9 Should — 0 asked
+
+## Close summary
+
+### What changed
+
+- `src/spry/slice.py` — `slice_paths` reads with `-z` too, or a file with an accent in its name was listed twice.
+- `src/spry/plan.py` — `switch_to_claim` writes nothing down when the tree is already on the branch: files made since the claim would have
+  been taken for older ones.
+- After the review: a claim also writes down the ignored files, since a slice may stop ignoring one; `next` and `take` write down what is older
+  where no claim switched the checkout; the build's own commit (`src/spry/quick.py`) leaves such files out; a step with nothing else to commit names them.
+- After the review: `claim` starts from `origin/<main>` and says so when another worktree holds a main branch that has moved apart; the
+  plan had left that one local.
+- `src/spry/merge.py` — a failed fetch stops the merge's last part with `✗` in every folder; before, it went on with what was last fetched.
+- `src/spry/worktree.py` — `own_branch`, which `worktree home` and the merge share.
+- `site/guides/team.html`, `site/guides/closing.html` — where a merge ends in a worktree made by hand; the plan named one page.
+- This slice's own branch was cut from a main branch that was behind, and held no plan: the fault step 2 mends. Brought up to date by hand.
+- Follow-ups: B-1
+
+### Review
+
+- 0 Blocker, 9 Should — 9 fixed · 4 Nit
+- Break review: 3 found by it alone
+- Re-review of the fixes: 1 Blocker, 2 Should — 3 fixed · 2 Nit; the Blocker, a folder holding only an ignored file kept whole out of the
+  slice, is pinned by a test of its own
+- Recommended a · choices taken: all easy to undo

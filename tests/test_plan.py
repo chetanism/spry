@@ -844,6 +844,21 @@ class Shared(unittest.TestCase):
         self.assertIn("planned_by: b", self.git(self.remote, "show", f"{tip}:{S}/SL-2-b.md"))
         self.assertEqual(self.git(self.b, "rev-parse", "sl-2-b"), tip)
 
+    def test_a_claim_that_switches_writes_down_what_was_untracked(self):
+        """CH-269/AC-2: a claim pushed as a branch, and a stale one taken; not with `--no-switch`."""
+        for root in (self.a, self.b):
+            with open(os.path.join(root, "mine.txt"), "w", encoding="utf-8") as handle:
+                handle.write("mine\n")
+        spry.claim(spry.Project(self.a), "SL-2", owner="Asha", planner="a")
+        self.assertEqual(spry.left_out(spry.Project(self.a)), ["mine.txt"])
+        real = spry.commit_hours
+        spry.commit_hours = lambda project, commit: 80.0
+        self.addCleanup(setattr, spry, "commit_hours", real)
+        spry.take_stale(spry.Project(self.b), "SL-2", switch=False)
+        self.assertEqual(spry.before_all(spry.Project(self.b)), {})
+        spry.take_stale(spry.Project(self.b), "SL-2")
+        self.assertEqual(spry.left_out(spry.Project(self.b)), ["mine.txt"])
+
     def test_migrate_moves_claims_made_on_the_main_branch_to_their_branches(self):
         """An old claim — `planned` with `branch:` on the main branch — keeps its holder."""
         path = os.path.join(self.a, S, "SL-2-b.md")
@@ -875,7 +890,7 @@ class Shared(unittest.TestCase):
         self.assertIsNone(self.branch_tip("sl-2-b"))
         self.assertEqual(self.remote_head(), head)
         self.assertIn("still on `sl-2-b`: `git switch main`, then `git branch -D sl-2-b`", said.getvalue())
-        self.assertEqual(self.git(self.a, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.a, "status", "--porcelain", "--", ".", ":!.spry"), "")
         self.assertIn("SL-2 is not held — no branch `sl-2-b` on origin",
                       self.refused(lambda: spry.release(spry.Project(self.b), "SL-2")))
 
