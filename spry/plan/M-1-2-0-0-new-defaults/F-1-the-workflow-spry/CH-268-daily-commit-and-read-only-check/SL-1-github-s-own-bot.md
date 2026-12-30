@@ -1,7 +1,7 @@
 ---
 id: SL-1
 title: GitHub's own bot makes the daily commit, and a pull request's check only reads
-state: open
+state: closed
 owner: Chetan Verma
 planned_by: chetanism
 audience: 8
@@ -10,7 +10,7 @@ estimate_lines: 45
 risk: permissions — what GitHub lets the workflow change in a project
 branch: sl-1-github-s-own-bot
 pr: 206
-closed:
+closed: 2026-12-30
 blocked_by: []
 related: []
 ---
