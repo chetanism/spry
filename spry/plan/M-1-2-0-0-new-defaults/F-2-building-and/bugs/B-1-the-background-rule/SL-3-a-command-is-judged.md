@@ -118,10 +118,24 @@ Covers: —
 
 ### What changed
 
-- `src/spry/hooks.py` grew by about 340 lines; the plan estimated 170 for the slice. Following a shell's nesting took two readers:
+- `src/spry/hooks.py` grew by about 360 lines; the plan estimated 170 for the slice. Following a shell's nesting took two readers:
   `CommandReader` for what runs, and `ShellFrame` with `end_command` for the folder each commit runs in.
 - `commit_folders` gives `None` in more cases than planned: a `cd` in a pipe, in the background, inside an `if`, a loop or another compound
   command, or after an `&&` whose first part may have failed; `chdir`; and a `cd` that is not a command's first word.
 - `command_run` writes backticks back as `$(…)`, so that both readers follow one form of substitution.
 - A heredoc whose delimiter holds a `$` or a backtick is not read: the command is judged as today.
 - `GIT_OPTIONS` matches each `-C` or `-c` value once, so a long run of them cannot make the pattern slow.
+- After the review: git is asked also when the commit runs in the folder the command was typed in, which can be a repository inside the
+  project; the plan had left that out.
+- After the review: `None` also for `cd -P`, `env -C`, a loop that holds a `cd`, and a command that sets `GIT_DIR` or `GIT_WORK_TREE`; a
+  list ended by `&` moves nothing after it, and is not known after a compound command; `-C` follows links.
+- After the review: the list of programs that run text gains `csh`, `tcsh`, `ash`, `pwsh`, `flock` and `alias` (Chetan Verma, 2026-12-30), and
+  a shell is known also as `$SHELL`, `\bash`, `bash.exe` or a quoted path with a space.
+
+### Review
+
+- 1 Blocker, 5 Should — 6 fixed · 6 Nit
+- Break review: 2 found by it alone
+- Re-review of the fixes: 0 Blocker, 1 Should — 1 fixed · 2 Nit; it also found other forms of two fixed findings, `env -iC` and a list with
+  a compound command before `&`, fixed and tested with it. Nobody reviewed these last fixes.
+- Recommended a · choices taken: all easy to undo
