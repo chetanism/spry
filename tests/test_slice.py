@@ -1034,6 +1034,127 @@ class Steps(Base):
         self.write("src/lend.ts", "export const limit = 4\n")
         self.assertIsNone(hook("git commit -am x"), "not a steps branch")
 
+    def staged_code(self):
+        """The branch of a slice in steps with code staged, and `hook(command, cwd)`: what `step_commit` decides."""
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "main_branch": "main", "hooks": ["step_commit"]}))
+        self.on_branch()
+        self.write("src/lend.ts", "export const limit = 4\n")
+        self.run_git("add", "src/lend.ts")
+
+        def hook(command, cwd=None):
+            code, reply = spry.agent_hook("step_commit", json.dumps({"cwd": cwd or self.t.root, "tool_name": "Bash",
+                                                                    "tool_input": {"command": command}}))
+            return (reply or {}).get("hookSpecificOutput", {}).get("permissionDecision")
+        return hook
+
+    def outside(self, name):
+        """A folder beside the project, its path real and with `/`, as a command names it."""
+        top = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(rmtree, top, True)
+        folder = os.path.join(top, name)
+        os.makedirs(folder)
+        return folder.replace(os.sep, "/")
+
+    def test_a_commit_of_code_here_is_refused_from_any_folder_inside(self):
+        """B-1/K-2: also when the command first moves to a folder inside the project."""
+        hook, here = self.staged_code(), os.path.realpath(self.t.root).replace(os.sep, "/")
+        for command in ("git commit -m x", "cd src && git commit -m x", "git -C src commit -m x", "(cd src; git commit -m x)",
+                        f"cd {here} && git commit -m x", "cd src\ngit add -A\ngit commit -m x", "cd src && cd .. && git commit -m x"):
+            self.assertEqual(hook(command), "deny", command)
+        self.assertEqual(hook("git commit -m x", os.path.join(self.t.root, "src")), "deny")
+
+    def test_a_commit_in_another_repository_is_left_alone(self):
+        """B-1: another repository's commit passes; one spry cannot place is refused, as before (F-2/R-5)."""
+        hook, other, spaced = self.staged_code(), self.outside("other"), self.outside("an other")
+        here = os.path.realpath(self.t.root).replace(os.sep, "/")
+        for folder in (other, spaced):
+            with open(os.path.join(folder, "a.ts"), "w", encoding="utf-8") as handle:
+                handle.write("a\n")
+            git_repo(folder)
+        for command in (f"cd {other} && git commit -m x", f"git -C {other} commit -am x", f"(cd {other}; git commit -m x)",
+                        f"cd '{other}' && git add -A && git commit -m x", f'git -C "{other}" commit -m x',
+                        f"cd '{spaced}' && git commit -m x", f'git -C "{spaced}" commit -m "a b"',
+                        "cd " + spaced.replace(" ", "\\ ") + "; git commit -m x", f"cd {other} >/dev/null 2>&1 && git commit -m x",
+                        f"ls && cd {other} && git add a.ts && git commit -m x", f"cd {other}\n\ngit commit -m x",
+                        f"cd {other} && git commit -m \"$(cat <<'X'\nit's a) b\nX\n)\"", f"cd {other}/.. && git -C other commit -m x"):
+            self.assertIsNone(hook(command), command)
+        for command in (f"cd {other} && git commit -m x; cd {here} && git commit -m x", f'X={other}; cd "$X" && git commit -m x',
+                        f"(cd {other}); git commit -m x", f"echo $(cd {other}; ls); git commit -m x",
+                        f"cat > r <<'X'\ncd {other}\nX\nbash r; git commit -m x",
+                        f"cd {other}/none; git commit -m x", f"cd {other}; cd -; git commit -m x", f"cd {other}; cd; git commit -m x",
+                        f"true || cd {other}; git commit -m x", f"false && cd {other}; git commit -m x", f"cd {other} | cat; git commit -m x",
+                        f"cd {other} & git commit -m x", f"pushd {other}; popd; git commit -m x",
+                        f"if false; then cd {other}; fi; git commit -m x", f"if false; then ls; cd {other}; fi; git commit -m x",
+                        f"cd {other}; if true; then cd {here}; fi; git commit -m x", f"echo cd {other}; git commit -m x"):
+            self.assertEqual(hook(command), "deny", command)
+
+    def test_a_commit_typed_in_a_repository_inside_the_project_is_left_alone(self):
+        """B-1: the folder the command is typed in can be another repository's too (F-2/R-5)."""
+        hook, inside = self.staged_code(), os.path.join(self.t.root, "vendor", "lib")
+        self.write("vendor/lib/a.ts", "a\n")
+        git_repo(inside)
+        for command in ("git commit -m x", "git -C . commit -m x"):
+            self.assertIsNone(hook(command, inside), command)
+        self.assertEqual(hook("cd ../.. && git commit -m x", inside), "deny")
+
+    def test_a_commit_that_comes_back_here_is_refused(self):
+        """B-1/K-2: by a list run apart, a loop's next turn, `env -C` or git's own variables."""
+        hook, other = self.staged_code(), self.outside("other")
+        here = os.path.realpath(self.t.root).replace(os.sep, "/")
+        with open(os.path.join(other, "a.ts"), "w", encoding="utf-8") as handle:
+            handle.write("a\n")
+        git_repo(other)
+        for command in (f"cd {other} && true & git commit -m x", f"cd {other} && ls || ls & git commit -m x",
+                        f"cd {other}; for i in 1 2; do git commit -m x; cd {here}; done",
+                        f"cd {other}; while true; do for i in 1; do git commit -m x; done; cd {here}; done",
+                        f"cd {other} && {{ true; }} & git commit -m x", f"cd {other} && if true; then true; fi & git commit -m x",
+                        f"cd {other} && for i in 1; do true; done & git commit -m x",
+                        f"cd {other}; cd {here} && {{ true & git commit -m x; }}",
+                        f"cd {other} && env -C {here} git commit -m x", f"cd {other} && /usr/bin/env -C {here} git commit -m x",
+                        f"cd {other} && env -iC {here} git commit -m x",
+                        f"GIT_DIR={here}/.git GIT_WORK_TREE={here} git -C {other} commit -m x"):
+            self.assertEqual(hook(command), "deny", command)
+        for command in (f"cd {other}; ls & git commit -m x", f"cd {other}; for i in 1 2; do git commit -m x; done",
+                        f"cd {other}; for i in 1; do ls; done; git commit -m x; cd {here}"):
+            self.assertIsNone(hook(command), command)
+
+    def test_a_commit_through_a_link_that_leads_here_is_refused(self):
+        """B-1/K-2: git and `cd -P` leave a link's own folder by `..`; a plain `cd` does not. Git says where each lands."""
+        hook, other = self.staged_code(), self.outside("other")
+        with open(os.path.join(other, "a.ts"), "w", encoding="utf-8") as handle:
+            handle.write("a\n")
+        git_repo(other)
+        try:
+            os.symlink(os.path.join(os.path.realpath(self.t.root), "src"), os.path.join(other, "link"), target_is_directory=True)
+        except OSError:
+            self.skipTest("this system makes no links")
+        for folders in (["-C", f"{other}/link/.."], ["-C", f"{other}/link", "-C", ".."]):
+            top = subprocess.run(["git", *folders, "rev-parse", "--show-toplevel"], capture_output=True, text=True, encoding="utf-8",
+                                 check=True).stdout.strip()
+            lands_here = os.path.samefile(top, self.t.root)
+            if os.name != "nt":  # there git takes `link/..` by its text
+                self.assertTrue(lands_here, folders)
+            self.assertEqual(hook(f"git {' '.join(folders)} commit -m x"), "deny" if lands_here else None, folders)
+        self.assertEqual(hook(f"cd -P {other}/link && cd .. && git commit -m x"), "deny")
+        self.assertIsNone(hook(f"cd {other}/link/.. && git commit -m x"))
+
+    def test_a_commit_in_another_worktree_is_judged_by_its_branch(self):
+        """B-1: by the branch it lands on, not that of the folder it was typed in (F-2/R-5)."""
+        hook, tree = self.staged_code(), self.outside("trees") + "/one"
+        self.run_git("reset", "-q", "--hard")
+        self.run_git("switch", "-q", "main")
+        self.run_git("worktree", "add", "-q", tree, "sl-1-a")
+        with open(os.path.join(tree, "src", "lend.ts"), "w", encoding="utf-8") as handle:
+            handle.write("export const limit = 4\n")
+        self.assertEqual(hook(f"git -C {tree} add -A && git -C {tree} commit -m x"), "deny")
+        self.assertEqual(hook(f"cd {tree}/src && git commit -am x"), "deny")
+        self.write("src/lend.ts", "export const limit = 5\n")
+        self.assertIsNone(hook("git add -A && git commit -m x"), "the main branch")
+        here = os.path.realpath(self.t.root).replace(os.sep, "/")
+        self.assertIsNone(hook(f"git -C {here} commit -am x", tree), "typed in the slice's worktree, lands on main")
+        os.remove(os.path.join(tree, "spry", "spry.config.json"))
+        self.assertIsNone(hook(f"git -C {tree} commit -am x"), "a checkout without spry")
+
 
 class Publish(unittest.TestCase):
     """`publish` (CH-71): a slice's commits, pushes and pull request at open, before the review and at close."""

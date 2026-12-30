@@ -333,6 +333,9 @@ class AgentHooks(Base):
             text = handle.read()
         named = set(re.findall(r"agent-hook (\w+)", text))
         self.assertEqual(named, set(spry.AGENT_HOOKS))
+        starts = [h.get("if") for group in json.loads(text)["hooks"]["PreToolUse"] for h in group["hooks"]
+                  if h["command"].endswith("step_commit")]
+        self.assertEqual(starts, ["Bash(git commit *)", "Bash(git -C *)"], "B-1: matched by a command's first words")
         with open(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json"), encoding="utf-8") as handle:
             self.assertEqual(set(json.load(handle)["hooks"]), set(spry.AGENT_HOOKS))
 

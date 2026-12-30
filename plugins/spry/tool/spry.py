@@ -26572,11 +26572,14 @@ def command_run(command: str) -> tuple[str, bool]:
     return (command, False) if runs_text(ran) else (ran, True)
 
 
-GIT_COMMIT = re.compile(r"(?:^|[;&|(]\s*|\s)git\s+(?:-[cC]\s+\S+\s+)*commit\b")
+# git's `-C <folder>` and `-c <setting>`, the value quoted or not; read once, so many of them cost no retries.
+GIT_OPTIONS = r"""(?:-[cC]\s+(?=(?P<value>(?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s'"\\])+|\S+))(?P=value)\s+)*"""
+GIT_COMMIT = re.compile(r"(?:^|[;&|(]\s*|\s)git\s+" + GIT_OPTIONS + r"commit\b")
 FOLDS = re.compile(r"\s--(?:fixup(?!=(?:amend|reword):)|amend)\b")
 # A commit that takes more than what is staged: `-a`/`--all` (also in a cluster such as `-am`),
 # `-i`/`--include`, `-o`/`--only`, a pathspec, or files staged by `git add` in the same command.
-COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-include|-only)(?=\s|$)|\s--(?:\s|$)|\bgit\s+add\b")
+COMMIT_TAKES_MORE = re.compile(r"(?:^|\s)-(?:[a-zA-Z]*[aio][a-zA-Z]*|-all|-include|-only)(?=\s|$)|\s--(?:\s|$)|\bgit\s+"
+                               + GIT_OPTIONS + r"add\b")
 
 
 # A spry command that runs the tests: `gate` (not `--fast`), `falsify run`, `heavy`, `step <slice> --commit`,
@@ -26667,13 +26670,165 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
                 "(`long_checks` left out of `hooks` turns this off.)")
 
 
+# One token of a command `command_run` read: outside double quotes, then inside them.
+SHELL_TOKEN = re.compile(r"""\\.|\$?'(?:(?<=\$')(?:\\.|[^'\\])*|[^']*)'|\$\(|\d*(?:<<<|<<-?|&>>?|>>|>\||[<>]&?)|\|\||&&|[^\S\n]+|[^\\'"$()<>;&|\s]+|.""", re.S)
+QUOTED_TOKEN = re.compile(r'\\.|\$\(|[^\\"$]+|.', re.S)
+LOOPS = {"while", "until", "for", "select"}
+COMPOUND = {"if", "then", "elif", "else", "while", "until", "for", "select", "case", "do", "{", "!", "time", "function"}
+
+
+class ShellFrame:
+    """Where one level of a command stands: the folder it is in, and the simple command being read."""
+
+    def __init__(self, folder: str | None):
+        self.folder, self.words, self.word, self.quoted = folder, [], None, False
+        self.before, self.compound, self.skip = "", False, False
+        self.start, self.loops = folder, []  # where this list of commands began; the commits found before each open loop
+        self.sure, self.doubt = True, False  # this `&&` chain ran only `cd`s so far; one of its `cd`s may not have run
+
+    def add(self, text: str) -> None:
+        self.word = (self.word or "") + text
+
+    def end_word(self) -> None:
+        if self.word is not None and not self.skip:
+            self.words.append(self.word)
+        self.skip = self.skip and self.word is None  # a redirection's file is no word of the command
+        self.word = None
+
+
+def folder_from(folder: str | None, to: str, links: bool = False) -> str | None:
+    """Where `cd` or `-C` leads from `folder`; None when that cannot be told. `links`: `..` leaves the folder a
+    link leads to, as git reads it, not the one that holds the link, as `cd` does; on Windows git reads it as `cd` does."""
+    to = os.path.expanduser(to)
+    if to in ("", "-") or re.search(r"[$`*]", to) or (folder is None and not os.path.isabs(to)):
+        return None
+    path = os.path.join(folder or "", to)
+    path = os.path.realpath(path) if links and os.name != "nt" else os.path.normpath(path)
+    return path if os.path.isdir(native(path)) else None
+
+
+def end_command(frame: ShellFrame, after: str, found: list) -> None:
+    """A simple command ends at `after`: its `git commit`s are noted, and its `cd` moves what follows."""
+    frame.end_word()
+    words, frame.words = frame.words, []
+    if not words:
+        if frame.before not in ("&&", "||", "|"):
+            frame.before = after
+        return
+    leading = [w for w in words[:next((i for i, w in enumerate(words) if w not in COMPOUND), len(words))] if w in LOOPS]
+    frame.loops += [len(found)] * len(leading)
+    for i, word in enumerate(words):
+        if word != "git":
+            continue
+        moved = any(w.split("/")[-1] == "env" for w in words[:i]) and any(re.match(r"-[a-zA-Z]*C|--chdir", w) for w in words[:i])
+        folder, i = None if moved else frame.folder, i + 1
+        while i + 1 < len(words) and words[i] in ("-C", "-c"):
+            folder, i = folder_from(folder, words[i + 1], links=True) if words[i] == "-C" else folder, i + 2
+        if words[i:i + 1] == ["commit"]:
+            found.append(folder)
+    frame.compound = frame.compound or bool(COMPOUND & set(words))
+    if frame.loops and {"cd", "chdir", "pushd", "popd"} & set(words):  # the next turn of the loop starts elsewhere
+        found[frame.loops[0]:] = [None] * (len(found) - frame.loops[0])
+    if words[0] == "done":
+        del frame.loops[-1:]
+    if words[0] == "cd":
+        to = [w for w in words[1:] if not re.fullmatch(r"-L+|--", w)]  # `-P` follows links: not known
+        sure = len(to) == 1 and not frame.compound and frame.before not in ("||", "|") and after not in ("|", "&")
+        frame.folder = folder_from(frame.folder, to[0]) if sure else None
+        frame.doubt = frame.doubt or not frame.sure
+    elif {"cd", "chdir", "pushd", "popd"} & set(words):
+        frame.folder = None
+    else:
+        frame.sure = False
+    if after == "&":  # the whole list ran apart, its `cd`s with it; where one holding a compound command began is not known
+        frame.folder, frame.doubt = None if frame.compound else frame.start, False
+    if after not in ("&&", "|"):  # what follows runs also when this chain stopped before its `cd`
+        frame.folder = None if frame.doubt else frame.folder
+        frame.sure, frame.doubt = after != "||", False
+    if after not in ("&&", "||", "|"):
+        frame.start = frame.folder
+    frame.before = after
+
+
+def commit_folders(ran: str, read: bool, cwd: str) -> list[str | None]:
+    """The folder each `git commit` in a command runs in, None where spry cannot tell. `ran`, `read`: what
+    `command_run` gave."""
+    commits = len(GIT_COMMIT.findall(ran))
+    if not read or re.search(r"\bGIT_(?:DIR|WORK_TREE)\b", ran):
+        return [None] * commits
+    frames, found, at = [ShellFrame(cwd)], [], 0
+    while at < len(ran):
+        frame = frames[-1]
+        token = (QUOTED_TOKEN if frame.quoted else SHELL_TOKEN).match(ran, at).group(0)
+        at += len(token)
+        if token == "$(" or token == "(" and not frame.quoted:
+            frame.add("$")
+            frames.append(ShellFrame(frame.folder))
+        elif token == '"':
+            frame.quoted = not frame.quoted
+            frame.add("")
+        elif frame.quoted:
+            frame.add(token[1:] if token[0] == "\\" and token[1:] in ("$", "`", '"', "\\") else token)
+        elif token == ")":
+            end_command(frame, token, found)
+            frames.pop()
+            if not frames:
+                return [None] * commits
+        elif token in (";", "\n", "&", "&&", "|", "||"):
+            end_command(frame, token, found)
+        elif token.isspace() or token == "\\\n":
+            frame.end_word()
+        elif re.match(r"\d*[<>]|&>", token):
+            frame.end_word()
+            frame.skip = True
+        else:
+            frame.add(token[1:] if token[0] == "\\" else token.lstrip("$")[1:-1] if token[-1] == "'" else token)
+    end_command(frames[0], "", found)
+    if len(frames) > 1 or frames[0].quoted:
+        return [None] * commits
+    return found + [None] * (commits - len(found))
+
+
+def checkout_at(project: Project, folder: str) -> Project | None:
+    """The project a commit made in `folder` lands in: this one, the same one in another worktree, or None —
+    another repository, no repository, or a checkout without spry."""
+    asked = ("rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+    here, there = git(project.root, *asked), git(folder, *asked)
+    if here.returncode != 0:
+        return project
+    if there.returncode != 0:
+        return None
+    (top, clone), (its_top, its_clone) = here.stdout.splitlines()[-2:], there.stdout.splitlines()[-2:]
+    if its_top == top:
+        return project
+    root = os.path.normpath(os.path.join(its_top, os.path.relpath(os.path.realpath(project.root), os.path.realpath(top))))
+    if its_clone != clone or not os.path.isfile(native(os.path.join(root, "spry", "spry.config.json"))):
+        return None
+    return Project(root, load=False)
+
+
 def hook_step_commit(project: Project, payload: dict) -> dict | None:
     """On a slice built in steps, code is committed by `spry.py slice step --commit`, so each step is one
     commit that passed the fast checks and carries its trailer. A fixup, an amend and a commit of
-    documents alone go through."""
-    command, _ = command_run(str((payload.get("tool_input") or {}).get("command") or ""))
+    documents alone go through. Each commit is judged by the checkout it lands in, and another repository's is
+    left alone; one whose folder cannot be told is judged as made here."""
+    command, read_whole = command_run(str((payload.get("tool_input") or {}).get("command") or ""))
     if not GIT_COMMIT.search(command) or FOLDS.search(command):
         return None
+    cwd = str(payload.get("cwd") or project.root)
+    seen = set()
+    for folder in dict.fromkeys(commit_folders(command, read_whole, cwd)):
+        lands = project if folder is None else checkout_at(project, folder)
+        if lands and lands.root not in seen:
+            seen.add(lands.root)
+            refused = step_commit_refused(lands, bool(COMMIT_TAKES_MORE.search(command)))
+            if refused:
+                return refused
+    return None
+
+
+def step_commit_refused(project: Project, takes_more: bool) -> dict | None:
+    """What `step_commit` says of a commit in this checkout; `takes_more`: than what is staged."""
     branch = current_branch(project)
     if not branch or branch in ("HEAD", main_branch(project)):
         return None
@@ -26682,7 +26837,7 @@ def hook_step_commit(project: Project, payload: dict) -> dict | None:
     if len(named) != 1 or not slice_steps(names.read(named[0][1]) or ""):
         return None
     ident = named[0][0]
-    if COMMIT_TAKES_MORE.search(command):  # unsure what it takes: everything changed, untracked included
+    if takes_more:  # unsure what it takes: everything changed, untracked included
         tracked = git(project.root, "diff", "--relative", "--name-only", "--no-renames", "HEAD", "--", ".")
         untracked = git(project.root, "ls-files", "-o", "--exclude-standard", "--", ".").stdout
     else:  # it commits what is staged, and only that
