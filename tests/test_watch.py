@@ -7,7 +7,7 @@ HOUR = 3600
 
 
 class Watch(unittest.TestCase):
-    """Everything here reads `.spry/build.json` alone: no plan is loaded and no git is asked."""
+    """Everything here reads `.spry/build.json` alone: no plan is loaded, and only the status line asks git."""
 
     def setUp(self):
         self.t = Tree(base())
@@ -63,27 +63,31 @@ class Watch(unittest.TestCase):
         self.assertTrue(HOUR < low and high < 4 * HOUR, (low, high))
         self.assertIsNone(spry.quick_feature_left(self.state(ahead=["bug"]), self.now), "no bug was built yet, so no time is said")
 
-    def test_the_status_line_shows_the_build_and_the_run_and_nothing_once_it_ends(self):
+    def test_the_status_line_shows_the_build_and_the_run_under_the_session_until_they_end(self):
+        """CH-272/AC-2"""
         self.state()
+        session = os.path.basename(os.path.realpath(self.t.root))   # no repository, model or usage: the folder alone
         given = json.dumps({"cwd": self.t.root})
-        self.assertRegex(spry.statusline(given, None, None), r"^▶ S-4 Change my email · planning · 28 min in .*built$")
+        lines = spry.statusline(given, None, None).split("\n")
+        self.assertEqual((len(lines), lines[0]), (2, session))
+        self.assertRegex(lines[1], r"^▶ S-4 Change my email · planning · 28 min in .*built$")
         with spry.run_shown(self.project, "gate", 60):
             lines = spry.statusline(given, None, None).split("\n")
-        self.assertEqual([lines[0][:5], lines[1][:4]], ["▶ S-4", "gate"])
+        self.assertEqual([lines[0], lines[1][:5], lines[2][:4]], [session, "▶ S-4", "gate"])
         state = self.state()
         state["pid"] = None
         spry.quick_save(self.project, state)
-        self.assertEqual(spry.statusline(given, None, None), "")
+        self.assertEqual(spry.statusline(given, None, None), session)
         with open(spry.quick_path(self.project), "w", encoding="utf-8") as handle:
             handle.write('{"now": 3, "pid": "x"}')
         with spry.run_shown(self.project, "gate", 60):
             state.update(pid=[os.getppid(), spry.quick_born(os.getppid())], now={**state["now"], "counts": [1]})
             spry.quick_save(self.project, state)
-            self.assertEqual(spry.statusline(given, None, None)[:4], "gate", "nor does it hide the gate")
+            self.assertEqual(spry.statusline(given, None, None).split("\n")[1][:4], "gate", "nor does it hide the gate")
             state["pid"] = None
         with open(spry.quick_path(self.project), "w", encoding="utf-8") as handle:
             handle.write('{"now": 3, "pid": "x"}')
-        self.assertEqual(spry.statusline(given, None, None), "", "a file it cannot read never breaks the line")
+        self.assertEqual(spry.statusline(given, None, None), session, "a file it cannot read never breaks the line")
 
     def test_events_are_kept_in_order_and_said_on_the_desktop_only_where_asked(self):
         state = self.state()

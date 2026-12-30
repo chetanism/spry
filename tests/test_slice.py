@@ -714,6 +714,7 @@ class Steps(Base):
         self.assertIn("· 2nd in line: ", spry.run_line(rows[3], now=1000.0, rows=rows))
 
     def test_runs_drop_a_file_whose_process_is_gone_and_the_status_line_shows_the_rest(self):
+        """CH-272/AC-2"""
         self.on_branch()
         folder = os.path.join(self.t.root, ".spry", "runs")
         os.makedirs(folder)
@@ -726,12 +727,88 @@ class Steps(Base):
         self.assertEqual([r["what"] for r in rows], ["falsify run"])
         self.assertEqual(sorted(os.listdir(folder)), [f"{os.getpid()}.json"], "the dead run's file is removed")
         given = json.dumps({"workspace": {"current_dir": self.t.root}})
-        line = spry.statusline(given, None, None)
-        self.assertTrue(line.startswith("falsify run SL-1 · controls (2 of 10) · 1m3"), line)
-        self.assertEqual(spry.statusline(given, "echo mine", None).split("\n")[0], "mine", "a status line kept runs first")
+        session = f"{self.folder()} · sl-1-a"
+        lines = spry.statusline(given, None, None).split("\n")
+        self.assertEqual((len(lines), lines[0]), (2, session))
+        self.assertTrue(lines[1].startswith("falsify run SL-1 · controls (2 of 10) · 1m3"), lines[1])
+        lines = spry.statusline(given, "echo mine", None).split("\n")
+        self.assertEqual((len(lines), lines[0], lines[1][:11]), (2, "mine", "falsify run"), "a status line kept takes the session line's place")
         os.remove(os.path.join(folder, f"{os.getpid()}.json"))
-        self.assertEqual(spry.statusline(given, None, None), "", "nothing when idle")
+        self.assertEqual(spry.statusline(given, None, None), session, "the session line alone when idle")
         self.assertEqual(spry.statusline("not json", "echo mine", self.t.root), "mine")
+
+    def folder(self):
+        return os.path.basename(os.path.realpath(self.t.root))
+
+    def session(self, used=None, **given):
+        """What Claude Code hands the status line, `used` tokens split over the three counts it gives."""
+        usage = None if used is None else {"input_tokens": 1, "output_tokens": 9999, "cache_creation_input_tokens": 999,
+                                           "cache_read_input_tokens": used - 1000}
+        return json.dumps({"workspace": {"current_dir": self.t.root}, "model": {"display_name": "Opus"},
+                           "context_window": {"current_usage": usage}, **given})
+
+    def limit(self, tokens):
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": {"fresh_context": tokens}}))
+
+    def test_the_status_line_opens_with_the_folder_the_branch_the_model_and_the_context(self):
+        """CH-272/AC-1"""
+        self.on_branch()
+        self.limit(300_000)
+        whole = f"{self.folder()} · sl-1-a · Opus · 84k of 300k"
+        self.assertEqual(spry.statusline(self.session(84_000), None, None), whole)
+        below = os.path.join(self.t.root, "src")
+        self.assertEqual(spry.statusline(self.session(84_000, workspace={"current_dir": below}), None, None), whole, "a subfolder names its worktree")
+        self.assertEqual(spry.statusline(self.session(), None, None), f"{self.folder()} · sl-1-a · Opus", "no request made yet")
+        self.limit(0)
+        self.assertEqual(spry.statusline(self.session(840_000), None, None), f"{self.folder()} · sl-1-a · Opus · 840k", "no limit, no color")
+        self.run_git("checkout", "-q", "--detach")
+        commit = self.run_git_out("rev-parse", "--short", "HEAD")
+        self.assertEqual(spry.statusline(self.session(), None, None), f"{self.folder()} · {commit} · Opus")
+
+    def test_the_context_figure_is_yellow_from_80_percent_of_the_limit_and_red_above_it(self):
+        """CH-272/AC-3, CH-272/AC-4: at the limit it is yellow still, as `slices.fresh_context` stops only above it."""
+        self.on_branch()
+        self.limit(300_000)
+        for used, said in ((239_999, "240k of 300k"), (240_000, "\x1b[33m240k of 300k\x1b[0m"),
+                           (300_000, "\x1b[33m300k of 300k\x1b[0m"), (300_001, "\x1b[31m300k of 300k\x1b[0m")):
+            with self.subTest(used=used):
+                self.assertEqual(spry.statusline(self.session(used), None, None).split(" · ")[-1], said)
+
+    def test_a_status_line_of_the_persons_own_takes_the_place_of_the_session_line(self):
+        """CH-272/AC-5: theirs, then the run's; and no session line when theirs prints nothing."""
+        self.on_branch()
+        self.assertEqual(spry.statusline(self.session(84_000), "echo mine", None), "mine")
+        with spry.run_shown(self.t.project(), "gate", 60):
+            lines = spry.statusline(self.session(84_000), "echo mine", None).split("\n")
+            alone = spry.statusline(self.session(84_000), "exit 0", None).split("\n")
+        self.assertEqual([line[:4] for line in lines], ["mine", "gate"])
+        self.assertEqual([line[:4] for line in alone], ["gate"])
+
+    def test_the_command_an_earlier_install_wrote_shows_the_session_line(self):
+        """CH-272/AC-6: the command in the settings is the one 0.154.5 wrote, run as it stands."""
+        self.on_branch()
+        self.limit(300_000)
+        done = subprocess.run(**spry.shell(f"python3 {spry.shlex.quote(os.path.abspath(spry.__file__))} statusline"), input=self.session(84_000),
+                              cwd=self.t.root, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual((done.returncode, done.stdout), (0, f"{self.folder()} · sl-1-a · Opus · 84k of 300k\n"), done.stderr)
+
+    def test_a_payload_or_a_config_of_the_wrong_shape_leaves_the_parts_that_are_known(self):
+        self.on_branch()
+        known = f"{self.folder()} · sl-1-a"
+        for wrong in ({"model": "x", "context_window": []}, {"model": {"display_name": 3}, "context_window": {"current_usage": {"input_tokens": "9"}}},
+                      {"model": None, "context_window": None}, {"workspace": "x", "cwd": self.t.root, "model": {}}):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(spry.statusline(self.session(**wrong), None, None), known)
+        self.assertEqual(spry.statusline(self.session(model={"display_name": "O\x1b[31mp\nus\x07"}), None, None), f"{known} · Op us")
+        with unittest.mock.patch.object(spry.os, "getcwd", lambda: self.t.root):
+            for given in ("[]", '{"workspace": "x"}', '{"workspace": {"current_dir": 3}, "cwd": 4}', ""):
+                with self.subTest(given=given):
+                    self.assertEqual(spry.statusline(given, None, None), known)
+        self.write("spry/spry.config.json", json.dumps({**CONFIG, "slices": [1]}))
+        self.assertEqual(spry.statusline(self.session(84_000), None, None), f"{known} · Opus · 84k")
+        self.write("spry/spry.config.json", "{not json")
+        self.assertEqual(spry.statusline(self.session(84_000), None, None), f"{known} · Opus · 84k")
+        self.assertEqual(spry.statusline(self.session(84_000), "echo mine", None), "mine")
 
     def test_statusline_install_keeps_the_status_line_you_had_and_remove_puts_it_back(self):
         self.on_branch()
@@ -751,6 +828,7 @@ class Steps(Base):
             self.write(".gitignore", ".spry/\n.claude/settings.local.json\n")
             said = spry.statusline_install(self.t.project())
             self.assertNotIn("git does not ignore", "\n".join(said))
+            self.assertIn("yours stays, in place of spry's folder, branch, model and context", said[0])
             settings = json.loads(self.read(".claude/settings.local.json"))
             self.assertIn("--after 'echo '\"'\"'my line'\"'\"''", settings["statusLine"]["command"])
             self.assertEqual(settings["model"], "x", "other settings are kept")
