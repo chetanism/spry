@@ -109,6 +109,26 @@ class Next(Conducted):
         with open(os.path.join(self.root, "src", "lend.ts"), "w", encoding="utf-8") as handle:
             handle.write("export const limit = 4\n")
 
+    def test_a_file_there_before_the_claim_is_left_out_all_the_way(self):
+        """CH-269/AC-2: from the claim to the documents committed after the review, `next` leaves it out and names it."""
+        with open(os.path.join(self.root, "last_session"), "w", encoding="utf-8") as handle:
+            handle.write("mine\n")
+        named = "– left out, here before the slice (the checks ran with them there): last_session — git add takes one in"
+        self.assertIn("SL-2 · build step 1", self.opened()[1])
+        self.assertIn("SL-2 · build step 1", self.next("SL-2")[1], "no step to commit")
+        self.build()
+        self.assertIn(named, self.next("SL-2")[1])
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n## Close summary\n\n### What changed\n\n- Nothing.\n")
+        self.assertIn("SL-2 · the review", self.next("SL-2")[1])
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n### Review\n\n- 0 Blocker, 0 Should — 0 fixed · 0 Nit\n")
+        code, out = self.next("SL-2")
+        self.assertEqual(self.git("log", "-1", "--format=%s"), "docs(slice): SL-2 review and falsify")
+        self.assertIn(named, out)
+        self.assertIn("SL-2 · the gate", out)
+        self.assertNotIn("last_session", self.git("ls-tree", "-r", "--name-only", "HEAD"))
+
     def test_a_phase_never_does_another_s_work(self):
         code, out = self.next("SL-2", "--as", "slice-build")
         self.assertEqual(code, 1)

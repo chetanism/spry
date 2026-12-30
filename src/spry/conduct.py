@@ -193,6 +193,7 @@ def next_act(project: Project, item: Item, stage: str, skill: str | None, owner:
         return publish(project, item.id, "review", None, quiet)
     if stage == "commit documents":
         commit_docs(project, tree_changes(project), f"docs(slice): {item.id} review and falsify", quiet)
+        say_left_out(project, quiet)
         return 0
     if stage == "squash":
         return step_command(project, item.id, None, False, False, True, say=quiet)
@@ -396,6 +397,7 @@ def conduct(project: Project, slice_id: str | None, skill: str | None = None, cl
     if wrong:
         say(f"! {wrong}")
         return 1
+    before_meet(project)
     rec = next_record(project, sid)
     if skill:   # `--as` starts a session: nothing it was told before holds, only what the tool did
         rec = {"skill": skill, **({"published": True} if rec.get("published") else {})}

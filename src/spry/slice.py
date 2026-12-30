@@ -5,9 +5,104 @@ PR_URL = re.compile(r"/pull/(\d+)")
 
 def tree_changes(project: Project) -> list:
     """Files changed in this tree since HEAD, untracked ones included, relative to the project root."""
-    done = git(project.root, "diff", "--name-only", "--relative", "--no-renames", "HEAD")
-    new = git(project.root, "ls-files", "-o", "--exclude-standard")
-    return sorted(p for p in set(done.stdout.split("\n") + new.stdout.split("\n")) if p and not p.startswith(".spry/"))
+    return step_paths(project)
+
+
+# What was untracked before a slice was claimed is not the slice's: the claim writes the names down, by
+# branch, and its commits and `publish` leave those files out and name them, until `git add` takes one in.
+BEFORE = ".spry/before.json"
+
+
+def untracked_files(project: Project, ignored: bool = False) -> list:
+    """The files git does not track, or with `ignored` the ones it ignores, a folder ignored itself as one `<path>/`."""
+    done = git(project.root, "ls-files", "-z", "-o", "--exclude-standard", *(("-i", "--directory") if ignored else ()), "--", ".")
+    if ignored and done.stdout:   # `--directory` also names a folder that only holds ignored files, where the slice may add its own
+        done = git(project.root, "check-ignore", "-z", "--stdin", input=done.stdout)
+    return [p for p in done.stdout.split("\0") if p]
+
+
+def before_all(project: Project) -> dict:
+    """{branch: [paths]} as the claims in this checkout wrote it; {} without the file, or with a broken one."""
+    try:
+        held = json.loads(read(os.path.join(project.root, BEFORE)))
+    except (OSError, ValueError):
+        return {}
+    return {b: p for b, p in held.items() if isinstance(p, list)} if isinstance(held, dict) else {}
+
+
+def reached_at(project: Project, branch: str) -> int:
+    """When this checkout first came to `branch`, by its reflog; else when the checkout was made; 0 unknown."""
+    log = git(project.root, "log", "-g", "--date=unix", "--format=%gd%x09%gs", "HEAD").stdout.split("\n")
+    rows = [(int(m.group(1)), line) for line in log for m in [re.match(r"HEAD@\{(\d+)\}\t", line)] if m]
+    came = [at for at, line in rows if line.endswith(f" to {branch}")]
+    return came[-1] if came else rows[-1][0] if rows else 0
+
+
+def before_guess(project: Project, branch: str, paths: list) -> list:
+    """Those of `paths` last touched before this checkout came to `branch`: for a slice no claim began here,
+    where a file made since is the slice's. In the second it came, unknown: the slice's, as without a record."""
+    at = reached_at(project, branch)
+
+    def older(p: str) -> bool:
+        try:
+            return int(os.lstat(os.path.join(project.root, p)).st_ctime) < at
+        except OSError:
+            return False
+    return [p for p in paths if older(p)]
+
+
+def before_record(project: Project, branch: str, guess: bool = False) -> None:
+    """Write down the untracked files outside `spry/` as `branch` starts here, the ignored ones too: the slice may
+    change what is ignored. `guess`: it started earlier, so only the older ones. Branches gone are dropped."""
+    refs = git(project.root, "for-each-ref", "--format=%(refname)", "refs/heads").stdout.split("\n")
+    held = {b: p for b, p in before_all(project).items() if f"refs/heads/{b}" in refs}
+    new, ignored = ([p for p in untracked_files(project, which) if not p.startswith(("spry/", ".spry/"))] for which in (False, True))
+    if guess:   # an ignored folder is kept: `written_down` asks the age of each file in it
+        new, ignored = before_guess(project, branch, new), [p for p in ignored if p.endswith("/") or before_guess(project, branch, [p])]
+    held[branch] = new + ignored
+    path = os.path.join(project.root, BEFORE)
+    os.makedirs(native(os.path.dirname(path)), exist_ok=True)
+    write(path, json.dumps(held, indent=1, ensure_ascii=False) + "\n")
+
+
+def before_meet(project: Project) -> None:
+    """The first look at a slice's branch in a checkout no claim switched to it: another clone or worktree, or
+    `--no-switch`. What was here before it is written down, before the slice's own files join it."""
+    branch = current_branch(project)
+    if branch not in before_all(project) and branch_slices(Names(project), branch):
+        before_record(project, branch, guess=True)
+
+
+def written_down(project: Project, paths: list, branch: str, names: list) -> list:
+    """Those of `paths` the record of `branch` names; one named only by a folder it is in, when it is older than the slice."""
+    whole, folders = set(names), tuple(n for n in names if isinstance(n, str) and n.endswith("/"))
+    inside = [p for p in paths if p not in whole and p.startswith(folders)]
+    return sorted([p for p in paths if p in whole] + (before_guess(project, branch, inside) if inside else []))
+
+
+def left_out(project: Project, new: list | None = None) -> list:
+    """The files here before this branch's slice began, and still untracked (`new`: the untracked files)."""
+    new = [p for p in (untracked_files(project) if new is None else new) if not p.startswith(("spry/", ".spry/"))]
+    if not new:
+        return []
+    branch, held = current_branch(project), before_all(project)
+    if branch in held:
+        return written_down(project, new, branch, held[branch])
+    return sorted(before_guess(project, branch, new)) if branch_slices(Names(project), branch) else []
+
+
+def left_out_ever(project: Project) -> list:
+    """The untracked files any slice here left out: for a commit made outside a slice's branch."""
+    new = untracked_files(project)
+    return sorted({p for branch, names in before_all(project).items() for p in written_down(project, new, branch, names)})
+
+
+def say_left_out(project: Project, say, checked: bool = True, left: list | None = None) -> None:
+    left = left_out(project) if left is None else left
+    if left:
+        more = f" and {len(left) - 10} more, in {BEFORE}" if len(left) > 10 else ""
+        ran = " (the checks ran with them there)" if checked else ""
+        say(f"– left out, here before the slice{ran}: {', '.join(left[:10])}{more} — git add takes one in")
 
 
 def commit_docs(project: Project, paths: list, message: str, say) -> bool:
@@ -43,6 +138,7 @@ def publish(project: Project, slice_id: str, stage: str, owner: str | None = Non
     main = main_branch(project)
     rel = project.rel(item.doc)
     changed = tree_changes(project)
+    say_left_out(project, say)
     docs = [p for p in changed if p == rel or p.startswith("spry/")]
     code = [p for p in changed if p not in docs]
     if code:
@@ -159,6 +255,7 @@ def take(project: Project, slice_id: str, part: str = "build", force: bool = Fal
     if not branch or branch not in (branch_of(item), slice_branch(item)):
         raise SystemExit(f"this tree is on `{branch or 'HEAD'}`, not {slice_id}'s branch — `git switch "
                          f"{branch_of(item) or slice_branch(item)}` first")
+    before_meet(project)
     if git(project.root, "fetch", "-q", REMOTE, branch).returncode == 0:
         theirs = f"{REMOTE}/{branch}"
         if git(project.root, "merge-base", "--is-ancestor", theirs, "HEAD").returncode != 0:
@@ -329,17 +426,26 @@ def step_tests_wait(project: Project) -> bool:
 
 def slice_paths(project: Project, base: str) -> list:
     """Every file the branch changed since it left `base`, the working tree's included."""
-    done = git(project.root, "diff", "--relative", "--name-only", "--no-renames", fork_point(project, base), "--", ".")
+    done = git(project.root, "diff", "-z", "--relative", "--name-only", "--no-renames", fork_point(project, base), "--", ".")
     if done.returncode != 0:
         raise PlanError(f"git cannot say what the slice changed since {base}: {last_line(done)}")
-    return sorted(set(filter(None, done.stdout.split("\n"))) | set(step_paths(project)))
+    return sorted(set(filter(None, done.stdout.split("\0"))) | set(step_paths(project)))
 
 
 def step_paths(project: Project) -> list:
-    """Every file the working tree changed or added since HEAD — what a step's commit takes."""
-    tracked = git(project.root, "diff", "--relative", "--name-only", "--no-renames", "HEAD", "--", ".")
-    untracked = git(project.root, "ls-files", "-o", "--exclude-standard", "--", ".")
-    return sorted(set(filter(None, (tracked.stdout + "\n" + untracked.stdout).split("\n"))))
+    """Every file the working tree changed or added since HEAD, but for `left_out` and `.spry/` — what a step's commit takes."""
+    tracked = git(project.root, "diff", "-z", "--relative", "--name-only", "--no-renames", "HEAD", "--", ".")
+    new = untracked_files(project)
+    found = (set(filter(None, tracked.stdout.split("\0"))) | set(new)) - set(left_out(project, new))
+    return sorted(p for p in found if not p.startswith(".spry/"))
+
+
+def add_step(project: Project, left: list | None = None) -> subprocess.CompletedProcess:
+    """`git add -A` of all but `left_out` and `.spry/`, the names on stdin: a long list never meets the argument limit."""
+    new = untracked_files(project)   # an ignored path named here, even to leave it out, fails the whole `git add`
+    out = [p for p in new if p.startswith(".spry/")] + (left_out(project, new) if left is None else left)
+    return git(project.root, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul",
+               input="\0".join([".", *(f":(exclude,literal){p}" for p in out)]))
 
 
 def file_digest(path: str) -> str | None:
@@ -877,9 +983,11 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     paths = step_paths(project)
     if not paths:
         say(f"nothing changed — build step {k} first")
+        say_left_out(project, say, checked=False)
         return 1
     if documents_only(project, paths):
         say(f"only documents changed — step {k} changes code; commit documents as usual")
+        say_left_out(project, say, checked=False)
         return 1
     waits = step_tests_wait(project) and (step_tests_on(project) or step_related_on(project))
     if waits and k < total:
@@ -929,7 +1037,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
             say("the tests ran for the whole slice: a fault in an earlier step is mended here, in this step's commit")
         claim_touch(project)
         return code
-    added = git(project.root, "add", "-A", "--", ".")
+    added = add_step(project)
     made = git(project.root, "commit", "-q", "-m", f"{item.id} step {k}: {step['title']}", "-m", f"Step: {item.id}/{k}") \
         if added.returncode == 0 else added
     if made.returncode != 0:
@@ -938,6 +1046,7 @@ def step_command(project: Project, slice_id: str, base: str | None, commit: bool
     sha = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip()
     after = f"step {k + 1}: `spry.py slice step {item.id}`" if k < total else "/spry:slice-close"
     say(f"committed step {k} of {total} as {sha} — next, {after}")
+    say_left_out(project, say)
     over = step_size_line(project, k, sha, item)
     if over:
         say(f"! {over} — split it before the next step (`git reset --soft HEAD^`), or a person accepts it at the merge")

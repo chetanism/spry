@@ -191,12 +191,32 @@ class AgentHooks(Base):
                         "python3 spry/tool/spry.py check", "python3 spry/tool/spry.py merge-readyness"):
             self.assertIsNone(bash(command), command)
         self.assertIsNone(bash("python3 spry/tool/spry.py gate", run_in_background=True))
-        self.assertIsNone(bash("python3 spry/tool/spry.py next SL-1"), "nothing to commit: it prints the next action")
-        with unittest.mock.patch.object(spry, "step_paths", lambda _p: ["src/a.ts"]):
-            self.assertEqual(bash("python3 spry/tool/spry.py next SL-1"), "deny", "code in the tree: it commits the step")
-            self.assertIsNone(bash("python3 spry/tool/spry.py next SL-1", run_in_background=True))
         with unittest.mock.patch.dict(os.environ, {spry.RUN_ENV: "1"}):
             self.assertIsNone(bash("python3 spry/tool/spry.py gate"))
+
+    def test_next_goes_to_the_background_only_with_code_to_commit(self):
+        """CH-269/AC-5: `next` runs at once on the main branch, and on a slice's with nothing of its own to commit."""
+        def said(**more):
+            return self.decision(self.hook("long_checks", tool_name="Bash",
+                                           tool_input={"command": "python3 spry/tool/spry.py next SL-1", **more}))
+
+        def write(name):
+            with open(os.path.join(self.t.root, name), "w", encoding="utf-8") as handle:
+                handle.write("x\n")
+        with open(os.path.join(self.t.root, ".git", "info", "exclude"), "a", encoding="utf-8") as handle:
+            handle.write(".spry/\n")
+        write("last_session.ts")
+        self.assertIsNone(said(), "the main branch: it claims, and commits nothing")
+        self.run_git("switch", "-qc", "something-else")
+        self.assertIsNone(said(), "no slice's branch")
+        self.run_git("switch", "-qc", "sl-1-a")
+        with unittest.mock.patch.object(spry, "reached_at", return_value=0):
+            self.assertEqual(said(), "deny", "code in the tree: it commits the step")
+        self.assertIsNone(said(run_in_background=True))
+        spry.before_record(self.t.project(), "sl-1-a")
+        self.assertIsNone(said(), "there before the claim: not the slice's")
+        write("new.ts")
+        self.assertEqual(said(), "deny")
 
     def test_a_fast_gate_goes_to_the_background_when_it_would_wait_for_the_lock(self):
         """CH-179, #91: `gate --fast` runs in the foreground while a slot it may take is free and wanted by no

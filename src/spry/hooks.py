@@ -329,6 +329,9 @@ def next_commits(project: Project, command: str) -> bool:
     if not any(m.group(1) == "next" for m in LONG_CHECK.finditer(command)):
         return False
     try:
+        branch = current_branch(project)
+        if branch in ("", "HEAD", main_branch(project)) or not branch_slices(Names(project), branch):
+            return False
         paths = step_paths(project)
         return bool(paths) and not documents_only(project, paths)
     except (SystemExit, OSError):

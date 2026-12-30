@@ -333,6 +333,23 @@ class Build(unittest.TestCase):
         self.assertTrue(any(p.startswith("Every test ran at the end of F-1") for p in played))
         self.assertIn("tests/seam.py", self.files("origin/quick/1"))
 
+    def test_what_a_slice_left_out_stays_out_of_the_build_s_own_commit(self):
+        """CH-269/AC-2: the fix of a red suite, left uncommitted, is committed without a file a slice's claim wrote down."""
+        self.app()
+        self.git("switch", "-qc", "quick/1")
+        self.put("mine.txt", "mine\n")
+        self.put(".spry/before.json", '{"sl-2-b": ["mine.txt"]}')
+        runs = iter([{"failed": ["a test"]}, {"failed": []}, {"failed": ["a test"]}, {"failed": []}])
+        fixes, said = iter([lambda: self.put("fix.py", "pass\n"), lambda: None]), []
+        with unittest.mock.patch.object(spry, "quick_tested", lambda _p: next(runs)), unittest.mock.patch.object(spry, "quick_push"), \
+                unittest.mock.patch.object(spry, "quick_session", lambda *_a: next(fixes)()):
+            self.assertTrue(spry.quick_every_test(spry.Project(self.root), {}, "F-1", "quick/1", said.append))
+            self.assertEqual(self.git("show", "--name-only", "--format=%s", "HEAD"), "fix: every test green after F-1\n\nfix.py")
+            head = self.git("rev-parse", "HEAD")
+            self.assertTrue(spry.quick_every_test(spry.Project(self.root), {}, "F-1", "quick/1", said.append))
+        self.assertEqual(self.git("rev-parse", "HEAD"), head, "nothing but the file left out: no commit")
+        self.assertIn("mine.txt — git add takes one in", said[0])
+
     @unittest.skipIf(os.name == "nt", "the stand-in is a script with a shebang")
     def test_a_session_is_started_for_nobody_and_a_usage_limit_is_waited_out(self):
         self.app()
