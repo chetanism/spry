@@ -331,8 +331,8 @@ replaces it. <code>SPRY_HOOKS=off</code> in the environment turns every one off 
   <li><code>check_edit</code> — After an edit of a document, checks that one file and sends its errors back to the agent.</li>
   <li><code>merge</code> — Runs <code>merge-check</code> before <code>gh pr merge</code> of a slice's pull request, made from its branch, and refuses the merge if anything blocks it.</li>
   <li><code>check_stop</code> — Before the agent finishes with documents changed, runs <code>check</code>; on errors it goes back once to fix them, and the same documents are not checked again.</li>
-  <li><code>long_checks</code> — Refuses a <code>spry.py gate</code> (not <code>--fast</code>), <code>falsify run</code>, <code>step --commit</code> or <code>merge-ready</code> run in the foreground, and says to run it in the background — where it can't hit the 10-minute limit on a tool call, and the agent is told when it ends.</li>
-  <li><code>step_commit</code> — On a slice built in steps, refuses a <code>git commit</code> of code and names <code>spry.py slice step --commit</code>, which runs the fast checks and marks the commit as its step. A <code>--fixup</code>, an amend, or a commit of staged documents goes through.</li>
+  <li><code>long_checks</code> — Refuses a <code>spry.py gate</code> (not <code>--fast</code>), <code>falsify run</code>, <code>step --commit</code> or <code>merge-ready</code> run in the foreground, and says to run it in the background — where it can't hit the 10-minute limit on a tool call, and the agent is told when it ends. A command that only mentions one of them, in a note it writes or a search, is let through.</li>
+  <li><code>step_commit</code> — On a slice built in steps, refuses a <code>git commit</code> of code and names <code>spry.py slice step --commit</code>, which runs the fast checks and marks the commit as its step. A <code>--fixup</code>, an amend, a commit of staged documents, or a commit in another repository goes through.</li>
   <li><code>session_end</code> — When a session ends, gives back the worktree it claimed, so another session can take it at once. A <code>/clear</code> keeps it.</li>
 </ul>
 

@@ -1865,3 +1865,11 @@ Format:
   branch checked out; it now finishes, and the next slice starts from the merged code.
 - **Adapt:** nothing.
 - **Migrate:** nothing.
+
+## 0.154.4 · 2026-12-30
+
+### Taken with the tool
+
+- CH-270 · A command is judged by what it runs, and a commit by the branch it lands on — `long_checks` and
+  `step_commit` refused a command for text it only wrote, printed or searched for, and `step_commit` refused a
+  commit made in another repository. A command spry cannot read is still judged by everything it says.
