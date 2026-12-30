@@ -79,4 +79,5 @@ claude plugin validate plugins/spry-audit
 - What exists, by area: `spry/knowledge/codebase.md` · conventions: `spry/knowledge/conventions/INDEX.md`
 - Decisions: `spry/knowledge/decisions/INDEX.md` · security: `spry/knowledge/security.md` · constraints:
   `spry/knowledge/constraints.md`
-- What each release up to 2.0 built, and what is left: `docs/v2/review.md`
+- What each release up to 0.154.1 built, and what is left for 2.0: `docs/v2/review.md`; from 0.154.2, the slice file of
+  its story
