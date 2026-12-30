@@ -1894,3 +1894,11 @@ Format:
   statusline --install`, once per clone. A status line of your own that spry runs first stays, in place of the new line; to have
   spry's instead: `hook statusline --remove`, take yours out of your Claude Code settings, then `--install`.
 - **Migrate:** nothing.
+
+## 0.154.7 · 2026-12-30
+
+### Taken with the tool
+
+- CH-273 · A green gate on documents only is remembered — closing a slice that changed only documents, its last commit not
+  pushed, `next` said "the gate" again after every green one. The green is now stamped as any other, and still never stands
+  for code, or for a document a check reads, that changes after it.

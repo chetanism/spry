@@ -264,6 +264,58 @@ class Reuse(Clone):
         self.assertTrue(spry.code_changed_since(project, "HEAD"), "`changed` says so too")
         self.assertEqual(self.gate(fast=True)[1], [])
 
+    def documents_green(self):
+        """A branch of documents only, committed, its gate green."""
+        self.write({"src/a.py": "x = 1\n", "spry/knowledge/other.txt": "x\n"})
+        self.commit("documents only")
+        self.assertEqual(self.gate()[:2], (0, []))
+
+    def green_on_head(self):
+        return spry.gate_green_on(spry.Project(self.root), self.git("rev-parse", "HEAD").strip())
+
+    def test_a_documents_only_green_is_stamped(self):
+        """B-2: `next` asks `gate_green_on`, with no status on GitHub to answer it: a full gate stamps, a fast one never."""
+        self.write({"src/a.py": "x = 1\n", "spry/knowledge/other.txt": "x\n"})
+        self.commit("documents only")
+        self.assertFalse(self.green_on_head())
+        self.assertEqual(self.gate(fast=True)[:2], (0, []))
+        self.assertFalse(self.green_on_head(), "a fast gate stamps nothing")
+        self.assertEqual(self.gate()[:2], (0, []))
+        self.assertEqual(self.seen["skipped"], "documents")
+        self.assertTrue(self.green_on_head())
+
+    def test_a_documents_only_green_leaves_another_worktrees(self):
+        """B-2: a gate with no step has the same key on any code, and the stamp of one branch outlives another's."""
+        self.documents_green()
+        there = os.path.join(self.out, "there")
+        self.git("worktree", "add", "-q", "--detach", there, "main")
+        here, self.root = self.root, there
+        self.write({"src/a.py": "x = 5\n"})
+        self.commit("the main branch moves on")
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.write({"spry/knowledge/more.txt": "y\n"})
+        self.commit("documents only, on newer code")
+        self.assertEqual(self.gate()[:2], (0, []))
+        self.assertTrue(self.green_on_head())
+        self.root = here
+        self.assertTrue(self.green_on_head())
+
+    def test_a_documents_only_green_never_stands_for_code(self):
+        """B-2/K-1: once the slice changes code, every check and test runs."""
+        self.documents_green()
+        self.write({"src/a.py": "x = 3\n"})
+        self.commit("code")
+        self.assertFalse(self.green_on_head())
+        self.assertEqual(self.gate()[:2], (0, self.ALL))
+
+    def test_a_documents_only_green_never_stands_for_a_document_a_check_reads(self):
+        """B-2/K-2: once the slice changes a document a check reads, that check runs."""
+        self.documents_green()
+        self.write({"spry/knowledge/register.txt": "ok, and more\n"})
+        self.commit("the register")
+        self.assertFalse(self.green_on_head())
+        self.assertEqual(self.gate()[:2], (0, ["scan"]))
+
     # ---- where the first version of this went wrong
 
     def test_a_project_in_a_folder_of_its_repository_hashes_its_own_files(self):

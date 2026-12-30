@@ -41,7 +41,7 @@ first so a slow one never runs only to be thrown away by a lint error.
   only inside a whole green, and its red runs again. `reuse: "commit"` is for one that reads commits: its pass is of one. A red
   forgets the code's stamps and that key's passes in every worktree; `--force` forgets them before it starts. Not in a key: ignored files, the environment,
   services, the main branch's tip, commit messages, edits inside a submodule, an edit undone before the run ends.
-  On a branch that changed only documents since its merge base, only the steps that read one run. When the
+  On a branch that changed only documents since its merge base, only the steps that read one run; the green is stamped even when none did. When the
   affected tests fail on a timeout (`tests.retry_when`, on a line that is not a passed test) and `tests.retry`
   is set, the gate runs that once — the same tests with no parallelism — so load on a busy machine is not a
   red gate; a real failure fails both runs. A retry that passes without running every file — and, under a

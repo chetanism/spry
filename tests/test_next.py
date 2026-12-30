@@ -286,5 +286,48 @@ class Next(Conducted):
         self.assertNotIn("run", spry.COMMANDS)
 
 
+class NextWithTheRealGate(Conducted):
+    """`next` with nothing stood in for but GitHub and the merge check."""
+
+    def files(self):
+        config = {**CONFIG, "main_branch": "main", "checks": {"fast": [{"name": "lint", "run": "exit 1"}]}}
+        config["tests"] = {**CONFIG["tests"], "affected": "exit 1"}
+        return {**super().files(), "spry/spry.config.json": json.dumps(config)}
+
+    def run_spry(self, *args):
+        out = io.StringIO()
+        with unittest.mock.patch.object(spry, "gh_run", self.gh), \
+                unittest.mock.patch.object(spry, "merge_check", lambda *a, **k: []), contextlib.redirect_stdout(out):
+            code = spry.main(["--root", self.root, *args])
+        return code, out.getvalue()
+
+    def next(self, *args):
+        return self.run_spry("next", *args)
+
+    def test_a_slice_of_documents_only_gets_past_the_gate(self):
+        """B-2: its green gate is remembered with the last commit not pushed, so `next` makes the pull request ready."""
+        self.next("SL-2", "--claim")
+        order = WORK_ORDER.replace("`src/lend.ts` — `lend(member, book): Loan | AtLimit`", "`spry/knowledge/glossary.md` — a loan")
+        self.edit("## Work order\n\n### Plan\n\n\n### Conflict check\n\n- Checked 2026-10-01 against: S-1\n", order + DESIGN)
+        self.next("SL-2")
+        self.assertIn("SL-2 · build step 1", self.next("SL-2")[1])
+        with open(os.path.join(self.root, "spry", "knowledge", "glossary.md"), "a", encoding="utf-8") as handle:
+            handle.write("| Loan | a book lent to a member | rental |\n")
+        self.git("commit", "-qam", "SL-2 step 1: Refuse a fifth book\n\nStep: SL-2/1")   # documents are committed by hand
+        self.assertIn("SL-2 · write the close notes", self.next("SL-2")[1])
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n## Close summary\n\n### What changed\n\n- Nothing.\n")
+        self.assertIn("SL-2 · the review", self.next("SL-2")[1])
+        with open(self.doc, "a", encoding="utf-8") as handle:
+            handle.write("\n### Review\n\n- 0 Blocker, 0 Should — 0 fixed · 0 Nit\n")
+        self.assertIn("SL-2 · the gate", self.next("SL-2")[1])
+        self.assertNotEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "origin/sl-2-b"), "the last commit is not pushed")
+        code, out = self.run_spry("gate")
+        self.assertEqual(code, 0, out)
+        code, out = self.next("SL-2")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ PR #12 ready for review", out)
+
+
 if __name__ == "__main__":
     unittest.main()
