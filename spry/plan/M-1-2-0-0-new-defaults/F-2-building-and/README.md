@@ -31,6 +31,8 @@ related: []
 - **R-2** spry never leaves something out in silence: it names it, or says where the full list is.
 - **R-3** A merge that went through is finished in the same command, in whichever of the project's folders it was started. The other folders are left as they are.
 - **R-4** spry sends a command to the background only when it can run the project's checks.
+- **R-5** While a slice is built in steps, spry saves its code. It refuses new code saved by hand on that slice's branch; a correction to
+  a step already saved goes through. Code saved elsewhere is left alone, unless spry cannot tell where it would go.
 
 ## Out of scope
 
@@ -38,7 +40,7 @@ related: []
 
 ## Conflict check
 
-- Checked 2026-12-30 against: M-1, F-1, glossary, security, constraints, decisions
+- Checked 2026-12-30 against: M-1, F-1, CH-269, B-1, glossary, security, constraints, decisions
 
 ## Stories
 
