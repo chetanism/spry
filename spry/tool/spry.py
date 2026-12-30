@@ -97,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.154.5"
+VERSION = "0.154.6"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -7699,30 +7699,73 @@ def runs_report(project: Project) -> list:
     return (lines or ["no heavy run in this clone"]) + ([f"– machine: {load}"] if load else [])
 
 
+def session_line(payload: dict, here: str, project: Project | None) -> str:
+    """`spry1 · sl-5-the-status-line · Opus · 84k of 300k`: the folder, the branch, the model, and the context
+    used out of `slices.fresh_context`, yellow from 80% of it and red above it. A part not known is left out."""
+    def branch():
+        return git(here, "branch", "--show-current").stdout.strip() or git(here, "rev-parse", "--short", "HEAD").stdout.strip()
+
+    def model():
+        name = payload["model"]["display_name"]
+        return name if isinstance(name, str) else ""
+
+    def context():
+        usage = payload["context_window"]["current_usage"]
+        counts = [usage.get(k) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")]
+        counts = [n for n in counts if isinstance(n, int) and not isinstance(n, bool)]
+        if not counts:
+            return ""
+        used, limit = sum(counts), 0
+        with contextlib.suppress(Exception):   # a setting of the wrong type is no limit
+            limit = fresh_context(project) if project else 0
+        if not limit:
+            return pace_tokens(used)
+        said = f"{pace_tokens(used)} of {pace_tokens(limit)}"
+        color = 31 if used > limit else 33 if used * 5 >= limit * 4 else None
+        return f"\x1b[{color}m{said}\x1b[0m" if color else said
+
+    out = []
+    for part in (lambda: quick_plain(os.path.basename(tree_top(here))), lambda: quick_plain(branch()),
+                 lambda: quick_plain(model()), context):
+        with contextlib.suppress(Exception):
+            out.append(part())
+    return " · ".join(p for p in out if p)
+
+
 def statusline(given: str, after: str | None, root: str | None) -> str:
-    """The status line: the line `after` printed (a status line the person had), then the build that runs
-    here, then this clone's heavy runs — the one in this session's folder first, the rest counted. Never fails; nothing when idle."""
+    """The status line: the session's line — or, in its place, what `after` printed (a status line the person
+    had) — then the build that runs here, then this clone's heavy runs: the one in this session's folder
+    first, the rest counted. Never fails."""
     try:
         payload = json.loads(given) if given.strip() else {}
     except ValueError:
         payload = {}
+    payload = payload if isinstance(payload, dict) else {}
+    space = payload.get("workspace")
+    folders = (space.get("current_dir") if isinstance(space, dict) else None, payload.get("cwd"))
+    here = next((f for f in folders if f and isinstance(f, str)), None) or os.getcwd()
+    home = None
+    with contextlib.suppress(Exception, SystemExit):   # SystemExit: a config that is not JSON
+        found = root or find_root(here)
+        home = Project(found, load=False) if found else None
     out = []
     if after:
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             done = subprocess.run(**shell(after), input=given, capture_output=True, text=True,
                                   encoding="utf-8", errors="replace", timeout=4)
             out += [line for line in done.stdout.rstrip("\n").split("\n") if line]
-    here = (payload.get("workspace") or {}).get("current_dir") or payload.get("cwd") or os.getcwd()
+    else:
+        with contextlib.suppress(Exception):
+            line = session_line(payload, here, home)
+            out += [line] if line else []
     with contextlib.suppress(Exception):
-        found = root or find_root(here)
-        if found:
-            home = Project(found, load=False)
+        if home:
             with contextlib.suppress(Exception):   # a build's odd state never hides the gate's line
                 line = quick_line(home, quick_state(home))
                 out += [line] if line else []
             rows = live_runs(home)
             if rows:
-                mine = [r for r in rows if os.path.realpath(r.get("root") or "") == os.path.realpath(found)] or rows
+                mine = [r for r in rows if os.path.realpath(r.get("root") or "") == os.path.realpath(home.root)] or rows
                 line = run_line(mine[0], rows=rows) + (f" · +{len(rows) - 1} more" if len(rows) > 1 else "")
                 out.append(line + (" · machine busy" if machine_busy() else ""))
     return "\n".join(out)
@@ -7734,7 +7777,7 @@ def statusline_ours(command) -> bool:
 
 def statusline_install(project: Project, remove: bool = False) -> list:
     """Point Claude Code's status line at `spry.py hook statusline`, in `.claude/settings.local.json` of the
-    main checkout — this person's, not committed. A status line already set is kept: spry's runs it first.
+    main checkout — this person's, not committed. A status line already set is kept, in place of the session's line.
     `remove` puts back what was there."""
     common = git(project.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
     top = os.path.dirname(common) if os.path.basename(common) == ".git" else project.root
@@ -7781,7 +7824,7 @@ def statusline_install(project: Project, remove: bool = False) -> list:
     settings["statusLine"] = {"type": "command", "command": command, "refreshInterval": STATUSLINE_REFRESH}
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path, json.dumps(settings, indent=2) + "\n")
-    out = [f"wrote: the status line in {path}" + (" — after the one you had, which it runs first" if previous else "")]
+    out = [f"wrote: the status line in {path}" + (" — yours stays, in place of spry's folder, branch, model and context; a run shows under it" if previous else "")]
     if git(top, "check-ignore", "-q", path).returncode != 0:
         out.append(f"– git does not ignore {path}: add it to .gitignore, or it is committed for everyone")
     return out + ["Claude Code shows it from the next session; `statusline --remove` takes it out"]
@@ -10193,7 +10236,7 @@ command("runs", "the heavy runs in this clone — gates, falsify — each with i
 
 
 def args_statusline(p):
-    p.add_argument("--after", metavar="COMMAND", help="a status line to run first, whose line is kept")
+    p.add_argument("--after", metavar="COMMAND", help="a status line of your own, run first: its line takes the place of the session's")
     p.add_argument("--install", action="store_true", help="set Claude Code's status line to this, in .claude/settings.local.json")
     p.add_argument("--remove", action="store_true", help="take it out again, putting back the status line you had")
 
@@ -10206,7 +10249,8 @@ def cmd_statusline(project, args) -> int:
     return 0
 
 
-command("statusline", "Claude Code's status line: this folder's build and this clone's heavy runs (reads the session's JSON on stdin)",
+command("statusline", "Claude Code's status line: the session's folder, branch, model and context used, then this folder's build and "
+        "this clone's heavy runs (reads the session's JSON on stdin)",
         args_statusline, cmd_statusline, needs=lambda args: "light" if args.install or args.remove else "none")
 
 

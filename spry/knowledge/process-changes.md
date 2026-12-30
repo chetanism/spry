@@ -11,3 +11,4 @@ audience: 7
 | 2026-12-30 | CH-269: files there before a slice stay out of it, and a merge finishes when another folder has the main branch | taken CH-269 | `spry/process/merging.md` | 0.154.3; nothing to adapt |
 | 2026-12-30 | CH-270: a command is judged by what it runs, and a commit by the branch it lands on | taken CH-270 | `spry/tool/spry.py` | 0.154.4, tool only; nothing to adapt |
 | 2026-12-30 | CH-271: the backlog page filters by owner and type | taken CH-271 | `spry/tool/spry.py` | 0.154.5, tool only; nothing to adapt |
+| 2026-12-30 | CH-272: the status line shows the folder, branch, model and context used | taken CH-272 | `spry/process/setup.md`, `spry/tool/spry.py` | 0.154.6; nothing to adapt |
