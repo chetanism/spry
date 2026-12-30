@@ -1,14 +1,14 @@
 ---
 id: SL-2
 title: A slice leaves alone what was there before it, and a merge finishes in any worktree
-state: planned
-owner:
+state: open
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
 estimate_lines: 110
 risk: an interface others use — what a step commits and publishes in every project
-branch:
+branch: sl-2-a-slice-leaves
 pr:
 closed:
 blocked_by: []
