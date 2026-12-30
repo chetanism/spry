@@ -19458,7 +19458,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             tell(line)
         if plan.documents and not plan.steps:
             seen["skipped"] = "documents"
-            return 0, None
+            # stamped as any green is, for `next` and the merge to find: its key is that of no step at all
+            return 0 if fast else gate_green(project, say, fast, seen, state, plan, keys, False), None
         for step, globs in plan.inputs.items():
             for g in globs if state and step in {s[:2] for s in plan.steps} and step not in plan.generated else ():
                 if not any(glob_regex(g).match(p) for p in state.files):
@@ -19755,7 +19756,8 @@ def share_green(project: Project, green: dict) -> bool:
     never fails the gate."""
     try:
         with greens_open(project) as greens:
-            greens[:] = [g for g in greens if g.get("gate") != green["gate"]] + [green]
+            # by code too: every gate with no step to run has the same key
+            greens[:] = [g for g in greens if (g["code"], g.get("gate")) != (green["code"], green["gate"])] + [green]
     except OSError:
         return False
     return True
