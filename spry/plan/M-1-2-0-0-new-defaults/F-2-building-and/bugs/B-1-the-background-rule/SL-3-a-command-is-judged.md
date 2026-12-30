@@ -1,14 +1,14 @@
 ---
 id: SL-3
 title: A command is judged by what it runs, and a commit by the branch it lands on
-state: planned
-owner:
+state: open
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: []
 estimate_lines: 170
 risk: an interface others use — which of the agent's commands are refused in every project
-branch:
+branch: sl-3-a-command-is-judged
 pr:
 closed:
 blocked_by: []
@@ -72,8 +72,8 @@ Covers: —
 - `plugins/spry/hooks/hooks.json` — `step_commit` also starts on `Bash(git -C *)`: Claude Code does not match `git -C x commit` with
   `Bash(git commit *)`, so today such a commit is judged only when something else in the command starts the hook.
 - `tests/test_slice.py` — `B-1`: with code staged here, a commit in a second repository passes by `cd … &&`, `git -C` and `(cd …; …)`, its path
-  plain, quoted, and quoted with a space; one there followed by one here is refused. Refused as today: `cd "$X" && git commit`, `(cd <other>); git
-  commit`, and a script holding `cd <other>` run by `bash` before a `git commit`. From a checkout on the main branch, with new code in the slice's
+  plain, quoted, and quoted with a space; one there followed by one here is refused. Refused as today: `cd "$X" && git commit`, `(cd ../other); git
+  commit`, and a script holding `cd ../other` run by `bash` before a `git commit`. From a checkout on the main branch, with new code in the slice's
   worktree, `git -C <it> add -A && git -C <it> commit` is refused.
 
 #### Step 3 · Release 0.154.4
