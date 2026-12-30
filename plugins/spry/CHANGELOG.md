@@ -1831,3 +1831,26 @@ Format:
   `gate --failed` had nothing to rerun.
 - CH-267 · A new plan item names the level that comes next in the project — with epics dropped, a milestone was still written with an
   *Epics* heading over its features.
+
+## 0.154.2 · 2026-12-30
+
+### CH-268 · GitHub's own bot makes the daily commit, and a pull request's check only reads
+
+- **Touches:** `templates/ci-light.yml`, `templates/ci-github.yml`
+- **Why:** the daily commit used the address GitHub gives the account named `spry`, so a stranger showed as the author of a
+  project's commits. The light check on a pull request could also change code and issues, which it never does; and in a private
+  project the full workflow's `issues` job could not check the project out.
+- **Adapt:** nothing.
+- **Migrate:** the update does not edit your workflow. Change it by hand, whatever its file is called (`.github/workflows/spry.yml`
+  from setup), under `ci.mode` `light` or `full`; `off` has none.
+  - **Both:** the two lines before the daily commit become `git config user.name "github-actions[bot]"` and
+    `git config user.email "41898282+github-actions[bot]@users.noreply.github.com"`. Commits already made keep their author.
+  - **Light:** split the job `check` in two, as in `templates/ci-light.yml`; both keep `runs-on` and `timeout-minutes`. `check` gets
+    `if: github.event_name == 'pull_request'`, `permissions:` `contents: read` alone, the checkout and `check --base`. `main` gets
+    `if: github.event_name != 'pull_request'`, `contents: write` and `issues: write`, the checkout and every other step of spry's as
+    it stands. A step you added goes in `check` when it runs on pull requests, and in both when it runs on the rest too: left in
+    `main` alone, it stops running on them and nothing says so. One that needs more than reading, such as a comment on the pull
+    request, goes in a job of its own that names that access beside `contents: read`.
+  - **Full:** `permissions:` with `contents: read` above `jobs:`, and `contents: read` beside `issues: write` in the job `issues`.
+    A job that needs more, such as `packages: read` for private packages, then names it itself, with `contents: read`. When spry's jobs
+    share a file with your own, leave the top as it is and give each of spry's that names no access `contents: read` instead.

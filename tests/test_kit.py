@@ -398,6 +398,25 @@ class Kit(unittest.TestCase):
                 access = self.granted(body, "    ")
                 self.assertTrue(not access or "contents" in access, f"{name}: {job} cannot check the project out")
 
+    def test_the_update_says_which_lines_of_a_workflow_to_change(self):
+        """CH-268/AC-4: the update never edits a project's workflow, so its entry is all an adopter has."""
+        with open(os.path.join(REPO, "plugins", "spry", "CHANGELOG.md"), encoding="utf-8") as handle:
+            entry = re.split(r"^#+ ", handle.read().split("\n### CH-268 · ")[1], flags=re.M)[0]
+        touches, migrate = re.search(r"\*\*Touches:\*\*(.*)", entry).group(1), entry.split("**Migrate:**")[1]
+        for name in ("ci-light.yml", "ci-github.yml"):
+            self.assertIn(f"`templates/{name}`", touches)
+            for line in re.findall(r"git config user\..*", self.workflow(name)[0]):
+                self.assertIn(f"`{line}`", migrate, "the lines the template holds")
+        light, full = migrate.split("**Light:**")[1].split("**Full:**")
+        jobs = self.workflow("ci-light.yml")[2]
+        for job, body in jobs.items():
+            said = light.split(f"`{job}` gets")[1].split("` gets")[0]
+            self.assertIn(re.search(r"^    (if: .*)$", body, re.M).group(1), said)
+            for access, level in self.granted(body, "    ").items():
+                self.assertIn(f"`{access}: {level}`", said)
+        self.assertIn("`contents: read` above `jobs:`", full)
+        self.assertIn("`contents: read` beside `issues: write` in the job `issues`", full)
+
     def test_the_reviewer_agent_cannot_edit(self):
         """CH-85: the plugin's reviewer is read-only by its tools, and every command it names exists."""
         path = os.path.join(REPO, "plugins", "spry", "agents", "reviewer.md")
