@@ -9,7 +9,7 @@ covers: [AC-1, AC-2, AC-3, AC-4]
 estimate_lines: 45
 risk: permissions — what GitHub lets the workflow change in a project
 branch: sl-1-github-s-own-bot
-pr:
+pr: 206
 closed:
 blocked_by: []
 related: []
