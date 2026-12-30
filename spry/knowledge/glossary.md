@@ -23,3 +23,5 @@ audience: 2
 | Step | one part of a slice, checked and committed on its own | |
 | Backlog | the page listing the work in progress, the work ready to pick up, and what still needs planning | |
 | Claim | taking a slice to work on, which gives it its branch | |
+| Status line | the lines Claude Code shows at the bottom of a session | |
+| Context | what a session carries, and reads again with every answer | |
