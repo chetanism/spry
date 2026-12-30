@@ -103,3 +103,9 @@ Covers: —
 
 - `session_line`: a `slices` setting of the wrong type counts as no limit, so the figure stands alone instead of going missing. The plan named only
   a config that is not JSON.
+- `statusline --install` says that a line of your own stays in place of spry's four parts: the plan left its message as it was, found in review.
+
+### Review
+
+- 0 Blocker, 1 Should — 1 fixed · 3 Nit
+- Recommended a · choices taken: all easy to undo
