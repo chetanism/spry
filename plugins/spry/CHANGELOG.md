@@ -1881,3 +1881,16 @@ Format:
 - CH-271 · Filter the backlog by owner and type — `spry serve`'s backlog page showed everyone's rows, so finding your own meant
   reading them all. Pick one owner, or nobody, and the types to show; the link keeps the choice. A planned slice nobody owns
   yet shows there, and counts under, the owner of what it builds.
+
+## 0.154.6 · 2026-12-30
+
+### CH-272 · The status line shows the folder, branch, model and context used
+
+- **Touches:** `process/setup.md`
+- **Why:** with several sessions open, nothing on screen said which folder, branch and model one was in, or how near it was to
+  `slices.fresh_context`, where spry stops it. The status line now opens with those four, the context yellow from 80% of the limit
+  and red above it. A build's line and a run's come under it.
+- **Adapt:** nothing where spry's status line is on and you had none of your own. Where it is off: `python3 spry/tool/spry.py hook
+  statusline --install`, once per clone. A status line of your own that spry runs first stays, in place of the new line; to have
+  spry's instead: `hook statusline --remove`, take yours out of your Claude Code settings, then `--install`.
+- **Migrate:** nothing.

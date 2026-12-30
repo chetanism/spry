@@ -81,7 +81,7 @@ document both work. Everything after is drafted from it, so read it twice.
 4. Offer `python3 spry/tool/spry.py hook git` — per clone, so each person runs it once: after a checkout
    or a pull that changed the plan or a test, it refreshes the backlog, coverage and done pages in
    `.spry/view/` and says so. The committed pages show the main branch as of CI's last run.
-   Offer `statusline --install` too: a gate's or falsify's step and time left in Claude Code's status line.
+   Offer `statusline --install` too: Claude Code's status line shows the folder, branch, model, context used, and a run's step and time left.
 5. The agent hooks are on in the config (`hooks`, the list of those on), for Claude Code with the plugin. Name each in a
    line — `session`, `link_fields`, `cited_criteria`, `check_edit`, `merge`, `check_stop`, `step_commit`, `session_end`, `long_checks` — and ask
    which to turn off; a team often keeps all. Other agents ignore them.

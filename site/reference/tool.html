@@ -354,11 +354,12 @@ log for <code>pace</code>. Ends with the command's exit code. <code>--as</code> 
 <pre><code>spry heavy [--as &lt;name&gt;] [--no-lock] -- &lt;command&gt;</code></pre>
 
 <h3 id="statusline">statusline</h3>
-<p>Claude Code's status line: what a <a href="#build">build</a> in this folder is on and about how long it has left, then
+<p>Claude Code's status line: the session's folder, branch, model and context used out of
+<code>slices.fresh_context</code> (yellow from 80% of it, red above), then what a <a href="#build">build</a> in this folder is on and about how long it has left, then
 the heavy run in the session's folder and how many others, from the JSON
-Claude Code sends on stdin; nothing when none runs. <code>--install</code> sets it in
-<code>.claude/settings.local.json</code>, refreshed every 5 seconds, keeping a status line you had
-(it runs first); <code>--remove</code> puts that back.</p>
+Claude Code sends on stdin. <code>--install</code> sets it in
+<code>.claude/settings.local.json</code>, refreshed every 5 seconds, keeping a status line you had,
+which takes the place of the session's line; <code>--remove</code> puts that back.</p>
 <pre><code>spry hook statusline [--install | --remove] [--after &lt;command&gt;]</code></pre>
 
 <h3 id="hooks">hook git</h3>

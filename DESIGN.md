@@ -564,7 +564,7 @@ Edge cases and the figures behind each rule: `docs/decisions/design-detail.md` Â
     run is never paused for a short one.
   - `spry.py heavy -- <command>` puts any command in the same line.
 - **A run says how far it has got:** its step, *k of n*, the time left from the step log's medians, and its place in line. `spry.py
-  runs` lists them; `spry.py hook statusline --install` shows them in Claude Code's status line, per person.
+  runs` lists them; `spry.py hook statusline --install` shows them in Claude Code's status line, per person, under the folder, branch, model and context used.
 - **Slow files and heavy loading are the whole suite's to name, never a PR's,** since a gate's times say load as often as growth.
   `/spry:test-all` names each test file over `tests.file_seconds` (off by default), and each package whose loading is over
   `tests.load_ratio` (2) times its testing and over `tests.load_seconds` (20). `tests --hold` keeps those already over in `spry/baseline.json`, named again only when worse.

@@ -1,16 +1,16 @@
 ---
 id: SL-5
 title: The status line shows the folder, branch, model and context used
-state: planned
-owner:
+state: closed
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
 estimate_lines: 45
 risk: none
-branch:
-pr:
-closed:
+branch: sl-5-the-status-line
+pr: 211
+closed: 2026-12-30
 blocked_by: []
 related: []
 ---
@@ -98,3 +98,15 @@ Covers: —
 - 0 Blocker, 4 Should — 0 asked
 
 ## Close summary
+
+### What changed
+
+- `session_line`: a `slices` setting of the wrong type counts as no limit, so the figure stands alone instead of going missing. The plan named only
+  a config that is not JSON.
+- `statusline --install` says that a line of your own stays in place of spry's four parts: the plan left its message as it was, found in review.
+
+### Review
+
+- 0 Blocker, 1 Should — 1 fixed · 3 Nit
+- 0 Blocker, 0 Should — 0 fixed · 0 Nit (re-review of the fixes)
+- Recommended a · choices taken: all easy to undo
