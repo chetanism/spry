@@ -35,7 +35,72 @@ class Serve(Base):
         self.assertIn('name="show" value="M-2" checked>', page)
         self.assertNotIn(">SL-1 Slice SL-1</a>", page)
         self.assertIn(">SL-2 Slice SL-2</a>", page)
+        for kind in ("story", "task", "bug"):   # a link from before the types had boxes shows them all
+            self.assertIn(f'name="type" value="{kind}" checked>', page)
         self.assertNotIn('class="pick"', self.get(t, f"/{F}/README.md")[2].decode())
+
+    def test_the_backlog_s_link_keeps_its_owner_and_types(self):
+        """CH-271/AC-6: the choices in a link are shown as picked, and applied."""
+        files = {"spry__BACKLOG.md": BACKLOG_PAGE, "spry__spry.config.json": json.dumps(TEAM),
+                 self.key(f"{S}/SL-1-a.md"): owned(slice_("SL-1", state="planned"), "Asha"),
+                 self.key(f"{F}/tasks/T-1-t/README.md"): item("T-1"),
+                 self.key(f"{F}/tasks/T-1-t/SL-3-c.md"): owned(slice_("SL-3", state="planned", covers="[]"), "asha-k")}
+        two = {"spry__plan__M-2-n__README.md": item("M-2"),
+               "spry__plan__M-2-n__tasks__T-2-u__README.md": owned(item("T-2"), "Ravi"),
+               "spry__plan__M-2-n__tasks__T-2-u__SL-2-b.md": owned(slice_("SL-2", state="planned", covers="[]"), "")}
+        t = self.tree(**files, **two)
+
+        def page(query=""):
+            text = self.get(t, "/spry/BACKLOG.md" + query)[2].decode()
+            form = re.search(r'<form class="pick".*?</form>', text, re.S).group(0)
+            return (re.findall(r'value="([^"]*)" checked>', form), re.findall(r'<option value="([^"]*)" selected>', form),
+                    set(re.findall(r">(SL-\d+) Slice", text.split(form)[1])), form)
+
+        every = ["M-1", "M-2", "story", "task", "bug", "milestone"]
+        ticked, chosen, slices, form = page()
+        self.assertEqual((ticked, chosen, slices), (every, [""], {"SL-1", "SL-2", "SL-3"}))
+        self.assertEqual(re.findall(r"<option[^>]*>([^<]*)<", form), ["Everyone", "A", "Asha", "Ravi"])
+        self.assertEqual(page("?pick=1&show=M-1&types=1&type=task&type=nonsense&owner=Asha")[:3],
+                         (["M-1", "task"], ["Asha"], {"SL-3"}))
+        self.assertEqual(page("?types=1")[:3], (["M-1", "M-2"], [""], set()))
+        self.assertEqual(page("?owner=Ravi")[:3], (every, ["Ravi"], {"SL-2"}))
+        for said in ("ASHA", "asha-k", "+Asha+", "Asha&owner=Ravi"):
+            self.assertEqual(page(f"?owner={said}")[1:3], (["Asha"], {"SL-1", "SL-3"}), said)
+        self.assertEqual(page("?owner=Zoe")[1:3], (["Zoe"], set()))
+        chosen, slices, form = page("?owner=%E2%80%94")[1:]
+        self.assertEqual((chosen, slices), (["—"], set()))
+        self.assertIn(">No owner</option>", form)
+        form = page("?owner=%22%3E%3Cscript%3E")[3]
+        self.assertIn('value="&quot;&gt;&lt;script&gt;" selected', form)
+        self.assertNotIn("<script", form)
+        t = self.tree(**files)
+        ticked, _, slices, form = page("?pick=1")
+        self.assertEqual((ticked, slices), (["story", "task", "bug"], {"SL-1", "SL-3"}))
+        self.assertNotIn('name="show"', form)
+        self.assertNotIn('name="pick"', form)
+
+    def test_the_owner_list_names_who_each_row_counts_under(self):
+        """CH-271/AC-1, CH-271/AC-2: someone known by *Who* alone is offered, and "No owner" when a row has nobody."""
+        tasks = self.key(f"{F}/tasks")
+        nobody = owned(slice_("SL-5", state="open", covers="[]"), "")
+        t = self.tree(**{
+            "spry__BACKLOG.md": BACKLOG_PAGE, "spry__spry.config.json": json.dumps(TEAM),
+            f"{tasks}__T-1-t__README.md": owned(item("T-1"), "Asha"),
+            f"{tasks}__T-1-t__SL-4-d.md": slice_("SL-4", state="open", covers="[]").replace("owner: A\n", "planned_by: Ravi\n"),
+            f"{tasks}__T-1-t__SL-5-e.md": nobody,
+            f"{tasks}__T-2-u__README.md": owned(item("T-2"), ""),
+            f"{tasks}__T-2-u__SL-6-f.md": owned(slice_("SL-6", state="planned", covers="[]"), "")})
+
+        def page(query=""):
+            text = self.get(t, "/spry/BACKLOG.md" + query)[2].decode()
+            form = re.search(r'<form class="pick".*?</form>', text, re.S).group(0)
+            return re.findall(r"<option[^>]*>([^<]*)<", form), set(re.findall(r">(SL-\d+) Slice", text.split(form)[1]))
+
+        names, slices = page()
+        self.assertEqual((names[0], names[-2:], slices), ("Everyone", ["Ravi", "No owner"], {"SL-4", "SL-5", "SL-6"}))
+        self.assertNotIn("Asha", names)   # she owns the task alone: no row counts under her
+        self.assertEqual(page("?owner=Ravi")[1], {"SL-4"})
+        self.assertEqual(page("?owner=%E2%80%94")[1], {"SL-5", "SL-6"})
 
     def estimated_tree(self, measured=40):
         """`measured` closed slices whose active time is a minute a word of their work order, kept by pace;
