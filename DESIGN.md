@@ -410,11 +410,11 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   Standard library only: `http.server` and a small Markdown renderer covering what spry's documents
   use, escaping all HTML but the tags GitHub allows. A page is a document under the project root at
   its own path, so relative links work as on GitHub; its generated blocks are built for the working
-  tree as it is shown (the same makers `index` uses); a sidebar holds the plan tree with done/total, a dropped item green and struck through (settled,
-  not left to do);
+  tree as it is shown (the same makers `index` uses); a sidebar holds the plan tree with done/total, a dropped item green and struck through (settled);
   boxes over the tree show done items (on) and dropped ones (off), kept by the browser — never hiding the
   path to the page open, nor a done item with unfinished work under it;
-  the backlog has a box per top-level item, a GET form: unticked, its rows go, a blocker under it still named;
+  the backlog has a box per top-level item and per type, and an owner list, in a GET form: the rows not picked go, a blocker
+  among them still named; a planned slice nobody owns counts under its parent's owner;
   an item gets its breadcrumbs and front-matter as badges (PR, issue, `covers`, `blocked_by`,
   `related` as links); search is `find`. **A time range** for the person picking work up —
   never part of development: a *Time* column on the backlog's slice tables, here and in the local

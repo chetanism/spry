@@ -1873,3 +1873,11 @@ Format:
 - CH-270 · A command is judged by what it runs, and a commit by the branch it lands on — `long_checks` and
   `step_commit` refused a command for text it only wrote, printed or searched for, and `step_commit` refused a
   commit made in another repository. A command spry cannot read is still judged by everything it says.
+
+## 0.154.5 · 2026-12-30
+
+### Taken with the tool
+
+- CH-271 · Filter the backlog by owner and type — `spry serve`'s backlog page showed everyone's rows, so finding your own meant
+  reading them all. Pick one owner, or nobody, and the types to show; the link keeps the choice. A planned slice nobody owns
+  yet shows there, and counts under, the owner of what it builds.

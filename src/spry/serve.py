@@ -523,9 +523,9 @@ aside .show{margin:0 6px 8px;font-size:12px;color:var(--dim)}aside .show label{m
 aside:has(#show-dropped:not(:checked)) li:is(:has(>a.dropped),:has(>details>summary>a.dropped)):not(:has([aria-current])),
 aside:has(#show-done:not(:checked)) li:is(:has(>a>.mark.done),:has(>details>summary>a>.mark.done)):not(:has([aria-current])):not(:has(.mark:not(.done):not(.dropped))){display:none}
 .upkeep{font-size:13px;margin:8px 0 4px;padding:6px 12px;border-left:3px solid var(--line);color:var(--dim)}
-.pick{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:13px;margin:8px 0 4px;padding:8px 12px;
+.pick,.pick span{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}.pick{font-size:13px;margin:8px 0 4px;padding:8px 12px;
 border:1px solid var(--line);border-radius:8px;background:var(--soft)}.pick b{font-weight:600}
-.pick button{font:inherit;padding:2px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}.badge.dropped{background:var(--accent-soft);color:var(--accent)}
+.pick select{max-width:100%}.pick button,.pick select{font:inherit;padding:2px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)}.badge.dropped{background:var(--accent-soft);color:var(--accent)}
 main details{margin:8px 0}main summary{cursor:pointer}main summary small{color:var(--dim);margin-left:6px}
 main{padding:24px 40px 80px;max-width:1200px}.path{font-family:var(--mono);font-size:12px;color:var(--dim)}
 .crumbs{font-size:13px;color:var(--dim)}.crumbs a{color:var(--dim)}.badges{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
@@ -755,14 +755,56 @@ def qa_html(project: Project) -> str:
     return "".join(out)
 
 
-def serve_pick(project: Project, hide: set) -> str:
-    """The backlog's milestone picker: a box per top-level item, ticked when its rows show. A plain
-    GET form, so a view is a link to keep; nothing is written, and `spry plan backlog` is unchanged."""
+def pick_types(project: Project, items: dict) -> list:
+    """The kinds of work the backlog's picker offers: story, task and bug, then any other a row has, by level."""
+    known = ["story", "task", "bug"]
+    found = {work_type(row[0]) for rows in items.values() for row in rows}
+    return known + [level for level in project.levels if level in found and level not in known]
+
+
+def pick_owners(project: Project, items: dict) -> list:
+    """Everyone a backlog row counts under, once whatever the capitals, by name; `"—"` last, when a row has nobody."""
+    found = {}
+    for key, rows in items.items():
+        for row in rows:
+            who = backlog_who(project, row[0], row[3] if key == "progress" else None)
+            found.setdefault(who.lower(), who)
+    nobody = found.pop("—", None)
+    return [found[k] for k in sorted(found)] + ([nobody] if nobody else [])
+
+
+def pick_read(project: Project, items: dict, query: dict) -> tuple:
+    """(hidden milestones, hidden types, owner) as the backlog's link says. A group counts only when the
+    form sent it (`pick`, `types`), so a link from before a group existed still shows all of it."""
+    hide = {m.id for m in project.top} - set(query.get("show", [])) if "pick" in query and len(project.top) > 1 else set()
+    hide_types = set(pick_types(project, items)) - set(query.get("type", [])) if "types" in query else set()
+    owner = query.get("owner", [""])[0].strip()
+    member = member_named(project, owner) if owner else None
+    owner = member["name"] if member else owner
+    return hide, hide_types, next((o for o in pick_owners(project, items) if o.lower() == owner.lower()), owner)
+
+
+def serve_pick(project: Project, items: dict, hide: set, hide_types: set, owner: str) -> str:
+    """The backlog's filters: a box per top-level item, when there are several, a box per type, and one
+    owner. A plain GET form, so a view is a link to keep; nothing is written, and `spry plan backlog` is
+    unchanged. An owner the link names and no row has is offered too, so an empty page says why."""
     import html
-    boxes = "".join(f'<label><input type="checkbox" name="show" value="{html.escape(m.id)}"'
-                    f'{"" if m.id in hide else " checked"}> {html.escape(m.label)}</label>' for m in project.top)
-    return (f'<form class="pick" method="get"><b>Show</b><input type="hidden" name="pick" value="1">{boxes}'
-            f'<button>Apply</button></form>')
+
+    def box(name, value, label, off):
+        return (f'<label><input type="checkbox" name="{name}" value="{html.escape(value)}"'
+                f'{"" if off else " checked"}> {html.escape(label)}</label>')
+
+    names = pick_owners(project, items)
+    if owner and owner not in names:
+        names = sorted([n for n in names if n != "—"] + [owner], key=str.lower) + [n for n in names if n == "—"]
+    options = "".join(f'<option value="{html.escape(value)}"{" selected" if value == owner else ""}>{html.escape(label)}</option>'
+                      for value, label in [("", "Everyone")] + [(n, "No owner" if n == "—" else n) for n in names])
+    tops = "".join(box("show", m.id, m.label, m.id in hide) for m in project.top) if len(project.top) > 1 else ""
+    kinds = "".join(box("type", t, t, t in hide_types) for t in pick_types(project, items))
+    return ('<form class="pick" method="get">'
+            + (f'<span><b>Show</b><input type="hidden" name="pick" value="1">{tops}</span>' if tops else "")
+            + f'<span><b>Type</b><input type="hidden" name="types" value="1">{kinds}</span>'
+            f'<label><b>Owner</b> <select name="owner">{options}</select></label><button>Apply</button></form>')
 
 
 def serve_page(project: Project, title: str, main: str, current: Item | None = None) -> bytes:
@@ -1024,15 +1066,19 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
     if not target.endswith(".md"):
         return 200, "text/html; charset=utf-8", serve_page(project, os.path.basename(target),
                                                            f"{head}<pre><code>{html.escape(text)}</code></pre>"), {}
-    query = parse_qs(url.query)
-    hide = ({m.id for m in project.top} - set(query.get("show", []))) if "pick" in query else set()
     same = lambda p: os.path.normcase(os.path.normpath(p))  # noqa: E731 — Windows: `/` and `\` name one file
     makers = {same(k): v for k, v in (block_makers(project) if makers is None else makers).items()}
+    picker = ""
+    if same(doc) == same(os.path.join(project.spry, "BACKLOG.md")):
+        items = backlog(project)
+        hide, hide_types, owner = pick_read(project, items, parse_qs(url.query))
+        picker = serve_pick(project, items, hide, hide_types, owner)
     for name, make, _required in makers.get(same(doc), []):
-        page = name == "backlog" and same(doc) == same(os.path.join(project.spry, "BACKLOG.md"))
-        if page or (name == "backlog" and hide):   # the backlog page: this clone's dates, rendered only
-            make = lambda: backlog_block(project, doc, hide=hide, local=backlog_local(project) if page else None,
-                                         stale=claim_staleness(project, fetch=False) if page else None)  # noqa: E731
+        page = name == "backlog" and bool(picker)
+        if page:   # the backlog page: this clone's dates, and the link's choices, rendered only
+            make = lambda: backlog_block(project, doc, hide=hide, local=backlog_local(project), items=items,
+                                         stale=claim_staleness(project, fetch=False),
+                                         hide_types=hide_types, for_owner=owner)  # noqa: E731
         made = make()
         if page:
             made = backlog_times(project, made)   # this clone's hint, rendered only: never in the file
@@ -1050,8 +1096,7 @@ def serve_response(project: Project, path: str, repo: str | None = None, makers:
             meta += f'<p class="upkeep">Time: {html.escape(said)} — a hint from this clone\'s pace history, never a target</p>'
     if doc in (os.path.join(project.spry, "BACKLOG.md"), os.path.join(project.spry, "README.md")):
         meta += f'<p class="upkeep">{html.escape(upkeep_line(project))}</p>'  # this checkout's: never in the file
-    if doc == os.path.join(project.spry, "BACKLOG.md") and len(project.top) > 1:
-        meta += serve_pick(project, hide)
+    meta += picker
     if doc == os.path.join(project.spry, "README.md"):  # the home page: a bar for each top-level item
         meta += "".join(serve_bar(project, m, True)
                         for m in project.top)

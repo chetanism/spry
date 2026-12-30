@@ -1,16 +1,16 @@
 ---
 id: SL-4
 title: Filter the backlog by owner and type
-state: planned
-owner:
+state: closed
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
 estimate_lines: 80
 risk: none
-branch:
-pr:
-closed:
+branch: sl-4-filter-the-backlog
+pr: 210
+closed: 2026-12-30
 blocked_by: []
 related: []
 ---
@@ -102,3 +102,12 @@ Covers: —
 - Blocker: picking a person hid the planned slices, which have no owner yet → they count under the owner of what they build, and show it
 
 ## Close summary
+
+### What changed
+
+- Step 2: one test more in `tests/test_serve.py`, `CH-271/AC-1` and `AC-2` — the owner list itself, which the review found unproven.
+
+### Review
+
+- 0 Blocker, 1 Should — 1 fixed · 1 Nit
+- Recommended a · choices taken: all easy to undo
