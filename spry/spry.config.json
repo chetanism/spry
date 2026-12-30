@@ -1,6 +1,6 @@
 {
-  "spry": "0.154.3",
-  "spry_baseline": "CH-269",
+  "spry": "0.154.4",
+  "spry_baseline": "CH-270",
   "product": "spry",
   "levels": ["milestone", "feature", "story"],
   "ids": {
@@ -53,7 +53,7 @@
   "worktrees": {"dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 1},
   "mint": "local",
   "tool": {
-    "stock": "79597b89aa8a3e75",
-    "patched": "79597b89aa8a3e75"
+    "stock": "774ceb5c30f905bd",
+    "patched": "774ceb5c30f905bd"
   }
 }
