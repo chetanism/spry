@@ -98,3 +98,8 @@ Covers: —
 - 0 Blocker, 4 Should — 0 asked
 
 ## Close summary
+
+### What changed
+
+- `session_line`: a `slices` setting of the wrong type counts as no limit, so the figure stands alone instead of going missing. The plan named only
+  a config that is not JSON.
