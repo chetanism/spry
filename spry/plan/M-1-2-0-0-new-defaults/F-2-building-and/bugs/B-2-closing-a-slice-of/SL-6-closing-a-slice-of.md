@@ -1,14 +1,14 @@
 ---
 id: SL-6
 title: Closing a slice of documents only never gets past the gate
-state: planned
-owner:
+state: open
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: []
 estimate_lines: 30
 risk: none
-branch:
+branch: sl-6-closing-a-slice-of
 pr:
 closed:
 blocked_by: []
@@ -68,15 +68,3 @@ Covers: —
 - `risk: none`: `merge-finish` reads the same stamp, but making the pull request ready already posts a green status for such a slice.
 
 ## Close summary
-
-### What changed
-
-<!-- guide: written at close, from the diff. Only where it differs from the plan, and why; then `- Follow-ups: <IDs>` for the bugs, tasks and decisions created while doing this. Delete if it matches the plan and nothing followed. -->
-
-### Review
-
-<!-- guide: written at close, once the review's findings are verified: `- <n> Blocker, <n> Should — <n> fixed · <n> Nit` (the Blockers and Shoulds fixed; Nits apart, never asked about). One line per review, all its reviewers counted together. `spry pace` reads it. Delete if the slice was not reviewed at close. -->
-
-### Falsify
-
-<!-- guide: filled from `spry.py falsify run --record`: the table goes to `SL-<n>.falsify.md` beside this file, and a line here counts its rows. Every control the draft lists keeps a row. A `survived` row needs a new test or a reason, written in that file; a control that cannot run is `skipped — <reason>`. A person accepts each reason at the merge. -->
