@@ -569,8 +569,8 @@ Edge cases and the figures behind each rule: `docs/decisions/design-detail.md` Â
   `/spry:test-all` names each test file over `tests.file_seconds` (off by default), and each package whose loading is over
   `tests.load_ratio` (2) times its testing and over `tests.load_seconds` (20). `tests --hold` keeps those already over in `spry/baseline.json`, named again only when worse.
 - **CI** follows `ci.mode`:
-  - **`light`**, the template's: one job, about a billed minute. `check` on a PR, issues on a push to the main branch, `index` once a
-    day. **The local gate on the PR's head is the proof** `merge-ready` asks for.
+  - **`light`**, the template's: one job a run, about a billed minute. `check` on a PR, read-only; issues on a push to the main branch, `index` daily.
+    **The local gate on the PR's head is the proof** `merge-ready` asks for.
   - **`off`:** no workflow; `merge-finish` refreshes the tables and the issues.
   - **`full`,** and a config with no `ci` key: the gate's order in CI, tests only when code changed. A run that never started is
     stood in for by the gate, accepted at the ask.

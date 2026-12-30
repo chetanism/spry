@@ -343,6 +343,80 @@ class Kit(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 runner.share(work, wrong)
 
+    def workflow(self, name):
+        """A workflow template: its text, what stands above its jobs, and each job's own text."""
+        with open(os.path.join(REPO, "plugins", "spry", "process", "templates", name), encoding="utf-8") as handle:
+            text = handle.read()
+        top, jobs = text.split("\njobs:\n")
+        parts = re.split(r"^  ([\w-]+):\n", jobs, flags=re.M)
+        return text, top, dict(zip(parts[1::2], parts[2::2]))
+
+    @staticmethod
+    def granted(text, indent):
+        """The access a job, or the workflow's top, names: {} when it names none."""
+        found = re.search(rf"^{indent}permissions:(.*)\n((?:{indent}  .*\n?)*)", text, re.M)
+        if not found:
+            return {}
+        if found.group(1).strip():   # `write-all` grants everything: never read it as naming nothing
+            raise AssertionError(f"permissions:{found.group(1)} — name each access")
+        return dict(re.findall(r"([\w-]+): *(\w+)", found.group(2)))
+
+    def test_the_daily_commit_is_by_githubs_own_bot(self):
+        """CH-268/AC-1: any other `users.noreply` address belongs to whoever holds that account."""
+        for name in ("ci-light.yml", "ci-github.yml"):
+            text = self.workflow(name)[0]
+            self.assertEqual(re.findall(r'git config user\.(\w+) "(.*)"', text),
+                             [("name", "github-actions[bot]"),
+                              ("email", "41898282+github-actions[bot]@users.noreply.github.com")], name)
+            self.assertEqual(text.count("users.noreply"), 1, name)
+
+    def test_a_pull_request_runs_with_read_access_alone(self):
+        """CH-268/AC-2"""
+        _text, top, jobs = self.workflow("ci-light.yml")
+        self.assertEqual(self.granted(top, ""), {"contents": "read"})
+        self.assertEqual(sorted(jobs), ["check", "main"])
+        self.assertIn("    if: github.event_name == 'pull_request'\n", jobs["check"])
+        self.assertEqual(self.granted(jobs["check"], "    "), {"contents": "read"})
+        self.assertIn("spry.py check --base origin/${{ github.base_ref }}\n", jobs["check"])
+        self.assertIn("    if: github.event_name != 'pull_request'\n", jobs["main"])
+        self.assertEqual(self.granted(jobs["main"], "    "), {"contents": "write", "issues": "write"})
+        _text, top, jobs = self.workflow("ci-github.yml")
+        self.assertEqual(self.granted(top, ""), {"contents": "read"})
+        writes = [j for j, body in jobs.items() if "write" in self.granted(body, "    ").values()]
+        self.assertEqual(writes, ["issues", "index"])
+        for job in set(jobs) - set(writes):   # named on each: the jobs may be added to a workflow that has no top block
+            self.assertEqual(self.granted(jobs[job], "    "), {"contents": "read"}, job)
+        for job in writes:   # neither runs on a pull request
+            condition = re.search(r"^    if: (.*)$", jobs[job], re.M).group(1)
+            self.assertNotIn("pull_request", condition)
+            self.assertRegex(condition, r"github\.event_name == '(push|schedule)'")
+
+    def test_a_job_that_names_its_access_can_still_read_the_project(self):
+        """CH-268/AC-3: naming one permission sets the rest to none, and a private project's checkout then fails."""
+        for name in ("ci-light.yml", "ci-github.yml"):
+            for job, body in self.workflow(name)[2].items():
+                access = self.granted(body, "    ")
+                self.assertTrue(not access or "contents" in access, f"{name}: {job} cannot check the project out")
+
+    def test_the_update_says_which_lines_of_a_workflow_to_change(self):
+        """CH-268/AC-4: the update never edits a project's workflow, so its entry is all an adopter has."""
+        with open(os.path.join(REPO, "plugins", "spry", "CHANGELOG.md"), encoding="utf-8") as handle:
+            entry = re.split(r"^#+ ", handle.read().split("\n### CH-268 · ")[1], flags=re.M)[0]
+        touches, migrate = re.search(r"\*\*Touches:\*\*(.*)", entry).group(1), entry.split("**Migrate:**")[1]
+        for name in ("ci-light.yml", "ci-github.yml"):
+            self.assertIn(f"`templates/{name}`", touches)
+            for line in re.findall(r"git config user\..*", self.workflow(name)[0]):
+                self.assertIn(f"`{line}`", migrate, "the lines the template holds")
+        light, full = migrate.split("**Light:**")[1].split("**Full:**")
+        jobs = self.workflow("ci-light.yml")[2]
+        for job, body in jobs.items():
+            said = light.split(f"`{job}` gets")[1].split("` gets")[0]
+            self.assertIn(re.search(r"^    (if: .*)$", body, re.M).group(1), said)
+            for access, level in self.granted(body, "    ").items():
+                self.assertIn(f"`{access}: {level}`", said)
+        self.assertIn("`contents: read` above `jobs:`", full)
+        self.assertIn("`contents: read` beside `issues: write` in the job `issues`", full)
+
     def test_the_reviewer_agent_cannot_edit(self):
         """CH-85: the plugin's reviewer is read-only by its tools, and every command it names exists."""
         path = os.path.join(REPO, "plugins", "spry", "agents", "reviewer.md")

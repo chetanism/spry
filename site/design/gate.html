@@ -249,9 +249,9 @@ answer. So:</p>
 </ul>
 
 <h2>What CI runs — <code>ci.mode</code></h2>
-<p><strong><code>light</code></strong>, what setup writes: one job with no dependency install, about one billed
-minute a run. On a pull request it runs <code>spry check --base</code>; on a push to the main branch it
-refreshes the progress pages and the issue stages. The tests run in the local gate, which posts its
+<p><strong><code>light</code></strong>, what setup writes: one job a run, with no dependency install, about one
+billed minute. On a pull request it runs <code>spry check --base</code>, and can only read the project; on a push to
+the main branch it updates the issue stages; once a day it commits the progress pages, as GitHub's own bot. The tests run in the local gate, which posts its
 result on the commit as the <code>spry/gate</code> status, and <strong>the gate on the PR's head is the
 proof</strong> a merge asks for — nobody accepts an exception. The whole suite runs locally
 (<code>/spry:test-all</code>), and <code>status</code> says when it is due. <strong><code>off</code></strong>

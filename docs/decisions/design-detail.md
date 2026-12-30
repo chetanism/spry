@@ -166,8 +166,8 @@ first so a slow one never runs only to be thrown away by a lint error.
   building, and for review fixes at close. It runs each `fix` in `checks.fast` on the files changed
   since `HEAD` first, as `step --commit` does, and names the files it changed. The full gate never
   changes a file: it is the record that the code as committed passes. The full gate runs once per slice, at close.
-- **CI** follows `ci.mode`. **`light`**, the template's: one job, no install, about one
-  billed minute — `check --base` on a PR; `issues --sync` on a push to the main branch; `index` once a day.
+- **CI** follows `ci.mode`. **`light`**, the template's: one job a run, no install, about one
+  billed minute — `check --base` on a PR, read-only; `issues --sync` on a push to the main branch; `index` once a day.
   The tests run in the local gate, and **the gate on the PR's head is the proof** `merge-ready` asks
   for: no `!`, no reason, no `--ci-local`; the squash's trailer says `CI: ci.mode light; gate green
   locally at <sha>`. The upkeep line says when the whole suite is due (7 days). **`off`**: no

@@ -1,10 +1,12 @@
-# Written by /spry:init for `ci.mode: light`, the default: one job, no dependency install, about one
-# billed minute a run. The tests run in the local gate, which posts its result on the PR's head as
+# Written by /spry:init for `ci.mode: light`, the default: one job a run, no dependency install,
+# about one billed minute. The tests run in the local gate, which posts its result on the PR's head as
 # the `spry/gate` commit status; merge-ready reads it, and runs the gate when it is missing.
 # Pull requests: check --base — the plan, the generated blocks, IDs both branches took, the floor
 # guard. Main branch: the request issues plan items name get their stage. Once a day: spry index
 # commits the progress tables (`ci.index: daily`); backlog, status and serve read the plan live.
 # The whole suite runs locally: /spry:test-all, and `status` says when it is due.
+# GitHub grants access by job, so there are two: `check` runs on a pull request and can only read;
+# `main` runs on everything else, commits as GitHub's own bot and updates issues.
 # `ci.mode: full` is templates/ci-github.yml; `off` is no workflow, and merge-finish refreshes the
 # tables and syncs the issues itself.
 name: spry
@@ -22,6 +24,18 @@ permissions:
   contents: read
 jobs:
   check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 spry/tool/spry.py check --base origin/${{ github.base_ref }}
+  main:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -31,8 +45,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - if: github.event_name == 'pull_request'
-        run: python3 spry/tool/spry.py check --base origin/${{ github.base_ref }}
       - if: github.event_name == 'push'
         run: python3 spry/tool/spry.py check
       # Slice branches, so the backlog lists a slice someone is building as in progress.
