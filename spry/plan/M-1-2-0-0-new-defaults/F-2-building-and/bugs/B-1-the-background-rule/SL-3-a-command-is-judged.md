@@ -128,7 +128,8 @@ Covers: —
 - After the review: git is asked also when the commit runs in the folder the command was typed in, which can be a repository inside the
   project; the plan had left that out.
 - After the review: `None` also for `cd -P`, `env -C`, a loop that holds a `cd`, and a command that sets `GIT_DIR` or `GIT_WORK_TREE`; a
-  list ended by `&` moves nothing after it, and is not known after a compound command; `-C` follows links.
+  list ended by `&` moves nothing after it, and is not known after a compound command; `-C` follows links,
+  except on Windows, where git does not.
 - After the review: the list of programs that run text gains `csh`, `tcsh`, `ash`, `pwsh`, `flock` and `alias` (Chetan Verma, 2026-12-30), and
   a shell is known also as `$SHELL`, `\bash`, `bash.exe` or a quoted path with a space.
 
