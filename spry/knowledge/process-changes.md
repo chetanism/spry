@@ -10,3 +10,4 @@ audience: 7
 | 2026-12-30 | CH-268: the daily commit is by GitHub's own bot, and a pull request's check only reads | taken CH-268 | `spry/process/templates/ci-light.yml`, `spry/process/templates/ci-github.yml` | 0.154.2; `.github/workflows/spry.yml` had it with the release |
 | 2026-12-30 | CH-269: files there before a slice stay out of it, and a merge finishes when another folder has the main branch | taken CH-269 | `spry/process/merging.md` | 0.154.3; nothing to adapt |
 | 2026-12-30 | CH-270: a command is judged by what it runs, and a commit by the branch it lands on | taken CH-270 | `spry/tool/spry.py` | 0.154.4, tool only; nothing to adapt |
+| 2026-12-30 | CH-271: the backlog page filters by owner and type | taken CH-271 | `spry/tool/spry.py` | 0.154.5, tool only; nothing to adapt |
