@@ -21,4 +21,5 @@ audience: 2
 | Pilot | a real project that tries each release first | |
 | Slice | a piece of a story small enough to build, review and merge as one pull request | |
 | Step | one part of a slice, checked and committed on its own | |
+| Backlog | the page listing the work in progress, the work ready to pick up, and what still needs planning | |
 | Claim | taking a slice to work on, which gives it its branch | |

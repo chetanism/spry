@@ -24,6 +24,7 @@ related: []
 
 - The new way of working as what a new project starts with.
 - Faults found while spry is built with spry, each released as it is fixed.
+- Small improvements asked for on the way, each released as it is built.
 
 ## Out of scope
 
