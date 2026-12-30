@@ -73,3 +73,13 @@ Covers: —
 
 - Step 2 also changes `site/design/gate.html` and `site/reference/tool.html`: each described the documents-only gate, and now says its
   green is stamped (`AGENTS.md`: a change to how spry works updates its page).
+- The review: `share_green` in `src/spry/gate.py` replaces only a stamp of the same code and gate, with a test of two worktrees. The key of a
+  gate with no step is the same on any code, so one branch's documents-only green erased another's. `docs/decisions/design-detail.md` says
+  the green is stamped.
+- Follow-ups: B-3
+
+### Review
+
+- 0 Blocker, 1 Should — 1 fixed · 2 Nit
+- Re-review: 0 Blocker, 0 Should — 0 fixed · 0 Nit
+- Recommended a · choices taken: all easy to undo
