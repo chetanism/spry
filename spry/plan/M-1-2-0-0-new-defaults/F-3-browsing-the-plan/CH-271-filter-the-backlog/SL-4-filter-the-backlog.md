@@ -1,14 +1,14 @@
 ---
 id: SL-4
 title: Filter the backlog by owner and type
-state: planned
-owner:
+state: open
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
 estimate_lines: 80
 risk: none
-branch:
+branch: sl-4-filter-the-backlog
 pr:
 closed:
 blocked_by: []
