@@ -68,3 +68,8 @@ Covers: —
 - `risk: none`: `merge-finish` reads the same stamp, but making the pull request ready already posts a green status for such a slice.
 
 ## Close summary
+
+### What changed
+
+- Step 2 also changes `site/design/gate.html` and `site/reference/tool.html`: each described the documents-only gate, and now says its
+  green is stamped (`AGENTS.md`: a change to how spry works updates its page).
