@@ -37,7 +37,8 @@ Covers: AC-1, AC-2, AC-3, AC-4, AC-5
     last part only when `times` is not 1. A cap of 0 is no cap;
   - else `slice-open`, "routine", and "no estimate" when there is none.
 - `src/spry/conduct.py` — `start_advice(project: Project) -> dict`: `{slice ID: (skill, why)}` for each slice that is `planned`, not `held()` (it reads the
-  branches once a project), with no dropped or draft item above it. `times` is the median of `estimate_correction` to one decimal, as `estimate_line`
+  branches once a project), whose own item is `ready`, with nothing dropped above it: a draft
+  milestone or feature does not hide it, though the backlog leaves such a slice out. `times` is the median of `estimate_correction` to one decimal, as `estimate_line`
   prints it, and 1 when there is none; read once, and only when one of those slices has an estimate: it runs `git log`.
 - `src/spry/plan.py` — `status_tree(…, start: dict | None = None)`: such a slice's line ends ` · /spry:slice-open — <why>`, and `, after SL-4` when
   `blockers()` on the slice or its item names something. `status` picks the depth from the tree without advice, then prints it with the advice; a tree
@@ -50,7 +51,7 @@ Covers: AC-1, AC-2, AC-3, AC-4, AC-5
   - `CH-274/AC-2`: a `risk:`, an empty one, and a file under `slices.risk`, with `design_review` `always` as well;
   - `CH-274/AC-3`: 601 of 800; 400 with a correction of 1.6 (`estimate_correction` patched); a cap of 0 never plans for size;
   - `CH-274/AC-4`: whole, risky and over the cap opens; with no work order, 3001 of its 4000 lines plans first;
-  - a claimed, a closed and a dropped slice, one with a branch named for it, and one under a draft have no advice.
+  - a claimed, a closed and a dropped slice, one with a branch named for it, and one whose story is a draft have no advice; one under a draft milestone has.
 - `tests/test_plan.py` — beside `test_status_prints_tree`, `CH-274/AC-5`: `status S-1` names each planned slice with its advice, and the last line once;
   a slice that waits names what it waits for. `test_a_big_plan_is_cut_to_the_levels_that_fit`: cut above the slices, or with `--level story`, neither
   is there and `estimate_correction` is not called.
