@@ -715,18 +715,28 @@ def approval_line(project: Project, view: dict) -> tuple:
 
 
 def merge_update_main(project: Project, conf: dict | None, say) -> bool:
-    """This tree on the main branch's head: a spry worktree goes home, the main checkout fast-forwards."""
+    """This tree on the main branch's head: a worktree with a home branch goes home; one that cannot check
+    the main branch out, since another holds it, goes to its head on no branch; any other fast-forwards."""
     main = main_branch(project)
     row = here_row(project, worktree_rows(project, conf)) if conf else None
-    if row and not row.get("main"):
-        return worktree_home(project, conf, None, say=lambda text: say("  " + text)) == 0
-    git(project.root, "fetch", "-q", REMOTE, main)
-    for args in (("checkout", "-q", main), ("merge", "-q", "--ff-only", f"{REMOTE}/{main}")):
+    home = bool(row and not row.get("main") and own_branch(row, conf))
+    turns = (("checkout", "-q", main), ("merge", "-q", "--ff-only", f"{REMOTE}/{main}"))
+    if main_held(project):
+        turns = (("checkout", "-q", "--detach", f"{REMOTE}/{main}"),)
+    if home:
+        turns = ()
+    for args in (("fetch", "-q", REMOTE, main), *turns):
         done = git(project.root, *args)
         if done.returncode != 0:
             say(f"✗ `git {' '.join(args)}` failed: {last_line(done)}")
             return False
-    return True
+    return not home or worktree_home(project, conf, None, say=lambda text: say("  " + text)) == 0
+
+
+def main_held(project: Project) -> str:
+    """The other worktree that has the main branch checked out, which git gives to one at a time; or ""."""
+    here, main = tree_top(project.root), main_branch(project)
+    return next((t["path"] for t in git_worktrees(project) if t["branch"] == main and t["path"] != here), "")
 
 
 def watch_run(project: Project, run: str) -> bool:
@@ -911,7 +921,13 @@ def merge_after(project: Project, item: Item, pr: str, branch: str, head: str, c
     git(project.root, "fetch", "-q", "--prune", REMOTE)
     if git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").returncode == 0:
         git(project.root, "branch", "-q", "-D", branch)
-    say(f"✓ on {main} at {git(project.root, 'rev-parse', '--short', 'HEAD').stdout.strip()}; `{branch}` deleted")
+    sha = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip()
+    held, on = main_held(project), current_branch(project)
+    if held:
+        say(f"✓ at {REMOTE}/{main} {sha}, on {'no branch' if on == 'HEAD' else f'`{on}`'}: {held} holds {main}, and is not updated; "
+            f"`{branch}` deleted")
+    else:
+        say((f"✓ on {main} at {sha}" if on == main else f"✓ at {REMOTE}/{main} {sha}, on `{on}`") + f"; `{branch}` deleted")
 
     project = Project(project.root)
     code = 0

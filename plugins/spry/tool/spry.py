@@ -5572,7 +5572,16 @@ def claim(project: Project, slice_id: str, owner: str | None = None, switch: boo
 
     if not shared:
         branch = refuse(slice_named(Names(project), slice_id), "")
-        start = main if git(project.root, "rev-parse", "-q", "--verify", main).returncode == 0 else f"{REMOTE}/{main}"
+        # The remote's, as last fetched, when it holds all this clone's main branch does: another worktree may
+        # hold that one, and a merge from here leaves it behind. With commits of its own there, it is that worktree's.
+        ours, theirs = f"refs/heads/{main}", f"{REMOTE}/{main}"
+        has = {ref: git(project.root, "rev-parse", "-q", "--verify", ref).returncode == 0 for ref in (ours, theirs)}
+        holds = lambda one, other: git(project.root, "merge-base", "--is-ancestor", other, one).returncode == 0
+        start = main if has[ours] and not holds(theirs, ours) else theirs
+        beside = main_held(project) if start == main and has[theirs] and not holds(ours, theirs) else ""
+        if beside:
+            start = theirs
+            print(f"– `{branch}` starts from {theirs}: {main} in {beside} has commits not pushed, and lacks some of {theirs}'s")
         make = ["switch", "-q", "--no-track", "-c", branch, start] if switch else ["branch", "--no-track", branch, start]
         done = git(project.root, *make)
         if done.returncode != 0:
@@ -16737,18 +16746,28 @@ def approval_line(project: Project, view: dict) -> tuple:
 
 
 def merge_update_main(project: Project, conf: dict | None, say) -> bool:
-    """This tree on the main branch's head: a spry worktree goes home, the main checkout fast-forwards."""
+    """This tree on the main branch's head: a worktree with a home branch goes home; one that cannot check
+    the main branch out, since another holds it, goes to its head on no branch; any other fast-forwards."""
     main = main_branch(project)
     row = here_row(project, worktree_rows(project, conf)) if conf else None
-    if row and not row.get("main"):
-        return worktree_home(project, conf, None, say=lambda text: say("  " + text)) == 0
-    git(project.root, "fetch", "-q", REMOTE, main)
-    for args in (("checkout", "-q", main), ("merge", "-q", "--ff-only", f"{REMOTE}/{main}")):
+    home = bool(row and not row.get("main") and own_branch(row, conf))
+    turns = (("checkout", "-q", main), ("merge", "-q", "--ff-only", f"{REMOTE}/{main}"))
+    if main_held(project):
+        turns = (("checkout", "-q", "--detach", f"{REMOTE}/{main}"),)
+    if home:
+        turns = ()
+    for args in (("fetch", "-q", REMOTE, main), *turns):
         done = git(project.root, *args)
         if done.returncode != 0:
             say(f"✗ `git {' '.join(args)}` failed: {last_line(done)}")
             return False
-    return True
+    return not home or worktree_home(project, conf, None, say=lambda text: say("  " + text)) == 0
+
+
+def main_held(project: Project) -> str:
+    """The other worktree that has the main branch checked out, which git gives to one at a time; or ""."""
+    here, main = tree_top(project.root), main_branch(project)
+    return next((t["path"] for t in git_worktrees(project) if t["branch"] == main and t["path"] != here), "")
 
 
 def watch_run(project: Project, run: str) -> bool:
@@ -16933,7 +16952,13 @@ def merge_after(project: Project, item: Item, pr: str, branch: str, head: str, c
     git(project.root, "fetch", "-q", "--prune", REMOTE)
     if git(project.root, "rev-parse", "-q", "--verify", f"refs/heads/{branch}").returncode == 0:
         git(project.root, "branch", "-q", "-D", branch)
-    say(f"✓ on {main} at {git(project.root, 'rev-parse', '--short', 'HEAD').stdout.strip()}; `{branch}` deleted")
+    sha = git(project.root, "rev-parse", "--short", "HEAD").stdout.strip()
+    held, on = main_held(project), current_branch(project)
+    if held:
+        say(f"✓ at {REMOTE}/{main} {sha}, on {'no branch' if on == 'HEAD' else f'`{on}`'}: {held} holds {main}, and is not updated; "
+            f"`{branch}` deleted")
+    else:
+        say((f"✓ on {main} at {sha}" if on == main else f"✓ at {REMOTE}/{main} {sha}, on `{on}`") + f"; `{branch}` deleted")
 
     project = Project(project.root)
     code = 0
@@ -17325,8 +17350,10 @@ BEFORE = ".spry/before.json"
 
 
 def untracked_files(project: Project, ignored: bool = False) -> list:
-    """The files git does not track, or with `ignored` the ones it ignores, a whole folder as one `<path>/`."""
+    """The files git does not track, or with `ignored` the ones it ignores, a folder ignored itself as one `<path>/`."""
     done = git(project.root, "ls-files", "-z", "-o", "--exclude-standard", *(("-i", "--directory") if ignored else ()), "--", ".")
+    if ignored and done.stdout:   # `--directory` also names a folder that only holds ignored files, where the slice may add its own
+        done = git(project.root, "check-ignore", "-z", "--stdin", input=done.stdout)
     return [p for p in done.stdout.split("\0") if p]
 
 
@@ -17365,8 +17392,10 @@ def before_record(project: Project, branch: str, guess: bool = False) -> None:
     change what is ignored. `guess`: it started earlier, so only the older ones. Branches gone are dropped."""
     refs = git(project.root, "for-each-ref", "--format=%(refname)", "refs/heads").stdout.split("\n")
     held = {b: p for b, p in before_all(project).items() if f"refs/heads/{b}" in refs}
-    found = [p for p in untracked_files(project) + untracked_files(project, ignored=True) if not p.startswith(("spry/", ".spry/"))]
-    held[branch] = before_guess(project, branch, found) if guess else found
+    new, ignored = ([p for p in untracked_files(project, which) if not p.startswith(("spry/", ".spry/"))] for which in (False, True))
+    if guess:   # an ignored folder is kept: `written_down` asks the age of each file in it
+        new, ignored = before_guess(project, branch, new), [p for p in ignored if p.endswith("/") or before_guess(project, branch, [p])]
+    held[branch] = new + ignored
     path = os.path.join(project.root, BEFORE)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path, json.dumps(held, indent=1, ensure_ascii=False) + "\n")
@@ -17380,10 +17409,11 @@ def before_meet(project: Project) -> None:
         before_record(project, branch, guess=True)
 
 
-def written_down(paths: list, names: list) -> list:
-    """Those of `paths` a record names, by themselves or by a folder they are in."""
-    whole, folders = set(names), tuple(n for n in names if n.endswith("/"))
-    return sorted(p for p in paths if p in whole or p.startswith(folders))
+def written_down(project: Project, paths: list, branch: str, names: list) -> list:
+    """Those of `paths` the record of `branch` names; one named only by a folder it is in, when it is older than the slice."""
+    whole, folders = set(names), tuple(n for n in names if isinstance(n, str) and n.endswith("/"))
+    inside = [p for p in paths if p not in whole and p.startswith(folders)]
+    return sorted([p for p in paths if p in whole] + (before_guess(project, branch, inside) if inside else []))
 
 
 def left_out(project: Project, new: list | None = None) -> list:
@@ -17393,13 +17423,14 @@ def left_out(project: Project, new: list | None = None) -> list:
         return []
     branch, held = current_branch(project), before_all(project)
     if branch in held:
-        return written_down(new, held[branch])
+        return written_down(project, new, branch, held[branch])
     return sorted(before_guess(project, branch, new)) if branch_slices(Names(project), branch) else []
 
 
 def left_out_ever(project: Project) -> list:
     """The untracked files any slice here left out: for a commit made outside a slice's branch."""
-    return written_down(untracked_files(project), [str(n) for names in before_all(project).values() for n in names])
+    new = untracked_files(project)
+    return sorted({p for branch, names in before_all(project).items() for p in written_down(project, new, branch, names)})
 
 
 def say_left_out(project: Project, say, checked: bool = True, left: list | None = None) -> None:
@@ -25654,6 +25685,12 @@ def worktree_release(project: Project, conf: dict, given: str | None, say=print,
     return 0
 
 
+def own_branch(row: dict, conf: dict) -> str:
+    """The branch a worktree rests on between slices; "" for one spry did not make."""
+    record = row.get("record") or {}
+    return record.get("home") or (home_branch(conf, row["name"], record["index"]) if record.get("index") else "")
+
+
 def worktree_home(project: Project, conf: dict, given: str | None, say=print) -> int:
     rows = worktree_rows(project, conf)
     row = find_worktree(rows, given) if given else here_row(project, rows)
@@ -25663,8 +25700,7 @@ def worktree_home(project: Project, conf: dict, given: str | None, say=print) ->
     if row["main"]:
         say(f"the main checkout rests on `{trunk(project)}`: `git checkout {trunk(project)} && git pull --ff-only`")
         return 1
-    record = row.get("record") or {}
-    home = record.get("home") or (home_branch(conf, row["name"], record["index"]) if record.get("index") else "")
+    home = own_branch(row, conf)
     if not home:
         say(f"{row['name']} has no home branch yet — `worktree claim {row['name']}` gives it one")
         return 1

@@ -1244,7 +1244,16 @@ def claim(project: Project, slice_id: str, owner: str | None = None, switch: boo
 
     if not shared:
         branch = refuse(slice_named(Names(project), slice_id), "")
-        start = main if git(project.root, "rev-parse", "-q", "--verify", main).returncode == 0 else f"{REMOTE}/{main}"
+        # The remote's, as last fetched, when it holds all this clone's main branch does: another worktree may
+        # hold that one, and a merge from here leaves it behind. With commits of its own there, it is that worktree's.
+        ours, theirs = f"refs/heads/{main}", f"{REMOTE}/{main}"
+        has = {ref: git(project.root, "rev-parse", "-q", "--verify", ref).returncode == 0 for ref in (ours, theirs)}
+        holds = lambda one, other: git(project.root, "merge-base", "--is-ancestor", other, one).returncode == 0
+        start = main if has[ours] and not holds(theirs, ours) else theirs
+        beside = main_held(project) if start == main and has[theirs] and not holds(ours, theirs) else ""
+        if beside:
+            start = theirs
+            print(f"– `{branch}` starts from {theirs}: {main} in {beside} has commits not pushed, and lacks some of {theirs}'s")
         make = ["switch", "-q", "--no-track", "-c", branch, start] if switch else ["branch", "--no-track", branch, start]
         done = git(project.root, *make)
         if done.returncode != 0:

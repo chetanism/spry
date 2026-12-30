@@ -514,6 +514,108 @@ class MergeFlow(MergeFlowBase):
                          "chore(spry): refresh progress after #1 [skip ci]")
         self.assertIn("→ unblocked: SL-2 Slice SL-2 — the next planned slice of S-1", out)
 
+    def finish_beside_main(self, on="", **config):
+        """`merge-finish` in this tree while another worktree has the main branch checked out; it ends `on` its home branch, or on none."""
+        if config:
+            path = os.path.join(self.root, "spry", "spry.config.json")
+            with open(path, encoding="utf-8") as handle:
+                conf = json.load(handle)
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({**conf, **config}, handle)
+            self.git("commit", "-qam", "docs(slice): settings")
+            self.git("push", "-q", "origin", "sl-1-a")
+        other = os.path.join(self.tmp, "beside")
+        self.git("worktree", "add", "-q", other, "main")
+        if on:
+            self.assertEqual(self.run_tool("worktree", "claim", os.path.basename(self.root))[0], 0)
+        with open(os.path.join(other, "wip.txt"), "w", encoding="utf-8") as handle:
+            handle.write("someone's work\n")
+        was = self.git("rev-parse", "HEAD", root=other)
+        code, out = self.run_tool("merge-finish", "1")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.git("rev-parse", "HEAD", root=other), was, "the other worktree is left as it was")
+        self.assertEqual(self.git("branch", "--show-current", root=other), "main")
+        self.assertEqual(self.git("status", "--porcelain", root=other), "?? wip.txt")
+        self.assertEqual(self.git("branch", "--list", "sl-1-a"), "")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.git("rev-parse", "main", root=self.remote))
+        self.assertEqual(self.git("branch", "--show-current"), on)
+        self.assertRegex(out, rf"✓ at origin/main \w+, on {f'`{on}`' if on else 'no branch'}: {re.escape(other)} holds main, and is not updated; `sl-1-a` deleted")
+        self.assertNotIn("! at origin", out)
+        self.assertIn("✓ progress tables written and pushed", out)
+        self.assertIn("→ unblocked: SL-2", out)
+        return other
+
+    def test_finish_completes_where_another_worktree_holds_the_main_branch(self):
+        """CH-269/AC-6: this tree ends on the newest main branch's files, and the next slice starts from them."""
+        self.finish_beside_main()
+        merged = self.git("rev-parse", "HEAD")
+        self.assertNotEqual(self.git("rev-parse", "main"), merged, "the local main branch is behind")
+        self.assertEqual(spry.claim(spry.Project(self.root), "SL-2"), "sl-2-b")
+        self.assertEqual(self.git("rev-parse", "HEAD"), merged)
+
+    def test_finish_completes_in_a_worktree_spry_did_not_make(self):
+        """CH-269/AC-6: with a `worktrees` block too, a worktree with no home branch ends at the main branch's head."""
+        self.git("switch", "-q", "--detach")
+        mine = os.path.join(self.tmp, "mine")
+        self.git("worktree", "add", "-q", mine, "sl-1-a")
+        self.root = mine
+        self.finish_beside_main(worktrees={"max": 2})
+
+    def test_finish_in_a_worktree_spry_made_names_the_folder_that_holds_the_main_branch(self):
+        """CH-269/AC-6: the worktree goes to its home branch, and the merge says where the main branch is."""
+        self.git("switch", "-q", "--detach")
+        mine = os.path.join(self.tmp, "mine-1")
+        self.git("worktree", "add", "-q", mine, "sl-1-a")
+        self.root = mine
+        self.finish_beside_main(on="alt1", worktrees={"max": 2, "home_branch": "alt{index}"})
+
+    def test_finish_says_the_home_branch_when_no_folder_holds_the_main_branch(self):
+        self.git("switch", "-q", "--detach")
+        mine = os.path.join(self.tmp, "mine-1")
+        self.git("worktree", "add", "-q", mine, "sl-1-a")
+        self.root = mine
+        path = os.path.join(mine, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            conf = json.load(handle)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({**conf, "worktrees": {"max": 2, "home_branch": "alt{index}"}}, handle)
+        self.git("commit", "-qam", "docs(slice): settings")
+        self.git("push", "-q", "origin", "sl-1-a")
+        self.assertEqual(self.run_tool("worktree", "claim", "mine-1")[0], 0)
+        code, out = self.run_tool("merge-finish", "1")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"✓ at origin/main \w+, on `alt1`; `sl-1-a` deleted")
+
+    def test_a_claim_leaves_alone_what_another_worktree_has_not_pushed(self):
+        """CH-269/AC-6: the main branch another worktree holds has a commit of its own and lacks the merged one: the next
+        slice starts from the merged code, and says so."""
+        other = self.finish_beside_main()
+        self.git("commit", "-q", "--allow-empty", "-m", "someone's, not pushed", root=other)
+        merged, out = self.git("rev-parse", "HEAD"), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            spry.claim(spry.Project(self.root), "SL-2")
+        self.assertEqual(self.git("rev-parse", "HEAD"), merged)
+        self.assertIn(f"– `sl-2-b` starts from origin/main: main in {other} has commits not pushed", out.getvalue())
+
+    def test_a_fetch_that_fails_stops_the_merge_s_last_part(self):
+        """In a worktree with a home branch too: the slice's branch is kept, and nothing says it is done."""
+        real = spry.git
+        failed = lambda root, *args, **k: (subprocess.CompletedProcess(args, 1, "", "no network") if args[:3] == ("fetch", "-q", "origin")
+                                           else real(root, *args, **k))
+        project, said = spry.Project(self.root), []
+        for row in (None, {"main": False, "name": "x", "record": {"home": "alt1"}}):
+            with unittest.mock.patch.object(spry, "git", failed), unittest.mock.patch.object(spry, "here_row", return_value=row), \
+                    unittest.mock.patch.object(spry, "worktree_rows", return_value=[]):
+                self.assertFalse(spry.merge_update_main(project, {"home_branch": "alt{index}"}, said.append))
+            self.assertIn("✗ `git fetch -q origin main` failed: no network", said.pop())
+
+    def test_a_claim_starts_from_a_main_branch_ahead_of_the_remote_s(self):
+        self.git("switch", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "not pushed")
+        ahead = self.git("rev-parse", "HEAD")
+        spry.claim(spry.Project(self.root), "SL-2")
+        self.assertEqual(self.git("rev-parse", "HEAD"), ahead)
+
     def test_the_gate_s_own_status_is_no_ci_check(self):
         """Under full, a PR whose CI never started is still not-run when the gate posted `spry/gate`."""
         self.checks[:] = [{"name": "spry/gate", "bucket": "pass", "link": ""}]
