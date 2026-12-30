@@ -102,3 +102,12 @@ Covers: —
 - Blocker: picking a person hid the planned slices, which have no owner yet → they count under the owner of what they build, and show it
 
 ## Close summary
+
+### What changed
+
+- Step 2: one test more in `tests/test_serve.py`, `CH-271/AC-1` and `AC-2` — the owner list itself, which the review found unproven.
+
+### Review
+
+- 0 Blocker, 1 Should — 1 fixed · 1 Nit
+- Recommended a · choices taken: all easy to undo
