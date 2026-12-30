@@ -214,7 +214,7 @@ squashes and does everything after it.</p>
     <code>Slice:</code>, <code>Parent:</code> and <code>Covers:</code> trailers. A squash keeps nothing else, so the
     trailers live in the commit.</p></li>
   <li><strong>After the merge.</strong>
-    <p>The main branch is pulled. If it moved under the PR with code the PR's checks never saw, the agent
+    <p>The main branch is pulled, or, when <a href="team.html#worktrees">another worktree</a> has it checked out, this one moves to its newest commit. If it moved under the PR with code the PR's checks never saw, the agent
     waits for CI on the main branch. If the progress pages are stale and no CI run will write them, it
     writes them. Then it reports what is now unblocked.</p></li>
 </ol>

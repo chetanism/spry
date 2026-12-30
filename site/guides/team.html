@@ -159,7 +159,9 @@ database and ports each one uses, and which branch each rests on between slices.
   taken. The main checkout is never claimed: sessions that only plan share it.</li>
   <li><strong>Home between slices.</strong> After a merge, <code>/spry:merge</code> puts the worktree back on its
   home branch at the main branch's head. It can't check out the main branch itself, because the main
-  checkout holds it.</li>
+  checkout holds it. In a worktree you made yourself, with <code>git worktree add</code>, the merge ends at the
+  main branch's newest commit, on no branch, and the next slice starts from there. The folder that has the main
+  branch checked out is named and left as it is: run <code>git pull</code> there when you want it current.</li>
   <li><strong>Leftovers.</strong> <code>spry.py worktree prune</code> removes the scratch trees an interrupted
   falsify run left behind, and forgets worktrees you deleted by hand.</li>
 </ul>
