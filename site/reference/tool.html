@@ -127,7 +127,8 @@ a file the branch changes, and stops if that rebase conflicts.</p>
   code in the same checkout. <a href="../design/gate.html">What decides it</a>.</li>
   <li>When files change while it runs, it names them, stamps nothing and exits 1.</li>
   <li>It also runs <code>check</code> alone when the branch changed only documents since its merge
-  base with the main branch, plus the steps whose <code>inputs</code> name one of them.</li>
+  base with the main branch, plus the steps whose <code>inputs</code> name one of them. That green is
+  stamped too.</li>
   <li>When the branch changed only test files, it runs those files — through the falsify runners —
   instead of the affected tests, says so, and stamps green marked <code>tests-only</code>. A changed
   file not named as a test, or one another file mentions, sends it the long way.</li>

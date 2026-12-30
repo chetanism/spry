@@ -543,7 +543,7 @@ Edge cases and the figures behind each rule: `docs/decisions/design-detail.md` Â
     (a scan) counts only inside a whole green; `reuse: "commit"` is for one that reads commits.
   - **Not in a key:** ignored files, the environment, services, the main branch's tip, commit messages. `--force` forgets the stamps
     and runs every step in the order listed.
-  - A branch that changed only documents runs only the steps that read one.
+  - A branch that changed only documents runs only the steps that read one; its green is stamped too, even when no step ran.
 - **A machine's red is not the code's.** When the affected tests time out (`tests.retry_when`) and `tests.retry` is set, the gate runs
   them once more with no parallelism. With `tests.retry_files`, a red run that provably finished reruns only the test files it
   named. Either way the retry must run everything that failed, or the gate stays red and says what did not run.
