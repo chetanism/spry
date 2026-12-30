@@ -1,6 +1,6 @@
 {
-  "spry": "0.154.2",
-  "spry_baseline": "CH-268",
+  "spry": "0.154.3",
+  "spry_baseline": "CH-269",
   "product": "spry",
   "levels": ["milestone", "feature", "story"],
   "ids": {
@@ -52,7 +52,7 @@
   "main_branch": "main",
   "mint": "local",
   "tool": {
-    "stock": "a7da946147700deb",
-    "patched": "a7da946147700deb"
+    "stock": "79597b89aa8a3e75",
+    "patched": "79597b89aa8a3e75"
   }
 }
