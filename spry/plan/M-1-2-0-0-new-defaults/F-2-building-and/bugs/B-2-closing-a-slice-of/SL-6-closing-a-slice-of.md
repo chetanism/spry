@@ -1,7 +1,7 @@
 ---
 id: SL-6
 title: Closing a slice of documents only never gets past the gate
-state: open
+state: closed
 owner: Chetan Verma
 planned_by: chetanism
 audience: 8
@@ -10,7 +10,7 @@ estimate_lines: 30
 risk: none
 branch: sl-6-closing-a-slice-of
 pr: 212
-closed:
+closed: 2026-12-30
 blocked_by: []
 related: []
 ---
