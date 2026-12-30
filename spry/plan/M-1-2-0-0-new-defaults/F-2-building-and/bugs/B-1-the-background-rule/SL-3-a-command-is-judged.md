@@ -113,3 +113,15 @@ Covers: —
 ### Design review
 
 - 0 Blocker, 9 Should — 0 asked
+
+## Close summary
+
+### What changed
+
+- `src/spry/hooks.py` grew by about 340 lines; the plan estimated 170 for the slice. Following a shell's nesting took two readers:
+  `CommandReader` for what runs, and `ShellFrame` with `end_command` for the folder each commit runs in.
+- `commit_folders` gives `None` in more cases than planned: a `cd` in a pipe, in the background, inside an `if`, a loop or another compound
+  command, or after an `&&` whose first part may have failed; `chdir`; and a `cd` that is not a command's first word.
+- `command_run` writes backticks back as `$(…)`, so that both readers follow one form of substitution.
+- A heredoc whose delimiter holds a `$` or a backtick is not read: the command is judged as today.
+- `GIT_OPTIONS` matches each `-C` or `-c` value once, so a long run of them cannot make the pattern slow.
