@@ -50,6 +50,7 @@
   "hooks": ["session", "link_fields", "cited_criteria", "check_edit", "merge", "check_stop", "step_commit", "session_end", "long_checks"],
   "ci": {"mode": "light", "index": "daily"},
   "main_branch": "main",
+  "worktrees": {"dir": ".claude/worktrees", "home_branch": "alt{index}", "max": 1},
   "mint": "local",
   "tool": {
     "stock": "79597b89aa8a3e75",
