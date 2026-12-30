@@ -269,6 +269,209 @@ def hook_merge(project: Project, payload: dict) -> dict | None:
                 f"merge —\n" + "\n".join("✗ " + b for b in blocks) + "\n/spry:merge says what to do with each.")
 
 
+class Unread(Exception):
+    """A command that cannot be read to its end."""
+
+
+# A program that runs the text it is given, as a word of its own or a path's last part: what it is given is judged too.
+SHELLS = r"(?:sh|bash|zsh|dash|ksh|fish|csh|tcsh|ash|pwsh)(?:\.exe)?"
+RUNS_TEXT = re.compile(
+    r"""(?:^|[\s;&|()<>{}`'"/\\])(?:""" + SHELLS + r"|eval|source|xargs|parallel|ssh|su|watch|tmux|screen|script|trap|foreach|flock|alias)"
+    r"""(?=$|[\s;&|()<>{}`'"])|\$\{?(?:SHELL|BASH)\b"""
+    r"|(?:^|[;&|({])[^\S\n]*(?:(?:if|then|elif|else|while|until|do|time|!|\{)[^\S\n]+)*\.\s", re.M)
+SHELL_PATH = re.compile(r"[^\s/\\]*[/\\](?:.*[/\\])?" + SHELLS)  # it may hold spaces: `C:\Program Files\…`
+REBASE_RUNS = re.compile(r"-[a-zA-Z]*x|--exec")
+FOLDER_NEXT = re.compile(r"(?:^|[\s;&|({])(?:cd(?:\s+-[LP]+|\s+--)*|git\s(?:[^;&|\n]*\s)?-C)\s+$")
+
+
+class CommandReader:
+    """What a shell command runs, read in one pass that follows its nesting; `Unread` when it does not end."""
+
+    def __init__(self, text: str):
+        self.text, self.at, self.heredocs = text, 0, []
+
+    def until(self, end: str, escapes: bool) -> str:
+        """The text up to `end`, which is passed; with `escapes`, a backslash makes the next character text."""
+        start = self.at
+        while self.at < len(self.text):
+            if self.text[self.at] == end:
+                self.at += 1
+                return self.text[start:self.at - 1]
+            self.at += 2 if escapes and self.text[self.at] == "\\" else 1
+        raise Unread
+
+    def code(self, end: str = "") -> str:
+        """Commands, up to `end`: comments, heredocs and quoted text with white space blanked."""
+        out, in_word = "", False
+        while self.at < len(self.text):
+            c = self.text[self.at]
+            if c == end:
+                self.at += 1
+                return out
+            if c == "#" and not in_word:
+                while self.at < len(self.text) and self.text[self.at] != "\n":
+                    self.at += 1
+                continue
+            self.at += 1
+            if c == "\\":
+                following = self.text[self.at:self.at + 1]
+                self.at += 1
+                out += c + following
+                in_word = in_word or following != "\n"
+            elif c == "\n":
+                out += c + "".join(self.heredoc(*opened) for opened in self.heredocs)
+                self.heredocs, in_word = [], False
+            elif c == "(":
+                out += c + self.code(")") + ")"
+                in_word = False
+            elif c == ")":
+                raise Unread
+            elif c == "<" and self.text.startswith("<<", self.at):  # `<<<`: its word is read as any other
+                self.at += 2
+                out, in_word = out + "<<<", False
+            elif c == "<" and self.text.startswith("<", self.at):
+                out, in_word = out + self.heredoc_opens(), True
+            elif c in " \t;&|<>":
+                out, in_word = out + c, False
+            else:
+                out += self.quoted(c, bool(FOLDER_NEXT.search(out[-300:]))) if c in "'\"" else \
+                    self.expansion(c, False) if c in "$`" else c
+                in_word = True
+        if end or self.heredocs:
+            raise Unread
+        return out
+
+    def quoted(self, quote: str, folder: bool) -> str:
+        """A quoted string whose opening quote was read; blanked when it holds white space and names no `folder`."""
+        if quote == "'":
+            text = self.until("'", False)
+            return f"'{text}'" if folder or not re.search(r"\s", text) or SHELL_PATH.fullmatch(text) else blanked(text)
+        parts, start = [], self.at
+        while True:
+            if self.at >= len(self.text):
+                raise Unread
+            c = self.text[self.at]
+            if c in '"$`':
+                parts.append((False, self.text[start:self.at]))
+                self.at += 1
+                if c == '"':
+                    break
+                parts.append((True, self.expansion(c, True)))
+                start = self.at
+            else:
+                self.at += 2 if c == "\\" else 1
+        whole = "".join(text for _, text in parts)
+        if folder or not any(re.search(r"\s", text) for runs, text in parts if not runs) or SHELL_PATH.fullmatch(whole):
+            return f'"{whole}"'
+        if len(parts) == 1:
+            return blanked(parts[0][1])
+        return '"' + "".join(text if runs else blanked(text)[1:-1] for runs, text in parts if text) + '"'
+
+    def expansion(self, c: str, in_text: bool) -> str:
+        """What a `$` or a backtick just read starts: a substitution, always as `$(…)`, a `${…}`, `$'…'` or the `$`.
+        `in_text`: inside double quotes or a heredoc, where an apostrophe is text."""
+        if c == "`":  # its text is taken out first, one level of backslashes with it, as the shell does
+            text = re.sub(r'\\([\\`$"])' if in_text else r"\\([\\`$])", r"\1", self.until("`", True))
+            return "$(" + CommandReader(text).code() + ")"
+        c = self.text[self.at:self.at + 1]
+        if c == "(":
+            self.at += 1
+            outer, self.heredocs = self.heredocs, []
+            inside = self.code(")")
+            if self.heredocs:
+                raise Unread
+            self.heredocs = outer
+            return f"$({inside})"
+        if c == "'" and not in_text:
+            self.at += 1
+            text = self.until("'", True)
+            return f"$'{text}'" if not re.search(r"\s", text) else blanked(text)
+        if c != "{":
+            return "$"
+        self.at += 1
+        out = "${"
+        while self.at < len(self.text):
+            c = self.text[self.at]
+            self.at += 1
+            if c == "}":
+                return out + c
+            if c == "\\":
+                out += c + self.text[self.at:self.at + 1]
+                self.at += 1
+            elif c in "$`":
+                out += self.expansion(c, in_text)
+            elif c == '"' or c == "'" and not in_text:
+                out += self.quoted(c, False)
+            else:
+                out += c
+        raise Unread
+
+    def heredoc_opens(self) -> str:
+        """The rest of a `<<` whose first `<` was read, as written; its body is read at the end of the line."""
+        m = re.compile(r"""<(-?)[ \t]*((?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s;&|<>()'"\\$`])+)""").match(self.text, self.at)
+        if not m:
+            raise Unread
+        self.at = m.end()
+        self.heredocs.append((re.sub(r"\\(.)|['\"]", r"\1", m.group(2)), bool(m.group(1)), bool(re.search(r"[\\'\"]", m.group(2)))))
+        return "<" + m.group(0)
+
+    def heredoc(self, word: str, tabs: bool, literal: bool) -> str:
+        """A heredoc's body and last line, as empty lines with what its substitutions run."""
+        start = self.at
+        while self.at < len(self.text):
+            line_at = self.at
+            ends = self.text.find("\n", line_at)
+            line = self.text[line_at:ends if ends >= 0 else len(self.text)]
+            self.at = min(line_at + len(line) + 1, len(self.text))
+            if (line.lstrip("\t") if tabs else line) != word:
+                continue
+            body, last = self.text[start:line_at], self.text[line_at + len(line):self.at]
+            return ("\n" * body.count("\n") if literal else CommandReader(body).body()) + last
+        raise Unread
+
+    def body(self) -> str:
+        """An unquoted heredoc's body: its substitutions and its line ends, where quotes mean nothing."""
+        out = ""
+        while self.at < len(self.text):
+            c = self.text[self.at]
+            self.at += 1
+            if c == "\\":
+                c = self.text[self.at:self.at + 1]
+                self.at += 1
+            elif c in "$`":
+                found = self.expansion(c, True)
+                out += found if found != "$" else ""
+            out += c if c == "\n" else ""
+        return out
+
+
+def blanked(text: str) -> str:
+    """Quoted text that is not run, in its place: its line ends stay."""
+    return "'…" + "\n" * text.count("\n") + "'"
+
+
+def runs_text(ran: str) -> bool:
+    """Whether a command holds a program that runs the text it is given, `git rebase -x` with them."""
+    if RUNS_TEXT.search(ran):
+        return True
+    for part in re.split(r"[;&|\n]", ran.replace("\\\n", " ")):
+        words = part.split()
+        if "rebase" in words and any(REBASE_RUNS.match(w) for w in words[words.index("rebase") + 1:]):
+            return True
+    return False
+
+
+def command_run(command: str) -> tuple[str, bool]:
+    """(the command with what it does not run blanked, True) — text it only writes, prints or searches for.
+    (the command as it is, False) when it cannot be read to its end, or gives text to a program that
+    runs it: it is then judged by everything it says."""
+    try:
+        ran = CommandReader(command).code()
+    except (Unread, RecursionError):
+        return command, False
+    return (command, False) if runs_text(ran) else (ran, True)
+
+
 GIT_COMMIT = re.compile(r"(?:^|[;&|(]\s*|\s)git\s+(?:-[cC]\s+\S+\s+)*commit\b")
 FOLDS = re.compile(r"\s--(?:fixup(?!=(?:amend|reword):)|amend)\b")
 # A commit that takes more than what is staged: `-a`/`--all` (also in a cluster such as `-am`),
@@ -347,7 +550,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
     given = payload.get("tool_input") or {}
     if given.get("run_in_background") or os.environ.get(RUN_ENV):
         return None
-    command = str(given.get("command") or "")
+    command, _ = command_run(str(given.get("command") or ""))
     found = long_check(command, commits=next_commits(project, command))
     busy = "" if found else (lock_busy(project) if long_check(command, busy=True) else "")
     if busy:
@@ -368,7 +571,7 @@ def hook_step_commit(project: Project, payload: dict) -> dict | None:
     """On a slice built in steps, code is committed by `spry.py slice step --commit`, so each step is one
     commit that passed the fast checks and carries its trailer. A fixup, an amend and a commit of
     documents alone go through."""
-    command = (payload.get("tool_input") or {}).get("command") or ""
+    command, _ = command_run(str((payload.get("tool_input") or {}).get("command") or ""))
     if not GIT_COMMIT.search(command) or FOLDS.search(command):
         return None
     branch = current_branch(project)

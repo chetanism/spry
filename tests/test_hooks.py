@@ -194,6 +194,69 @@ class AgentHooks(Base):
         with unittest.mock.patch.dict(os.environ, {spry.RUN_ENV: "1"}):
             self.assertIsNone(bash("python3 spry/tool/spry.py gate"))
 
+    GATE = "python3 spry/tool/spry.py gate --full"
+
+    def long_checks(self, command):
+        return self.decision(self.hook("long_checks", tool_name="Bash", tool_input={"command": command}))
+
+    def test_a_check_a_command_runs_is_refused_wherever_it_stands(self):
+        """B-1/K-1: after another command, nested in one, or in text a shell is given to run."""
+        for command in (
+                "GATE", "cd app && GATE", "git status; GATE", "git status\nGATE", "yes | GATE", "GATE | tail -5", "timeout 900 GATE",
+                "cat > n.md <<'X'\nit's a note\nX\nGATE", "cat > n.md <<'X' && GATE\nit's a note\nX", "cat <<-X\n\ta\n\tX\nGATE",
+                "cat <<A <<'B'\none\nA\ntwo\nB\nGATE", "cat <<< 'a b'\nGATE", "(cat <<X)\nit's\nX\nGATE",
+                "out=$(GATE)", "out=`GATE`", "(GATE)", "if GATE; then echo ok; fi", "for i in 1 2; do GATE; done",
+                'echo "the answer: $(GATE)"', 'echo "the answer: `GATE`"', 'echo "a b ${x:-$(GATE)}"', "cat <<X\nsaid: $(GATE)\nX",
+                "cat <<X\nsaid: `GATE`\nX", "cat <<X\nit's $(GATE) and it's\nX",
+                'echo "`echo \\"it\'s\\"; GATE; echo \\"it\'s\\"`"',
+                "bash -c 'GATE'", "/bin/bash -c 'GATE'", "env bash -c 'GATE'", '"bash" -c "GATE"', "bash <<'X'\nGATE\nX",
+                "cat <<'X' | bash\nGATE\nX", "echo 'GATE' | bash", "bash <<< 'GATE'", "eval 'GATE'", "cat > r <<'X'\nGATE\nX\n. ./r",
+                "$SHELL -c 'GATE'", '"${SHELL}" -c "GATE"', "\\bash -c 'GATE'", "bash.exe -c 'GATE'", "tcsh -c 'GATE'", "ash -c 'GATE'",
+                "'/c/Program Files/Git/bin/bash.exe' -c 'GATE'", '"C:\\Program Files\\Git\\bin\\bash.exe" -c "GATE"',
+                "flock .lock -c 'GATE'", "alias g='GATE'\ng", "ls\n\n  . ./r 'GATE'",
+                "if true; then . <(echo 'GATE'); fi", "git rebase -x 'GATE' main", "git -C . rebase main \\\n  --exec 'GATE'",
+                "echo it\\'s; GATE; echo it\\'s", "echo $'it\\'s'; GATE; echo $'it\\'s'", "echo 'a\\'; GATE; echo 'a b'",
+                "echo ${x#y}; GATE", "echo ${#x} a#b; GATE", "echo a \\# b; GATE", "case $x in a) GATE;; esac",
+                'echo "it; GATE', "echo 'GATE", "cat <<X\nGATE", "echo $(GATE"):
+            command = command.replace("GATE", self.GATE)
+            self.assertEqual(self.long_checks(command), "deny", command)
+
+    def test_a_check_a_command_only_mentions_runs_at_once(self):
+        """B-1: text that is written, searched for or printed is not run (F-2/R-4)."""
+        for command in (
+                "cat > notes.md <<'X'\nThen run GATE\nX", "cat > check.sh <<'X'\nGATE\nX", "python3 - <<'X'\nprint('GATE')\nX",
+                "cat > n.md <<\\X\nGATE\nX", 'cat > n.md <<"X"\nGATE\nX', "cat > n.md <<X\nit's GATE\nX", "cat <<-'X'\n\tGATE\n\tX\n",
+                "cat <<X\nin \\`GATE\\` and \\$(GATE)\nX",
+                "git commit -m \"$(cat <<'EOF'\ndocs: it's how GATE runs\nEOF\n)\"",
+                "grep -rn 'GATE' docs", 'grep -rn "GATE" docs | head', "echo 'GATE'", "echo $'it\\'s GATE'", "git commit -m 'run GATE'",
+                'git commit -m "run \\`GATE\\` first"', 'git commit -m "one\n\nGATE\n"', "ls # GATE", "# GATE\nls",
+                'echo "$(date) GATE"'):
+            command = command.replace("GATE", self.GATE)
+            self.assertIsNone(self.long_checks(command), command)
+
+    def test_a_long_file_a_command_writes_is_read_in_time(self):
+        """B-1: past the hook's 10 seconds a command goes through unjudged, so its time must not grow with the square."""
+        command = "cat > notes.md <<'X'\n" + "a line of notes\n" * 20000 + "X\n"
+        started = time.monotonic()
+        self.assertIsNone(self.long_checks(command))
+        self.assertEqual(self.long_checks(command + self.GATE), "deny")
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_what_a_command_runs(self):
+        """B-1: what is not run is blanked, its lines kept; a command that cannot be read comes back as it was."""
+        for command, ran in (
+                ("echo 'a b' \"c d\" 'e' \"f\"", "echo '…' '…' 'e' \"f\""),
+                ("echo \"a $(ls 'b c') d\"", "echo \"…$(ls '…')…\""),
+                ("echo `ls 'b c'`", "echo $(ls '…')"),
+                ("cat <<'X' > f\na\nb\nX\nls", "cat <<'X' > f\n\n\n\nls"),
+                ("cat <<X\na $(ls) b\nX", "cat <<X\n$(ls)\n"),
+                ("cd 'a b' && git -C \"c d\" log 'e f'", "cd 'a b' && git -C \"c d\" log '…'"),
+                ("ls # a\nls", "ls \nls"), ("./check.sh 'a b'", "./check.sh '…'"), ("", "")):
+            self.assertEqual(spry.command_run(command), (ran, True), command)
+        for command in ("echo 'a b", 'echo "a b', "echo `a b", "(ls 'a b'", "ls 'a b')", "cat <<X\na b", "echo ${x 'a b'",
+                        "cat << ; ls 'a b'", "zsh -c 'a b'", "ls | xargs -I% echo 'a b'", "(" * 5000 + ")" * 5000):
+            self.assertEqual(spry.command_run(command), (command, False), command[:40])
+
     def test_next_goes_to_the_background_only_with_code_to_commit(self):
         """CH-269/AC-5: `next` runs at once on the main branch, and on a slice's with nothing of its own to commit."""
         def said(**more):
