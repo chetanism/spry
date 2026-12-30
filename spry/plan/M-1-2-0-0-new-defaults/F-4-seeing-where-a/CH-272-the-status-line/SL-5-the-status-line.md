@@ -1,7 +1,7 @@
 ---
 id: SL-5
 title: The status line shows the folder, branch, model and context used
-state: open
+state: closed
 owner: Chetan Verma
 planned_by: chetanism
 audience: 8
@@ -10,7 +10,7 @@ estimate_lines: 45
 risk: none
 branch: sl-5-the-status-line
 pr: 211
-closed:
+closed: 2026-12-30
 blocked_by: []
 related: []
 ---
