@@ -208,11 +208,15 @@ or more later. While it runs, it keeps a small file in <code>.spry/runs/</code> 
 many of how many, and about how long is left, from the usual time of each step in the step log. While it
 waits for the lock, it says whose run it waits on, its place in line, and about when it starts. <code>spry.py runs</code> lists every run in the clone
 with the machine's load, and the agent runs it when you ask how a run is going.</p>
-<p>To see it without asking, put it in Claude Code's status line, once per clone:</p>
+<p>To see it without asking, put it in Claude Code's status line, once per clone. The line opens with the session's
+folder, branch and model, and the context it has used out of <code>slices.fresh_context</code>: yellow from 80% of
+that limit, red above it. A run shows under it:</p>
 <pre><code>python3 spry/tool/spry.py hook statusline --install</code></pre>
-<pre><code>gate SL-821 · affected tests (5 of 6) · 6m00 in · about 5m40s left · machine busy</code></pre>
+<pre><code>shop-2 · sl-821-refund-an-order · Opus · 84k of 300k
+gate SL-821 · affected tests (5 of 6) · 6m00 in · about 5m40s left · machine busy</code></pre>
 <p>It goes in <code>.claude/settings.local.json</code>, which is yours and not committed, and refreshes every
-5 seconds, so it moves while you wait. A status line you already had runs first and stays.
+5 seconds, so it moves while you wait. A status line you already had stays, and
+replaces spry's first line.
 <code>statusline --remove</code> puts things back. With no step timed yet, it says <em>no estimate yet</em>
 rather than guess; a step running past its usual time says so.</p>
 

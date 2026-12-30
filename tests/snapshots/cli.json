@@ -1208,7 +1208,7 @@
            "flags": [
             "--after"
            ],
-           "help": "a status line to run first, whose line is kept",
+           "help": "a status line of your own, run first: its line takes the place of the session's",
            "kind": "_StoreAction",
            "metavar": "COMMAND",
            "nargs": null,
@@ -1243,7 +1243,7 @@
            "required": false
           }
          ],
-         "help": "Claude Code's status line: this folder's build and this clone's heavy runs (reads the session's JSON on stdin)"
+         "help": "Claude Code's status line: the session's folder, branch, model and context used, then this folder's build and this clone's heavy runs (reads the session's JSON on stdin)"
         }
        },
        "dest": "grouped",
@@ -4125,7 +4125,7 @@
        "flags": [
         "--after"
        ],
-       "help": "a status line to run first, whose line is kept",
+       "help": "a status line of your own, run first: its line takes the place of the session's",
        "kind": "_StoreAction",
        "metavar": "COMMAND",
        "nargs": null,

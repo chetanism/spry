@@ -118,11 +118,12 @@ first so a slow one never runs only to be thrown away by a lint error.
   one time on the way is. A run holding a slot says which, when there is more than one. It is written when something
   changes, never on a timer: a reader works out the time since, and a step past its usual time is said. The file
   goes when the run ends; a reader removes one whose process is gone. `spry.py runs` lists them with the machine's
-  load; `spry.py hook statusline` is Claude Code's status line — the build here, the run in the session's folder, how
-  many others, "machine busy" when the load passes the cores — and `statusline --install` sets it, per person, in
-  the main checkout's `.claude/settings.local.json` with `refreshInterval: 5`, so it moves while the session waits.
-  A status line already set runs first and is kept; `--remove` puts it back. A plugin cannot set the status line,
-  and nothing else shows a background run without the agent reading it. The gate logs its estimate as `expected`.
+  load; `spry.py hook statusline` is Claude Code's status line — the session's folder, branch, model and context,
+  the build here, the run in the session's folder, how many others, "machine busy" when the load passes the cores —
+  and `statusline --install` sets it, per person, in the main checkout's `.claude/settings.local.json` with
+  `refreshInterval: 5`, so it moves while the session waits. A status line already set is kept, in place of the
+  session's line; `--remove` puts it back. A plugin cannot set the status line, and nothing else shows a background
+  run without the agent reading it. The gate logs its estimate as `expected`.
 - **A branch that changed only test files** (and documents) runs those files through their falsify
   runners instead of the affected tests — a test file cannot break another package's tests — and
   stamps green, marked `tests-only`, so it stands in for CI at a merge like any pass. It takes the
