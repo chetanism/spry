@@ -126,9 +126,11 @@ optionally:</p>
   <li><strong>The plan tree beside every page</strong>, each item with a mark for where it stands and
   its done/total; the branch you are on opens itself. Two boxes above it show or hide done items
   (shown at first) and dropped ones (hidden at first); your browser remembers the choice.</li>
-  <li><strong>A milestone picker on the backlog</strong>: untick a milestone you are not working on
-  now and its rows leave the page. A row waiting on something inside it still names it. The view is
-  a link you can keep; nothing in the plan changes.</li>
+  <li><strong>Three filters on the backlog</strong>: untick a milestone or a type of work (story, task,
+  bug) and its rows leave the page, or pick one owner, or "No owner", to see those rows alone. A
+  planned slice nobody owns yet counts under the owner of what it builds, shown as "Asha (story)". A
+  row waiting on something hidden still names it. The view is a link you can keep; nothing in the
+  plan changes. A type that joins the backlog after you kept a link starts unticked under it.</li>
   <li><strong>A time range on each slice</strong>, a hint for picking work up: "about 1h30, likely
   1h–2h", from your clone's own pace history once it holds 30 measured slices. It is on the backlog
   here and in <code>spry plan backlog --write</code>'s pages, and on a slice's, story's, task's or bug's page — never in the
