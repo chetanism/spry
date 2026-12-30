@@ -42,6 +42,7 @@
     "runners": [{"match": ["tests/test_*.py"], "command": "PYTHONPATH=tests python3 -m unittest -f {files}"}]
   },
   "slices": {
+    "fresh_context": 300000,
     "story": {"whole": true},
     "design_review": "risk",
     "break_review": "risk",
