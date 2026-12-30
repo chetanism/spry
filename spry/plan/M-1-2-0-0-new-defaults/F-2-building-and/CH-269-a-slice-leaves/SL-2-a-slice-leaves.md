@@ -100,3 +100,16 @@ Covers: —
 ### Design review
 
 - 0 Blocker, 9 Should — 0 asked
+
+## Close summary
+
+### What changed
+
+- `src/spry/slice.py` — `slice_paths` reads with `-z` too, or a file with an accent in its name was listed twice.
+- `src/spry/plan.py` — `switch_to_claim` writes nothing down when the tree is already on the branch: files made since the claim would have
+  been taken for older ones.
+- `src/spry/merge.py` — a failed fetch stops the merge's last part with `✗` in every folder; before, it went on with what was last fetched.
+- `src/spry/worktree.py` — `own_branch`, which `worktree home` and the merge share.
+- `site/guides/team.html`, `site/guides/closing.html` — where a merge ends in a worktree made by hand; the plan named one page.
+- This slice's own branch was cut from a main branch that was behind, and held no plan: the fault step 2 mends. Brought up to date by hand.
+- Follow-ups: B-1
