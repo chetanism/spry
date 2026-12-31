@@ -125,8 +125,18 @@ Covers: —
 - Departure, step 1: read by `shlex`, a merge of another repository is passed over too and the next one looked at; before, it ended the search.
 - For the merge ask: Claude Code starts the merge hook for every Bash form in B-5, checked by hand on 2.1.358. The rules for PowerShell are not
   proved, for a merge or for a commit in an index: no PowerShell was at hand (B-5 and B-6, *Evidence*).
+- Departure, step 1, from the review: `CommandReader` follows a `case` whose patterns have no opening `(`, and `<<` in arithmetic, so a merge beside
+  either is seen. The commit guard and `long_checks` read by it too. A merge in an arm of a `case` is now seen: *Choices taken* says it is not.
+- Departure, step 3, from the review: while a draft stands above its task, an absorbed bug is also done by its own closed slices, and `src/spry/issues.py`
+  reads them for the issue's stage.
 
 ### Review
+
+- 0 Blocker, 2 Should — 2 fixed · 5 Nit
+- Break review: 4 found by it alone
+- Re-review: the 2 fixes hold; they broke 0 Blocker, 1 Should — 0 fixed · 2 Nit, 1 fixed. The Should: an array whose first word is `case`, as in
+  `x=(case do done); (gh pr merge 5)`, is read as a `case`, so that merge passes, and a check the command only mentions is refused
+- Recommended a · choices taken: all easy to undo
 
 ### Falsify
 
