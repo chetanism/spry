@@ -1,16 +1,16 @@
 ---
 id: SL-9
 title: An assistant can answer questions about spry from one file
-state: planned
-owner: <name>
+state: closed
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: []
 estimate_lines: 150
 risk: none
-branch:
-pr:
-closed:
+branch: sl-9-an-assistant-can
+pr: 216
+closed: 2026-12-31
 blocked_by: [SL-7, SL-8]
 related: []
 ---
@@ -100,3 +100,21 @@ Covers: —
 - Written by hand, not built from the pages: a digest is a choice of what matters, and the site has no build step.
 - One file, no `llms-full.txt` with the whole site: every page is plain HTML that an assistant can open from the link.
 - Only the home page links it, not all 39: the others would each need the line by hand.
+
+## Close summary
+
+### What changed
+
+- Pages the plan did not name were out of date when `llms.txt` was written from them, and are corrected with it:
+  - `site/design/hooks.html` and `site/guides/other-agents.html`: spry has nine agent hooks, not six or eight;
+  - `site/reference/skills.html`: it lists 32 skills, not 34, and `remove` joins its table; `site/guides/maintaining.html` lists `/spry:remove` too;
+  - `site/reference/skills.html` and `site/guides/other-agents.html`: a skill has the same name in every agent;
+  - `site/start/quick-start.html`: `/spry:slice-open` with no ID takes the first slice ready, rather than listing them.
+- Step 3: the first round left one answer unclear, on whose time the review and the checks take. The sentence was corrected, and all ten were asked again.
+- After the review: `/spry:build` needs Claude Code, which `llms.txt` and `site/guides/other-agents.html` now say; the ten questions were asked once more.
+  `site/reference/skills.html` names every skill that runs only when typed, and `site/reference/faq.html` both ways to let the agent merge unasked.
+
+### Review
+
+- 0 Blocker, 1 Should — 1 fixed · 4 Nit
+- Recommended a · choices taken: all easy to undo

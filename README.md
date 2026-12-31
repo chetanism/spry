@@ -20,7 +20,8 @@ agents too — that runs a project the way an agile team already thinks about it
 > Inspired by [writ](https://github.com/chetanism/writ).
 
 **Documentation:** [chetanism.github.io/spry](https://chetanism.github.io/spry/) — guides, the design,
-and a reference for every skill.
+and a reference for every skill. For an assistant, one file answers the common questions:
+[chetanism.github.io/spry/llms.txt](https://chetanism.github.io/spry/llms.txt).
 
 ## Install
 

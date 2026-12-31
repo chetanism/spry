@@ -21,7 +21,7 @@
 <p class="lead">spry's rules live in <code>spry check</code>, <code>merge-check</code> and CI, which
 every agent runs. But they run late: at close, at the merge, after the push. A Claude Code
 <strong>hook</strong> runs at the moment the agent acts, so it can say the same thing sooner, while
-the mistake is one edit old. spry ships six, and you turn each one on or off by itself.</p>
+the mistake is one edit old. spry ships nine, and you turn each one on or off by itself.</p>
 
 <h2>Why they exist</h2>
 
@@ -37,7 +37,7 @@ the mistake is one edit old. spry ships six, and you turn each one on or off by 
 </ul>
 <p>Each hook below answers one of these.</p>
 
-<h2>The eight hooks</h2>
+<h2>The nine hooks</h2>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Key</th><th>When it runs</th><th>What it does</th></tr></thead>
@@ -106,7 +106,7 @@ your project took, even when the plugin is newer.</p>
 
 <h2>Adding your own hooks</h2>
 
-<p>spry's six cover spry's own rules. Your project may want more: run the formatter after an edit,
+<p>spry's nine cover spry's own rules. Your project may want more: run the formatter after an edit,
 refuse a push to the main branch, remind the agent of a rule it keeps breaking. Those belong to your
 project, not to spry.</p>
 <ol>
