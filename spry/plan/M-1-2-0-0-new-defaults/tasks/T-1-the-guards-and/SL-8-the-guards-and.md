@@ -1,7 +1,7 @@
 ---
 id: SL-8
 title: The guards and rules hold on Windows, and a forced gate counts
-state: open
+state: closed
 owner: Chetan Verma
 planned_by: chetanism
 audience: 8
@@ -10,7 +10,7 @@ estimate_lines: 200
 risk: permissions: the hooks that guard a merge and a commit, on every system
 branch: sl-8-the-guards-and
 pr: 215
-closed:
+closed: 2026-12-31
 blocked_by: []
 related: []
 ---
