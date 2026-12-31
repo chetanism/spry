@@ -41,7 +41,7 @@ related: []
 
 ## Conflict check
 
-- Checked 2026-12-31 against: M-1, F-1, F-3, F-4, CH-269, CH-274, B-1, B-2, B-3, glossary, security, constraints, decisions
+- Checked 2026-12-31 against: M-1, F-1, F-3, F-4, CH-269, CH-276, B-1, B-2, B-3, glossary, security, constraints, decisions
 
 ## Stories
 

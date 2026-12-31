@@ -1,5 +1,5 @@
 ---
-id: CH-274
+id: CH-276
 title: spry says whether to open a slice or plan it first
 state: ready
 owner: chetanism
@@ -7,7 +7,7 @@ audience: 3
 blocked_by: []
 related: []
 ---
-# CH-274 · spry says whether to open a slice or plan it first
+# CH-276 · spry says whether to open a slice or plan it first
 
 ## Story
 

@@ -1,7 +1,7 @@
 ---
 id: B-3
 title: A green gate --force on documents only does not get next past the gate
-state: draft
+state: ready
 owner: chetanism
 audience: 4
 severity: minor
@@ -38,6 +38,11 @@ spry 0.154.7, and earlier releases.
 ## Impact
 
 Whoever forces the gate on such a slice runs it once more. Nothing is lost: one plain `spry.py gate` gets past it.
+
+## Evidence
+
+In `tests/test_reuse.py`, a test made of three lines, on 0.154.7: `self.documents_green()`, then `self.gate(force=True)`, which is green, then
+`self.green_on_head()`. It gives `False`; it should give `True`. That is what `next` asks before it goes past the gate.
 
 ## Conflict check
 

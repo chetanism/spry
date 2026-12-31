@@ -47,12 +47,12 @@ Covers: AC-1, AC-2, AC-3, AC-4, AC-5
 - `plugins/spry/process/slicing.md`, *Split* step 5 — after the commit, `spry.py status <ID>`: show each new slice with the skill it names. Within its lines: the file is at its budget.
 - `plugins/spry/skills/slice/SKILL.md`, last bullet — the same, in place of the two skills offered side by side.
 - `tests/test_whole.py` — in a class beside `Whole`, on `WholeTree`; AC-1 to AC-3 with `conf={}`, where the cap is 800 and no slice is whole:
-  - `CH-274/AC-1`: routine with no estimate, and at exactly 600 of 800, opens;
-  - `CH-274/AC-2`: a `risk:`, an empty one, and a file under `slices.risk`, with `design_review` `always` as well;
-  - `CH-274/AC-3`: 601 of 800; 400 with a correction of 1.6 (`estimate_correction` patched); a cap of 0 never plans for size;
-  - `CH-274/AC-4`: whole, risky and over the cap opens; with no work order, 3001 of its 4000 lines plans first;
+  - `CH-276/AC-1`: routine with no estimate, and at exactly 600 of 800, opens;
+  - `CH-276/AC-2`: a `risk:`, an empty one, and a file under `slices.risk`, with `design_review` `always` as well;
+  - `CH-276/AC-3`: 601 of 800; 400 with a correction of 1.6 (`estimate_correction` patched); a cap of 0 never plans for size;
+  - `CH-276/AC-4`: whole, risky and over the cap opens; with no work order, 3001 of its 4000 lines plans first;
   - a claimed, a closed and a dropped slice, one with a branch named for it, and one whose story is a draft have no advice; one under a draft milestone has.
-- `tests/test_plan.py` — beside `test_status_prints_tree`, `CH-274/AC-5`: `status S-1` names each planned slice with its advice, and the last line once;
+- `tests/test_plan.py` — beside `test_status_prints_tree`, `CH-276/AC-5`: `status S-1` names each planned slice with its advice, and the last line once;
   a slice that waits names what it waits for. `test_a_big_plan_is_cut_to_the_levels_that_fit`: cut above the slices, or with `--level story`, neither
   is there and `estimate_correction` is not called.
 
@@ -65,14 +65,14 @@ Covers: AC-6
   row when given no ID. `cmd_backlog` alone passes `start_advice`, read after `claim_staleness`, which fetches the branches.
 - `plugins/spry/skills/status/SKILL.md` — step 4: give the row's *Start with* when naming a slice to pick up. Step 2, tone 1–4: the advice in words for
   the slices nobody has started, since no tree is shown.
-- `tests/test_check.py`, `Backlog` — `CH-274/AC-6`: the command's table, `--section ready` too, has the column on a ready and a blocked slice; the
+- `tests/test_check.py`, `Backlog` — `CH-276/AC-6`: the command's table, `--section ready` too, has the column on a ready and a blocked slice; the
   committed `spry/BACKLOG.md` after `index` does not.
 
 #### Step 3 · The release
 
 Covers: —
 
-- `plugins/spry/CHANGELOG.md` — the release and `### CH-274`. **Touches:** `process/slicing.md`. **Adapt:** nothing. **Migrate:** nothing; a planned slice
+- `plugins/spry/CHANGELOG.md` — the release and `### CH-276`. **Touches:** `process/slicing.md`. **Adapt:** nothing. **Migrate:** nothing; a planned slice
   with no `risk:` reads as risky until it has one.
 - `src/spry/head.py`, the three `plugin.json`, `plugins/spry/process/templates/spry.config.json` — version and baseline; the tool rebuilt.
 - `docs/example/` — `risk: none` on SL-4, so the example shows both answers; `tests/snapshots/cli.json` updated. Its status output is copied in
@@ -90,7 +90,7 @@ Covers: —
 
 ### Conflict check
 
-- Checked 2026-12-31 against: CH-274, checked with these files in view
+- Checked 2026-12-31 against: CH-276, checked with these files in view
 
 ### Choices taken
 
