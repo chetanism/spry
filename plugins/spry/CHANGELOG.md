@@ -1924,3 +1924,14 @@ Format:
   rest, and any whose plan came with its story. `/spry:slice` ends with the same for the slices it made. It is advice: nothing is refused.
 - **Adapt:** nothing.
 - **Migrate:** nothing. A planned slice with no `risk:` reads as risky until it has one.
+
+## 0.154.10 · 2026-12-31
+
+### Taken with the tool
+
+- CH-277 · The guards see merges and commits they missed — a `gh pr merge` in parentheses, in `$(…)` or backticks, in `{ … }`, in an
+  `if`, after `!` or after `NAME=value` was not looked at; it now is, in Bash and, for the forms it has, in PowerShell. There, a commit
+  inside an assignment's index is seen too, and `GIT_DIR` set beside another name counts. A merge a heredoc only writes goes through.
+  A command with a `case`, or with `<<` inside `((…))` or `$((…))`, is now followed by every guard, but for a few rare forms.
+- CH-278 · An absorbed bug is done with its task under a draft — while the milestone or the feature above was a draft, a bug whose
+  task was done stayed open, and so did its GitHub issue. Until that task is done, the bug keeps its own place in the backlog.

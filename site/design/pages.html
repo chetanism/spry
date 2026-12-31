@@ -56,7 +56,7 @@ from the plan itself.</p>
   <li><strong>The owner's order, then the plan's.</strong> Within each table's grouping (<em>In progress</em> by stage; what can be sliced now before what waits), items with an <code>order:</code> come first,
   1 first — read from the item or the nearest item above it; <code>spry plan order S-3 T-9 B-2</code> sets it.
   The rest follow in plan order: by top-level item; inside one, bugs first, then tasks, then stories, in
-  tree order; slices by ID. A bug or task a task <em>absorbs</em> is listed under that task.
+  tree order; slices by ID. A bug or task a task <em>absorbs</em> is listed under that task, or on its own while a draft stands above the task.
   <em>Why:</em> with plan order alone, both pilot projects kept a hand-made order outside spry.</li>
   <li><strong>Every row has a <em>Part of</em> column</strong> — everything above it, top level first — so
   it reads the same however many levels your project uses.</li>

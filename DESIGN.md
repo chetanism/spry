@@ -175,7 +175,7 @@ spry/
 - `absorbs: [B-7, T-9]`, on a task alone: small tasks and bugs its slices fix. An absorbed
   item keeps its folder and parent, has no slices of its own, and is done when the task is (§6).
   `check` refuses one absorbed twice, one with slices, one that absorbs in turn, a task blocked by what
-  it absorbs, and anything but tasks and bugs. A task that is a draft, dropped or under one absorbs nothing.
+  it absorbs, and anything but tasks and bugs. A task that is a draft, dropped or under something dropped absorbs nothing.
 - A story shaped by `/spry:new` also carries `areas: [<page>]`, the convention pages of
   the module boundaries it is expected to touch, by file name, and `critical: [AC-n]`, the criteria
   whose break loses data, money or access, or breaks the core flow the idea names. `check` refuses
@@ -383,7 +383,7 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   with a *Blocked by* column — items that need slicing (no slice, or criteria no slice covers; those
   that wait last, with *Blocked by*), and what needs planning (drafts, items with no children, save a feature holding a live task or bug). **Ordered by `order:`, then the plan,** within each table's grouping (stage; what can be sliced now first): the nearest `order:` on an item or above it comes first (reversing
   the earlier "no priority field" on the evidence that both pilots kept an order outside spry); the rest by top-level
-  item, inside one bugs, tasks, then stories, in tree order; slices by ID. An item a task absorbs is listed under the task. Every row has a *Part of* column: everything above it, top level
+  item, inside one bugs, tasks, then stories, in tree order; slices by ID. An item a task absorbs is listed under the task, or on its own while a draft stands above the task. Every row has a *Part of* column: everything above it, top level
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
   the slice or on something it is part of; *Blocked by* names each blocker with where it stands on
   this page (in progress, ready to build, blocked, …) and its owner. `backlog --section ready`
@@ -736,7 +736,7 @@ close, and a criterion tests cited was edited unseen until `check --base` (pulse
 | `link_fields` | an Edit or Write of a slice file; a `sed -i` or `perl -i` naming one | refuses a change to `branch`, `pr` or `owner`, naming the `link` command that sets it |
 | `cited_criteria` | an Edit or Write of a story | asks the person when a criterion that a test cites (`git grep`) changes or is dropped |
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
-| `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
+| `merge` | `gh pr merge` as a command of its own, also in `(…)`, `$(…)`, `{ … }`, an `if` or a `case`, after `!` or `NAME=value`, from the slice's branch; not behind another program (`env`, `bash -c`) or in a function's body on one line | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, landing on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py slice step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through. The branch is that of the checkout the commit lands in, after any `cd` or `git -C`; another repository's commit goes through, and one whose folder cannot be told is judged as made here |
 | `long_checks` | a Bash or PowerShell call that runs — not one that only writes, prints or searches for the words — `spry.py gate` (not `--fast`), `falsify run`, `step --commit`, `next` with a step's code in the tree (it commits the step) or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session with nobody at the keyboard (`SPRY_RUN`) is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
