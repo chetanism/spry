@@ -36,7 +36,7 @@ related: []
 ## Conflict check
 
 - Checked 2026-12-31 against: M-1, F-2, F-3, F-4, T-1, B-1, B-4, CH-269, CH-276, SL-2, SL-4, SL-5, SL-7, SL-8, glossary, security, constraints, decisions
-- Overlap: SL-7 and SL-8 change pages of the site that `llms.txt` sums up → whichever is built later brings `llms.txt` in line, by the new line in `AGENTS.md`
+- Overlap: SL-7 and SL-8 change pages of the site that `llms.txt` sums up → SL-9, this task's slice, waits for both
 
 ## Slices
 
