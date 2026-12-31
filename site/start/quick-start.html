@@ -121,7 +121,7 @@ which slices need an earlier one and which could be built side by side.</p>
 
 <pre data-label="Claude Code"><code>/spry:slice-open       <span class="c"># or name one: /spry:slice-open SL-2</span></code></pre>
 
-<p>With no ID, it lists the slices ready to build and recommends the first. Then, without stopping unless it must:</p>
+<p>With no ID, it takes the first slice ready to build and says why. Then, without stopping unless it must:</p>
 
 <ol class="steps">
   <li><strong>Claims the slice</strong> and creates its branch — and, if your project shares claims (<code>mint: main</code>), pushes that branch at once, so nobody else can start it.</li>

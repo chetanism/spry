@@ -9,6 +9,10 @@ from urllib.parse import urlparse
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 NAV_JS = SITE / "assets" / "site.js"
+PLUGINS = SITE.parent / "plugins"
+LLMS = SITE / "llms.txt"
+LLMS_WORDS = 3000
+BASE = "https://chetanism.github.io/spry/"
 
 
 def slug(text):
@@ -84,6 +88,28 @@ def nav_paths():
     return re.findall(r'\[\s*"[^"]+",\s*"([^"]+\.html)"\s*\]', NAV_JS.read_text(encoding="utf-8"))
 
 
+def llms_faults(text):
+    """What is wrong with `text` as site/llms.txt: one line a fault, [] when there is none."""
+    faults, linked = [], set()
+    for link in re.findall(re.escape(BASE[:-1]) + r"(?![\w-])/?([^\s)>\]`\"']*)", text):
+        path, _, anchor = link.rstrip(".,;:").partition("#")
+        path = path or "index.html"
+        linked.add(path)
+        if not (SITE / path).is_file():
+            faults.append(f"no such page: {path}")
+        elif anchor and anchor not in parse(SITE / path).anchors():
+            faults.append(f"no such heading: {path}#{anchor}")
+    faults += [f"page not linked: {p}" for p in nav_paths() if p not in linked]
+    skills = {f"/{p.parts[-4]}:{p.parts[-2]}" for p in PLUGINS.glob("*/skills/*/SKILL.md")}
+    faults += [f"skill not listed: {s}" for s in sorted(skills) if f"`{s}`" not in text]
+    plugins = "|".join(sorted({re.escape(s[1:].split(":")[0]) for s in skills}, key=len, reverse=True))
+    named = set(re.findall(rf"/(?:{plugins}):[\w-]+", text))
+    faults += [f"no such skill: {s}" for s in sorted(named - skills)]
+    if len(text.split()) > LLMS_WORDS:
+        faults.append(f"{len(text.split())} words, over {LLMS_WORDS}")
+    return faults
+
+
 class SiteTest(unittest.TestCase):
     def test_nav_and_pages_match(self):
         listed = nav_paths()
@@ -115,6 +141,33 @@ class SiteTest(unittest.TestCase):
                         if target not in cache:
                             cache[target] = parse(target).anchors()
                         self.assertIn(u.fragment, cache[target], "no such anchor")
+
+    def test_llms_txt(self):
+        """T-2 llms.txt links every page, names every skill and no other, and stays short"""
+        self.assertEqual(llms_faults(LLMS.read_text(encoding="utf-8")), [])
+
+    def test_llms_faults_are_found(self):
+        """T-2 each way llms.txt can go wrong is its own fault"""
+        text = LLMS.read_text(encoding="utf-8")
+        page, anchor = BASE + "design/falsify.html", "maintaining.html#leave"
+        over = LLMS_WORDS + 1 - len(text.split())
+        cases = [
+            ("address alone", text.replace(BASE + "index.html", BASE), []),
+            ("address, no last slash", text.replace(BASE + "index.html", BASE[:-1]), []),
+            ("heading on it", text + f" {BASE[:-1]}#gone", ["no such heading: index.html#gone"]),
+            ("page out", text.replace(page, "https://example.com/"), ["page not linked: design/falsify.html"]),
+            ("path wrong", text + f" {BASE}design/none.html", ["no such page: design/none.html"]),
+            ("heading wrong", text.replace(anchor, "maintaining.html#gone"),
+             ["no such heading: guides/maintaining.html#gone"]),
+            ("skill out", text.replace("`/spry:slice`", "slice"), ["skill not listed: /spry:slice"]),
+            ("skill invented", text + "\n```\n/spry:ship S-1\n```\n", ["no such skill: /spry:ship"]),
+            ("too long", text + " word" * over, [f"{LLMS_WORDS + 1} words, over {LLMS_WORDS}"]),
+        ]
+        for name, changed, faults in cases:
+            with self.subTest(name):
+                self.assertNotEqual(changed, text)
+                self.assertEqual(llms_faults(changed), faults)
+        self.assertIn("`/spry:slice-open`", text)
 
 
 if __name__ == "__main__":

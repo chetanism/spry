@@ -107,8 +107,10 @@ reason you accept. <a href="../design/falsify.html">Falsify</a>.</p>
 stopping, because the checks stand in for a person watching. <a href="../design/decisions.html">Where a person decides</a>.</p>
 
 <h3>Can the agent merge on its own?</h3>
-<p>Only if you set <code>merge.ask: "full"</code>, and then only a <a href="../guides/building.html#light-slices">light</a> slice its review
-left nothing on (<a href="../guides/closing.html">Close and merge</a> says exactly what). Otherwise no:
+<p>Only if you allow it, in one of two ways. With <code>merge.ask: "full"</code>, it merges a
+<a href="../guides/building.html#light-slices">light</a> slice its review left nothing on
+(<a href="../guides/closing.html">Close and merge</a> says exactly what). And <code>/spry:build</code> merges into your main
+branch without your yes if you <a href="../guides/quick-build.html#allow">chose that before it started</a>. Otherwise no:
 <code>/spry:merge</code> merges only on a yes given in that conversation, for that pull request,
 and never a red or pending one. On your own PR, a review's answer can be "post, fix, then merge" — that
 is the yes, unless the merge finds something the review did not report.</p>
@@ -194,10 +196,11 @@ are changed through the skills, which check them for conflicts.
 build config), and the pre-launch review checks it.</p>
 
 <h3>Can I stop using it?</h3>
-<p>Yes. Nothing in your product's code depends on spry. Stop running the skills, and remove
-<code>spry/</code>, the spry lines in <code>AGENTS.md</code>, and the spry CI workflow when you want them
-gone — or keep the files as a readable record of what was planned and why. Tests keep working; the
-<code>S-1/AC-2</code> in their names is only text.</p>
+<p>Yes. Nothing in your product's code depends on spry. <code>/spry:remove</code> first lists everything:
+what goes, what stays and what would break. On your yes it takes spry out on a branch, which you merge. Your
+plan, your knowledge pages and your tests stay where they are, as a readable record of what was planned and
+why; the <code>S-1/AC-2</code> in a test's name is only text.
+<a href="../guides/maintaining.html#leave">Leave</a>.</p>
 
 <h3>How is it related to writ?</h3>
 <p>Inspired by it, not based on it: the same aim, rebuilt around what running writ on real projects

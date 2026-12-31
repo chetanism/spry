@@ -1,0 +1,326 @@
+# spry
+
+> spry is a free, MIT-licensed plugin for Claude Code, usable from other agents too, that runs a software project the way an agile team thinks: plans in plain words, work in small reviewable slices, and progress that is proven by tests and QA, never typed.
+
+Common questions about spry, answered, then every page of its site. Source: https://github.com/chetanism/spry
+
+## What it is
+
+spry is three things working together:
+
+- **Skills**: short commands such as `/spry:plan story` or `/spry:slice-close` that you type into your agent. Each walks through one step of the work.
+- **Process files**: the written rules every agent follows, copied into your project at `spry/process/`.
+- **A small tool**: one Python file, `spry/tool/spry.py`, with no dependencies. It checks the rules and works out progress.
+
+Everything spry writes is a plain file in your repository, mostly Markdown. There is no server, database or account. The plan is a tree of folders: milestone → epic → feature → story. A story is built in slices; one slice is one pull request. Bugs and technical tasks hang off the same tree.
+
+spry is young. It is being piloted on real projects, but none has run a full milestone through it yet. Expect it to change.
+
+More: [Introduction](https://chetanism.github.io/spry/index.html), [Why spry](https://chetanism.github.io/spry/start/why.html).
+
+## Who it suits, and who it does not
+
+It fits if:
+
+- you think in milestones, features and stories, or would like to;
+- you want to review less code, better;
+- people who do not code need to follow the plan;
+- you want "done" to mean proven;
+- you switch agents, sessions or people mid-work.
+
+It works for one person or a team, for new code or an existing codebase, and in any language. Ready setup profiles exist for TypeScript / Node and Python; any other stack gets a generic one that asks for your commands.
+
+It may not fit if:
+
+- you want the agent to just write code, with no plan;
+- the work is a one-off script or a spike;
+- you are not on git and GitHub;
+- you need a polished, battle-tested product today.
+
+More: [Is spry for you?](https://chetanism.github.io/spry/start/fit.html). Against other tools: [spry, Spec Kit and Kiro](https://chetanism.github.io/spry/start/compare.html).
+
+## What you need
+
+- Python 3.10 or newer. The tool uses only the standard library.
+- git.
+- A GitHub repository, and the GitHub CLI (`gh`), signed in.
+- An agent: Claude Code by default; Cursor, Gemini, Codex or any agent that reads `AGENTS.md` also work.
+- Your own test runner, formatter, linter and type checker. spry calls them; it does not replace them.
+
+## Install in Claude Code
+
+```
+claude plugin marketplace add chetanism/spry
+claude plugin install spry@spry
+cd ~/projects/your-project && claude
+```
+
+Then, inside Claude Code, run one of these:
+
+```
+/spry:init     # a new project
+/spry:adopt    # code that already exists
+```
+
+Both are interviews. Setup copies spry's rules and tool into the project, writes the rest from your answers, and asks before it commits. If it stops part-way, run it again and it continues.
+
+`/spry:adopt` reads the code first, then offers what it found for you to confirm. Existing code cannot fail spry's checks, existing tests are untouched, and nothing you have is deleted. The plan starts from your next piece of work, not backwards.
+
+To see spry around one change before adopting it, use `/spry:try`. For a small new app from an idea, use `/spry:new`, then `/spry:build`.
+
+More: [Installation](https://chetanism.github.io/spry/start/install.html), [Adopt an existing codebase](https://chetanism.github.io/spry/guides/adopt.html), [Set up a new project](https://chetanism.github.io/spry/guides/new-project.html).
+
+## Install for another agent
+
+Clone spry somewhere you will keep it, then run its tool from inside your project:
+
+```
+git clone https://github.com/chetanism/spry ~/tools/spry
+cd ~/projects/your-project
+python3 ~/tools/spry/plugins/spry/tool/spry.py kit install
+```
+
+It writes the skills to `spry/skills/` and lists them in `AGENTS.md`, which Codex, Cursor and most other agents read at the start of a task. Then type `/spry:init` or `/spry:adopt`: the agent finds it there. Keep the clone where it is, and `git pull` it for newer versions.
+
+What differs from Claude Code:
+
+- Reviews need a new agent. One that cannot start a second agent asks you to run `/spry:review` in a new session.
+- The agent hooks, which catch a mistake as it happens, are Claude Code's only. Other agents meet the same rules later, from spry's checks, the merge check and CI.
+- `/spry:build` needs Claude Code: it runs the `claude` command.
+- Nothing else. The tool, the checks, CI and the files are the same, so teammates can mix agents on one project.
+
+More: [Use another agent](https://chetanism.github.io/spry/guides/other-agents.html).
+
+## Windows
+
+It works on Windows, and spry's whole test suite runs there in CI. Install Git for Windows: commands in your config run in its bash (without it, in `cmd.exe`), and Claude Code's spry hooks need it, or none of them runs. `spry check` warns when a plan path passes 200 characters, because Windows limits paths to 260.
+
+More: [the FAQ's answer](https://chetanism.github.io/spry/reference/faq.html#does-it-work-on-windows), [hooks on Windows](https://chetanism.github.io/spry/design/hooks.html#windows).
+
+## From an idea to a merge
+
+Type these in order. Each planning command defines one level, never the one below.
+
+1. `/spry:init` or `/spry:adopt`: once per project.
+2. `/spry:plan milestone`, `/spry:plan epic`, `/spry:plan feature`: only as many as you need to reach one story. A small project can drop epics.
+3. `/spry:plan story`: stories with acceptance criteria, as Given / When / Then. **You decide:** a story goes ready only on your yes.
+4. `/spry:slice S-2`: splits the ready story into slices. You approve the split.
+5. `/spry:slice-open`: claims a slice, writes its work order (the plan, file by file), opens a branch and a draft pull request, builds it with its tests, and stops.
+6. `/clear`, then `/spry:slice-close`: in a fresh session it rebases, gets a review from a new agent, breaks each new safeguard on purpose to see that a test notices, runs the checks and affected tests, and marks the pull request ready. **You answer** what to do with the review's findings.
+7. `/spry:merge`: checks everything again and asks once. **You decide:** it merges on your yes.
+
+`/spry:status` says where things stand and what to pick up next.
+
+To plan and build in separate sessions, use `/spry:slice-plan`, then `/spry:slice-build`, in place of step 5. With `slices.story.whole` set, planning a story ends with its one slice, and step 4 is only for a story that must be split.
+
+More: [Quick start](https://chetanism.github.io/spry/start/quick-start.html), [A worked example](https://chetanism.github.io/spry/start/example.html).
+
+## Where a person decides
+
+A person decides three things; the agent works through the rest without stopping:
+
+1. **The acceptance criteria**: what "done" means for a story.
+2. **The merge.**
+3. **Anything hard to undo**: a database migration, a public API or event shape, a new dependency, deleting data or files, or breaking one of the project's "must not" rules.
+
+**Can the agent merge without asking?** Not by default. `/spry:merge` merges only on a yes given in that conversation for that pull request, and never a red or pending one. Answering a review with "post, fix, then merge" is that yes, unless something new comes up. There are two opt-ins:
+
+- `merge.ask: "full"` lets a light slice merge unasked when its review left nothing for a person. `status --daily` lists each one afterwards.
+- `/spry:build` merges stories into the build's own branch. It merges into your main branch without your yes only if you chose that before it started.
+
+More: [Where a person decides](https://chetanism.github.io/spry/design/decisions.html), [Close and merge a slice](https://chetanism.github.io/spry/guides/closing.html).
+
+## How it knows work is done
+
+Nobody types "done"; the tool derives it.
+
+- A **slice** is done when it is closed, which on the main branch means merged.
+- A **criterion** is proven by a test whose name contains its ID, such as `S-1/AC-2`, or by a QA check that passed. A comment or a skipped test proves nothing. If the latest QA check failed, the criterion is unproven, even when a test passes.
+- A **story** is done when all its slices are done and every criterion is proven.
+- A **feature, epic or milestone** is done when everything counted under it is. Bugs and tasks do not count.
+
+A passing test may still notice nothing, so *falsify* removes each safeguard a slice added and runs the tests that should fail. If they still pass, the slice needs a new test, or a reason you accept at the merge.
+
+More: [Status is derived](https://chetanism.github.io/spry/design/status.html), [Falsify](https://chetanism.github.io/spry/design/falsify.html).
+
+## What it costs
+
+spry is free; you pay for the agent you use. It publishes no token numbers: the cost varies with the project. Interviews, reviews and falsify are extra work compared with "just write the code", and that work is what you are buying. For small, throwaway work it is too much.
+
+You also spend time on a short interview for each plan item, on agreeing each story's criteria, on more and smaller pull requests, and on a review, falsify and a check run before each merge.
+
+What keeps it down: quick checks run while building, and only the affected tests run at close; a pass is not repeated when only documents change; the files agents read have line budgets. `/spry:pace` shows where your own slices' time and tokens went, and proposes what to change.
+
+More: [Cost and speed](https://chetanism.github.io/spry/reference/faq.html#cost-and-speed), [The gate and test speed](https://chetanism.github.io/spry/design/gate.html).
+
+## Changing it
+
+`/spry:process-change` changes a rule, a template or a step in every file it touches, and records it, so a later update keeps it. `/spry:update` offers what spry gained since, one change at a time: take it, adapt it or skip it.
+
+**To change which checks run before a merge**, edit `spry/spry.config.json`:
+
+- `checks.fast`: format, lint and type checks, cheapest first. Each is `{"name": "lint", "run": "<command>"}`.
+- `tests.affected`: the command that runs only the tests a change affects.
+- `tests.always`: commands that run after the tests whenever code changed.
+- `checks.docs`: files whose change needs no test run.
+- `falsify.enabled`: `false` turns falsify off.
+
+The *gate* (`python3 spry/tool/spry.py gate`) runs spry's own check, then the fast checks, then the affected tests. `ci.mode` sets what GitHub runs as well.
+
+More: [Keep spry yours](https://chetanism.github.io/spry/guides/maintaining.html), [Configuration](https://chetanism.github.io/spry/reference/config.html#checks-and-tests).
+
+## Leaving it
+
+Nothing in your product's code depends on spry. Run `/spry:remove`. It first lists everything and changes nothing:
+
+- **Goes:** spry's process, tool, config, its own README and generated pages, and the CI file and forms you never changed.
+- **Stays:** your plan, your knowledge pages and your tests, as plain documents.
+- **Kept unless you name it:** what you changed, such as your own process rules or a CI file you filled in.
+- **Would break:** each script or job of yours that runs spry, with its line.
+
+On your yes it works on a branch, `remove-spry`: it deletes, mends what would break and runs your own checks. You merge that branch, or ask to undo it. If GitHub requires one of spry's checks before a merge, lift that first.
+
+More: [Leave](https://chetanism.github.io/spry/guides/maintaining.html#leave).
+
+## Skills
+
+Set up:
+
+- `/spry:init`: set up spry in a new project, by interview.
+- `/spry:adopt`: set up spry around code that already exists.
+- `/spry:new`: shape a small new app from an idea, ready to build.
+- `/spry:build`: build the app `/spry:new` shaped, story after story.
+- `/spry:try`: use spry around one change at a time, without adopting it.
+
+Plan:
+
+- `/spry:plan`: define one milestone, epic, feature or story.
+- `/spry:bug`: record a bug against the feature or story it breaks.
+- `/spry:task`: record technical work no story asks for.
+
+Build, review and merge:
+
+- `/spry:slice`: split a ready story, task or bug into slices.
+- `/spry:slice-open`: plan a slice, build it, and stop.
+- `/spry:slice-plan`: write a slice's work order and stop before any code.
+- `/spry:slice-build`: build a slice whose work order is published.
+- `/spry:slice-close`: review, prove and check a finished slice.
+- `/spry:worktree`: move the session into a git worktree of its own.
+- `/spry:review`: have a new agent review a pull request or plan item.
+- `/spry:merge`: merge a slice's pull request safely.
+
+Tests and knowledge:
+
+- `/spry:test-all`: run the whole test suite, timed; report only.
+- `/spry:test-review`: find tests that can be merged into fewer.
+- `/spry:record`: record a decision, a convention or how an outside service behaves.
+- `/spry:compact`: bring a file back under its line budget.
+- `/spry:tidy`: find repeated code and wasteful tests, and make tasks of them.
+- `/spry:memory-check`: find what is stale in Claude Code's memory of the project.
+- `/spry:pace`: see where slices' time went, and what to change.
+
+Keep it current, and see progress:
+
+- `/spry:process-change`: change how your project runs spry.
+- `/spry:update`: take what spry has gained.
+- `/spry:contribute`: offer spry something your project built.
+- `/spry:remove`: take spry out of a project.
+- `/spry:status`: see progress, what is next, or what one person built.
+- `/spry:tone`: set how technical the agent's replies are.
+
+Add-ons, each a plugin of its own (`claude plugin install spry-qa@spry`, `claude plugin install spry-audit@spry`):
+
+- `/spry-qa:test-scenarios`: write the steps QA follows by hand for a story.
+- `/spry-qa:explore`: have an agent explore an isolated instance of the product.
+- `/spry-audit:audit`: run a security audit or a pre-launch go / no-go.
+
+More: [Skills](https://chetanism.github.io/spry/reference/skills.html).
+
+## Settings people ask about
+
+All are in `spry/spry.config.json`.
+
+- `levels`: the planning levels; a small project can drop `epic`.
+- `team.members`: names, GitHub handles and roles. Empty means solo.
+- `checks.fast`: the format, lint and type checks.
+- `tests.affected`: the command for the tests a change affects.
+- `ci.mode`: `light` (new projects; tests run in the local gate, not in CI), `full` (tests in CI too) or `off`.
+- `merge.ask`: `always` (default), or `full`, which lets some light slices merge unasked.
+- `falsify.enabled`: on by default.
+- `slices.story.whole`: build each story as one slice; off by default.
+- `mint`: `local` (default), or `main`, so that parallel sessions never take the same ID or slice.
+- `hooks`: the list of Claude Code hooks that are on.
+
+Every other key: [Configuration](https://chetanism.github.io/spry/reference/config.html).
+
+## Terms
+
+- **Milestone**: an outcome a person can check; the top of the plan.
+- **Epic**: a body of work under a milestone; optional.
+- **Feature**: how one part of the product works, with numbered rules.
+- **Story**: one thing a person does with the product, with its acceptance criteria.
+- **Acceptance criterion**: one behaviour a person using the product can observe.
+- **Slice**: one reviewable change with one visible result; one pull request.
+- **Work order**: the first part of a slice's file, written before any code.
+- **Conflict check**: a comparison with everything a document could clash with, before it goes ready.
+- **Gate**: spry's check, then the fast checks, then the affected tests.
+- **Falsify**: proving that tests notice when a safeguard is removed.
+- **Survived**: a falsify result: the safeguard was removed and no test noticed.
+- **Proven**: said of a criterion with a passing QA check or a test named after it, and no latest check failed.
+- **Fresh eyes**: a review by a new agent that did not write the work.
+- **Overlay**: your project's change to one section of a spry process file or template.
+
+More: [Glossary](https://chetanism.github.io/spry/reference/glossary.html).
+
+## Pages
+
+Getting started:
+
+- [Introduction](https://chetanism.github.io/spry/index.html): what spry is, and the loop from story to merge.
+- [Why spry](https://chetanism.github.io/spry/start/why.html): the problems it answers, one by one.
+- [Is spry for you?](https://chetanism.github.io/spry/start/fit.html): who it fits, what each stack gets, what it asks of you.
+- [spry, Spec Kit and Kiro](https://chetanism.github.io/spry/start/compare.html): how the three compare, and which to pick.
+- [Installation](https://chetanism.github.io/spry/start/install.html): what you need, the commands, and what setup writes.
+- [Quick start](https://chetanism.github.io/spry/start/quick-start.html): from setup to the first merged slice.
+- [A worked example](https://chetanism.github.io/spry/start/example.html): the real files of a small invented product.
+
+Guides:
+
+- [Set up a new project](https://chetanism.github.io/spry/guides/new-project.html): the setup interview, topic by topic.
+- [Build an app from an idea](https://chetanism.github.io/spry/guides/quick-build.html): what an unattended build does and may do.
+- [Adopt an existing codebase](https://chetanism.github.io/spry/guides/adopt.html): what happens to the code, tests and documents you have.
+- [Plan the work](https://chetanism.github.io/spry/guides/planning.html): how a planning session goes.
+- [Write acceptance criteria](https://chetanism.github.io/spry/guides/criteria.html): what makes a good criterion, and how to change one.
+- [Split a story into slices](https://chetanism.github.io/spry/guides/slicing.html): how big a slice is, steps, and whole stories as one slice.
+- [Build a slice](https://chetanism.github.io/spry/guides/building.html): the work order, the design review, and when the agent asks.
+- [Close and merge a slice](https://chetanism.github.io/spry/guides/closing.html): every step of the close and the merge.
+- [Reviews with fresh eyes](https://chetanism.github.io/spry/guides/reviews.html): what a review checks, and how findings are posted.
+- [Checks for QA](https://chetanism.github.io/spry/guides/qa.html): scenarios, and logging a pass or a fail.
+- [Bugs and tasks](https://chetanism.github.io/spry/guides/bugs-and-tasks.html): recording work that is not a story.
+- [Record what you learn](https://chetanism.github.io/spry/guides/knowledge.html): where decisions, conventions and patterns go.
+- [Work as a team](https://chetanism.github.io/spry/guides/team.html): roles, review routing, and parallel sessions.
+- [Use another agent](https://chetanism.github.io/spry/guides/other-agents.html): installing for Cursor, Codex and others, and what differs.
+- [Test beyond the slice](https://chetanism.github.io/spry/guides/testing.html): the whole suite, exploring, and audits.
+- [Keep spry yours](https://chetanism.github.io/spry/guides/maintaining.html): changing, updating, measuring and leaving spry.
+
+Design:
+
+- [Principles](https://chetanism.github.io/spry/design/principles.html): where every rule comes from.
+- [The plan is a folder tree](https://chetanism.github.io/spry/design/plan-tree.html): layout, IDs and front-matter.
+- [Status is derived](https://chetanism.github.io/spry/design/status.html): when each level is done, and what counts as proof.
+- [Where a person decides](https://chetanism.github.io/spry/design/decisions.html): the three decisions, and why the agent does not stop between them.
+- [Written for its reader](https://chetanism.github.io/spry/design/audience.html): how technical each document and reply is.
+- [The conflict check](https://chetanism.github.io/spry/design/conflicts.html): how clashes are found before code is written.
+- [Falsify](https://chetanism.github.io/spry/design/falsify.html): how safeguards are broken on purpose, and what each result means.
+- [The gate and test speed](https://chetanism.github.io/spry/design/gate.html): what runs when, locally and in CI.
+- [Agent hooks](https://chetanism.github.io/spry/design/hooks.html): what each Claude Code hook does, and how to turn it off.
+- [Generated pages](https://chetanism.github.io/spry/design/pages.html): the backlog, coverage and done pages, and browsing the plan locally.
+- [Knowledge and size](https://chetanism.github.io/spry/design/knowledge.html): line budgets, indexes and search.
+
+Reference:
+
+- [Skills](https://chetanism.github.io/spry/reference/skills.html): every skill's arguments, and what it writes.
+- [Tool commands](https://chetanism.github.io/spry/reference/tool.html): every `spry.py` command.
+- [Configuration](https://chetanism.github.io/spry/reference/config.html): every setting and its default, with examples per stack.
+- [Glossary](https://chetanism.github.io/spry/reference/glossary.html): every spry word.
+- [FAQ](https://chetanism.github.io/spry/reference/faq.html): short answers on trust, cost, data and leaving.
