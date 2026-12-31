@@ -1,22 +1,20 @@
 ---
 id: SL-11
 title: The guards take an array that starts with the word case for a case statement
-state: planned
-owner: <name>
-planned_by: <name>
+state: closed
+owner: Chetan Verma
+planned_by: Chetan Verma
 audience: 8
 covers: []
 estimate_lines: 45
 risk: permissions: the hooks that guard a merge and a commit
-branch:
-pr:
-closed:
+branch: sl-11-the-guards-take-an
+pr: 218
+closed: 2026-12-31
 blocked_by: []
 related: [SL-10]
 ---
 # SL-11 · The guards take an array that starts with the word case for a case statement
-
-<!-- guide: Reader: developers and the reviewer. Audience 8/10 — paths, types, commands are fine. Two parts: the Work order, written by /spry:slice-plan or /spry:slice-open before any code, and the Close summary, written by /spry:slice-close. This file is the source; the PR body is copied from it — the work order at open, both parts at close — and never edited by hand. Keep it to what a reviewer needs. -->
 
 ## Work order
 
@@ -91,12 +89,17 @@ Covers: —
 
 ### What changed
 
-<!-- guide: written at close, from the diff. Only where it differs from the plan, and why; then `- Follow-ups: <IDs>` for the bugs, tasks and decisions created while doing this. Delete if it matches the plan and nothing followed. -->
+- Step 1: a line end between what a `case` looks at and its `in` does not forget the place, since Bash lets `in` stand on a later line; `case cd\nin a)` is a row of the test.
+- Step 1: rows the plan did not name joined the tables: `x+=(…)`, `x[1]=(…)`, `@(case|a|b)`, `!(case|a|b)` as a pattern, `!(case …)` as a command, and `$(case …)` inside an array.
+- Step 1, from the review: two words of a pattern with no `|` between them are no pattern, and none gets a `_`; so a command that follows what only looked like a `case` stays readable.
+- Step 1, from the review: a command may follow the `-p` of `time`, as in `time -p !(…)`; and a `(` glued to the `in` of a `case` is the pattern's own, so `(case $x in(a) …;; esac)` is followed, which 0.154.10 did not do.
 
 ### Review
 
-<!-- guide: written at close, once the review's findings are verified: `- <n> Blocker, <n> Should — <n> fixed · <n> Nit` (the Blockers and Shoulds fixed; Nits apart, never asked about). One line per review, all its reviewers counted together. `spry pace` reads it. Delete if the slice was not reviewed at close. -->
+- 0 Blocker, 3 Should — 3 fixed · 3 Nit
+- Re-review of the fixes: 0 Blocker, 2 Should — 2 fixed · 0 Nit; a second fix wave, on Chetan Verma's yes, 2026-12-31
+- Break review: 5 found by it alone
+- Recommended a · choices taken: all easy to undo
 
 ### Falsify
 
-<!-- guide: filled from `spry.py falsify run --record`: the table goes to `SL-<n>.falsify.md` beside this file, and a line here counts its rows. Every control the draft lists keeps a row. A `survived` row needs a new test or a reason, written in that file; a control that cannot run is `skipped — <reason>`. A person accepts each reason at the merge. -->
