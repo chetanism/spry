@@ -16,3 +16,5 @@ audience: 7
 | 2026-12-31 | CH-274: spry's guards and rules hold on Windows | taken CH-274 | `spry/tool/spry.py` | 0.154.8, tool only; nothing to adapt |
 | 2026-12-31 | CH-275: a green forced gate on documents only counts | taken CH-275 | `spry/tool/spry.py` | 0.154.8, tool only; nothing to adapt |
 | 2026-12-31 | CH-276: spry says whether to open a slice or plan it first | taken CH-276 | `spry/process/slicing.md`, `spry/tool/spry.py` | 0.154.9; nothing to adapt |
+| 2026-12-31 | CH-277: the guards see merges and commits they missed | taken CH-277 | `spry/tool/spry.py` | 0.154.10, tool only; nothing to adapt |
+| 2026-12-31 | CH-278: an absorbed bug is done with its task under a draft | taken CH-278 | `spry/tool/spry.py` | 0.154.10, tool only; nothing to adapt |
