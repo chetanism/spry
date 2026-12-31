@@ -111,3 +111,10 @@ Covers: —
   - `site/reference/skills.html` and `site/guides/other-agents.html`: a skill has the same name in every agent;
   - `site/start/quick-start.html`: `/spry:slice-open` with no ID takes the first slice ready, rather than listing them.
 - Step 3: the first round left one answer unclear, on whose time the review and the checks take. The sentence was corrected, and all ten were asked again.
+- After the review: `/spry:build` needs Claude Code, which `llms.txt` and `site/guides/other-agents.html` now say; the ten questions were asked once more.
+  `site/reference/skills.html` names every skill that runs only when typed, and `site/reference/faq.html` both ways to let the agent merge unasked.
+
+### Review
+
+- 0 Blocker, 1 Should — 1 fixed · 4 Nit
+- Recommended a · choices taken: all easy to undo
