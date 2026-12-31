@@ -1935,3 +1935,12 @@ Format:
   A command with a `case`, or with `<<` inside `((…))` or `$((…))`, is now followed by every guard, but for a few rare forms.
 - CH-278 · An absorbed bug is done with its task under a draft — while the milestone or the feature above was a draft, a bug whose
   task was done stayed open, and so did its GitHub issue. Until that task is done, the bug keeps its own place in the backlog.
+
+## 0.154.11 · 2026-12-31
+
+### Taken with the tool
+
+- CH-279 · The guards no longer take an array's words for a `case`, nor a `case`'s patterns for commands — after an array whose first
+  word is `case`, as in `x=(case do done)`, a merge in parentheses or in an `if` was not looked at, and a long check the command only
+  mentions was refused. The same went for a merge in or after a `case … in(a)`, the `(` glued to `in`, in parentheses.
+  A pattern named `cd` or `done`, as in `a|done|b)`, made the guard on a commit misjudge the folder the commit lands in.
