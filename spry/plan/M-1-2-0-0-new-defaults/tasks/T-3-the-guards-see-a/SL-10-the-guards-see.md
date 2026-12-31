@@ -1,14 +1,14 @@
 ---
 id: SL-10
 title: The guards see merges and commits they missed, and absorbed bugs close with their task
-state: planned
-owner: <name>
+state: open
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: []
 estimate_lines: 140
 risk: permissions: the hooks that guard a merge and a commit, on every system
-branch:
+branch: sl-10-the-guards-see
 pr:
 closed:
 blocked_by: []
