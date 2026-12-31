@@ -91,8 +91,15 @@ Covers: —
 
 - Step 1: a line end between what a `case` looks at and its `in` does not forget the place, since Bash lets `in` stand on a later line; `case cd\nin a)` is a row of the test.
 - Step 1: rows the plan did not name joined the tables: `x+=(…)`, `x[1]=(…)`, `@(case|a|b)`, `!(case|a|b)` as a pattern, `!(case …)` as a command, and `$(case …)` inside an array.
+- Step 1, from the review: two words of a pattern with no `|` between them are no pattern, and none gets a `_`; so a command that follows what only looked like a `case` stays readable.
+- Step 1, from the review: a command may follow the `-p` of `time`, as in `time -p !(…)`; and a `(` glued to the `in` of a `case` is the pattern's own, so `(case $x in(a) …;; esac)` is followed, which 0.154.10 did not do.
 
 ### Review
+
+- 0 Blocker, 3 Should — 3 fixed · 3 Nit
+- Re-review of the fixes: 0 Blocker, 2 Should — 2 fixed · 0 Nit; a second fix wave, on Chetan Verma's yes, 2026-12-31
+- Break review: 5 found by it alone
+- Recommended a · choices taken: all easy to undo
 
 ### Falsify
 
