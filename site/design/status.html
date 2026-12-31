@@ -84,12 +84,18 @@ by parent: milestones, epics by milestone, features by epic, stories by feature,
         slice SL-1 Record a loan                              done · PR #9
       S-2 Loan limit                                          in progress · 0 of 1 slices · 0 of 2 criteria proven
         slice SL-2 Refuse a loan over the limit               open · PR #14
+      S-3 Lend a book by phone                                dropped
       bug B-1 Due date a day early on evening receipts        0 of 2 slices done
-        slice SL-4 Due date in the library's time zone        planned
-        slice SL-5 Correct due dates on loans already made    planned
+        slice SL-4 Due date in the library's time zone        planned · /spry:slice-open — routine, no estimate
+        slice SL-5 Correct due dates on loans already made    planned · /spry:slice-plan — no `risk:` says it is routine, after SL-4
     F-2 Return a book                                         no stories yet
   task T-1 Set up CI                                          done
-    slice SL-3 CI pipeline                                    done · PR #7</code></pre>
+    slice SL-3 CI pipeline                                    done · PR #7
+M-2 Members see their loans online                            no epics yet · stories 0 of 0 · all work 0 of 1
+  task T-2 Loans API for members                              0 of 1 slices done
+    slice SL-6 Member loans endpoint                          planned · /spry:slice-plan — no `risk:` says it is routine, after SL-4
+
+Planning first, with /spry:slice-plan, is still right when another person or a smaller model will build it.</code></pre>
 <p>Where tasks or bugs sit under an item, two figures follow its count. <em>Stories 0 of 2</em> is
 the scope that was promised. <em>All work 1 of 4</em> counts every story, task and bug under it, done
 out of all of them: what is left to do. The first never moves when a bug is filed; the second grows,

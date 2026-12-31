@@ -5,6 +5,7 @@ state: planned
 owner: Ravi
 audience: 8
 covers: []
+risk: none
 branch: <sl-n-slug>
 pr: <number, once opened>
 blocked_by: []

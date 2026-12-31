@@ -100,3 +100,5 @@ Covers: —
   a smaller model, would otherwise be sent to plan it too.
 - `/spry:slice` prints `status <ID>` rather than a command of its own: the advice is there already.
 - The browser's backlog does not get the column: nobody asked, and its table is wide.
+- SL-8 ships first, as 0.154.8 with CH-274 and CH-275; this is 0.154.9. The person's answer, 2026-12-31. The changelog takes no gap in
+  its numbers, so `Kit` fails here until SL-8 is merged and this branch has it: close after that.
