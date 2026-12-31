@@ -1,22 +1,20 @@
 ---
 id: SL-11
 title: The guards take an array that starts with the word case for a case statement
-state: planned
-owner: <name>
-planned_by: <name>
+state: open
+owner: Chetan Verma
+planned_by: Chetan Verma
 audience: 8
 covers: []
 estimate_lines: 45
 risk: permissions: the hooks that guard a merge and a commit
-branch:
+branch: sl-11-the-guards-take-an
 pr:
 closed:
 blocked_by: []
 related: [SL-10]
 ---
 # SL-11 · The guards take an array that starts with the word case for a case statement
-
-<!-- guide: Reader: developers and the reviewer. Audience 8/10 — paths, types, commands are fine. Two parts: the Work order, written by /spry:slice-plan or /spry:slice-open before any code, and the Close summary, written by /spry:slice-close. This file is the source; the PR body is copied from it — the work order at open, both parts at close — and never edited by hand. Keep it to what a reviewer needs. -->
 
 ## Work order
 
@@ -91,12 +89,7 @@ Covers: —
 
 ### What changed
 
-<!-- guide: written at close, from the diff. Only where it differs from the plan, and why; then `- Follow-ups: <IDs>` for the bugs, tasks and decisions created while doing this. Delete if it matches the plan and nothing followed. -->
-
 ### Review
-
-<!-- guide: written at close, once the review's findings are verified: `- <n> Blocker, <n> Should — <n> fixed · <n> Nit` (the Blockers and Shoulds fixed; Nits apart, never asked about). One line per review, all its reviewers counted together. `spry pace` reads it. Delete if the slice was not reviewed at close. -->
 
 ### Falsify
 
-<!-- guide: filled from `spry.py falsify run --record`: the table goes to `SL-<n>.falsify.md` beside this file, and a line here counts its rows. Every control the draft lists keeps a row. A `survived` row needs a new test or a reason, written in that file; a control that cannot run is `skipped — <reason>`. A person accepts each reason at the merge. -->
