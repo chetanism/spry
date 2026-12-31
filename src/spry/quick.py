@@ -281,6 +281,9 @@ def quick_mint(project: Project, units: list, branch: str, say) -> None:
 
 # ---- sessions
 
+QUICK_RULES = ".spry/build-rules.md"   # from the project's root, where a session starts: that path may hold a `%`
+
+
 def quick_note(conf: dict, answer: str = "") -> str:
     """What a session with nobody at the keyboard is told, beside its skill."""
     allow = conf["allow"]
@@ -332,20 +335,33 @@ def quick_session(project: Project, state: dict, prompt: str, slice_id: str, say
     pause = float(os.environ.get("SPRY_BUILD_WAIT") or 900)
     env = {**os.environ, RUN_ENV: "1", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0"}   # a gate can take over the 10 minutes `-p` waits
     env.pop("CLAUDECODE", None)
-    command = [quick_claude() or "claude", "-p", prompt, "--output-format", "json", "--permission-mode", conf["permissions"],
-               "--append-system-prompt", quick_note(conf, answer)]
+    claude, note, typed = quick_claude() or "claude", quick_note(conf, answer), None
+    options = ["--output-format", "json", "--permission-mode", conf["permissions"]]
+    by_file = claude.lower().endswith((".cmd", ".bat"))   # npm's on Windows: cmd.exe ends an argument at its first line
+    if by_file:
+        typed = prompt if re.search(r'[\r\n"%]', prompt) else None
+        command = [claude, "-p", *([prompt] if typed is None else []), *options, "--append-system-prompt-file", QUICK_RULES]
+    else:
+        command = [claude, "-p", prompt, *options, "--append-system-prompt", note]
     failures = 0
     while True:
         quick_may_go_on(state, project)
         started = time.time()
         say(f"→ {prompt.splitlines()[0][:90]}")
-        done = subprocess.Popen(command, cwd=project.root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        if by_file:
+            rules = os.path.join(project.root, *QUICK_RULES.split("/"))
+            try:
+                os.makedirs(native(os.path.dirname(rules)), exist_ok=True)
+                write(rules, note + "\n")
+            except OSError as e:
+                raise SystemExit(f"a session's rules cannot be written to {QUICK_RULES}, and none starts without them: {e}")
+        done = subprocess.Popen(command, cwd=project.root, env=env, stdin=subprocess.DEVNULL if typed is None else subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         state["session"] = [done.pid, quick_born(done.pid)]   # one a killed build left behind still works in this folder
         skill = re.match(r"/spry:(\S+)", prompt)
         on = state["now"] = {**(state.get("now") or {}), "skill": skill.group(1) if skill else "fix", "since": round(started), "until": None}
         quick_save(project, state)
-        printed, wrong = done.communicate()
+        printed, wrong = done.communicate(typed)
         state["session"], on["since"] = None, None
         try:
             out = json.loads(printed)

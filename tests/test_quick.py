@@ -459,6 +459,67 @@ class Build(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("theirs.txt", self.files("origin/main"))
 
+    def cmd_session(self, claude, prompt, answer="Euros."):
+        project = spry.Project(self.root)
+        state = {**spry.quick_state(project), "conf": spry.quick_config(project)}
+        with unittest.mock.patch.dict(os.environ, {"SPRY_CLAUDE": claude, "FAKE": self.tmp}):
+            spry.quick_session(project, state, prompt, "SL-1", lambda _text: None, answer)
+        return spry.quick_note(state["conf"], answer)
+
+    def test_a_session_npm_s_cmd_starts_gets_its_rules_from_a_file(self):
+        """B-4: cmd.exe is given no line break, quote or `%`; the file and stdin hold all of the note and the prompt."""
+        self.app()
+        rules = os.path.join(self.root, ".spry", "build-rules.md")
+        fix = 'These fail:\n"a" at 50%'
+        for name, prompt, typed in (("claude.cmd", "/spry:slice-open SL-1", None), ("Claude.CMD", fix, fix), ("claude.bat", "say 50%", "say 50%")):
+            seen = []
+
+            def popen(command, **how):
+                with open(rules, encoding="utf-8") as handle:
+                    seen.append((command, how["stdin"], handle.read()))
+                child = unittest.mock.Mock(pid=os.getpid(), returncode=0)
+                child.communicate = lambda given=None: seen.append(given) or ('{"result": "done"}', "")
+                return child
+            with unittest.mock.patch.object(spry.subprocess, "Popen", popen), unittest.mock.patch.object(spry, "quick_born", return_value=""):
+                note = self.cmd_session(os.path.join(self.tmp, name), prompt)
+            (command, stdin, held), given = seen
+            self.assertFalse([a for a in command[1:] if re.search(r'[\r\n"%]', a)], name)
+            self.assertEqual(command[-2:], ["--append-system-prompt-file", ".spry/build-rules.md"])
+            self.assertEqual((held, given), (note + "\n", typed), name)
+            self.assertEqual(stdin, subprocess.DEVNULL if typed is None else subprocess.PIPE)
+            self.assertEqual(prompt in command, typed is None)
+            os.remove(rules)
+        os.makedirs(rules)   # a folder in its place: it cannot be written
+        with unittest.mock.patch.object(spry.subprocess, "Popen") as started, self.assertRaises(SystemExit) as stopped:
+            self.cmd_session("claude.cmd", "/spry:slice-open SL-1")
+        self.assertIn("none starts without them", str(stopped.exception))
+        started.assert_not_called()
+
+    @unittest.skipUnless(os.name == "nt", "cmd.exe is Windows'")
+    def test_a_real_cmd_cuts_the_rules_given_as_an_argument_and_not_the_file(self):
+        """B-4: what the third fault was, and that it is gone."""
+        self.app()
+        script, fake = os.path.join(self.tmp, "fake.py"), os.path.join(self.tmp, "claude.cmd")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write("import json, os, sys\nargs = sys.argv[1:]\n"
+                         "held = open(args[-1], encoding='utf-8').read() if '--append-system-prompt-file' in args else ''\n"
+                         "with open(os.path.join(os.environ['FAKE'], 'calls'), 'a', encoding='utf-8') as f:\n"
+                         "    f.write(json.dumps([args, held, sys.stdin.read()]) + '\\n')\nprint('{\"result\": \"done\"}')\n")
+        with open(fake, "w", encoding="utf-8") as handle:
+            handle.write(f'@"{sys.executable}" "%~dp0fake.py" %*\n')
+        fix = 'These fail:\n"a" at 50%'
+        note = self.cmd_session(fake, "/spry:slice-open SL-1")
+        self.cmd_session(fake, fix)
+        subprocess.run([fake, "-p", "x", "--append-system-prompt", note], cwd=self.root, env={**os.environ, "FAKE": self.tmp},
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+        with open(os.path.join(self.tmp, "calls"), encoding="utf-8") as handle:
+            command, typed, before = [json.loads(line) for line in handle]
+        last = note.splitlines()[-1]
+        self.assertEqual(command[0][:2], ["-p", "/spry:slice-open SL-1"])
+        self.assertIn(last, command[1])
+        self.assertEqual(typed[2], fix)
+        self.assertNotIn(last, " ".join(before[0]), "as an argument the note is cut")
+
     def test_a_build_that_could_not_go_well_never_starts(self):
         self.app(checkpoint="end", merge="feature", conf={"tests": {k: v for k, v in CONF["tests"].items() if k not in ("all", "parts")}})
         self.assertIn("the config has no `tests.all`", self.build()[1])
