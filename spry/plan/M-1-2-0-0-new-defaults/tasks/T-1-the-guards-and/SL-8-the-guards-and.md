@@ -123,3 +123,12 @@ Covers: —
 - Without Git Bash the hooks are not rewritten for PowerShell: configured commands need Git Bash as well, so spry asks for it once.
 - The rules go through a file only for a `.cmd`: elsewhere the command works, and an older `claude` may not know the flag.
 - `sed` and `perl` get no PowerShell rule: `check` still catches a field edited by hand.
+
+## Close summary
+
+### What changed
+
+- Step 1: PowerShell text is read by a class of its own, `PowerShellReader` in `src/spry/hooks.py`, since the rules planned as replacements need to know
+  what is quoted. It also reads what the plan did not name: comments, typographic quotes, `$(…)` inside double quotes, `${…}`, and `$env:NAME =`,
+  kept so that a `GIT_DIR` set there is still seen. Text that does not end is judged as written, with `\` as `/`.
+- Step 1 is larger than `estimate_lines` allowed for, for that reason.
