@@ -147,7 +147,7 @@ More: [Status is derived](https://chetanism.github.io/spry/design/status.html), 
 
 spry is free; you pay for the agent you use. It publishes no token numbers: the cost varies with the project. Interviews, reviews and falsify are extra work compared with "just write the code", and that work is what you are buying. For small, throwaway work it is too much.
 
-You also spend time on a short interview for each plan item, on agreeing each story's criteria, on more and smaller pull requests, and on a review, falsify and a check run before each merge.
+Your time goes on a short interview for each plan item, agreeing each story's criteria, and more, smaller pull requests. The agent's time goes, before each merge, on a review, falsify and a check run.
 
 What keeps it down: quick checks run while building, and only the affected tests run at close; a pass is not repeated when only documents change; the files agents read have line budgets. `/spry:pace` shows where your own slices' time and tokens went, and proposes what to change.
 
