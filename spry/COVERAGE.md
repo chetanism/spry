@@ -16,14 +16,14 @@ In progress: not done, and some slice under it is open or closed. A criterion is
 
 | | Done | In progress | Defined | |
 |---|--:|--:|--:|--:|
-| Milestones | 0 | 0 | 1 | 0% |
-| Features | 0 | 0 | 0 | — |
-| Stories | 0 | 0 | 0 | — |
-| Acceptance criteria proven | 0 | — | 0 | — |
-| Slices closed | 0 | 0 | 0 | — |
-| Tasks | 0 | 0 | 0 | — |
-| Bugs fixed | 0 | 0 | 0 | — |
-| All work: stories, tasks and bugs | 0 | 0 | 0 | — |
+| Milestones | 0 | 1 | 1 | 0% |
+| Features | 3 | 1 | 4 | 75% |
+| Stories | 4 | 0 | 5 | 80% |
+| Acceptance criteria proven | 22 | — | 28 | 79% |
+| Slices closed | 6 | 0 | 9 | 67% |
+| Tasks | 0 | 0 | 2 | 0% |
+| Bugs fixed | 2 | 0 | 4 | 50% |
+| All work: stories, tasks and bugs | 6 | 0 | 11 | 55% |
 
 ### By milestone
 
@@ -31,13 +31,13 @@ In progress: not done, and some slice under it is open or closed. A criterion is
 
 | | Done | In progress | Defined | |
 |---|--:|--:|--:|--:|
-| Features | 0 | 0 | 0 | — |
-| Stories | 0 | 0 | 0 | — |
-| Acceptance criteria proven | 0 | — | 0 | — |
-| Slices closed | 0 | 0 | 0 | — |
-| Tasks | 0 | 0 | 0 | — |
-| Bugs fixed | 0 | 0 | 0 | — |
-| All work: stories, tasks and bugs | 0 | 0 | 0 | — |
+| Features | 3 | 1 | 4 | 75% |
+| Stories | 4 | 0 | 5 | 80% |
+| Acceptance criteria proven | 22 | — | 28 | 79% |
+| Slices closed | 6 | 0 | 9 | 67% |
+| Tasks | 0 | 0 | 2 | 0% |
+| Bugs fixed | 2 | 0 | 4 | 50% |
+| All work: stories, tasks and bugs | 6 | 0 | 11 | 55% |
 
 ### Built, not proven
 

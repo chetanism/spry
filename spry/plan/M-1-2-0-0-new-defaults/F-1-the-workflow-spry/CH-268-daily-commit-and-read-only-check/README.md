@@ -42,7 +42,7 @@ related: []
 <!-- spry:children -->
 | Slice | State | Covers |
 |---|---|---|
-| [SL-1 GitHub's own bot makes the daily commit, and a pull request's check only reads](SL-1-github-s-own-bot.md) | planned | AC-1, AC-2, AC-3, AC-4 |
+| [SL-1 GitHub's own bot makes the daily commit, and a pull request's check only reads](SL-1-github-s-own-bot.md) | done · PR #206 | AC-1, AC-2, AC-3, AC-4 |
 <!-- /spry:children -->
 
 ## Proof
@@ -50,8 +50,8 @@ related: []
 <!-- spry:proof -->
 | AC | Proven by |
 |---|---|
-| AC-1 | not yet |
-| AC-2 | not yet |
-| AC-3 | not yet |
-| AC-4 | not yet |
+| AC-1 | test `tests/test_kit.py` — "CH-268/AC-1: any other `users.noreply` address belongs to whoever holds that account." |
+| AC-2 | test `tests/test_kit.py` — "CH-268/AC-2" |
+| AC-3 | test `tests/test_kit.py` — "CH-268/AC-3: naming one permission sets the rest to none, and a private project's checkout then fails." |
+| AC-4 | test `tests/test_kit.py` — "CH-268/AC-4: the update never edits a project's workflow, so its entry is all an adopter has." |
 <!-- /spry:proof -->

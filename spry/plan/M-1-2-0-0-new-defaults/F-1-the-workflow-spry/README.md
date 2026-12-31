@@ -45,5 +45,5 @@ related: []
 <!-- spry:children -->
 | Story | State | Progress |
 |---|---|---|
-| [CH-268 GitHub's own bot makes the daily commit, and a pull request's check only reads](CH-268-daily-commit-and-read-only-check/README.md) | draft | draft · 0 of 1 slices · 0 of 4 criteria proven |
+| [CH-268 GitHub's own bot makes the daily commit, and a pull request's check only reads](CH-268-daily-commit-and-read-only-check/README.md) | ready | done · 1 of 1 slices · 4 of 4 criteria proven |
 <!-- /spry:children -->

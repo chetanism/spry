@@ -46,9 +46,20 @@ related: []
 ## Slices
 
 <!-- spry:children -->
+| Slice | State | Covers |
+|---|---|---|
+| [SL-5 The status line shows the folder, branch, model and context used](SL-5-the-status-line.md) | done · PR #211 | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6 |
 <!-- /spry:children -->
 
 ## Proof
 
 <!-- spry:proof -->
+| AC | Proven by |
+|---|---|
+| AC-1 | test `tests/test_slice.py` — "CH-272/AC-1" |
+| AC-2 | test `tests/test_slice.py` — "CH-272/AC-2" · test `tests/test_watch.py` — "CH-272/AC-2" |
+| AC-3 | test `tests/test_slice.py` — "CH-272/AC-3, CH-272/AC-4: at the limit it is yellow still, as `slices.fresh_context` stops only above it." |
+| AC-4 | test `tests/test_slice.py` — "CH-272/AC-3, CH-272/AC-4: at the limit it is yellow still, as `slices.fresh_context` stops only above it." |
+| AC-5 | test `tests/test_slice.py` — "CH-272/AC-5: theirs, then the run's; and no session line when theirs prints nothing." |
+| AC-6 | test `tests/test_slice.py` — "CH-272/AC-6: the command in the settings is the one 0.154.5 wrote, run as it stands." |
 <!-- /spry:proof -->

@@ -43,4 +43,7 @@ related: []
 ## Stories
 
 <!-- spry:children -->
+| Story | State | Progress |
+|---|---|---|
+| [CH-271 Filter the backlog by owner and type](CH-271-filter-the-backlog/README.md) | ready | done · 1 of 1 slices · 6 of 6 criteria proven |
 <!-- /spry:children -->

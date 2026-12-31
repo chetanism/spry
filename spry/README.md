@@ -23,7 +23,7 @@ audience: 2
 <!-- spry:children -->
 | Milestone | Progress |
 |---|---|
-| [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) | no features yet · 0 of 0 stories done |
+| [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) | 3 of 4 features done · stories 4 of 5 · all work 6 of 11 · 2 open bugs |
 <!-- /spry:children -->
 
 ## For developers

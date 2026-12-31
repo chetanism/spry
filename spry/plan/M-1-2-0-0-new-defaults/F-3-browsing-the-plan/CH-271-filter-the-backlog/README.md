@@ -50,9 +50,20 @@ related: []
 ## Slices
 
 <!-- spry:children -->
+| Slice | State | Covers |
+|---|---|---|
+| [SL-4 Filter the backlog by owner and type](SL-4-filter-the-backlog.md) | done · PR #210 | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6 |
 <!-- /spry:children -->
 
 ## Proof
 
 <!-- spry:proof -->
+| AC | Proven by |
+|---|---|
+| AC-1 | test `tests/test_check.py` — "CH-271/AC-1: by name or login, whatever the capitals; a planned slice nobody owns is its parent's." · test `tests/test_serve.py` — "CH-271/AC-1, CH-271/AC-2: someone known by *Who* alone is offered, and "No owner" when a row has nobody." |
+| AC-2 | test `tests/test_check.py` — "CH-271/AC-2: a slice of a bug nobody owns, and one in progress whose *Who* is empty — though its task has an owner." · test `tests/test_serve.py` — "CH-271/AC-1, CH-271/AC-2: someone known by *Who* alone is offered, and "No owner" when a row has nobody." |
+| AC-3 | test `tests/test_check.py` — "CH-271/AC-3: a slice's type is what it builds." |
+| AC-4 | test `tests/test_check.py` — "CH-271/AC-4: a row stays only when it matches all three." |
+| AC-5 | test `tests/test_check.py` — "CH-271/AC-5: hidden by the owner or by the type, the blocker keeps its name and where it stands." |
+| AC-6 | test `tests/test_serve.py` — "CH-271/AC-6: the choices in a link are shown as picked, and applied." |
 <!-- /spry:proof -->

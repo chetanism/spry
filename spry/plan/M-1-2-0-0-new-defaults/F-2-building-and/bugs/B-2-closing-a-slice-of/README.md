@@ -60,4 +60,7 @@ On 0.154.6, in a clone of this repository whose `origin` is a folder, not GitHub
 ## Slices
 
 <!-- spry:children -->
+| Slice | State |
+|---|---|
+| [SL-6 Closing a slice of documents only never gets past the gate](SL-6-closing-a-slice-of.md) | done · PR #212 |
 <!-- /spry:children -->

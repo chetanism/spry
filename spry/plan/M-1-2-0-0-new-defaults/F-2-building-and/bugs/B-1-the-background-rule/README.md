@@ -57,4 +57,7 @@ On 0.154.3, in `src/spry/hooks.py`:
 ## Slices
 
 <!-- spry:children -->
+| Slice | State |
+|---|---|
+| [SL-3 A command is judged by what it runs, and a commit by the branch it lands on](SL-3-a-command-is-judged.md) | done · PR #208 |
 <!-- /spry:children -->

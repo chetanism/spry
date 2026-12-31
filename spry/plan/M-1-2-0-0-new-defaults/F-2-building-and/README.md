@@ -46,4 +46,15 @@ related: []
 ## Stories
 
 <!-- spry:children -->
+| Story | State | Progress |
+|---|---|---|
+| [CH-269 A slice leaves alone what was there before it, and a merge finishes in any of the project's folders](CH-269-a-slice-leaves/README.md) | ready | done · 1 of 1 slices · 6 of 6 criteria proven |
+| [CH-276 spry says whether to open a slice or plan it first](CH-276-spry-says-whether/README.md) | ready | not started · 0 of 1 slices · 0 of 6 criteria proven |
+
+| Bug | Severity | State | Progress |
+|---|---|---|---|
+| [B-1 spry refuses a command for words it only mentions, and a commit made in another project](bugs/B-1-the-background-rule/README.md) | minor | ready | done |
+| [B-2 Closing a slice of documents only never gets past the gate](bugs/B-2-closing-a-slice-of/README.md) | minor | ready | done |
+| [B-3 A green gate --force on documents only does not get next past the gate](bugs/B-3-a-green-gate-force/README.md) | minor | ready | no slices yet |
+| [B-4 On Windows, spry's guards and rules can be missing without a word](bugs/B-4-on-windows-spry-s/README.md) | major | ready | no slices yet |
 <!-- /spry:children -->

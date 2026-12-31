@@ -41,4 +41,7 @@ related: []
 ## Stories
 
 <!-- spry:children -->
+| Story | State | Progress |
+|---|---|---|
+| [CH-272 The status line shows the folder, branch, model and context used](CH-272-the-status-line/README.md) | ready | done · 1 of 1 slices · 6 of 6 criteria proven |
 <!-- /spry:children -->

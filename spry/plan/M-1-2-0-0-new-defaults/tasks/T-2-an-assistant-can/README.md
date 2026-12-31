@@ -41,4 +41,7 @@ related: []
 ## Slices
 
 <!-- spry:children -->
+| Slice | State |
+|---|---|
+| [SL-9 An assistant can answer questions about spry from one file](SL-9-an-assistant-can.md) | planned |
 <!-- /spry:children -->
