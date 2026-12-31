@@ -13,3 +13,5 @@ audience: 7
 | 2026-12-30 | CH-271: the backlog page filters by owner and type | taken CH-271 | `spry/tool/spry.py` | 0.154.5, tool only; nothing to adapt |
 | 2026-12-30 | CH-272: the status line shows the folder, branch, model and context used | taken CH-272 | `spry/process/setup.md`, `spry/tool/spry.py` | 0.154.6; nothing to adapt |
 | 2026-12-31 | CH-273: a green gate on documents only is remembered | taken CH-273 | `spry/tool/spry.py` | 0.154.7, tool only; nothing to adapt |
+| 2026-12-31 | CH-274: spry's guards and rules hold on Windows | taken CH-274 | `spry/tool/spry.py` | 0.154.8, tool only; nothing to adapt |
+| 2026-12-31 | CH-275: a green forced gate on documents only counts | taken CH-275 | `spry/tool/spry.py` | 0.154.8, tool only; nothing to adapt |

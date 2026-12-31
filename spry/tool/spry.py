@@ -97,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.154.7"
+VERSION = "0.154.8"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -434,10 +434,27 @@ WINDOWS = os.name == "nt"  # a name, so tests can take the Windows paths on any 
 BASH = []  # Windows: the POSIX shell configured commands run in, once found ("" when there is none)
 
 
+def git_bash() -> str:
+    r"""Windows: Git for Windows' bash — beside `git` as `Git\cmd` or, inside Git Bash, `Git\mingw64\bin` gives it,
+    in the default install folder, or on the PATH. Never `System32\bash.exe`, WSL's, which runs in another
+    file system. "" without one."""
+    git_exe = shutil.which("git") or ""
+    tops = [os.path.dirname(os.path.dirname(git_exe))] if git_exe else []
+    if tops and os.path.basename(tops[0]).lower() in ("mingw64", "mingw32", "clangarm64"):
+        tops[0] = os.path.dirname(tops[0])
+    if os.environ.get("ProgramFiles"):
+        tops.append(os.path.join(os.environ["ProgramFiles"], "Git"))
+    for top in tops:
+        for candidate in (os.path.join(top, "bin", "bash.exe"), os.path.join(top, "usr", "bin", "bash.exe")):
+            if os.path.isfile(candidate):
+                return candidate
+    which = shutil.which("bash") or ""
+    return "" if "system32" in which.lower() or "windowsapps" in which.lower() else which
+
+
 def windows_bash() -> str:
     r"""Windows: Git for Windows' bash — configured commands are written for a POSIX shell (`a; b`,
-    `$VAR`, `$(…)`). `SPRY_SHELL` names another, or `cmd.exe` for commands written for it. Never
-    `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
+    `$VAR`, `$(…)`). `SPRY_SHELL` names another, or `cmd.exe` for commands written for it. "" without one: cmd.exe."""
     if not BASH:
         found = os.environ.get("SPRY_SHELL", "").strip().strip('"')
         if found and os.path.basename(found).lower() in ("cmd", "cmd.exe"):
@@ -445,18 +462,7 @@ def windows_bash() -> str:
             return ""
         if found and not os.path.isfile(found):
             raise SystemExit(f"SPRY_SHELL names {found}, which is not a file — name a bash, or cmd.exe")
-        if not found:
-            git_exe = shutil.which("git") or ""
-            top = os.path.dirname(os.path.dirname(git_exe))  # …\Git\cmd\git.exe → …\Git
-            for candidate in (os.path.join(top, "bin", "bash.exe"), os.path.join(top, "usr", "bin", "bash.exe")):
-                if git_exe and os.path.isfile(candidate):
-                    found = candidate
-                    break
-        if not found:
-            which = shutil.which("bash") or ""
-            if which and "system32" not in which.lower() and "windowsapps" not in which.lower():
-                found = which
-        BASH.append(found)
+        BASH.append(found or git_bash())
     return BASH[0]
 
 
@@ -505,6 +511,18 @@ def read(path: str) -> str:
 def write(path: str, text: str) -> None:
     with open(native(path), "w", encoding="utf-8", newline="\n") as handle:  # LF on Windows too
         handle.write(text)
+
+
+def replace_file(source: str, target: str) -> None:
+    """`source` in `target`'s place. Windows refuses it while someone reads `target`: tried again for a second.
+    Elsewhere a refusal is about the folder, and no wait changes it."""
+    for left in range(20, -1, -1):
+        try:
+            return os.replace(native(source), native(target))
+        except PermissionError:
+            if not WINDOWS or not left:
+                raise
+            time.sleep(0.05)
 
 
 def parse_front_matter(text: str):
@@ -6510,6 +6528,7 @@ def args_status(p):
 
 
 def cmd_status(project, args) -> int:
+    tell_hooks_silent(project)
     if args.daily:
         print(daily_list(project, args.seen), end="")
         return 0
@@ -7569,7 +7588,7 @@ def run_note(**fields) -> None:
         os.makedirs(native(os.path.dirname(run["path"])), exist_ok=True)
         part = run["path"] + ".part"
         write(part, json.dumps(run["row"]) + "\n")
-        os.replace(native(part), native(run["path"]))
+        replace_file(part, run["path"])
     except OSError:
         pass
 
@@ -12661,7 +12680,7 @@ def write_tool(project, text: str) -> None:
     """Whole or not at all: an interrupted write never leaves half a tool."""
     path = tool_path(project)
     write(path + ".new", text)
-    os.replace(native(path + ".new"), native(path))
+    replace_file(path + ".new", path)
 
 
 def compiles(text: str) -> str:
@@ -12932,7 +12951,7 @@ def patch_apply(project, how: str = "") -> tuple:
         if not olds:
             note = "" if record.get("patched") else no_record_check(project, current, here)
             shutil.copyfile(here, tool_path(project) + ".new")
-            os.replace(native(tool_path(project) + ".new"), native(tool_path(project)))
+            replace_file(tool_path(project) + ".new", tool_path(project))
             set_tool_record(project, new_stock, new_stock)
             return 0, [f"tool: {new_version}, no local patches{note}"]
         old_stock = stock_of(project, current, olds)
@@ -16880,7 +16899,7 @@ def watch_run(project: Project, run: str) -> bool:
     """Wait for a CI run; True when it ends green."""
     try:
         done = subprocess.run(["gh", "run", "watch", run, "--exit-status", "-i", "20"], cwd=project.root,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False
     return done.returncode == 0
@@ -18891,7 +18910,7 @@ def keep_passes(project: Project, drop: list, add: dict | None = None) -> None:
     path = passes_path(project)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path + ".new", json.dumps(after) + "\n")
-    os.replace(native(path + ".new"), native(path))
+    replace_file(path + ".new", path)
 
 
 DEFAULT_RETRY_WHEN = default("tests.retry_when")
@@ -19443,6 +19462,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         wide = full or bool(state and f"affected {state.code}" in reds)
         plan = gate_plan(project, changes, fast, wide, step_tests, related, force)
         keys = step_keys(project, state, plan)
+        # what a green is stamped with is what an unforced gate would ask; a forced one ran that and more
+        asked = gate_key(step_keys(project, state, gate_plan(project, changes, fast, wide, step_tests, related)) if force else keys)
         seen.update({"code": state.code if state else None, "tests": False, **({"mode": plan.mode} if plan.mode else {})})
         if force:   # what is asked again is no longer known, whatever becomes of this run
             forget_greens(project, seen["code"])
@@ -19459,7 +19480,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         if plan.documents and not plan.steps:
             seen["skipped"] = "documents"
             # stamped as any green is, for `next` and the merge to find: its key is that of no step at all
-            return 0 if fast else gate_green(project, say, fast, seen, state, plan, keys, False), None
+            return 0 if fast else gate_green(project, say, fast, seen, state, plan, asked, False), None
         for step, globs in plan.inputs.items():
             for g in globs if state and step in {s[:2] for s in plan.steps} and step not in plan.generated else ():
                 if not any(glob_regex(g).match(p) for p in state.files):
@@ -19488,14 +19509,14 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             seen["reused"] = [n for n, _at in kept]
         else:
             seen.pop("reused", None)
-        return None, (state, plan, keys, todo)
+        return None, (state, plan, keys, todo, asked)
 
     code, work = ready()
     if work is None:
         return code
     if not work[3]:
         seen["skipped"] = "passed"
-        return gate_green(project, say, fast, seen, *work[:3], bool(step_tests or related))
+        return gate_green(project, say, fast, seen, *work[:2], work[4], bool(step_tests or related))
     every = [step for _check, step in work[3]]
     usual = step_estimates(project, [name for name, *_ in every])
     timed = [name for name, *_ in every if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
@@ -19508,20 +19529,20 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             if work is None:
                 return code
         if work[3]:
-            code = run_steps(project, say, fast, seen, usual, force, *work)
+            code = run_steps(project, say, fast, seen, usual, force, *work[:4])
             if code:
                 return code
         else:
             seen["skipped"] = "passed"
-        return gate_green(project, say, fast, seen, *work[:3], bool(step_tests or related))
+        return gate_green(project, say, fast, seen, *work[:2], work[4], bool(step_tests or related))
 
 
 MOVED_ADVICE = "A file the checks or tests write themselves belongs in .gitignore, or the gate never ends green"
 
 
-def gate_green(project: Project, say, fast: bool, seen: dict, state: CodeState | None, plan: GatePlan, keys: list,
+def gate_green(project: Project, say, fast: bool, seen: dict, state: CodeState | None, plan: GatePlan, key: str | None,
                tested: bool) -> int:
-    """Every step passed, now or before: forget the red it follows and, for a full gate, stamp it — unless a
+    """Every step passed, now or before: forget the red it follows and, for a full gate, stamp it with `key` — unless a
     file changed under the run, whose green is then of no one state of the code."""
     if seen.get("moved"):
         named = seen["moved"]
@@ -19535,10 +19556,10 @@ def gate_green(project: Project, say, fast: bool, seen: dict, state: CodeState |
             if tested else "fast checks green — tests not run; `spry.py gate` runs them")
         return 0
     clear_gate_failure(project)
-    if state and gate_key(keys):
+    if state and key:
         path = os.path.join(project.root, ".spry", "green")
         os.makedirs(native(os.path.dirname(path)), exist_ok=True)
-        green = {"code": state.code, "gate": gate_key(keys), "at": time.strftime("%Y-%m-%d %H:%M"),
+        green = {"code": state.code, "gate": key, "at": time.strftime("%Y-%m-%d %H:%M"),
                  **({"mode": plan.mode} if plan.mode else {})}
         write(path, json.dumps({**green, **({} if share_green(project, green) else {"alone": True})}) + "\n")
         say(f"green{' (' + plan.mode + ')' if plan.mode else ''} — stamped; until the code changes, the gate runs only `spry check`")
@@ -19744,7 +19765,7 @@ def shared_open(path: str, load, keep: int):
         rows = load()
         yield rows
         write(f"{path}.{os.getpid()}", json.dumps(rows[-keep:]) + "\n")
-        os.replace(native(f"{path}.{os.getpid()}"), native(path))
+        replace_file(f"{path}.{os.getpid()}", path)
 
 
 def greens_open(project: Project):
@@ -20110,7 +20131,9 @@ def heavy_run(project: Project, command: list, name: str = "", lock: bool = True
     """A heavy command run by hand — a test file, a typecheck, the tests after a merge — as the gate's are:
     in the lock's line (`lock` false: only shown), named in `runs` and the status line, its time in the step
     log. The command keeps the caller's folder, input and output; its exit code is this one's. On a stop, the
-    signal goes to every process it started, so none runs on without the lock."""
+    signal goes to every process it started, so none runs on without the lock. On Windows the console sends a
+    Ctrl+C to the command and all it started; a stop from outside the console does not reach the command, which
+    then runs on without the lock."""
     name = (name or " ".join(command)[:HEAVY_KEPT]).strip()
     what, usual = f"by hand: {name}", heavy_usual(project, name)
     say = lambda line: print(line, file=sys.stderr, flush=True)
@@ -20126,13 +20149,16 @@ def heavy_run(project: Project, command: list, name: str = "", lock: bool = True
             if child is None:   # stopped while the command starts: passed on once it has
                 early.append(signum)
                 return
-            with contextlib.suppress(OSError):
-                os.killpg(child.pid, signum) if os.name != "nt" else child.terminate()
+            if os.name != "nt":   # Windows: the console has told the command already
+                with contextlib.suppress(OSError):
+                    os.killpg(child.pid, signum)
         for signum in [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else []):
             before[signum] = signal.signal(signum, forward)
         try:
             # On Windows many tools are a `.cmd`, which only its full path starts.
             child = subprocess.Popen([shutil.which(command[0]) or command[0], *command[1:]], start_new_session=os.name != "nt")
+            if early and os.name == "nt":   # it may have missed what came while it started
+                stop_group(child)
             for signum in early:
                 forward(signum, None)
             code = child.wait()
@@ -23026,6 +23052,7 @@ def args_next(p):
 
 
 def cmd_next(project, args) -> int:
+    tell_hooks_silent(project)
     if args.slice and args.slice in project.ids and not args.skill and not args.claim:
         print(next_id(project, args.slice))   # `next <type>`: the next free ID, until 2.0 moves it
         return 0
@@ -23109,13 +23136,7 @@ def quick_save(project: Project, state: dict) -> None:
     path = quick_path(project)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path + ".new", json.dumps(state, indent=1) + "\n")
-    for left in range(20, -1, -1):
-        try:
-            return os.replace(native(path + ".new"), native(path))
-        except PermissionError:   # Windows, while the status line or `--watch` reads it
-            if not left:
-                raise
-            time.sleep(0.05)
+    replace_file(path + ".new", path)   # the status line or `--watch` may be reading it
 
 
 def quick_stop_path(project: Project) -> str:
@@ -23318,6 +23339,9 @@ def quick_mint(project: Project, units: list, branch: str, say) -> None:
 
 # ---- sessions
 
+QUICK_RULES = ".spry/build-rules.md"   # from the project's root, where a session starts: that path may hold a `%`
+
+
 def quick_note(conf: dict, answer: str = "") -> str:
     """What a session with nobody at the keyboard is told, beside its skill."""
     allow = conf["allow"]
@@ -23369,20 +23393,33 @@ def quick_session(project: Project, state: dict, prompt: str, slice_id: str, say
     pause = float(os.environ.get("SPRY_BUILD_WAIT") or 900)
     env = {**os.environ, RUN_ENV: "1", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0"}   # a gate can take over the 10 minutes `-p` waits
     env.pop("CLAUDECODE", None)
-    command = [quick_claude() or "claude", "-p", prompt, "--output-format", "json", "--permission-mode", conf["permissions"],
-               "--append-system-prompt", quick_note(conf, answer)]
+    claude, note, typed = quick_claude() or "claude", quick_note(conf, answer), None
+    options = ["--output-format", "json", "--permission-mode", conf["permissions"]]
+    by_file = claude.lower().endswith((".cmd", ".bat"))   # npm's on Windows: cmd.exe ends an argument at its first line
+    if by_file:
+        typed = prompt if re.search(r'[\r\n"%]', prompt) else None
+        command = [claude, "-p", *([prompt] if typed is None else []), *options, "--append-system-prompt-file", QUICK_RULES]
+    else:
+        command = [claude, "-p", prompt, *options, "--append-system-prompt", note]
     failures = 0
     while True:
         quick_may_go_on(state, project)
         started = time.time()
         say(f"→ {prompt.splitlines()[0][:90]}")
-        done = subprocess.Popen(command, cwd=project.root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        if by_file:
+            rules = os.path.join(project.root, *QUICK_RULES.split("/"))
+            try:
+                os.makedirs(native(os.path.dirname(rules)), exist_ok=True)
+                write(rules, note + "\n")
+            except OSError as e:
+                raise SystemExit(f"a session's rules cannot be written to {QUICK_RULES}, and none starts without them: {e}")
+        done = subprocess.Popen(command, cwd=project.root, env=env, stdin=subprocess.DEVNULL if typed is None else subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         state["session"] = [done.pid, quick_born(done.pid)]   # one a killed build left behind still works in this folder
         skill = re.match(r"/spry:(\S+)", prompt)
         on = state["now"] = {**(state.get("now") or {}), "skill": skill.group(1) if skill else "fix", "since": round(started), "until": None}
         quick_save(project, state)
-        printed, wrong = done.communicate()
+        printed, wrong = done.communicate(typed)
         state["session"], on["since"] = None, None
         try:
             out = json.loads(printed)
@@ -25087,7 +25124,8 @@ def memory_refs(project: Project, numbers: list) -> dict | None:
         try:
             # A number it cannot find fails the call, with the rest of the answer still on stdout.
             done = subprocess.run(["gh", "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f",
-                                   f"query={query}"], cwd=project.root, capture_output=True, text=True, timeout=60)
+                                   f"query={query}"], cwd=project.root, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=60)
             repo = (json.loads(done.stdout or "null") or {}).get("data", {}).get("repository")
         except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
             repo = None
@@ -25552,7 +25590,7 @@ def write_json(path: str, data: dict) -> None:
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     temporary = path + f".{os.getpid()}.tmp"
     write(temporary, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    os.replace(native(temporary), native(path))
+    replace_file(temporary, path)
 
 
 def worktree_records(project: Project) -> dict:
@@ -26453,7 +26491,7 @@ def merge_target(command: str):
 
 def hook_merge(project: Project, payload: dict) -> dict | None:
     """`merge-check` before `gh pr merge` of a slice's pull request — it holds even when CI never ran."""
-    target = merge_target((payload.get("tool_input") or {}).get("command") or "")
+    target = merge_target(hook_command(payload))
     if target is False:
         return None
     if os.environ.get(RUN_ENV):
@@ -26653,6 +26691,140 @@ class CommandReader:
         return out
 
 
+# PowerShell takes the typographic quotes as it does the plain ones.
+PS_SINGLE, PS_DOUBLE = "'\u2018\u2019\u201a\u201b", '"\u201c\u201d\u201e'
+PS_LITERAL = re.compile(f"((?:[^{PS_SINGLE}]|[{PS_SINGLE}]{{2}})*)[{PS_SINGLE}]")
+PS_HERE = re.compile(f"@([{PS_SINGLE}{PS_DOUBLE}])[^\\S\\n]*(?=\\n)")
+PS_HERE_ENDS = {True: re.compile(f"\\n[{PS_SINGLE}]@"), False: re.compile(f"\\n[{PS_DOUBLE}]@")}
+PS_BRACED = re.compile(r"\$\{[^{}\n]*\}")
+PS_PART = r"(?:\.\w+|\[[^\[\]\n]*\])*"   # `.name` and `[n]` after a variable
+PS_ASSIGN = re.compile(r"(?:\[[\w.,\[\]]+\][^\S\n]*)?\$(?:env:(\w+)|\{[^{}\n]*\}|[\w:]+)" + PS_PART +
+                       r"(?:[^\S\n]*,[^\S\n]*\$(?:\{[^{}\n]*\}|[\w:]+)" + PS_PART + r")*"
+                       r"[^\S\n]*(?:[-+*/%]|\?\?)?=(?!=)[^\S\n]*", re.I)
+PS_MOVE = re.compile(r"(set-location|sl|cd|chdir|push-location|pushd|pop-location|popd)(?=[\s;|&)}]|$)"
+                     r"([^\S\n]+-(?:literal)?path(?:[^\S\n]+|:))?", re.I)
+PS_MOVES = {"push-location": "pushd", "pushd": "pushd", "pop-location": "popd", "popd": "popd"}
+
+
+class PowerShellReader:
+    """A PowerShell command written as a POSIX shell's, for the readers here; `Unread` when it does not end."""
+
+    def __init__(self, text: str):
+        self.text, self.at = text.replace("\r\n", "\n").replace("\\", "/"), 0
+
+    def code(self, end: str = "") -> str:
+        """Commands, up to `end`. A block's braces end a command; an assignment's value is one of its own."""
+        out, start, in_word = [], True, False
+        while self.at < len(self.text):
+            m = PS_ASSIGN.match(self.text, self.at) if start else None
+            if m:
+                out.append(f"{m.group(1)}; " if m.group(1) else "")  # `GIT_DIR` set here is still seen
+                self.at = m.end()
+                continue
+            m = PS_MOVE.match(self.text, self.at) if start else None
+            if m:
+                out.append(PS_MOVES.get(m.group(1).lower(), "cd") + (" " if m.group(2) else ""))
+                self.at, start, in_word = m.end(), False, not m.group(2)
+                continue
+            m = PS_HERE.match(self.text, self.at) or PS_BRACED.match(self.text, self.at)
+            if m:
+                self.at, start, in_word = m.end(), False, True
+                out.append(self.here(m.group(1) in PS_SINGLE) if m.re is PS_HERE else "$_")
+                continue
+            c = self.text[self.at]
+            self.at += 1
+            if c == end:
+                return "".join(out)
+            if c == "`":
+                c = self.text[self.at:self.at + 1]
+                self.at += 1
+                out.append(" " if c == "\n" else c if c.isalnum() or not c else "\\" + c)
+                start, in_word = start and c == "\n", c != "\n"
+            elif c == "#" and not in_word:
+                ends = self.text.find("\n", self.at)
+                self.at = ends if ends >= 0 else len(self.text)
+            elif c == "<" and self.text.startswith("#", self.at):
+                ends = self.text.find("#>", self.at)
+                if ends < 0:
+                    raise Unread
+                self.at, in_word = ends + 2, False
+                out.append(" ")
+            elif c in PS_SINGLE:
+                m = PS_LITERAL.match(self.text, self.at)
+                if not m:
+                    raise Unread
+                self.at, start, in_word = m.end(), False, True
+                out.append("'" + re.sub(f"[{PS_SINGLE}]{{2}}", '"', m.group(1)) + "'")
+            elif c in PS_DOUBLE:
+                out.append('"' + self.expanded(True) + '"')
+                start, in_word = False, True
+            elif c == "(":
+                out.append("(" + self.code(")") + ")")
+                start, in_word = False, False
+            elif c == ")":
+                raise Unread
+            elif c in "{};\n|&":
+                out.append(";{;" if c == "{" else ";" if c == "}" else c)   # `{`: what follows may not run
+                start, in_word = True, False
+            else:
+                out.append(c)
+                start, in_word = start and c.isspace(), not c.isspace()
+        if end:
+            raise Unread
+        return "".join(out)
+
+    def expanded(self, quoted: bool) -> str:
+        """Text whose `$(…)` run, as it stands between double quotes: up to its closing quote, or all when not `quoted`."""
+        out = []
+        while self.at < len(self.text):
+            c = self.text[self.at]
+            self.at += 1
+            if c == "`":
+                c = self.text[self.at:self.at + 1]
+                self.at += 1
+                out.append(" " if c in ("n", "r", "t", "\n") else "\\" + c if c in ('"', "$", "`") else c)
+            elif quoted and c in PS_DOUBLE:
+                if self.text[self.at:self.at + 1] not in tuple(PS_DOUBLE):
+                    return "".join(out)
+                self.at += 1
+                out.append('\\"')
+            elif c == "$" and self.text.startswith("(", self.at):
+                self.at += 1
+                out.append("$(" + self.code(")") + ")")
+            elif c == "$" and self.text.startswith("{", self.at):
+                m = PS_BRACED.match(self.text, self.at - 1)
+                if not m:
+                    raise Unread
+                self.at = m.end()
+                out.append("$_")
+            else:
+                out.append('\\"' if c == '"' else c)
+        if quoted:
+            raise Unread
+        return "".join(out)
+
+    def here(self, literal: bool) -> str:
+        """A here-string whose first line was read, as quoted text."""
+        ends = PS_HERE_ENDS[literal].search(self.text, self.at)
+        if not ends:
+            raise Unread
+        body, self.at = self.text[self.at:ends.start()], ends.end()
+        return "'" + body.replace("'", '"') + "'" if literal else '"' + PowerShellReader(body).expanded(False) + '"'
+
+
+def hook_command(payload: dict) -> str:
+    """The command a call runs, as the readers here take it: Bash's unchanged, PowerShell's in a POSIX shell's words."""
+    command = (payload.get("tool_input") or {}).get("command")
+    if not isinstance(command, str):
+        return ""
+    if payload.get("tool_name") != "PowerShell":
+        return command
+    try:
+        return PowerShellReader(command).code()
+    except (Unread, RecursionError):
+        return command.replace("\\", "/")
+
+
 def blanked(text: str) -> str:
     """Quoted text that is not run, in its place: its line ends stay."""
     return "'…" + "\n" * text.count("\n") + "'"
@@ -26761,7 +26933,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
     given = payload.get("tool_input") or {}
     if given.get("run_in_background") or os.environ.get(RUN_ENV):
         return None
-    command, _ = command_run(str(given.get("command") or ""))
+    command, _ = command_run(hook_command(payload))
     found = long_check(command, commits=next_commits(project, command))
     busy = "" if found else (lock_busy(project) if long_check(command, busy=True) else "")
     if busy:
@@ -26920,7 +27092,7 @@ def hook_step_commit(project: Project, payload: dict) -> dict | None:
     commit that passed the fast checks and carries its trailer. A fixup, an amend and a commit of
     documents alone go through. Each commit is judged by the checkout it lands in, and another repository's is
     left alone; one whose folder cannot be told is judged as made here."""
-    command, read_whole = command_run(str((payload.get("tool_input") or {}).get("command") or ""))
+    command, read_whole = command_run(hook_command(payload))
     if not GIT_COMMIT.search(command) or FOLDS.search(command):
         return None
     cwd = str(payload.get("cwd") or project.root)
@@ -27003,11 +27175,33 @@ AGENT_HOOK_RUN = {"session": hook_session, "link_fields": hook_link_fields, "cit
                   "step_commit": hook_step_commit, "session_end": hook_session_end, "long_checks": hook_long_checks}
 
 
+def hooks_off() -> bool:
+    return os.environ.get("SPRY_HOOKS", "").lower() in ("off", "0", "false", "no")
+
+
+def hooks_silent(project: Project) -> str:
+    """Windows: what to say when Claude Code has no Git Bash to start the hooks with, so none runs; else ""."""
+    if not WINDOWS or hooks_off() or not hooks_on(project.config):
+        return ""
+    if os.path.isfile(os.environ.get("CLAUDE_CODE_GIT_BASH_PATH", "").strip().strip('"')) or git_bash():
+        return ""
+    return ("! spry's hooks do not run on this computer, so nothing looks at a merge, a commit or a long check first: "
+            "they need Git for Windows, and it was not found — install it from https://git-scm.com/download/win, or "
+            "name its bash.exe in CLAUDE_CODE_GIT_BASH_PATH")
+
+
+def tell_hooks_silent(project: Project) -> None:
+    """On stderr: what `next` prints is read by the agent as its orders."""
+    said = hooks_silent(project)
+    if said:
+        print(said, file=sys.stderr)
+
+
 def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
     """(exit code, JSON to print or None) for one hook call. The project's own copy of the tool runs
     it when that copy is another version or carries local patches, so a hook follows the rules the
     project took."""
-    if os.environ.get("SPRY_HOOKS", "").lower() in ("off", "0", "false", "no"):
+    if hooks_off():
         return 0, None
     try:
         payload = json.loads(stdin or "{}")
