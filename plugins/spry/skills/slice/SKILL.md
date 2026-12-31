@@ -19,5 +19,5 @@ argument-hint: "<story, task or bug ID>"
   multiplier `spry.py slice brief <ID>` prints. Each slice's file gets `estimate_lines` (the uncorrected
   sum), its `### Steps` headings and `Covers:` lines.
 - Creates `planned` slices only, all in one `spry.py plan new slice` with a `--title` each — no branch,
-  no code. `/spry:slice-open` comes next — or `/spry:slice-plan`, then `/spry:slice-build`, to
-  build in a session of its own.
+  no code. End with `python3 spry/tool/spry.py status <ID>`: each new slice with the skill it names,
+  `/spry:slice-open` or `/spry:slice-plan`, and why.

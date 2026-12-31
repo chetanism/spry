@@ -247,10 +247,11 @@ def status(project: Project, level: str | None, item_id: str | None = None, ever
         raise SystemExit(f"no item {item_id}")
     roots = [project.items[item_id]] if item_id else project.top
     if level or everything:
-        return status_tree(project, roots, project.levels.index(level) if level else None)
+        return status_tree(project, roots, project.levels.index(level)) if level else \
+            status_tree(project, roots, None, start_advice(project))
     full = status_tree(project, roots, None)
-    if full.count("\n") < STATUS_LINES:
-        return full
+    if full.count("\n") < STATUS_LINES:   # the depth is chosen without the advice, which adds a line
+        return status_tree(project, roots, None, start_advice(project))
     for stop in range(len(project.levels) - 1, -1, -1):
         cut = status_tree(project, roots, stop)
         if cut.count("\n") < STATUS_LINES or stop == 0:
@@ -261,8 +262,18 @@ def status(project: Project, level: str | None, item_id: str | None = None, ever
     return full
 
 
-def status_tree(project: Project, roots: list, stop: int | None) -> str:
-    out = []
+def status_tree(project: Project, roots: list, stop: int | None, start: dict | None = None) -> str:
+    """The tree down to level `stop`. `start` is `start_advice`: which skill starts each slice nobody holds."""
+    out, opens = [], []
+
+    def advice(item: Item) -> str:
+        if not start or item.id not in start:
+            return ""
+        skill, why = start[item.id]
+        if skill == "slice-open":
+            opens.append(item.id)
+        waits = ", ".join(b.id for b in blockers(project, item))
+        return f" · /spry:{skill} — {why}" + (f", after {waits}" if waits else "")
 
     def show(item: Item, depth: int):
         if stop is not None and item.type in project.levels and project.levels.index(item.type) > stop:
@@ -270,13 +281,15 @@ def status_tree(project: Project, roots: list, stop: int | None) -> str:
         if stop is not None and item.type == "slice":
             return
         name = item.label if item.type in project.levels else f"{item.type} {item.label}"
-        out.append(f"{'  ' * depth}{name[:60]:<{max(8, 62 - 2 * depth)}}{project.progress(item)}")
+        out.append(f"{'  ' * depth}{name[:60]:<{max(8, 62 - 2 * depth)}}{project.progress(item)}{advice(item)}")
         order = {"task": 1, "bug": 2}
         for child in sorted(item.children, key=lambda c: order.get(c.type, 0)):
             show(child, depth + 1)
 
     for item in roots:
         show(item, 0)
+    if opens:
+        out += ["", "Planning first, with /spry:slice-plan, is still right when another person or a smaller model will build it."]
     return "\n".join(out) or "No plan yet — spry/plan/ is empty."
 
 

@@ -68,7 +68,7 @@ missing. So open, build, test and close run as one piece of work.
    (none when it only comes after one; the backlog lists a slice ready once those are closed, so
    nobody picks up a pair that cannot be built side by side), and under `### Steps` each step's
    `#### Step <k> · <title>` with its `Covers:` line. The rest waits for `slice-plan` or `slice-open`.
-5. `spry.py check`; commit `docs(plan): slices for <ID>`.
+5. `spry.py check`; commit `docs(plan): slices for <ID>`; `spry.py status <ID>`: show each new slice with the skill it names.
 
 ## Open — `/spry:slice-open [SL-n]`
 
