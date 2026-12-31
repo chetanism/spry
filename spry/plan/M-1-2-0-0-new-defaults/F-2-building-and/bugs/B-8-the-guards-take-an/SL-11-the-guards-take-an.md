@@ -89,6 +89,9 @@ Covers: —
 
 ### What changed
 
+- Step 1: a line end between what a `case` looks at and its `in` does not forget the place, since Bash lets `in` stand on a later line; `case cd\nin a)` is a row of the test.
+- Step 1: rows the plan did not name joined the tables: `x+=(…)`, `x[1]=(…)`, `@(case|a|b)`, `!(case|a|b)` as a pattern, `!(case …)` as a command, and `$(case …)` inside an array.
+
 ### Review
 
 ### Falsify
