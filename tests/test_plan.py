@@ -166,6 +166,38 @@ class Status(Base):
         self.assertIn("M-1 Title of M-1", out)
         self.assertIn("slice SL-1", out)
 
+    def test_status_says_how_to_start_each_planned_slice(self):
+        """CH-276/AC-5"""
+        def planned(ident, extra):
+            return slice_(ident, state="planned").replace("audience: 8\n", "audience: 8\n" + extra)
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): planned("SL-1", "risk: none\n"),
+                         self.key(f"{S}/SL-2-b.md"): planned("SL-2", "risk: money\n"),
+                         self.key(f"{S}/SL-3-c.md"): planned("SL-3", "risk: none\nblocked_by: [SL-1, SL-2]\n")})
+        out = spry.status(t.project(), None, "S-1")
+        lines = {i: next(line for line in out.split("\n") if f"slice {i} " in line) for i in ("SL-1", "SL-2", "SL-3")}
+        self.assertTrue(lines["SL-1"].endswith(" · /spry:slice-open — routine, no estimate"), out)
+        self.assertTrue(lines["SL-2"].endswith(" · /spry:slice-plan — `risk: money`"), out)
+        self.assertTrue(lines["SL-3"].endswith(" · /spry:slice-open — routine, no estimate, after SL-1, SL-2"), out)
+        self.assertEqual(out.count("Planning first"), 1)
+        self.assertIn("/spry:slice-open", spry.status(t.project(), None, everything=True))
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): planned("SL-1", "risk: money\n")})
+        self.assertNotIn("Planning first", spry.status(t.project(), None, "S-1"), "already the advice")
+
+    def test_a_status_cut_above_the_slices_reads_no_advice(self):
+        """CH-276/AC-5"""
+        text = slice_("SL-1", state="planned").replace("audience: 8\n", "audience: 8\nrisk: none\nestimate_lines: 200\n")
+        p = self.tree(**{self.key(f"{S}/SL-1-a.md"): text}).project()
+        with unittest.mock.patch.object(spry, "estimate_correction", return_value={"n": 0}) as read_git:
+            level = spry.status(p, "story")
+            with unittest.mock.patch.object(spry, "STATUS_LINES", 3):
+                cut = spry.status(p, None)
+            self.assertEqual(read_git.call_count, 0)
+            self.assertIn("/spry:slice-open", spry.status(p, None))
+            self.assertEqual(read_git.call_count, 1)
+        for out in (level, cut):
+            self.assertNotIn("/spry:slice-", out)
+            self.assertNotIn("Planning first", out)
+
     def test_a_big_plan_is_cut_to_the_levels_that_fit(self):
         original = spry.STATUS_LINES
         spry.STATUS_LINES = 3

@@ -168,6 +168,59 @@ class Risk(WholeTree):
         self.assertIn("it takes text", said[0])
 
 
+class StartWith(WholeTree):
+    """Which skill starts a planned slice: `slice-open`, or `slice-plan` first."""
+    ROUTINE = "risk: none\n"
+
+    def advice(self, conf={}, times=None, order=WORK_ORDER, risk=ROUTINE, **changes):
+        project = self.project(conf, **{key(f"{S}/SL-1-a.md"): whole_slice(risk=risk, order=order), **changes})
+        with unittest.mock.patch.object(spry, "estimate_correction", return_value={"n": 9, "median": times} if times else {"n": 0}):
+            return spry.start_advice(project)
+
+    def sized(self, lines):
+        return f"{self.ROUTINE}estimate_lines: {lines}\n"
+
+    def test_a_routine_slice_within_three_quarters_of_the_cap_opens(self):
+        """CH-276/AC-1"""
+        self.assertEqual(self.advice(), {"SL-1": ("slice-open", "routine, no estimate")})
+        self.assertEqual(self.advice(risk=self.sized(600)), {"SL-1": ("slice-open", "routine")})
+        self.assertEqual(self.advice(risk=self.sized(400), times=1.5), {"SL-1": ("slice-open", "routine")}, "600 once corrected")
+
+    def test_a_risky_slice_is_planned_first(self):
+        """CH-276/AC-2"""
+        for conf in ({}, {"slices": {"design_review": "always"}}):
+            self.assertEqual(self.advice(conf, risk="risk: personal data\n"), {"SL-1": ("slice-plan", "`risk: personal data`")})
+            self.assertEqual(self.advice(conf, risk=""), {"SL-1": ("slice-plan", "no `risk:` says it is routine")})
+            sql = WORK_ORDER.replace("src/lend.ts", "db/migrations/0001_lend.sql")
+            self.assertEqual(self.advice(conf, order=sql),
+                             {"SL-1": ("slice-plan", "`db/migrations/0001_lend.sql` is under `slices.risk`")})
+
+    def test_a_large_slice_is_planned_first(self):
+        """CH-276/AC-3"""
+        self.assertEqual(self.advice(risk=self.sized(601)), {"SL-1": ("slice-plan", "about 601 of 800 lines")})
+        self.assertEqual(self.advice(risk=self.sized(400), times=1.6),
+                         {"SL-1": ("slice-plan", "about 640 of 800 lines, corrected from 400")})
+        self.assertEqual(self.advice({"slices": {"steps": {"max_lines": 0}}}, risk=self.sized(9000)),
+                         {"SL-1": ("slice-open", "routine")}, "a cap of 0 is no cap")
+
+    def test_a_slice_planned_with_its_story_opens(self):
+        """CH-276/AC-4"""
+        self.assertEqual(self.advice(WHOLE, risk="risk: personal data\nestimate_lines: 5000\n"),
+                         {"SL-1": ("slice-open", "its plan came with the story")})
+        self.assertEqual(self.advice(WHOLE, risk=self.sized(3001), order=""),
+                         {"SL-1": ("slice-plan", "about 3001 of 4000 lines")}, "a whole story's own cap, its plan not written")
+
+    def test_only_a_free_slice_of_a_ready_item_has_advice(self):
+        path = key(f"{S}/SL-1-a.md")
+        for change in ("state: planned\nbranch: sl-1-a\n", "state: closed\nclosed: 2026-10-01\n", "state: dropped\n"):
+            self.assertEqual(self.advice(**{path: whole_slice().replace("state: planned\n", change)}), {}, change)
+        self.assertEqual(self.advice(**{key(f"{S}/README.md"): story("S-1", acs=("AC-1", "AC-2"), state="draft")}), {})
+        self.assertEqual(self.advice(**{key(f"{M}/README.md"): item("M-1", state="dropped")}), {})
+        self.assertEqual(list(self.advice(**{key(f"{M}/README.md"): item("M-1", state="draft")})), ["SL-1"])
+        with unittest.mock.patch.object(spry, "slice_branches", return_value={"SL-1": "origin/sl-1-a"}):
+            self.assertEqual(self.advice(), {}, "a branch is named for it")
+
+
 class BreakReview(WholeTree):
     """CH-255 and CH-256: the effort a reviewer starts at, and the one who only tries to break a slice."""
 

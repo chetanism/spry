@@ -237,6 +237,9 @@ still merges with <code>/spry:merge</code>. Reading it changes nothing; <code>--
 starts from now — yours to run, never an agent's. A new session offers it once a day.</p>
 <ul>
   <li>A plan over 100 lines prints only the levels that fit and says how to go deeper.</li>
+  <li>A planned slice nobody holds ends with the skill to start it with, <code>/spry:slice-open</code> or
+    <code>/spry:slice-plan</code>, why, and what it waits for.
+    <a href="../guides/building.html#plan-and-build-apart">Which to pick</a>.</li>
   <li><code>id</code> — only this item's branch of the plan.</li>
   <li><code>--level LEVEL</code> — stop at this level, for example <code>feature</code>.</li>
   <li><code>--all</code> — every level, however long.</li>
@@ -251,7 +254,8 @@ bugs — and what is built but not proven. Prints the coverage page on any branc
 <p>What is being built, what to build next, and what stands in the way: <em>In progress</em>,
 <em>Slices</em> (ready to build first, then blocked, each with what it waits on), <em>Needs slicing</em>
 and <em>Needs planning</em> — items with an <code>order:</code> first (<a href="#order">order</a>), then in
-plan order. A bug or task that a task absorbs is listed under the task.</p>
+plan order. A bug or task that a task absorbs is listed under the task. The slices' last column, <em>Start
+with</em>, is the skill to begin each with, and why; the saved page and <code>spry serve</code> do not have it.</p>
 <pre><code>spry plan backlog [--section NAME]… [--rows N] [--plain]
 spry plan backlog --write [--since SINCE]</code></pre>
 <p><code>--section NAME</code> — only that section, named by its first words (<code>slices</code>,

@@ -1913,3 +1913,14 @@ Format:
   as written, a file another command reads is tried again, and `heavy` says what a stop does there.
 - CH-275 · A green `gate --force` on documents only counts — `next` said "the gate" again after it, since a forced gate runs more
   steps than the one `next` looks for. It now finds that green. Forced, the gate still runs every step.
+
+## 0.154.9 · 2026-12-31
+
+### CH-276 · spry says whether to open a slice or plan it first
+
+- **Touches:** `process/slicing.md`
+- **Why:** two skills start a slice, and nothing said which to use. `status` and `plan backlog` now name one on each planned slice
+  nobody holds, and why: plan a risky slice first, or one whose corrected estimate is over three quarters of its line limit; open the
+  rest, and any whose plan came with its story. `/spry:slice` ends with the same for the slices it made. It is advice: nothing is refused.
+- **Adapt:** nothing.
+- **Migrate:** nothing. A planned slice with no `risk:` reads as risky until it has one.

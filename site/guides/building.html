@@ -130,6 +130,22 @@ session, on the model you pick with <code>/model</code>:</p>
   <li>Run <code>/clear</code> between them. spry never picks the model for you.</li>
 </ul>
 
+<p><strong>Which to pick?</strong> <code>spry.py status</code> and <code>spry.py plan backlog</code> say it, with
+the reason, on every planned slice nobody has started:</p>
+
+<ul>
+  <li><strong>Open it</strong> when its plan was written with its story, or when it is routine and its estimate,
+    corrected by how far earlier ones missed, is three quarters of the slice's line limit or less. A routine slice
+    with no estimate is opened too.</li>
+  <li><strong>Plan it first</strong> when it is risky (its <code>risk:</code> says so, or is missing, its plan
+    touches a risky file or a contract other programs read, or it covers a <code>critical</code> criterion), or when
+    the corrected estimate is over three quarters of the limit.</li>
+  <li><strong>Plan it first anyway</strong> when another person or a smaller model will build it. spry cannot know
+    that, so it says so under the tree.</li>
+</ul>
+
+<p>This is advice. Either skill starts any planned slice.</p>
+
 <h2>The work order</h2>
 
 <div class="table-wrap"><table>

@@ -387,7 +387,7 @@ Run by `plan` at every level, `task` and `slice-open` before a document goes
   first, so it works for any `levels`. In-progress and ready rows have *Unblocks* — what waits on
   the slice or on something it is part of; *Blocked by* names each blocker with where it stands on
   this page (in progress, ready to build, blocked, …) and its owner. `backlog --section ready`
-  prints *Ready to build*, the ready slices alone. `slice-open` with no ID takes the first
+  prints *Ready to build*, the ready slices alone. The `backlog` command adds *Start with* (§15), which the saved page and `serve` leave out. `slice-open` with no ID takes the first
   ready row (`next --claim`, §26) and says why. Every table numbers its rows from 1, and every row has a *Type*: story, task or bug — for a slice, what it builds;
   above those, the level (`feature`, …).
 - `spry/DONE.md` holds a `<!-- spry:done -->` block: every finished story, task and bug, newest
@@ -580,8 +580,7 @@ Edge cases and the figures behind each rule: `docs/decisions/design-detail.md` �
 
 ### Steps — one slice for a story, built in steps
 
-Purpose: pay a slice's fixed costs once per story — a work order, a claim, a PR, a review, a gate, a merge — while keeping one task at a
-time in the agent's hands and in each reviewer's scope.
+Purpose: pay a slice's fixed costs (work order, PR, review, gate, merge) once per story, with one task at a time for the agent and each reviewer.
 
 - **One kind of slice.** Every work order has `### Steps`, even for one; an older one without still reads as one step, committed by hand. A story is planned as steps, one visible change each, in build
   order; consecutive steps are packed into the fewest slices that fit `slices.steps.max` (5) and `slices.steps.max_lines` (800 lines
@@ -590,6 +589,8 @@ time in the agent's hands and in each reviewer's scope.
 - **Sized by a recorded, corrected estimate.** Each step names its files, a rough size, and the ripple of anything it removes. The sum is
   `estimate_lines`, set once. `brief <story>` prints how far the last 30 slices missed theirs, and the slicer packs by that. A slice
   built over the cap is a `!` at the merge, never refused.
+- **Open it, or plan it first.** `status` and `backlog` say which, and why, on each planned slice nobody holds. Its plan came with its story: open.
+  Else plan first a risky one, or one whose corrected estimate is over three quarters of its line cap; open the rest. Advice: nothing is stored or refused.
 - **The work order holds what the diff cannot show.** Each `#### Step <k>` has a `Covers:` line and a bullet per file: the names and shapes it
   adds, an invariant, the code it builds on — not its implementation in English. A test file is a file of its step. A rule only one
   file could break is in its step; one the whole slice could, in `### Must not`. `check` refuses steps out of number, too many, or
@@ -602,7 +603,6 @@ time in the agent's hands and in each reviewer's scope.
     claim did not switch, those last touched before it first came to the branch count as there.
   - `slices.steps.tests` runs the step's own test files first; `slices.steps.related` runs the runner's related tests on the code
     changed. `tests_at: "last"` does both once, at the last step. `tests_skip` lists tests left to the gate.
-  - `brief` shows the rules that turned most gates red before the code is written.
   - `merge-check` blocks unless every step has exactly one commit, in order, with no `fixup!` left. The `session` and `step_commit` hooks
     (§18) say so earlier.
 - **Pushes happen only at close:** for the review, and at its end. The full gate and falsify run once, on the whole slice.
@@ -846,10 +846,10 @@ read both forms.
 |---|---|
 | `check [--base <ref>]` | front-matter, IDs, placement in the tree, glossary, budgets, links, AC references, QA scenarios, conflict checks, leftover guides, a story's `areas` and `critical`, a cited pattern that does not exist or whose exemplar is gone, two types sharing an ID prefix (warnings: a convention page or pattern with no `applies_to`, a glob matching no file, a pattern past 15 lines); with `--base`, a migration whose number another has, ACs whose text changed under a test, a `checks.md` scenario or a check-log row, generated blocks the branch changed, IDs the branch and the base both took, and the floor guard (§6) |
 | `config --explain [KEY] [--all]` | each key the config sets: its value, its default when it differs, what it means; a key spry never had, or one retired, said so |
-| `status [--level] [--daily [--seen]]` | roll-up from §6; `--daily`, the daily list (§14), `--seen` marking it read |
+| `status [--level] [--daily [--seen]]` | roll-up from §6, with how to start each planned slice (§15); `--daily`, the daily list (§14), `--seen` marking it read |
 | `index` | regenerate marker blocks and `INDEX.md` files (CI on `main`) |
 | `coverage` | the coverage page (§13): defined vs done, built but not proven |
-| `backlog [--section]… [--rows] [--plain]` · `backlog --write [--since]` | the backlog page (§13): in progress, slices (ready, then blocked), needs slicing, needs planning — `ready` names the ready slices alone, `done` the done page (§13), finished stories, tasks and bugs, newest first, shown only when asked; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads. `--write`: the generated pages for the working tree in `.spry/view/` (§13) — `done` and `view` by their old names |
+| `backlog [--section]… [--rows] [--plain]` · `backlog --write [--since]` | the backlog page (§13): in progress, slices (ready, then blocked, each with *Start with*, §15), needs slicing, needs planning — `ready` names the ready slices alone, `done` the done page (§13), finished stories, tasks and bugs, newest first, shown only when asked; or only the sections named, at most `--rows` rows of each, and with `--plain` links as their text — what an agent choosing a slice reads. `--write`: the generated pages for the working tree in `.spry/view/` (§13) — `done` and `view` by their old names |
 | `work <owner> --since [--until] [--json]` | what one person built: their slices closed in the range under each story, task or bug, newest first; their slices being built now; closed slices with no owner or no date, named |
 | `hook git [--remove]` | git hooks that refresh `.spry/view/` after a checkout or a pull (§13) — `hooks` by its old name |
 | `serve [--port] [--no-open]` | browse the plan and knowledge in a browser, read-only, local only (§13) |

@@ -44,16 +44,23 @@ python3 plugins/spry/tool/spry.py --root docs/example plan related \
 `status` prints:
 
 ```
-M-1 Members can borrow books                                  0 of 1 epics done · 1 open bug
-  E-1 Lending                                                 0 of 2 features done · 1 open bug
-    F-1 Lend at the desk                                      0 of 2 stories done · 1 open bug
+M-1 Members can borrow books                                  0 of 1 epics done · stories 0 of 2 · all work 1 of 4 · 1 open bug
+  E-1 Lending                                                 0 of 2 features done · stories 0 of 2 · all work 0 of 3 · 1 open bug
+    F-1 Lend at the desk                                      0 of 2 stories done · all work 0 of 3 · 1 open bug
       S-1 Lend a book                                         not proven · 1 of 1 slices · 2 of 3 criteria proven
         slice SL-1 Record a loan                              done · PR #9
       S-2 Loan limit                                          in progress · 0 of 1 slices · 0 of 2 criteria proven
         slice SL-2 Refuse a loan over the limit               open · PR #14
-      bug B-1 Due date a day early on evening receipts        0 of 1 slices done
-        slice SL-4 Due date in the library's time zone        planned
+      S-3 Lend a book by phone                                dropped
+      bug B-1 Due date a day early on evening receipts        0 of 2 slices done
+        slice SL-4 Due date in the library's time zone        planned · /spry:slice-open — routine, no estimate
+        slice SL-5 Correct due dates on loans already made    planned · /spry:slice-plan — no `risk:` says it is routine, after SL-4
     F-2 Return a book                                         no stories yet
   task T-1 Set up CI                                          done
     slice SL-3 CI pipeline                                    done · PR #7
+M-2 Members see their loans online                            no epics yet · stories 0 of 0 · all work 0 of 1
+  task T-2 Loans API for members                              0 of 1 slices done
+    slice SL-6 Member loans endpoint                          planned · /spry:slice-plan — no `risk:` says it is routine, after SL-4
+
+Planning first, with /spry:slice-plan, is still right when another person or a smaller model will build it.
 ```

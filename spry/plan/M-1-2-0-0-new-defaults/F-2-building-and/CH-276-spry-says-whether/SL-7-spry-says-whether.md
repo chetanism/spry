@@ -1,16 +1,16 @@
 ---
 id: SL-7
 title: spry says whether to open a slice or plan it first
-state: planned
-owner: <name>
+state: closed
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6]
 estimate_lines: 65
 risk: none
-branch:
-pr:
-closed:
+branch: sl-7-spry-says-whether
+pr: 214
+closed: 2026-12-31
 blocked_by: []
 related: []
 ---
@@ -100,3 +100,20 @@ Covers: —
   a smaller model, would otherwise be sent to plan it too.
 - `/spry:slice` prints `status <ID>` rather than a command of its own: the advice is there already.
 - The browser's backlog does not get the column: nobody asked, and its table is wide.
+- SL-8 ships first, as 0.154.8 with CH-274 and CH-275; this is 0.154.9. The person's answer, 2026-12-31. The changelog takes no gap in
+  its numbers, so `Kit` fails here until SL-8 is merged and this branch has it: close after that.
+
+## Close summary
+
+### What changed
+
+- Step 1: a status cut above its slices has a test of its own in `tests/test_plan.py`, rather than more lines in
+  `test_a_big_plan_is_cut_to_the_levels_that_fit`.
+- Step 3: the line `DESIGN.md` §15 gave up for the rule is the one saying `brief` shows the rules that turned most gates red; *Purpose* is shorter too.
+- Step 3: the status output in `docs/example/README.md` and `site/design/status.html` was older than the example, so printing it again
+  also brings lines this slice did not change.
+
+### Review
+
+- 0 Blocker, 0 Should — 0 fixed · 2 Nit
+- Recommended a · choices taken: all easy to undo

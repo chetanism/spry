@@ -557,6 +557,36 @@ class Backlog(Base):
         self.assertIn("| 1 | [SL-3", ready)
         self.assertNotIn("| [SL-1", ready.split("### Needs")[0])
 
+    def test_the_command_says_how_to_start_each_slice_and_the_saved_page_does_not(self):
+        """CH-276/AC-6"""
+        def planned(ident, risk, extra=""):
+            return slice_(ident, state="planned").replace("pr: 1\n", f"pr: 1\nrisk: {risk}\n{extra}")
+        t = self.tree(**{self.key(f"{S}/SL-1-a.md"): planned("SL-1", "none"),
+                         self.key(f"{S}/SL-2-b.md"): planned("SL-2", "money | access", "blocked_by: [SL-1]\n"),
+                         "spry__BACKLOG.md": self.PAGE})
+
+        def shown(*args):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(spry.main(["--root", t.root, "plan", "backlog", *args]), 0)
+            return out.getvalue()
+        opens, plans = " | `/spry:slice-open` — routine, no estimate |", " | `/spry:slice-plan` — `risk: money \\| access` |"
+        page = shown()
+        self.assertIn("| Blocked by | Unblocks | Start with |", page)
+        self.assertIn("*Start with* is the skill", page)
+        rows = {i: next(line for line in page.split("\n") if line.startswith(f"| {n} | [{i} ")) for n, i in ((1, "SL-1"), (2, "SL-2"))}
+        self.assertTrue(rows["SL-1"].endswith(opens), page)
+        self.assertTrue(rows["SL-2"].endswith(plans), page)
+        ready = shown("--section", "ready")
+        self.assertIn("| Owner | Unblocks | Start with |", ready)
+        self.assertIn(opens, ready)
+        with contextlib.redirect_stdout(io.StringIO()):
+            spry.main(["--root", t.root, "plan", "index"])
+        with open(os.path.join(t.root, "spry", "BACKLOG.md"), encoding="utf-8") as handle:
+            saved = handle.read()
+        self.assertIn("| [SL-1 ", saved)
+        self.assertNotIn("Start with", saved)
+
     def test_hide_leaves_out_a_milestone_s_rows_but_never_a_blocker(self):
         """CH-104: `serve`'s milestone picker — rows under a hidden top-level item go; one that blocks a
         row shown is still named."""

@@ -52,6 +52,38 @@ def work_order_missing(project: Project, item: Item) -> list:
     return out
 
 
+# The share of a slice's line cap its corrected estimate may reach before it is planned in a session of its own.
+START_PLAN_SHARE = 0.75
+
+
+def start_with(project: Project, item: Item, times: float) -> tuple:
+    """(skill, why) — open a planned slice, or plan it first. `times` is how far this project's estimates miss."""
+    if whole(project, item) and not work_order_missing(project, item):
+        return "slice-open", f"its plan came with the {item.parent.type}"
+    risky, why = risk_of(project, item)
+    if risky:
+        return "slice-plan", why
+    estimate, cap = estimate_of(item), slice_caps(project, item)[2]
+    if estimate is None:
+        return "slice-open", "routine, no estimate"
+    lines = estimate * times
+    if cap and lines > START_PLAN_SHARE * cap:
+        return "slice-plan", f"about {lines:.0f} of {cap} lines" + (f", corrected from {estimate}" if times != 1 else "")
+    return "slice-open", "routine"
+
+
+def start_advice(project: Project) -> dict:
+    """{slice ID: (skill, why)} for each planned slice nobody holds whose own item is ready. A draft above that
+    item does not hide it, though the backlog leaves such a slice out. The correction runs `git log`: read once,
+    and only when a slice has an estimate."""
+    free = [s for s in project.of_type("slice") if s.state == "planned" and s.parent is not None
+            and s.parent.state == "ready" and not gone(s) and not held(project, s)]
+    times = 1.0
+    if any(estimate_of(s) is not None for s in free):
+        times = float(f"{estimate_correction(project).get('median', 1):.1f}")   # as `estimate_line` prints it
+    return {s.id: start_with(project, s, times) for s in free}
+
+
 def plan_was_shown(project: Project, item: Item) -> bool:
     """Whether a whole story's work order is the one its planning left on the main branch, where the person
     approved it with the story. One written or changed since, by any session, is shown before it is published."""
