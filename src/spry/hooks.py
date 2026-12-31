@@ -245,7 +245,7 @@ def merge_target(command: str):
 
 def hook_merge(project: Project, payload: dict) -> dict | None:
     """`merge-check` before `gh pr merge` of a slice's pull request — it holds even when CI never ran."""
-    target = merge_target((payload.get("tool_input") or {}).get("command") or "")
+    target = merge_target(hook_command(payload))
     if target is False:
         return None
     if os.environ.get(RUN_ENV):
@@ -445,6 +445,140 @@ class CommandReader:
         return out
 
 
+# PowerShell takes the typographic quotes as it does the plain ones.
+PS_SINGLE, PS_DOUBLE = "'\u2018\u2019\u201a\u201b", '"\u201c\u201d\u201e'
+PS_LITERAL = re.compile(f"((?:[^{PS_SINGLE}]|[{PS_SINGLE}]{{2}})*)[{PS_SINGLE}]")
+PS_HERE = re.compile(f"@([{PS_SINGLE}{PS_DOUBLE}])[^\\S\\n]*(?=\\n)")
+PS_HERE_ENDS = {True: re.compile(f"\\n[{PS_SINGLE}]@"), False: re.compile(f"\\n[{PS_DOUBLE}]@")}
+PS_BRACED = re.compile(r"\$\{[^{}\n]*\}")
+PS_PART = r"(?:\.\w+|\[[^\[\]\n]*\])*"   # `.name` and `[n]` after a variable
+PS_ASSIGN = re.compile(r"(?:\[[\w.,\[\]]+\][^\S\n]*)?\$(?:env:(\w+)|\{[^{}\n]*\}|[\w:]+)" + PS_PART +
+                       r"(?:[^\S\n]*,[^\S\n]*\$(?:\{[^{}\n]*\}|[\w:]+)" + PS_PART + r")*"
+                       r"[^\S\n]*(?:[-+*/%]|\?\?)?=(?!=)[^\S\n]*", re.I)
+PS_MOVE = re.compile(r"(set-location|sl|cd|chdir|push-location|pushd|pop-location|popd)(?=[\s;|&)}]|$)"
+                     r"([^\S\n]+-(?:literal)?path(?:[^\S\n]+|:))?", re.I)
+PS_MOVES = {"push-location": "pushd", "pushd": "pushd", "pop-location": "popd", "popd": "popd"}
+
+
+class PowerShellReader:
+    """A PowerShell command written as a POSIX shell's, for the readers here; `Unread` when it does not end."""
+
+    def __init__(self, text: str):
+        self.text, self.at = text.replace("\r\n", "\n").replace("\\", "/"), 0
+
+    def code(self, end: str = "") -> str:
+        """Commands, up to `end`. A block's braces end a command; an assignment's value is one of its own."""
+        out, start, in_word = [], True, False
+        while self.at < len(self.text):
+            m = PS_ASSIGN.match(self.text, self.at) if start else None
+            if m:
+                out.append(f"{m.group(1)}; " if m.group(1) else "")  # `GIT_DIR` set here is still seen
+                self.at = m.end()
+                continue
+            m = PS_MOVE.match(self.text, self.at) if start else None
+            if m:
+                out.append(PS_MOVES.get(m.group(1).lower(), "cd") + (" " if m.group(2) else ""))
+                self.at, start, in_word = m.end(), False, not m.group(2)
+                continue
+            m = PS_HERE.match(self.text, self.at) or PS_BRACED.match(self.text, self.at)
+            if m:
+                self.at, start, in_word = m.end(), False, True
+                out.append(self.here(m.group(1) in PS_SINGLE) if m.re is PS_HERE else "$_")
+                continue
+            c = self.text[self.at]
+            self.at += 1
+            if c == end:
+                return "".join(out)
+            if c == "`":
+                c = self.text[self.at:self.at + 1]
+                self.at += 1
+                out.append(" " if c == "\n" else c if c.isalnum() or not c else "\\" + c)
+                start, in_word = start and c == "\n", c != "\n"
+            elif c == "#" and not in_word:
+                ends = self.text.find("\n", self.at)
+                self.at = ends if ends >= 0 else len(self.text)
+            elif c == "<" and self.text.startswith("#", self.at):
+                ends = self.text.find("#>", self.at)
+                if ends < 0:
+                    raise Unread
+                self.at, in_word = ends + 2, False
+                out.append(" ")
+            elif c in PS_SINGLE:
+                m = PS_LITERAL.match(self.text, self.at)
+                if not m:
+                    raise Unread
+                self.at, start, in_word = m.end(), False, True
+                out.append("'" + re.sub(f"[{PS_SINGLE}]{{2}}", '"', m.group(1)) + "'")
+            elif c in PS_DOUBLE:
+                out.append('"' + self.expanded(True) + '"')
+                start, in_word = False, True
+            elif c == "(":
+                out.append("(" + self.code(")") + ")")
+                start, in_word = False, False
+            elif c == ")":
+                raise Unread
+            elif c in "{};\n|&":
+                out.append(";{;" if c == "{" else ";" if c == "}" else c)   # `{`: what follows may not run
+                start, in_word = True, False
+            else:
+                out.append(c)
+                start, in_word = start and c.isspace(), not c.isspace()
+        if end:
+            raise Unread
+        return "".join(out)
+
+    def expanded(self, quoted: bool) -> str:
+        """Text whose `$(…)` run, as it stands between double quotes: up to its closing quote, or all when not `quoted`."""
+        out = []
+        while self.at < len(self.text):
+            c = self.text[self.at]
+            self.at += 1
+            if c == "`":
+                c = self.text[self.at:self.at + 1]
+                self.at += 1
+                out.append(" " if c in ("n", "r", "t", "\n") else "\\" + c if c in ('"', "$", "`") else c)
+            elif quoted and c in PS_DOUBLE:
+                if self.text[self.at:self.at + 1] not in tuple(PS_DOUBLE):
+                    return "".join(out)
+                self.at += 1
+                out.append('\\"')
+            elif c == "$" and self.text.startswith("(", self.at):
+                self.at += 1
+                out.append("$(" + self.code(")") + ")")
+            elif c == "$" and self.text.startswith("{", self.at):
+                m = PS_BRACED.match(self.text, self.at - 1)
+                if not m:
+                    raise Unread
+                self.at = m.end()
+                out.append("$_")
+            else:
+                out.append('\\"' if c == '"' else c)
+        if quoted:
+            raise Unread
+        return "".join(out)
+
+    def here(self, literal: bool) -> str:
+        """A here-string whose first line was read, as quoted text."""
+        ends = PS_HERE_ENDS[literal].search(self.text, self.at)
+        if not ends:
+            raise Unread
+        body, self.at = self.text[self.at:ends.start()], ends.end()
+        return "'" + body.replace("'", '"') + "'" if literal else '"' + PowerShellReader(body).expanded(False) + '"'
+
+
+def hook_command(payload: dict) -> str:
+    """The command a call runs, as the readers here take it: Bash's unchanged, PowerShell's in a POSIX shell's words."""
+    command = (payload.get("tool_input") or {}).get("command")
+    if not isinstance(command, str):
+        return ""
+    if payload.get("tool_name") != "PowerShell":
+        return command
+    try:
+        return PowerShellReader(command).code()
+    except (Unread, RecursionError):
+        return command.replace("\\", "/")
+
+
 def blanked(text: str) -> str:
     """Quoted text that is not run, in its place: its line ends stay."""
     return "'…" + "\n" * text.count("\n") + "'"
@@ -553,7 +687,7 @@ def hook_long_checks(project: Project, payload: dict) -> dict | None:
     given = payload.get("tool_input") or {}
     if given.get("run_in_background") or os.environ.get(RUN_ENV):
         return None
-    command, _ = command_run(str(given.get("command") or ""))
+    command, _ = command_run(hook_command(payload))
     found = long_check(command, commits=next_commits(project, command))
     busy = "" if found else (lock_busy(project) if long_check(command, busy=True) else "")
     if busy:
@@ -712,7 +846,7 @@ def hook_step_commit(project: Project, payload: dict) -> dict | None:
     commit that passed the fast checks and carries its trailer. A fixup, an amend and a commit of
     documents alone go through. Each commit is judged by the checkout it lands in, and another repository's is
     left alone; one whose folder cannot be told is judged as made here."""
-    command, read_whole = command_run(str((payload.get("tool_input") or {}).get("command") or ""))
+    command, read_whole = command_run(hook_command(payload))
     if not GIT_COMMIT.search(command) or FOLDS.search(command):
         return None
     cwd = str(payload.get("cwd") or project.root)
@@ -795,11 +929,33 @@ AGENT_HOOK_RUN = {"session": hook_session, "link_fields": hook_link_fields, "cit
                   "step_commit": hook_step_commit, "session_end": hook_session_end, "long_checks": hook_long_checks}
 
 
+def hooks_off() -> bool:
+    return os.environ.get("SPRY_HOOKS", "").lower() in ("off", "0", "false", "no")
+
+
+def hooks_silent(project: Project) -> str:
+    """Windows: what to say when Claude Code has no Git Bash to start the hooks with, so none runs; else ""."""
+    if not WINDOWS or hooks_off() or not hooks_on(project.config):
+        return ""
+    if os.path.isfile(os.environ.get("CLAUDE_CODE_GIT_BASH_PATH", "").strip().strip('"')) or git_bash():
+        return ""
+    return ("! spry's hooks do not run on this computer, so nothing looks at a merge, a commit or a long check first: "
+            "they need Git for Windows, and it was not found — install it from https://git-scm.com/download/win, or "
+            "name its bash.exe in CLAUDE_CODE_GIT_BASH_PATH")
+
+
+def tell_hooks_silent(project: Project) -> None:
+    """On stderr: what `next` prints is read by the agent as its orders."""
+    said = hooks_silent(project)
+    if said:
+        print(said, file=sys.stderr)
+
+
 def agent_hook(name: str, stdin: str, root: str | None = None) -> tuple:
     """(exit code, JSON to print or None) for one hook call. The project's own copy of the tool runs
     it when that copy is another version or carries local patches, so a hook follows the rules the
     project took."""
-    if os.environ.get("SPRY_HOOKS", "").lower() in ("off", "0", "false", "no"):
+    if hooks_off():
         return 0, None
     try:
         payload = json.loads(stdin or "{}")

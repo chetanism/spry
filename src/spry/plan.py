@@ -2165,6 +2165,7 @@ def args_status(p):
 
 
 def cmd_status(project, args) -> int:
+    tell_hooks_silent(project)
     if args.daily:
         print(daily_list(project, args.seen), end="")
         return 0

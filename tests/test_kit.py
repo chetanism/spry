@@ -78,7 +78,8 @@ class WindowsShell(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
-        for patcher in (mock.patch.object(spry, "BASH", []), mock.patch.dict(os.environ, {"SPRY_SHELL": ""})):
+        alone = {"SPRY_SHELL": "", "ProgramFiles": os.path.join(self.dir, "Program Files")}
+        for patcher in (mock.patch.object(spry, "BASH", []), mock.patch.dict(os.environ, alone)):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -96,6 +97,14 @@ class WindowsShell(unittest.TestCase):
         git = self.file("Git", "cmd", "git.exe")
         bash = self.file("Git", "bin", "bash.exe")
         self.assertEqual(self.found({"git": git}), bash)
+
+    def test_git_bash_is_found_from_inside_it_and_in_the_default_folder(self):
+        """B-4: Git Bash itself finds `git` in `mingw64\\bin`; without `git` on the PATH, the install folder is looked at."""
+        bash = self.file("Git", "bin", "bash.exe")
+        self.assertEqual(self.found({"git": self.file("Git", "mingw64", "bin", "git.exe")}), bash)
+        spry.BASH.clear()
+        installed = self.file("Program Files", "Git", "bin", "bash.exe")
+        self.assertEqual(self.found({"bash": self.file("Windows", "System32", "bash.exe")}), installed)
 
     def test_wsl_bash_is_never_taken_and_without_a_bash_it_is_cmd(self):
         wsl = self.file("Windows", "System32", "bash.exe")
