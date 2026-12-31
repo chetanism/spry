@@ -544,6 +544,13 @@ class Build(unittest.TestCase):
         self.git("push", "-q")
         self.assertIn("still works in this folder", self.build()[1])
 
+    def test_a_bug_absorbed_under_a_draft_is_still_built(self):
+        """B-7: the build never sees the task, so the bug is built on its own."""
+        self.app({f"{F1}/S-1-a/README.md": small("S-1"), f"{F1}/bugs/B-1-b/README.md": item("B-1", check=False),
+                  f"{F2}/README.md": item("F-2", state="draft", check=False),
+                  f"{F2}/tasks/T-1-t/README.md": item("T-1", extra="absorbs: [B-1]\n")})
+        self.assertEqual([i.id for i in spry.quick_units(spry.Project(self.root))], ["B-1", "S-1"])
+
     def test_a_project_that_did_not_choose_it_is_untouched(self):
         t = Tree(base())
         self.addCleanup(t.close)

@@ -2338,6 +2338,9 @@ class Project:
                 and all(self.proof(item, a)[0] for a in acs)
         elif item.type in ("task", "bug") and self.absorber(item) is not None:
             result = self.done(self.absorber(item))   # CH-213: done when the task that absorbs it is
+            if not result and self.listed_under(item) is None:   # on its own while a draft stands above that task
+                slices = self.counted(item, "slice")
+                result = bool(slices) and all(self.done(s) for s in slices)
         elif item.type in ("task", "bug"):
             slices = self.counted(item, "slice")
             result = bool(slices) and all(self.done(s) for s in slices)
@@ -2351,14 +2354,14 @@ class Project:
     def absorbed(self) -> dict:
         """CH-213: {absorbed item's ID: the live task whose `absorbs:` names it} — the first, in plan
         order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs; a task
-        that is a draft, dropped, or under one absorbs nothing."""
+        that is a draft, dropped, or under something dropped absorbs nothing. A draft above the task does
+        not stop it absorbing."""
         found = getattr(self, "_absorbed", None)
         if found is None:
             found = {}
             for item in self.items.values():
                 refs = item.fm.get("absorbs")
-                if item.type != "task" or not isinstance(refs, list) or \
-                        any(a.state in ("dropped", "draft") for a in [item] + item.ancestors()):
+                if item.type != "task" or not isinstance(refs, list) or gone(item) or item.state == "draft":
                     continue   # a task that will not be built absorbs nothing: the items stand alone
                 for ref in refs:
                     kept = self.items.get(ref)
@@ -2376,6 +2379,12 @@ class Project:
             seen.add(node.id)
             node = self.absorbed().get(node.id)
         return None if node is not None else task
+
+    def listed_under(self, item: Item):
+        """The task an absorbed item is listed and built under; None when a draft stands above that task: it is on no
+        list yet, so the item stands on its own until the task is done."""
+        task = self.absorber(item)
+        return None if task is None or any(a.state == "draft" for a in task.ancestors()) else task
 
     def child_level(self, kind: str):
         if kind in self.levels and self.levels.index(kind) + 1 < len(self.levels):
@@ -3222,7 +3231,7 @@ def backlog(project: Project) -> dict:
         for unit in units:
             if unit.state != "ready" or any(a.state == "draft" for a in unit.ancestors()) or project.done(unit):
                 continue
-            if project.absorber(unit) is not None and not project.counted(unit, "slice"):
+            if project.listed_under(unit) is not None and not project.counted(unit, "slice"):
                 continue   # CH-213: listed under the task that absorbs it
             waiting = blockers(project, unit)
             slices = sorted(project.counted(unit, "slice"), key=lambda s: s.num)
@@ -3339,7 +3348,7 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         elif any(a.state == "draft" for a in [item] + item.ancestors()):
             label = "needs planning"
         else:
-            task = project.absorber(item) if item.type in ("task", "bug") else None
+            task = project.listed_under(item) if item.type in ("task", "bug") else None
             labels = [where[n.id] for n in under(task or item) if n.id in where]
             label = min(labels, key=rank.index) if labels else "built, not yet proven"
         who = owner_of(item)
@@ -6881,6 +6890,8 @@ def item_stage(project: Project, item: Item) -> str:
         return "done"
     task = project.absorber(item) if item.type in ("task", "bug") else None
     slices = project.descendants(task or item, "slice")   # CH-213: an absorbed item is built by its task's slices
+    if task and project.listed_under(item) is None:   # or by its own, while a draft stands above the task
+        slices = [*slices, *project.descendants(item, "slice")]
     if any((s.state in ("open", "closed") or held(project, s)) and not gone(s) for s in slices):
         return "in-progress"
     return "ready" if item.state == "ready" else "accepted"
@@ -23256,7 +23267,7 @@ def quick_units(project: Project) -> list:
         if gone(item) or item.state == "draft":
             return
         if item.type in rank:
-            if project.absorber(item) is None and not quick_built(project, item):
+            if project.listed_under(item) is None and not quick_built(project, item):
                 out.append(item)
             return
         for child in sorted(item.children, key=lambda c: (rank.get(c.type, 3), order_key(c))):
@@ -24112,7 +24123,7 @@ def quick_graduate(project: Project, state: dict, yes: bool, say=print) -> int:
         for line in why:
             say(f"✗ {line}")
         return 1
-    unready = [i.id for i in project.items.values() if i.type in ("story", "task", "bug") and not gone(i) and project.absorber(i) is None
+    unready = [i.id for i in project.items.values() if i.type in ("story", "task", "bug") and not gone(i) and project.listed_under(i) is None
                and not quick_built(project, i) and any(a.state == "draft" for a in (i, *i.ancestors()))]
     if unready:   # under a draft feature too: the build never saw those
         say(f"! not ready, so not built: {', '.join(unready[:12])}" + (f" and {len(unready) - 12} more" if len(unready) > 12 else ""))
