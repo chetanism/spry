@@ -297,7 +297,7 @@ def write_tool(project, text: str) -> None:
     """Whole or not at all: an interrupted write never leaves half a tool."""
     path = tool_path(project)
     write(path + ".new", text)
-    os.replace(native(path + ".new"), native(path))
+    replace_file(path + ".new", path)
 
 
 def compiles(text: str) -> str:
@@ -568,7 +568,7 @@ def patch_apply(project, how: str = "") -> tuple:
         if not olds:
             note = "" if record.get("patched") else no_record_check(project, current, here)
             shutil.copyfile(here, tool_path(project) + ".new")
-            os.replace(native(tool_path(project) + ".new"), native(tool_path(project)))
+            replace_file(tool_path(project) + ".new", tool_path(project))
             set_tool_record(project, new_stock, new_stock)
             return 0, [f"tool: {new_version}, no local patches{note}"]
         old_stock = stock_of(project, current, olds)

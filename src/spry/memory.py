@@ -129,7 +129,8 @@ def memory_refs(project: Project, numbers: list) -> dict | None:
         try:
             # A number it cannot find fails the call, with the rest of the answer still on stdout.
             done = subprocess.run(["gh", "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f",
-                                   f"query={query}"], cwd=project.root, capture_output=True, text=True, timeout=60)
+                                   f"query={query}"], cwd=project.root, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=60)
             repo = (json.loads(done.stdout or "null") or {}).get("data", {}).get("repository")
         except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
             repo = None

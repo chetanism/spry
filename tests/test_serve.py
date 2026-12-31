@@ -133,11 +133,10 @@ class Serve(Base):
         self.assertIn("| Unblocks | Time |", rendered)
         self.assertIn(spry.estimate_text((about, low, high)), rendered)
         self.assertIn("40 slices", rendered)
-        if os.name != "nt":  # serve builds no generated block on Windows yet (test_item_page_has_fresh_blocks_and_links)
-            page = self.get(t, "/spry/BACKLOG.md")[2].decode()
-            self.assertIn("<th>Time</th>", page)
-            self.assertIn(spry.estimate_text((about, low, high)), page)
-            self.assertIn("Time: about", self.get(t, f"/{S}/SL-90-a.md")[2].decode())
+        page = self.get(t, "/spry/BACKLOG.md")[2].decode()
+        self.assertIn("<th>Time</th>", page)
+        self.assertIn(spry.estimate_text((about, low, high)), page)
+        self.assertIn("Time: about", self.get(t, f"/{S}/SL-90-a.md")[2].decode())
         spry.view(p)
         with open(os.path.join(t.root, ".spry", "view", "BACKLOG.md"), encoding="utf-8") as handle:
             self.assertIn(spry.estimate_text((about, low, high)), handle.read())
@@ -267,10 +266,9 @@ class Serve(Base):
         bare = self.tree(**{"spry__BACKLOG.md": BACKLOG_PAGE, self.key(f"{S}/SL-2-a.md"): slice_("SL-2", state="planned")})
         self.assertIn("| — |", spry.backlog_block(bare.project(), os.path.join(bare.project().spry, "BACKLOG.md"),
                                                   local=spry.backlog_local(bare.project())), "no history to read")
-        if os.name != "nt":  # serve builds no generated block on Windows yet
-            page = self.get(t, "/spry/BACKLOG.md")[2].decode()
-            self.assertIn("<th>Added</th>", page)
-            self.assertIn("building · since", page)
+        page = self.get(t, "/spry/BACKLOG.md")[2].decode()
+        self.assertIn("<th>Added</th>", page)
+        self.assertIn("building · since", page)
         run("checkout", "-q", "sl-2-a")
         with open(slice_path, "w", encoding="utf-8") as handle:
             handle.write(text.replace("state: open\n", "state: open\nowner: A\nclosed_by: A\n"))

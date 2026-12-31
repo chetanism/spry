@@ -491,7 +491,7 @@ def run_note(**fields) -> None:
         os.makedirs(native(os.path.dirname(run["path"])), exist_ok=True)
         part = run["path"] + ".part"
         write(part, json.dumps(run["row"]) + "\n")
-        os.replace(native(part), native(run["path"]))
+        replace_file(part, run["path"])
     except OSError:
         pass
 

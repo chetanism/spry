@@ -72,13 +72,7 @@ def quick_save(project: Project, state: dict) -> None:
     path = quick_path(project)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path + ".new", json.dumps(state, indent=1) + "\n")
-    for left in range(20, -1, -1):
-        try:
-            return os.replace(native(path + ".new"), native(path))
-        except PermissionError:   # Windows, while the status line or `--watch` reads it
-            if not left:
-                raise
-            time.sleep(0.05)
+    replace_file(path + ".new", path)   # the status line or `--watch` may be reading it
 
 
 def quick_stop_path(project: Project) -> str:

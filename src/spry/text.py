@@ -94,6 +94,18 @@ def write(path: str, text: str) -> None:
         handle.write(text)
 
 
+def replace_file(source: str, target: str) -> None:
+    """`source` in `target`'s place. Windows refuses it while someone reads `target`: tried again for a second.
+    Elsewhere a refusal is about the folder, and no wait changes it."""
+    for left in range(20, -1, -1):
+        try:
+            return os.replace(native(source), native(target))
+        except PermissionError:
+            if not WINDOWS or not left:
+                raise
+            time.sleep(0.05)
+
+
 def parse_front_matter(text: str):
     """(fields, first body line index, [(line, error)]). Only `key: value` and `key: [a, b]`."""
     lines = text.split("\n")

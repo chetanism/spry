@@ -192,7 +192,8 @@ class Watch(unittest.TestCase):
             if len(tries) < 3:
                 raise PermissionError(13, "in use")
             return real(*paths)
-        with unittest.mock.patch.object(spry.os, "replace", side_effect=busy), unittest.mock.patch.object(spry.time, "sleep"):
+        with unittest.mock.patch.object(spry, "WINDOWS", True), unittest.mock.patch.object(spry.time, "sleep"), \
+                unittest.mock.patch.object(spry.os, "replace", side_effect=busy):
             spry.quick_save(self.project, state)
         self.assertEqual(len(tries), 3)
 

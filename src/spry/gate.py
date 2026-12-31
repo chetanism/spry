@@ -341,7 +341,7 @@ def keep_passes(project: Project, drop: list, add: dict | None = None) -> None:
     path = passes_path(project)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path + ".new", json.dumps(after) + "\n")
-    os.replace(native(path + ".new"), native(path))
+    replace_file(path + ".new", path)
 
 
 DEFAULT_RETRY_WHEN = default("tests.retry_when")
@@ -1194,7 +1194,7 @@ def shared_open(path: str, load, keep: int):
         rows = load()
         yield rows
         write(f"{path}.{os.getpid()}", json.dumps(rows[-keep:]) + "\n")
-        os.replace(native(f"{path}.{os.getpid()}"), native(path))
+        replace_file(f"{path}.{os.getpid()}", path)
 
 
 def greens_open(project: Project):
@@ -1560,7 +1560,9 @@ def heavy_run(project: Project, command: list, name: str = "", lock: bool = True
     """A heavy command run by hand — a test file, a typecheck, the tests after a merge — as the gate's are:
     in the lock's line (`lock` false: only shown), named in `runs` and the status line, its time in the step
     log. The command keeps the caller's folder, input and output; its exit code is this one's. On a stop, the
-    signal goes to every process it started, so none runs on without the lock."""
+    signal goes to every process it started, so none runs on without the lock. On Windows the console sends a
+    Ctrl+C to the command and all it started; a stop from outside the console does not reach the command, which
+    then runs on without the lock."""
     name = (name or " ".join(command)[:HEAVY_KEPT]).strip()
     what, usual = f"by hand: {name}", heavy_usual(project, name)
     say = lambda line: print(line, file=sys.stderr, flush=True)
@@ -1576,13 +1578,16 @@ def heavy_run(project: Project, command: list, name: str = "", lock: bool = True
             if child is None:   # stopped while the command starts: passed on once it has
                 early.append(signum)
                 return
-            with contextlib.suppress(OSError):
-                os.killpg(child.pid, signum) if os.name != "nt" else child.terminate()
+            if os.name != "nt":   # Windows: the console has told the command already
+                with contextlib.suppress(OSError):
+                    os.killpg(child.pid, signum)
         for signum in [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else []):
             before[signum] = signal.signal(signum, forward)
         try:
             # On Windows many tools are a `.cmd`, which only its full path starts.
             child = subprocess.Popen([shutil.which(command[0]) or command[0], *command[1:]], start_new_session=os.name != "nt")
+            if early and os.name == "nt":   # it may have missed what came while it started
+                stop_group(child)
             for signum in early:
                 forward(signum, None)
             code = child.wait()

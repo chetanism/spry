@@ -743,7 +743,7 @@ def watch_run(project: Project, run: str) -> bool:
     """Wait for a CI run; True when it ends green."""
     try:
         done = subprocess.run(["gh", "run", "watch", run, "--exit-status", "-i", "20"], cwd=project.root,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False
     return done.returncode == 0

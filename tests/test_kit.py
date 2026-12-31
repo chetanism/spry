@@ -199,6 +199,21 @@ class Windows(unittest.TestCase):
         os.makedirs(link)
         self.assertFalse(spry.unborrow(link), "a real folder on Windows: leave it to rmtree, not git")
 
+    def test_a_file_someone_reads_is_replaced_once_they_are_done(self):
+        """B-4: Windows refuses it meanwhile: tried again for a second, then raised; elsewhere raised at once."""
+        with self.mock.patch.object(spry.time, "sleep") as slept:
+            with self.mock.patch.object(spry.os, "replace", side_effect=[PermissionError, PermissionError, None]) as replace:
+                spry.replace_file("a.new", "a")
+            self.assertEqual((replace.call_count, slept.call_count), (3, 2))
+            with self.mock.patch.object(spry.os, "replace", side_effect=PermissionError) as replace:
+                with self.assertRaises(PermissionError):
+                    spry.replace_file("a.new", "a")
+                self.assertEqual(replace.call_count, 21)
+                replace.reset_mock()
+                with self.mock.patch.object(spry, "WINDOWS", False), self.assertRaises(PermissionError):
+                    spry.replace_file("a.new", "a")
+                self.assertEqual(replace.call_count, 1)
+
     def test_written_files_keep_lf(self):
         path = os.path.join(tempfile.mkdtemp(), "a.md")
         self.addCleanup(rmtree, os.path.dirname(path))

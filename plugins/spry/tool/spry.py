@@ -513,6 +513,18 @@ def write(path: str, text: str) -> None:
         handle.write(text)
 
 
+def replace_file(source: str, target: str) -> None:
+    """`source` in `target`'s place. Windows refuses it while someone reads `target`: tried again for a second.
+    Elsewhere a refusal is about the folder, and no wait changes it."""
+    for left in range(20, -1, -1):
+        try:
+            return os.replace(native(source), native(target))
+        except PermissionError:
+            if not WINDOWS or not left:
+                raise
+            time.sleep(0.05)
+
+
 def parse_front_matter(text: str):
     """(fields, first body line index, [(line, error)]). Only `key: value` and `key: [a, b]`."""
     lines = text.split("\n")
@@ -7576,7 +7588,7 @@ def run_note(**fields) -> None:
         os.makedirs(native(os.path.dirname(run["path"])), exist_ok=True)
         part = run["path"] + ".part"
         write(part, json.dumps(run["row"]) + "\n")
-        os.replace(native(part), native(run["path"]))
+        replace_file(part, run["path"])
     except OSError:
         pass
 
@@ -12668,7 +12680,7 @@ def write_tool(project, text: str) -> None:
     """Whole or not at all: an interrupted write never leaves half a tool."""
     path = tool_path(project)
     write(path + ".new", text)
-    os.replace(native(path + ".new"), native(path))
+    replace_file(path + ".new", path)
 
 
 def compiles(text: str) -> str:
@@ -12939,7 +12951,7 @@ def patch_apply(project, how: str = "") -> tuple:
         if not olds:
             note = "" if record.get("patched") else no_record_check(project, current, here)
             shutil.copyfile(here, tool_path(project) + ".new")
-            os.replace(native(tool_path(project) + ".new"), native(tool_path(project)))
+            replace_file(tool_path(project) + ".new", tool_path(project))
             set_tool_record(project, new_stock, new_stock)
             return 0, [f"tool: {new_version}, no local patches{note}"]
         old_stock = stock_of(project, current, olds)
@@ -16887,7 +16899,7 @@ def watch_run(project: Project, run: str) -> bool:
     """Wait for a CI run; True when it ends green."""
     try:
         done = subprocess.run(["gh", "run", "watch", run, "--exit-status", "-i", "20"], cwd=project.root,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError:
         return False
     return done.returncode == 0
@@ -18898,7 +18910,7 @@ def keep_passes(project: Project, drop: list, add: dict | None = None) -> None:
     path = passes_path(project)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path + ".new", json.dumps(after) + "\n")
-    os.replace(native(path + ".new"), native(path))
+    replace_file(path + ".new", path)
 
 
 DEFAULT_RETRY_WHEN = default("tests.retry_when")
@@ -19751,7 +19763,7 @@ def shared_open(path: str, load, keep: int):
         rows = load()
         yield rows
         write(f"{path}.{os.getpid()}", json.dumps(rows[-keep:]) + "\n")
-        os.replace(native(f"{path}.{os.getpid()}"), native(path))
+        replace_file(f"{path}.{os.getpid()}", path)
 
 
 def greens_open(project: Project):
@@ -20117,7 +20129,9 @@ def heavy_run(project: Project, command: list, name: str = "", lock: bool = True
     """A heavy command run by hand — a test file, a typecheck, the tests after a merge — as the gate's are:
     in the lock's line (`lock` false: only shown), named in `runs` and the status line, its time in the step
     log. The command keeps the caller's folder, input and output; its exit code is this one's. On a stop, the
-    signal goes to every process it started, so none runs on without the lock."""
+    signal goes to every process it started, so none runs on without the lock. On Windows the console sends a
+    Ctrl+C to the command and all it started; a stop from outside the console does not reach the command, which
+    then runs on without the lock."""
     name = (name or " ".join(command)[:HEAVY_KEPT]).strip()
     what, usual = f"by hand: {name}", heavy_usual(project, name)
     say = lambda line: print(line, file=sys.stderr, flush=True)
@@ -20133,13 +20147,16 @@ def heavy_run(project: Project, command: list, name: str = "", lock: bool = True
             if child is None:   # stopped while the command starts: passed on once it has
                 early.append(signum)
                 return
-            with contextlib.suppress(OSError):
-                os.killpg(child.pid, signum) if os.name != "nt" else child.terminate()
+            if os.name != "nt":   # Windows: the console has told the command already
+                with contextlib.suppress(OSError):
+                    os.killpg(child.pid, signum)
         for signum in [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else []):
             before[signum] = signal.signal(signum, forward)
         try:
             # On Windows many tools are a `.cmd`, which only its full path starts.
             child = subprocess.Popen([shutil.which(command[0]) or command[0], *command[1:]], start_new_session=os.name != "nt")
+            if early and os.name == "nt":   # it may have missed what came while it started
+                stop_group(child)
             for signum in early:
                 forward(signum, None)
             code = child.wait()
@@ -23117,13 +23134,7 @@ def quick_save(project: Project, state: dict) -> None:
     path = quick_path(project)
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     write(path + ".new", json.dumps(state, indent=1) + "\n")
-    for left in range(20, -1, -1):
-        try:
-            return os.replace(native(path + ".new"), native(path))
-        except PermissionError:   # Windows, while the status line or `--watch` reads it
-            if not left:
-                raise
-            time.sleep(0.05)
+    replace_file(path + ".new", path)   # the status line or `--watch` may be reading it
 
 
 def quick_stop_path(project: Project) -> str:
@@ -25111,7 +25122,8 @@ def memory_refs(project: Project, numbers: list) -> dict | None:
         try:
             # A number it cannot find fails the call, with the rest of the answer still on stdout.
             done = subprocess.run(["gh", "api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-f",
-                                   f"query={query}"], cwd=project.root, capture_output=True, text=True, timeout=60)
+                                   f"query={query}"], cwd=project.root, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=60)
             repo = (json.loads(done.stdout or "null") or {}).get("data", {}).get("repository")
         except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
             repo = None
@@ -25576,7 +25588,7 @@ def write_json(path: str, data: dict) -> None:
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     temporary = path + f".{os.getpid()}.tmp"
     write(temporary, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    os.replace(native(temporary), native(path))
+    replace_file(temporary, path)
 
 
 def worktree_records(project: Project) -> dict:
