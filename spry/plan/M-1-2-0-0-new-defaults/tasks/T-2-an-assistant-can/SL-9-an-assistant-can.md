@@ -100,3 +100,14 @@ Covers: —
 - Written by hand, not built from the pages: a digest is a choice of what matters, and the site has no build step.
 - One file, no `llms-full.txt` with the whole site: every page is plain HTML that an assistant can open from the link.
 - Only the home page links it, not all 39: the others would each need the line by hand.
+
+## Close summary
+
+### What changed
+
+- Pages the plan did not name were out of date when `llms.txt` was written from them, and are corrected with it:
+  - `site/design/hooks.html` and `site/guides/other-agents.html`: spry has nine agent hooks, not six or eight;
+  - `site/reference/skills.html`: it lists 32 skills, not 34, and `remove` joins its table; `site/guides/maintaining.html` lists `/spry:remove` too;
+  - `site/reference/skills.html` and `site/guides/other-agents.html`: a skill has the same name in every agent;
+  - `site/start/quick-start.html`: `/spry:slice-open` with no ID takes the first slice ready, rather than listing them.
+- Step 3: the first round left one answer unclear, on whose time the review and the checks take. The sentence was corrected, and all ten were asked again.
