@@ -9,7 +9,7 @@ covers: []
 estimate_lines: 45
 risk: permissions: the hooks that guard a merge and a commit
 branch: sl-11-the-guards-take-an
-pr:
+pr: 218
 closed:
 blocked_by: []
 related: [SL-10]
