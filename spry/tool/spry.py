@@ -97,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.154.8"
+VERSION = "0.154.9"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -3292,7 +3292,7 @@ def backlog_who(project: Project, item: Item, who: str | None = None) -> str:
 
 def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None,
                   local: dict | None = None, stale=None, hide_types: set | None = None, for_owner: str = "",
-                  items: dict | None = None) -> str:
+                  items: dict | None = None, start: dict | None = None) -> str:
     """The backlog page: what is being built, what to build next, and what stands in the way. With
     `ready_only` the slices table is *Ready to build*, its blocked rows left out — what an agent
     choosing a slice reads. `hide` leaves out the rows under those top-level items (`serve`'s
@@ -3301,7 +3301,9 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
     (`serve` alone, `backlog_local`) adds what this clone's git history says: an *Added* column on every
     table, and on *In progress* since when the slice is at its stage; and a planned slice nobody owns
     shows the owner of what it builds. `items` is a `backlog(project)` already read. `stale(slice)` (the live views
-    alone, never the generated page, which would change with the clock) marks a claim gone stale."""
+    alone, never the generated page, which would change with the clock) marks a claim gone stale.
+    `start` (`start_advice`, for the `backlog` command alone: its correction is read from git, so a saved page
+    would go stale with every merge) adds *Start with* to the slices."""
     items = backlog(project) if items is None else items
     where = {}
     for key, label in (("planning", "needs planning"), ("slicing", "needs slicing"), ("blocked", "blocked"),
@@ -3371,7 +3373,15 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
     def slice_row(s, waits, blocked=True):
         covers = ", ".join(s.fm.get("covers") or []) or "—"
         return (f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {covers} | {owner(s)} | "
-                + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |")
+                + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |" + (f" {start_cell(s)} |" if start is not None else ""))
+
+    def start_cell(s):
+        skill, why = start.get(s.id, ("", ""))
+        return f"`/spry:{skill}` — {why}".replace("|", "\\|") if skill else "—"
+
+    start_head = " Start with |" if start is not None else ""
+    start_intro = (" *Start with* is the skill to begin the slice with, and why; plan first anyway when another person or a "
+                   "smaller model will build it. Both skills take the first row when given no ID.") if start is not None else ""
 
     def since(item, stage):
         said = local["since"](item, stage) if local else ""
@@ -3388,15 +3398,15 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
                    [(s, f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage}{since(s, stage)} | {held(stage, who)} | {branch}{stale(s) if stale else ''} | {unblocks(s)} |")
                     for s, branch, stage, who in items["progress"] if shown(s, who)])
     if ready_only:
-        out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
-                       "| Slice | Type | Part of | Covers | Owner | Unblocks |",
+        out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next." + start_intro,
+                       "| Slice | Type | Part of | Covers | Owner | Unblocks |" + start_head,
                        [(s, slice_row(s, [], False)) for s, _ in items["ready"] if shown(s)])
     else:
         out += section("Slices", "Planned slices: those ready to build first — the first row is next, and "
                        "`/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named "
                        "with where it stands and who owns it. *Unblocks* is what waits on the slice, or on "
-                       "something it is part of — between two ready rows, the one that frees more.",
-                       "| Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |",
+                       "something it is part of — between two ready rows, the one that frees more." + start_intro,
+                       "| Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |" + start_head,
                        [(s, slice_row(s, waits)) for s, waits in items["ready"] + items["blocked"] if shown(s)])
     out += section("Needs slicing", "Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. "
                    "Those *Blocked by* unfinished work come last.",
@@ -4310,8 +4320,11 @@ def cmd_backlog(project, args) -> int:
     ready = any("ready to build".startswith(w.lower()) for w in args.section or [])
     done = [w for w in args.section or [] if w.lower() == "done"]
     rest = [w for w in args.section or [] if w not in done]
-    page = "" if done and not rest else backlog_block(project, os.path.join(project.spry, "BACKLOG.md"),
-                                                      ready_only=ready, stale=claim_staleness(project))
+    page = ""
+    if rest or not done:
+        stale = claim_staleness(project)   # fetches the slice branches, which the advice then reads
+        page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready, stale=stale,
+                             start=start_advice(project))
     if done:  # the finished items, what `done` printed, as the backlog's last section
         page += "\n### Done\n\n" + done_block(project, os.path.join(project.spry, "DONE.md"))
     if args.section or args.rows is not None or args.plain:
@@ -4610,10 +4623,11 @@ def status(project: Project, level: str | None, item_id: str | None = None, ever
         raise SystemExit(f"no item {item_id}")
     roots = [project.items[item_id]] if item_id else project.top
     if level or everything:
-        return status_tree(project, roots, project.levels.index(level) if level else None)
+        return status_tree(project, roots, project.levels.index(level)) if level else \
+            status_tree(project, roots, None, start_advice(project))
     full = status_tree(project, roots, None)
-    if full.count("\n") < STATUS_LINES:
-        return full
+    if full.count("\n") < STATUS_LINES:   # the depth is chosen without the advice, which adds a line
+        return status_tree(project, roots, None, start_advice(project))
     for stop in range(len(project.levels) - 1, -1, -1):
         cut = status_tree(project, roots, stop)
         if cut.count("\n") < STATUS_LINES or stop == 0:
@@ -4624,8 +4638,18 @@ def status(project: Project, level: str | None, item_id: str | None = None, ever
     return full
 
 
-def status_tree(project: Project, roots: list, stop: int | None) -> str:
-    out = []
+def status_tree(project: Project, roots: list, stop: int | None, start: dict | None = None) -> str:
+    """The tree down to level `stop`. `start` is `start_advice`: which skill starts each slice nobody holds."""
+    out, opens = [], []
+
+    def advice(item: Item) -> str:
+        if not start or item.id not in start:
+            return ""
+        skill, why = start[item.id]
+        if skill == "slice-open":
+            opens.append(item.id)
+        waits = ", ".join(b.id for b in blockers(project, item))
+        return f" · /spry:{skill} — {why}" + (f", after {waits}" if waits else "")
 
     def show(item: Item, depth: int):
         if stop is not None and item.type in project.levels and project.levels.index(item.type) > stop:
@@ -4633,13 +4657,15 @@ def status_tree(project: Project, roots: list, stop: int | None) -> str:
         if stop is not None and item.type == "slice":
             return
         name = item.label if item.type in project.levels else f"{item.type} {item.label}"
-        out.append(f"{'  ' * depth}{name[:60]:<{max(8, 62 - 2 * depth)}}{project.progress(item)}")
+        out.append(f"{'  ' * depth}{name[:60]:<{max(8, 62 - 2 * depth)}}{project.progress(item)}{advice(item)}")
         order = {"task": 1, "bug": 2}
         for child in sorted(item.children, key=lambda c: order.get(c.type, 0)):
             show(child, depth + 1)
 
     for item in roots:
         show(item, 0)
+    if opens:
+        out += ["", "Planning first, with /spry:slice-plan, is still right when another person or a smaller model will build it."]
     return "\n".join(out) or "No plan yet — spry/plan/ is empty."
 
 
@@ -22622,6 +22648,38 @@ def work_order_missing(project: Project, item: Item) -> list:
     if not section_body(item.text, "Choices taken"):
         out.append("`### Choices taken` is empty — `None.` when every choice was asked")
     return out
+
+
+# The share of a slice's line cap its corrected estimate may reach before it is planned in a session of its own.
+START_PLAN_SHARE = 0.75
+
+
+def start_with(project: Project, item: Item, times: float) -> tuple:
+    """(skill, why) — open a planned slice, or plan it first. `times` is how far this project's estimates miss."""
+    if whole(project, item) and not work_order_missing(project, item):
+        return "slice-open", f"its plan came with the {item.parent.type}"
+    risky, why = risk_of(project, item)
+    if risky:
+        return "slice-plan", why
+    estimate, cap = estimate_of(item), slice_caps(project, item)[2]
+    if estimate is None:
+        return "slice-open", "routine, no estimate"
+    lines = estimate * times
+    if cap and lines > START_PLAN_SHARE * cap:
+        return "slice-plan", f"about {lines:.0f} of {cap} lines" + (f", corrected from {estimate}" if times != 1 else "")
+    return "slice-open", "routine"
+
+
+def start_advice(project: Project) -> dict:
+    """{slice ID: (skill, why)} for each planned slice nobody holds whose own item is ready. A draft above that
+    item does not hide it, though the backlog leaves such a slice out. The correction runs `git log`: read once,
+    and only when a slice has an estimate."""
+    free = [s for s in project.of_type("slice") if s.state == "planned" and s.parent is not None
+            and s.parent.state == "ready" and not gone(s) and not held(project, s)]
+    times = 1.0
+    if any(estimate_of(s) is not None for s in free):
+        times = float(f"{estimate_correction(project).get('median', 1):.1f}")   # as `estimate_line` prints it
+    return {s.id: start_with(project, s, times) for s in free}
 
 
 def plan_was_shown(project: Project, item: Item) -> bool:
