@@ -112,3 +112,8 @@ Covers: —
 - Step 3: the line `DESIGN.md` §15 gave up for the rule is the one saying `brief` shows the rules that turned most gates red; *Purpose* is shorter too.
 - Step 3: the status output in `docs/example/README.md` and `site/design/status.html` was older than the example, so printing it again
   also brings lines this slice did not change.
+
+### Review
+
+- 0 Blocker, 0 Should — 0 fixed · 2 Nit
+- Recommended a · choices taken: all easy to undo
