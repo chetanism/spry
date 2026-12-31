@@ -47,6 +47,10 @@ Small: `/spry:merge` never writes a merge this way, and makes the same checks it
 These give `False` too, on 0.154.9, and should give `5`: `{ gh pr merge 5; }`, `if true; then gh pr merge 5; fi`, `! gh pr merge 5`,
 `GH_TOKEN=x gh pr merge 5`, `echo "$(gh pr merge 5)"` and the merge in backticks.
 
+Whether Claude Code starts the hook at all, checked by hand on 2.1.358, 2026-12-31: a hook with `"if": "Bash(echo gh pr merge *)"` started for every
+Bash form above, each with `echo` before `gh`, and not for `ls -a`. The rule in `hooks.json` needs no change. The rule for PowerShell is not proved:
+no PowerShell was at hand.
+
 ## Conflict check
 
 - Checked 2026-12-31 against: F-2, B-1, B-2, B-3, B-4 (PowerShell beside Bash; this one is in both), glossary, security, constraints

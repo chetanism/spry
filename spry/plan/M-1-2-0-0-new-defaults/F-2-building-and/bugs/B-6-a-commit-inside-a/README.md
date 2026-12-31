@@ -49,6 +49,8 @@ Small: nobody was seen to write a commit this way.
 - `$a[$(git commit -m x)] = 1` gives `1`: the commit is gone.
 - `cd p; $a, $env:GIT_DIR = 1, 'p/.git'; git commit -m x` gives `cd p; 1, 'p/.git'; git commit -m x`: `GIT_DIR` is gone.
 
+Not proved (2026-12-31): that Claude Code starts the hook, by `PowerShell(git commit *)`, for a commit inside an index. No PowerShell was at hand.
+
 ## Conflict check
 
 - Checked 2026-12-31 against: F-2, B-1, B-2, B-3, B-4, B-5 (a merge in parentheses, in both shells; this one is a commit), glossary, security, constraints
