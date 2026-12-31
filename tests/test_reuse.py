@@ -316,6 +316,28 @@ class Reuse(Clone):
         self.assertFalse(self.green_on_head())
         self.assertEqual(self.gate()[:2], (0, ["scan"]))
 
+    def test_a_forced_green_on_documents_counts_as_an_unforced_one(self):
+        """B-3 and B-3/K-1: `gate --force` runs every step, after a green too, and `next` finds its green."""
+        self.documents_green()
+        self.assertEqual(self.gate(force=True)[:2], (0, self.ALL))
+        self.assertTrue(self.green_on_head())
+        self.write({"spry/knowledge/register.txt": "ok, and more\n"})
+        self.commit("a document a step reads")
+        self.assertFalse(self.green_on_head())
+        self.assertEqual(self.gate(force=True)[:2], (0, self.ALL))
+        self.assertTrue(self.green_on_head())
+        self.assertEqual(self.gate()[1], [])
+
+    def test_a_forced_green_on_documents_never_stands_for_code(self):
+        """B-3/K-2: code changed after it runs every step."""
+        self.write({"src/a.py": "x = 1\n", "spry/knowledge/other.txt": "x\n"})
+        self.commit("documents only")
+        self.assertEqual(self.gate(force=True)[:2], (0, self.ALL))
+        self.write({"src/a.py": "x = 3\n"})
+        self.commit("code")
+        self.assertFalse(self.green_on_head())
+        self.assertEqual(self.gate()[:2], (0, self.ALL))
+
     # ---- where the first version of this went wrong
 
     def test_a_project_in_a_folder_of_its_repository_hashes_its_own_files(self):

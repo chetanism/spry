@@ -893,6 +893,8 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         wide = full or bool(state and f"affected {state.code}" in reds)
         plan = gate_plan(project, changes, fast, wide, step_tests, related, force)
         keys = step_keys(project, state, plan)
+        # what a green is stamped with is what an unforced gate would ask; a forced one ran that and more
+        asked = gate_key(step_keys(project, state, gate_plan(project, changes, fast, wide, step_tests, related)) if force else keys)
         seen.update({"code": state.code if state else None, "tests": False, **({"mode": plan.mode} if plan.mode else {})})
         if force:   # what is asked again is no longer known, whatever becomes of this run
             forget_greens(project, seen["code"])
@@ -909,7 +911,7 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
         if plan.documents and not plan.steps:
             seen["skipped"] = "documents"
             # stamped as any green is, for `next` and the merge to find: its key is that of no step at all
-            return 0 if fast else gate_green(project, say, fast, seen, state, plan, keys, False), None
+            return 0 if fast else gate_green(project, say, fast, seen, state, plan, asked, False), None
         for step, globs in plan.inputs.items():
             for g in globs if state and step in {s[:2] for s in plan.steps} and step not in plan.generated else ():
                 if not any(glob_regex(g).match(p) for p in state.files):
@@ -938,14 +940,14 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             seen["reused"] = [n for n, _at in kept]
         else:
             seen.pop("reused", None)
-        return None, (state, plan, keys, todo)
+        return None, (state, plan, keys, todo, asked)
 
     code, work = ready()
     if work is None:
         return code
     if not work[3]:
         seen["skipped"] = "passed"
-        return gate_green(project, say, fast, seen, *work[:3], bool(step_tests or related))
+        return gate_green(project, say, fast, seen, *work[:2], work[4], bool(step_tests or related))
     every = [step for _check, step in work[3]]
     usual = step_estimates(project, [name for name, *_ in every])
     timed = [name for name, *_ in every if not name.startswith(("changed tests", STEP_TESTS, STEP_RELATED))]
@@ -958,20 +960,20 @@ def run_gate(project: Project, force: bool, say, fast: bool, full: bool, seen: d
             if work is None:
                 return code
         if work[3]:
-            code = run_steps(project, say, fast, seen, usual, force, *work)
+            code = run_steps(project, say, fast, seen, usual, force, *work[:4])
             if code:
                 return code
         else:
             seen["skipped"] = "passed"
-        return gate_green(project, say, fast, seen, *work[:3], bool(step_tests or related))
+        return gate_green(project, say, fast, seen, *work[:2], work[4], bool(step_tests or related))
 
 
 MOVED_ADVICE = "A file the checks or tests write themselves belongs in .gitignore, or the gate never ends green"
 
 
-def gate_green(project: Project, say, fast: bool, seen: dict, state: CodeState | None, plan: GatePlan, keys: list,
+def gate_green(project: Project, say, fast: bool, seen: dict, state: CodeState | None, plan: GatePlan, key: str | None,
                tested: bool) -> int:
-    """Every step passed, now or before: forget the red it follows and, for a full gate, stamp it — unless a
+    """Every step passed, now or before: forget the red it follows and, for a full gate, stamp it with `key` — unless a
     file changed under the run, whose green is then of no one state of the code."""
     if seen.get("moved"):
         named = seen["moved"]
@@ -985,10 +987,10 @@ def gate_green(project: Project, say, fast: bool, seen: dict, state: CodeState |
             if tested else "fast checks green — tests not run; `spry.py gate` runs them")
         return 0
     clear_gate_failure(project)
-    if state and gate_key(keys):
+    if state and key:
         path = os.path.join(project.root, ".spry", "green")
         os.makedirs(native(os.path.dirname(path)), exist_ok=True)
-        green = {"code": state.code, "gate": gate_key(keys), "at": time.strftime("%Y-%m-%d %H:%M"),
+        green = {"code": state.code, "gate": key, "at": time.strftime("%Y-%m-%d %H:%M"),
                  **({"mode": plan.mode} if plan.mode else {})}
         write(path, json.dumps({**green, **({} if share_green(project, green) else {"alone": True})}) + "\n")
         say(f"green{' (' + plan.mode + ')' if plan.mode else ''} — stamped; until the code changes, the gate runs only `spry check`")
