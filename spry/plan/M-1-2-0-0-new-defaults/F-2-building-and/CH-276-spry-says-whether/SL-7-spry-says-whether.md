@@ -102,3 +102,13 @@ Covers: —
 - The browser's backlog does not get the column: nobody asked, and its table is wide.
 - SL-8 ships first, as 0.154.8 with CH-274 and CH-275; this is 0.154.9. The person's answer, 2026-12-31. The changelog takes no gap in
   its numbers, so `Kit` fails here until SL-8 is merged and this branch has it: close after that.
+
+## Close summary
+
+### What changed
+
+- Step 1: a status cut above its slices has a test of its own in `tests/test_plan.py`, rather than more lines in
+  `test_a_big_plan_is_cut_to_the_levels_that_fit`.
+- Step 3: the line `DESIGN.md` §15 gave up for the rule is the one saying `brief` shows the rules that turned most gates red; *Purpose* is shorter too.
+- Step 3: the status output in `docs/example/README.md` and `site/design/status.html` was older than the example, so printing it again
+  also brings lines this slice did not change.
