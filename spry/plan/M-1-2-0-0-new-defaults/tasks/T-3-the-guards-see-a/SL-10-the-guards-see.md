@@ -122,6 +122,10 @@ Covers: —
 
 ### What changed
 
+- Departure, step 1: read by `shlex`, a merge of another repository is passed over too and the next one looked at; before, it ended the search.
+- For the merge ask: Claude Code starts the merge hook for every Bash form in B-5, checked by hand on 2.1.358. The rules for PowerShell are not
+  proved, for a merge or for a commit in an index: no PowerShell was at hand (B-5 and B-6, *Evidence*).
+
 ### Review
 
 ### Falsify
