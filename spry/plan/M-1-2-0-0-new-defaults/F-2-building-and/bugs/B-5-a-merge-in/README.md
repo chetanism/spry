@@ -1,7 +1,7 @@
 ---
 id: B-5
 title: A merge in parentheses passes the merge guard
-state: draft
+state: ready
 owner: chetanism
 audience: 4
 severity: minor
@@ -14,11 +14,15 @@ related: [B-4]
 
 ## What happens
 
-spry's guard on a merge does not look at a merge written in parentheses, or kept in a name with `$(…)`. This is so in Bash and in PowerShell.
+spry's guard on a merge looks only at a merge that starts a command. It does not look at one written:
+
+- in Bash and in PowerShell: in parentheses, or in `$(…)`, also inside double quotes;
+- in Bash: in backticks, in `{ … }`, in an `if`, after `!`, or after a setting such as `GH_TOKEN=x`.
 
 ## What should happen
 
-- The guard looks at a merge in parentheses as at any other.
+- In Bash and in PowerShell, the guard looks at a merge in parentheses or in `$(…)`, also inside double quotes, as at any other.
+- In Bash, it does so too for a merge in backticks, in `{ … }`, in `if … then`, after `!`, and after a leading `NAME=value`.
 
 ## What must keep working
 
@@ -40,6 +44,8 @@ Small: `/spry:merge` never writes a merge this way, and makes the same checks it
 ## Evidence
 
 `merge_target("(gh pr merge 5)")` and `merge_target("o=$(gh pr merge 5)")`, in `plugins/spry/tool/spry.py`, give `False`; each should give `5`.
+These give `False` too, on 0.154.9, and should give `5`: `{ gh pr merge 5; }`, `if true; then gh pr merge 5; fi`, `! gh pr merge 5`,
+`GH_TOKEN=x gh pr merge 5`, `echo "$(gh pr merge 5)"` and the merge in backticks.
 
 ## Conflict check
 
@@ -48,4 +54,5 @@ Small: `/spry:merge` never writes a merge this way, and makes the same checks it
 ## Slices
 
 <!-- spry:children -->
+_No slices yet._
 <!-- /spry:children -->
