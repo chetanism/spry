@@ -1902,3 +1902,14 @@ Format:
 - CH-273 · A green gate on documents only is remembered — closing a slice that changed only documents, its last commit not
   pushed, `next` said "the gate" again after every green one. The green is now stamped as any other, and still never stands
   for code, or for a document a check reads, that changes after it.
+
+## 0.154.8 · 2026-12-31
+
+### Taken with the tool
+
+- CH-274 · spry's guards and rules hold on Windows — a merge, a commit or a long check run in PowerShell was not looked at; it now is,
+  as in Bash. The hooks start with a Python that works, not Microsoft's Store shortcut, and `status` and `next` say when none can run
+  for want of Git for Windows. `/spry:build` gives each session all of its rules where npm installed `claude`. GitHub's titles are read
+  as written, a file another command reads is tried again, and `heavy` says what a stop does there.
+- CH-275 · A green `gate --force` on documents only counts — `next` said "the gate" again after it, since a forced gate runs more
+  steps than the one `next` looks for. It now finds that green. Forced, the gate still runs every step.
