@@ -398,7 +398,8 @@ class AgentHooks(Base):
         return self.decision(self.hook(name, tool_name="PowerShell", tool_input={"command": command, **more}))
 
     def test_a_merge_in_powershell_is_looked_at_as_in_bash(self):
-        """B-4 and B-5: the merge guard reads PowerShell's own ways to chain, join lines, assign, quote and nest."""
+        """B-4 and B-5: the merge guard reads PowerShell's own ways to chain, join lines, assign, quote and nest.
+        B-6/K-1: a merge assigned to a typed variable, to several, or to an index is one of them."""
         self.run_git("switch", "-qc", "sl-1-a")
         with open(self.slice, encoding="utf-8") as handle:
             text = handle.read()
@@ -406,6 +407,7 @@ class AgentHooks(Base):
             handle.write(text.replace("state: closed", "state: open"))
         for command in ("gh pr merge 1 --squash", "git push; if ($?) { gh pr merge 1 }", "$o = gh pr merge 1",
                         "[string]$o = gh pr merge 1", "$a, $b = gh pr merge 1", "$x.y = gh pr merge 1", "$a[0] = gh pr merge 1",
+                        "$a[$i] = gh pr merge 1",
                         "gh pr merge `\n  1 --squash", "gh pr merge `\r\n  1", "& gh pr merge 1",
                         "gh pr merge 1 --body @'\nit's \"done\"\n'@", "# it's time\ngh pr merge 1",
                         "cd C:\\work\\app; gh pr merge 1", "(gh pr merge 1)", "$o = (gh pr merge 1)",
@@ -456,6 +458,23 @@ class AgentHooks(Base):
             self.assertIsNone(self.powershell("step_commit", "echo 'git commit'"))
         self.assertEqual({os.path.realpath(root) for root in judged}, {os.path.realpath(self.t.root)})
 
+    def test_a_commit_in_a_powershell_assignment_is_judged_where_it_lands(self):
+        """B-6: inside an index it is seen; `GIT_DIR` set beside another name says it may land here."""
+        other = tempfile.mkdtemp()
+        self.addCleanup(rmtree, other)
+        with open(os.path.join(other, "a.txt"), "w", encoding="utf-8") as handle:
+            handle.write("a\n")
+        git_repo(other)
+        refused = {"hookSpecificOutput": {"permissionDecision": "deny"}}
+        with unittest.mock.patch.object(spry, "step_commit_refused", lambda at, more: refused):
+            for command in ("$a[$(git commit -m x)] = 1", "$a[(git commit -m x)] = 1", "$a[0], $b[(git commit -m x)] = 1, 2",
+                            f"cd '{other}'; $a, $env:GIT_DIR = 1, 'p/.git'; git commit -m x",
+                            f"cd '{other}'; $env:X, $env:GIT_DIR = 1, 'p/.git'; git commit -m x",
+                            f"cd '{other}'; ${{env:GIT_DIR}} = 'p/.git'; git commit -m x"):
+                self.assertEqual(self.powershell("step_commit", command), "deny", command)
+            for command in ("$a[$env:GIT_DIR] = 1", "$a[0] = 1", "${a b} = 1"):
+                self.assertIsNone(self.powershell("step_commit", f"cd '{other}'; {command}; git commit -m x"), command)
+
     def test_a_call_with_no_command_goes_through(self):
         """B-4: nothing to judge, in either shell."""
         for tool in ("PowerShell", "Bash"):
@@ -467,13 +486,13 @@ class AgentHooks(Base):
         """B-4: PowerShell in a POSIX shell's words; Bash's text is never touched."""
         for command, reads in (
                 ("cd C:\\a; ls", "cd C:/a; ls"), ("Push-Location x\nPop-Location", "pushd x\npopd"), ("a `\n b", "a   b"),
-                ("a `; b", "a \\; b"), ("{a}", ";{;a;"), ("$x += a", "a"), ("$x -eq a", "$x -eq a"),
+                ("a `; b", "a \\; b"), ("{a}", ";{;a;"), ("$x += a", "a"), ("$a[(b)] = c", "(b); c"), ("$a, $Env:X = c", "X; c"), ("$x -eq a", "$x -eq a"),
                 ("a 'b''c'", "a 'b\"c'"), ("a \"b`\"c\"", "a \"b\\\"c\""), ("a @'\nit's\n'@ b", "a '\nit\"s' b"),
                 ("a \u2018b c\u2019", "a 'b c'"), ("a 'b", "a 'b"), ("a\\b (", "a/b (")):
             payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
             self.assertEqual(spry.hook_command(payload), reads, command)
             self.assertEqual(spry.hook_command({**payload, "tool_name": "Bash"}), command)
-        for odd in ("${", "$a[;", ";$a[", ";[a", "$a, "):   # each opens what never closes: read once, not once for each
+        for odd in ("${", "$a[(", "$a[(1)],", "$a[;", ";$a[", ";[a", "$a, "):   # each opens what never closes: read once, not once for each
             began = time.monotonic()
             spry.hook_command({"tool_name": "PowerShell", "tool_input": {"command": odd * 20000}})
             self.assertLess(time.monotonic() - began, 3, odd)

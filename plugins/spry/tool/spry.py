@@ -26847,12 +26847,25 @@ PS_HERE = re.compile(f"@([{PS_SINGLE}{PS_DOUBLE}])[^\\S\\n]*(?=\\n)")
 PS_HERE_ENDS = {True: re.compile(f"\\n[{PS_SINGLE}]@"), False: re.compile(f"\\n[{PS_DOUBLE}]@")}
 PS_BRACED = re.compile(r"\$\{[^{}\n]*\}")
 PS_PART = r"(?:\.\w+|\[[^\[\]\n]*\])*"   # `.name` and `[n]` after a variable
-PS_ASSIGN = re.compile(r"(?:\[[\w.,\[\]]+\][^\S\n]*)?\$(?:env:(\w+)|\{[^{}\n]*\}|[\w:]+)" + PS_PART +
+PS_ASSIGN = re.compile(r"(?:\[[\w.,\[\]]+\][^\S\n]*)?\$(?:\{[^{}\n]*\}|[\w:]+)" + PS_PART +
                        r"(?:[^\S\n]*,[^\S\n]*\$(?:\{[^{}\n]*\}|[\w:]+)" + PS_PART + r")*"
-                       r"[^\S\n]*(?:[-+*/%]|\?\?)?=(?!=)[^\S\n]*", re.I)
+                       r"[^\S\n]*(?:[-+*/%]|\?\?)?=(?!=)[^\S\n]*")
+PS_TARGET = re.compile(r"\$env:(\w+)|\$\{env:(\w+)\}|\$\{[^{}\n]*\}|\[([^\[\]\n]*)\]", re.I)
 PS_MOVE = re.compile(r"(set-location|sl|cd|chdir|push-location|pushd|pop-location|popd)(?=[\s;|&)}]|$)"
                      r"([^\S\n]+-(?:literal)?path(?:[^\S\n]+|:))?", re.I)
 PS_MOVES = {"push-location": "pushd", "pushd": "pushd", "pop-location": "popd", "popd": "popd"}
+
+
+def assigned(target: str) -> str:
+    """What the left side of an assignment leaves for the readers: the name of each `$env:` variable it sets, since
+    `GIT_DIR` set here is still seen, and an index that runs something, each as a command of its own."""
+    out = []
+    for m in PS_TARGET.finditer(target):   # an index is taken whole: a variable it reads is not set
+        if m.group(3) and "(" in m.group(3):
+            out.append(PowerShellReader(m.group(3)).code() + "; ")
+        elif m.group(1) or m.group(2):
+            out.append(f"{m.group(1) or m.group(2)}; ")
+    return "".join(out)
 
 
 class PowerShellReader:
@@ -26867,7 +26880,7 @@ class PowerShellReader:
         while self.at < len(self.text):
             m = PS_ASSIGN.match(self.text, self.at) if start else None
             if m:
-                out.append(f"{m.group(1)}; " if m.group(1) else "")  # `GIT_DIR` set here is still seen
+                out.append(assigned(m.group(0)))
                 self.at = m.end()
                 continue
             m = PS_MOVE.match(self.text, self.at) if start else None
