@@ -208,39 +208,62 @@ def hook_check_edit(project: Project, payload: dict) -> dict | None:
                                            "\n".join(str(p) for p in errors[:15])}
 
 
+SETTING = re.compile(r"[A-Za-z_]\w*\+?=")   # `NAME=value` before a command, for that command alone
+
+
 def merge_target(command: str):
-    """What a `gh pr merge` in the command names — a PR number, a branch, or "" for the current
-    branch; False when the command merges no pull request."""
+    """What the first `gh pr merge` of this repository in the command names — a PR number, a branch, or "" for the
+    current branch; False when the command merges none. It is seen as a command of its own, also in parentheses,
+    `$(…)`, `{ … }`, an `if` or a `case`, after `!` or `NAME=value`. A command that cannot be followed, or one that gives text
+    to a program that runs it and merges nothing itself, is read by all its words."""
+    try:
+        ran = CommandReader(command).code()
+        walked = shell_walk(ran, "")
+    except (Unread, RecursionError):
+        walked = None
+    if walked:
+        for words in walked[1]:
+            at, repo = 0, ""
+            while at < len(words) and (words[at] in COMPOUND or SETTING.match(words[at])):
+                name, _, value = words[at].partition("=")
+                repo, at = value if name == "GH_REPO" else repo, at + 1
+            target = False if repo else merge_named(words[at:])
+            if target is not False:
+                return target
+        if not runs_text(ran):
+            return False
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
     lexer.whitespace_split = True
     try:
         tokens = list(lexer)
     except ValueError:
         return False
-    parts, part = [], []
+    parts = [[]]
     for token in tokens:
         if token and set(token) <= set(";&|"):
-            parts.append(part)
-            part = []
+            parts.append([])
         else:
-            part.append(token)
-    for words in parts + [part]:
-        if words[:3] != ["gh", "pr", "merge"]:
+            parts[-1].append(token)
+    return next((target for target in map(merge_named, parts) if target is not False), False)
+
+
+def merge_named(words: list):
+    """What one simple command merges, as `merge_target` says it; False also for another repository's pull request."""
+    if words[:3] != ["gh", "pr", "merge"]:
+        return False
+    rest, i, found = words[3:], 0, ""
+    while i < len(rest):
+        word = rest[i]
+        if word in ("-R", "--repo") or word.startswith("--repo="):
+            return False
+        if word in GH_VALUE_FLAGS:
+            i += 2
             continue
-        rest, i, found = words[3:], 0, ""
-        while i < len(rest):
-            word = rest[i]
-            if word in ("-R", "--repo") or word.startswith("--repo="):
-                return False  # another repository's pull request
-            if word in GH_VALUE_FLAGS:
-                i += 2
-                continue
-            if not word.startswith("-") and not found:
-                m = re.search(r"/pull/(\d+)", word)
-                found = m.group(1) if m else word.lstrip("#")
-            i += 1
-        return found
-    return False
+        if not word.startswith("-") and not found:
+            m = re.search(r"/pull/(\d+)", word)
+            found = m.group(1) if m else word.lstrip("#")
+        i += 1
+    return found
 
 
 def hook_merge(project: Project, payload: dict) -> dict | None:
@@ -284,11 +307,59 @@ REBASE_RUNS = re.compile(r"-[a-zA-Z]*x|--exec")
 FOLDER_NEXT = re.compile(r"(?:^|[\s;&|({])(?:cd(?:\s+-[LP]+|\s+--)*|git\s(?:[^;&|\n]*\s)?-C)\s+$")
 
 
+HEREDOC = re.compile(r"""<(-?)[ \t]*((?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s;&|<>()'"\\$`])+)""")
+
+
+def unquoted(word: str) -> str:
+    """The word that ends a heredoc, as its `<<` writes it."""
+    return re.sub(r"\\(.)|['\"]", r"\1", word)
+
+
+# A shell's own words that a command follows, a `case` among them.
+BEFORE_COMMAND = {"if", "then", "elif", "else", "while", "until", "do", "{", "!", "time"}
+
+
+class CaseReader:
+    """Where a `case` stands at one level of a command: its `)` that ends a pattern closes nothing."""
+
+    def __init__(self):
+        self.open, self.first = [], True   # each open `case`: "word", "in", "pattern", "rest" of one, "body"; a command may start here
+
+    def word(self, word: str) -> None:
+        """A word ended."""
+        at = self.open[-1] if self.open else ""
+        if at in ("word", "in"):
+            self.open[-1] = "in" if at == "word" else "pattern"
+        elif word == "esac" and (at == "pattern" or at == "body" and self.first):
+            self.open.pop()
+            self.first = False
+        elif at in ("pattern", "rest"):
+            self.open[-1] = "rest"
+        elif self.first and word == "case":
+            self.open.append("word")
+        else:
+            self.first = self.first and word in BEFORE_COMMAND
+
+    def ends(self, c: str, following: str) -> bool:
+        """`c` ends what stands before it; whether it is a parenthesis of a pattern, not of a subshell."""
+        at = self.open[-1] if self.open else ""
+        if c == "(" and at == "pattern":
+            self.open[-1] = "rest"
+            return True
+        if c == ")" and at in ("pattern", "rest"):
+            self.open[-1], self.first = "body", True
+            return True
+        if c == ";" and at == "body" and following in (";", "&"):
+            self.open[-1] = "pattern"
+        self.first = self.first or c in ";&|\n()"
+        return False
+
+
 class CommandReader:
     """What a shell command runs, read in one pass that follows its nesting; `Unread` when it does not end."""
 
     def __init__(self, text: str):
-        self.text, self.at, self.heredocs = text, 0, []
+        self.text, self.at, self.heredocs, self.lines = text, 0, [], None
 
     def until(self, end: str, escapes: bool) -> str:
         """The text up to `end`, which is passed; with `escapes`, a backslash makes the next character text."""
@@ -300,11 +371,21 @@ class CommandReader:
             self.at += 2 if escapes and self.text[self.at] == "\\" else 1
         raise Unread
 
-    def code(self, end: str = "") -> str:
-        """Commands, up to `end`: comments, heredocs and quoted text with white space blanked."""
-        out, in_word = "", False
+    def code(self, end: str = "", doubled: bool = False) -> str:
+        """Commands, up to `end`: comments, heredocs and quoted text with white space blanked, and a `case` pattern
+        ended as a command of its own. `doubled`: inside `((`, where `<<` may be a shift."""
+        out, in_word, start, case = "", False, 0, CaseReader()
         while self.at < len(self.text):
             c = self.text[self.at]
+            if not in_word:
+                start = len(out)
+            if c in " \t\n;&|<>()":
+                if in_word:
+                    case.word(out[start:])
+                if (c != "(" or not in_word) and case.ends(c, self.text[self.at + 1:self.at + 2]):
+                    self.at += 1
+                    out, in_word = out + ("_;" if c == ")" else ""), False   # `_`: a pattern such as `done` is no shell's word
+                    continue
             if c == end:
                 self.at += 1
                 return out
@@ -322,13 +403,16 @@ class CommandReader:
                 out += c + "".join(self.heredoc(*opened) for opened in self.heredocs)
                 self.heredocs, in_word = [], False
             elif c == "(":
-                out += c + self.code(")") + ")"
-                in_word = False
+                out += c + self.code(")", doubled or self.text[self.at - 2:self.at] == "((") + ")"
+                in_word, case.first = False, True   # `f() {`: a function's body is a command
             elif c == ")":
                 raise Unread
             elif c == "<" and self.text.startswith("<<", self.at):  # `<<<`: its word is read as any other
                 self.at += 2
                 out, in_word = out + "<<<", False
+            elif c == "<" and self.text.startswith("<", self.at) and doubled and not self.heredoc_ends():
+                self.at += 1
+                out, in_word = out + "<<", False
             elif c == "<" and self.text.startswith("<", self.at):
                 out, in_word = out + self.heredoc_opens(), True
             elif c in " \t;&|<>":
@@ -406,13 +490,20 @@ class CommandReader:
                 out += c
         raise Unread
 
+    def heredoc_ends(self) -> bool:
+        """Whether a line of the text ends the heredoc that a `<<` whose first `<` was read would open."""
+        m = HEREDOC.match(self.text, self.at)
+        if self.lines is None:
+            self.lines = {line.lstrip("\t") for line in self.text.split("\n")}
+        return bool(m) and unquoted(m.group(2)) in self.lines
+
     def heredoc_opens(self) -> str:
         """The rest of a `<<` whose first `<` was read, as written; its body is read at the end of the line."""
-        m = re.compile(r"""<(-?)[ \t]*((?:\\.|'[^'\n]*'|"[^"\n]*"|[^\s;&|<>()'"\\$`])+)""").match(self.text, self.at)
+        m = HEREDOC.match(self.text, self.at)
         if not m:
             raise Unread
         self.at = m.end()
-        self.heredocs.append((re.sub(r"\\(.)|['\"]", r"\1", m.group(2)), bool(m.group(1)), bool(re.search(r"[\\'\"]", m.group(2)))))
+        self.heredocs.append((unquoted(m.group(2)), bool(m.group(1)), bool(re.search(r"[\\'\"]", m.group(2)))))
         return "<" + m.group(0)
 
     def heredoc(self, word: str, tabs: bool, literal: bool) -> str:
@@ -452,12 +543,25 @@ PS_HERE = re.compile(f"@([{PS_SINGLE}{PS_DOUBLE}])[^\\S\\n]*(?=\\n)")
 PS_HERE_ENDS = {True: re.compile(f"\\n[{PS_SINGLE}]@"), False: re.compile(f"\\n[{PS_DOUBLE}]@")}
 PS_BRACED = re.compile(r"\$\{[^{}\n]*\}")
 PS_PART = r"(?:\.\w+|\[[^\[\]\n]*\])*"   # `.name` and `[n]` after a variable
-PS_ASSIGN = re.compile(r"(?:\[[\w.,\[\]]+\][^\S\n]*)?\$(?:env:(\w+)|\{[^{}\n]*\}|[\w:]+)" + PS_PART +
+PS_ASSIGN = re.compile(r"(?:\[[\w.,\[\]]+\][^\S\n]*)?\$(?:\{[^{}\n]*\}|[\w:]+)" + PS_PART +
                        r"(?:[^\S\n]*,[^\S\n]*\$(?:\{[^{}\n]*\}|[\w:]+)" + PS_PART + r")*"
-                       r"[^\S\n]*(?:[-+*/%]|\?\?)?=(?!=)[^\S\n]*", re.I)
+                       r"[^\S\n]*(?:[-+*/%]|\?\?)?=(?!=)[^\S\n]*")
+PS_TARGET = re.compile(r"\$env:(\w+)|\$\{env:(\w+)\}|\$\{[^{}\n]*\}|\[([^\[\]\n]*)\]", re.I)
 PS_MOVE = re.compile(r"(set-location|sl|cd|chdir|push-location|pushd|pop-location|popd)(?=[\s;|&)}]|$)"
                      r"([^\S\n]+-(?:literal)?path(?:[^\S\n]+|:))?", re.I)
 PS_MOVES = {"push-location": "pushd", "pushd": "pushd", "pop-location": "popd", "popd": "popd"}
+
+
+def assigned(target: str) -> str:
+    """What the left side of an assignment leaves for the readers: the name of each `$env:` variable it sets, since
+    `GIT_DIR` set here is still seen, and an index that runs something, each as a command of its own."""
+    out = []
+    for m in PS_TARGET.finditer(target):   # an index is taken whole: a variable it reads is not set
+        if m.group(3) and "(" in m.group(3):
+            out.append(PowerShellReader(m.group(3)).code() + "; ")
+        elif m.group(1) or m.group(2):
+            out.append(f"{m.group(1) or m.group(2)}; ")
+    return "".join(out)
 
 
 class PowerShellReader:
@@ -472,7 +576,7 @@ class PowerShellReader:
         while self.at < len(self.text):
             m = PS_ASSIGN.match(self.text, self.at) if start else None
             if m:
-                out.append(f"{m.group(1)}; " if m.group(1) else "")  # `GIT_DIR` set here is still seen
+                out.append(assigned(m.group(0)))
                 self.at = m.end()
                 continue
             m = PS_MOVE.match(self.text, self.at) if start else None
@@ -741,14 +845,14 @@ def folder_from(folder: str | None, to: str, links: bool = False) -> str | None:
     return path if os.path.isdir(native(path)) else None
 
 
-def end_command(frame: ShellFrame, after: str, found: list) -> None:
-    """A simple command ends at `after`: its `git commit`s are noted, and its `cd` moves what follows."""
+def end_command(frame: ShellFrame, after: str, found: list) -> list:
+    """A simple command ends at `after`: its `git commit`s are noted, and its `cd` moves what follows. Gives its words."""
     frame.end_word()
     words, frame.words = frame.words, []
     if not words:
         if frame.before not in ("&&", "||", "|"):
             frame.before = after
-        return
+        return words
     leading = [w for w in words[:next((i for i, w in enumerate(words) if w not in COMPOUND), len(words))] if w in LOOPS]
     frame.loops += [len(found)] * len(leading)
     for i, word in enumerate(words):
@@ -782,6 +886,7 @@ def end_command(frame: ShellFrame, after: str, found: list) -> None:
     if after not in ("&&", "||", "|"):
         frame.start = frame.folder
     frame.before = after
+    return words
 
 
 def commit_folders(ran: str, read: bool, cwd: str) -> list[str | None]:
@@ -790,7 +895,14 @@ def commit_folders(ran: str, read: bool, cwd: str) -> list[str | None]:
     commits = len(GIT_COMMIT.findall(ran))
     if not read or re.search(r"\bGIT_(?:DIR|WORK_TREE)\b", ran):
         return [None] * commits
-    frames, found, at = [ShellFrame(cwd)], [], 0
+    walked = shell_walk(ran, cwd)
+    return walked[0] + [None] * (commits - len(walked[0])) if walked else [None] * commits
+
+
+def shell_walk(ran: str, cwd: str) -> tuple[list, list] | None:
+    """What stands in the text `CommandReader` gave: the folder each `git commit` runs in, None where it cannot be
+    told, and the words of each simple command, in the order they end. None when the text does not end."""
+    frames, found, commands, at = [ShellFrame(cwd)], [], [], 0
     while at < len(ran):
         frame = frames[-1]
         token = (QUOTED_TOKEN if frame.quoted else SHELL_TOKEN).match(ran, at).group(0)
@@ -804,12 +916,12 @@ def commit_folders(ran: str, read: bool, cwd: str) -> list[str | None]:
         elif frame.quoted:
             frame.add(token[1:] if token[0] == "\\" and token[1:] in ("$", "`", '"', "\\") else token)
         elif token == ")":
-            end_command(frame, token, found)
+            commands.append(end_command(frame, token, found))
             frames.pop()
             if not frames:
-                return [None] * commits
+                return None
         elif token in (";", "\n", "&", "&&", "|", "||"):
-            end_command(frame, token, found)
+            commands.append(end_command(frame, token, found))
         elif token.isspace() or token == "\\\n":
             frame.end_word()
         elif re.match(r"\d*[<>]|&>", token):
@@ -817,10 +929,8 @@ def commit_folders(ran: str, read: bool, cwd: str) -> list[str | None]:
             frame.skip = True
         else:
             frame.add(token[1:] if token[0] == "\\" else token.lstrip("$")[1:-1] if token[-1] == "'" else token)
-    end_command(frames[0], "", found)
-    if len(frames) > 1 or frames[0].quoted:
-        return [None] * commits
-    return found + [None] * (commits - len(found))
+    commands.append(end_command(frames[0], "", found))
+    return None if len(frames) > 1 or frames[0].quoted else (found, commands)
 
 
 def checkout_at(project: Project, folder: str) -> Project | None:

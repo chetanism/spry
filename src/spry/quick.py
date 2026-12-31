@@ -134,7 +134,7 @@ def quick_units(project: Project) -> list:
         if gone(item) or item.state == "draft":
             return
         if item.type in rank:
-            if project.absorber(item) is None and not quick_built(project, item):
+            if project.listed_under(item) is None and not quick_built(project, item):
                 out.append(item)
             return
         for child in sorted(item.children, key=lambda c: (rank.get(c.type, 3), order_key(c))):
@@ -990,7 +990,7 @@ def quick_graduate(project: Project, state: dict, yes: bool, say=print) -> int:
         for line in why:
             say(f"✗ {line}")
         return 1
-    unready = [i.id for i in project.items.values() if i.type in ("story", "task", "bug") and not gone(i) and project.absorber(i) is None
+    unready = [i.id for i in project.items.values() if i.type in ("story", "task", "bug") and not gone(i) and project.listed_under(i) is None
                and not quick_built(project, i) and any(a.state == "draft" for a in (i, *i.ancestors()))]
     if unready:   # under a draft feature too: the build never saw those
         say(f"! not ready, so not built: {', '.join(unready[:12])}" + (f" and {len(unready) - 12} more" if len(unready) > 12 else ""))

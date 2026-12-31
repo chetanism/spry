@@ -107,6 +107,53 @@ class AgentHooks(Base):
         self.assertEqual(spry.merge_target('gh pr merge 5 --body "$(spry merge-message SL-1 | tail -n +3)"'), "5")
         self.assertIs(spry.merge_target("gh pr merge 12 --repo other/repo"), False)
 
+    def test_a_merge_is_seen_wherever_a_command_holds_it(self):
+        """B-5: in parentheses, a substitution, a group, an `if`, after `!` and after `NAME=value`."""
+        for command in ("(gh pr merge 5)", "o=$(gh pr merge 5)", 'echo "$(gh pr merge 5)"', "echo `gh pr merge 5`",
+                        'echo "`gh pr merge 5`"', "{ gh pr merge 5; }", "if true; then gh pr merge 5; fi", "! gh pr merge 5",
+                        "GH_TOKEN=x gh pr merge 5", 'T="$(cat t)" gh pr merge 5', "if ! GH_TOKEN=x gh pr merge 5; then ls; fi",
+                        "(cd a && (gh pr merge 5 --squash))", "# it's time\ngh pr merge 5", "GH_REPO= gh pr merge 5",
+                        "gh pr merge 3 --repo o/r; gh pr merge 5", "GH_REPO=o/r gh pr merge 3; gh pr merge 5",
+                        "bash <<EOF\ngh pr merge 5\nEOF", "case $x in a) ls;; esac; gh pr merge 5",
+                        "case $x in a) ls;; esac; (gh pr merge 5)", "case $x in a) (gh pr merge 5);; esac", "case $x in (a) gh pr merge 5;; esac",
+                        "case $x in\n  a | b) ls ;;\n  @(c|d)) x=1 ;;&\n  *) ls\nesac\n(gh pr merge 5)", "case in in in) ls;; esac; (gh pr merge 5)",
+                        "case a in a) case b in b) ls;; esac;; c) ls;; esac; (gh pr merge 5)", "(case $x in a) ls;; esac); (gh pr merge 5)",
+                        "case a in esac; (gh pr merge 5)", "f() { case $1 in a) ls;; esac; }; (gh pr merge 5)",
+                        "echo $((1<<2)); if a; then gh pr merge 5; fi", "((n <<= 2)); (gh pr merge 5)", "x=$(( (1<<n) << 3 )); (gh pr merge 5)",
+                        "((cat <<X\nit's\nX\n) ); (gh pr merge 5)"):
+            self.assertEqual(spry.merge_target(command), "5", command)
+        for command in ("GH_REPO=o/r gh pr merge 5", "(gh pr merge 5 --repo o/r)"):
+            self.assertIs(spry.merge_target(command), False, command)
+        began = time.process_time()   # its own work: a busy machine's queue is not the reader's
+        self.assertIs(spry.merge_target("(" * 20000 + "gh pr merge 5"), False)
+        self.assertEqual(spry.merge_target("case x in " + "a) ls;; " * 10000 + "esac; (gh pr merge 5)"), "5")
+        self.assertEqual(spry.merge_target("((1<<2)); " * 10000 + "(gh pr merge 5)"), "5")
+        self.assertLess(time.process_time() - began, 3)
+
+    def test_a_merge_a_command_only_mentions_goes_through(self):
+        """B-5/K-1: written, searched for or in a comment, in both shells, also beside a shell that runs a file."""
+        comment, heredoc = "ls # (gh pr merge 5)", "git commit -F - <<'EOF'\nThen (gh pr merge 5)\n(gh pr merge 5)\nEOF"
+        here = "git commit -m @'\nThen\n(gh pr merge 5)\n'@"
+        for tool, commands in (("Bash", (comment, heredoc, f"bash x.sh; {comment}", f"bash x.sh; {heredoc}")),
+                               ("PowerShell", (comment, here, f"bash x.sh; {comment}", f"bash x.sh; {here}"))):
+            for command in (*commands, "echo '(gh pr merge 5)'", 'grep "(gh pr merge 5)" f'):
+                read = spry.hook_command({"tool_name": tool, "tool_input": {"command": command}})
+                self.assertIs(spry.merge_target(read), False, f"{tool}: {command}")
+
+    def test_a_merge_mentioned_beside_a_case_or_a_shift_goes_through(self):
+        """B-5/K-1: what the reader follows, it blanks as anywhere else."""
+        for command in ("case $x in a) echo '(gh pr merge 5)';; esac", "case $x in '(gh pr merge 5)') ls;; esac",
+                        "echo $((1<<2)) # (gh pr merge 5)", "((cat <<X\n(gh pr merge 5)\nX\n) )"):
+            self.assertIs(spry.merge_target(command), False, command)
+
+    def test_a_commit_beside_a_case_or_a_shift_is_judged_where_it_lands(self):
+        """B-5: the commit guard reads by the same reader; a `cd` in a `case` may not have run."""
+        here, sub = self.t.root, os.path.join(self.t.root, "spry")
+        for command, folders in (("case $x in a) git commit -m x;; esac", [here]), ("echo $((1<<2)); cd spry; git commit -m x", [sub]),
+                                 ("case $x in a) cd spry;; esac; git commit -m x", [None]), ("case $x in cd) ls;; esac; git commit -m x", [here])):
+            ran, read = spry.command_run(command)
+            self.assertEqual((read, spry.commit_folders(ran, read, here)), (True, folders), command)
+
     def test_check_stop_once_for_each_state_of_the_documents(self):
         self.assertIsNone(self.hook("check_stop"), "nothing changed")
         doc = os.path.join(self.t.root, F, "README.md")
@@ -351,7 +398,8 @@ class AgentHooks(Base):
         return self.decision(self.hook(name, tool_name="PowerShell", tool_input={"command": command, **more}))
 
     def test_a_merge_in_powershell_is_looked_at_as_in_bash(self):
-        """B-4: the merge guard reads PowerShell's own ways to chain, join lines, assign and quote."""
+        """B-4 and B-5: the merge guard reads PowerShell's own ways to chain, join lines, assign, quote and nest.
+        B-6/K-1: a merge assigned to a typed variable, to several, or to an index is one of them."""
         self.run_git("switch", "-qc", "sl-1-a")
         with open(self.slice, encoding="utf-8") as handle:
             text = handle.read()
@@ -359,9 +407,11 @@ class AgentHooks(Base):
             handle.write(text.replace("state: closed", "state: open"))
         for command in ("gh pr merge 1 --squash", "git push; if ($?) { gh pr merge 1 }", "$o = gh pr merge 1",
                         "[string]$o = gh pr merge 1", "$a, $b = gh pr merge 1", "$x.y = gh pr merge 1", "$a[0] = gh pr merge 1",
+                        "$a[$i] = gh pr merge 1",
                         "gh pr merge `\n  1 --squash", "gh pr merge `\r\n  1", "& gh pr merge 1",
                         "gh pr merge 1 --body @'\nit's \"done\"\n'@", "# it's time\ngh pr merge 1",
-                        "cd C:\\work\\app; gh pr merge 1"):
+                        "cd C:\\work\\app; gh pr merge 1", "(gh pr merge 1)", "$o = (gh pr merge 1)",
+                        "echo \"$(gh pr merge 1)\""):
             self.assertEqual(self.powershell("merge", command), "deny", command)
         for command in ("gh pr view 1", "git commit -m @'\nThen gh pr merge 1\n'@", "echo 'gh pr merge 1'",
                         "<# it's\ngh pr merge 1 #> ls"):
@@ -408,6 +458,23 @@ class AgentHooks(Base):
             self.assertIsNone(self.powershell("step_commit", "echo 'git commit'"))
         self.assertEqual({os.path.realpath(root) for root in judged}, {os.path.realpath(self.t.root)})
 
+    def test_a_commit_in_a_powershell_assignment_is_judged_where_it_lands(self):
+        """B-6: inside an index it is seen; `GIT_DIR` set beside another name says it may land here."""
+        other = tempfile.mkdtemp()
+        self.addCleanup(rmtree, other)
+        with open(os.path.join(other, "a.txt"), "w", encoding="utf-8") as handle:
+            handle.write("a\n")
+        git_repo(other)
+        refused = {"hookSpecificOutput": {"permissionDecision": "deny"}}
+        with unittest.mock.patch.object(spry, "step_commit_refused", lambda at, more: refused):
+            for command in ("$a[$(git commit -m x)] = 1", "$a[(git commit -m x)] = 1", "$a[0], $b[(git commit -m x)] = 1, 2",
+                            f"cd '{other}'; $a, $env:GIT_DIR = 1, 'p/.git'; git commit -m x",
+                            f"cd '{other}'; $env:X, $env:GIT_DIR = 1, 'p/.git'; git commit -m x",
+                            f"cd '{other}'; ${{env:GIT_DIR}} = 'p/.git'; git commit -m x"):
+                self.assertEqual(self.powershell("step_commit", command), "deny", command)
+            for command in ("$a[$env:GIT_DIR] = 1", "$a[0] = 1", "${a b} = 1"):
+                self.assertIsNone(self.powershell("step_commit", f"cd '{other}'; {command}; git commit -m x"), command)
+
     def test_a_call_with_no_command_goes_through(self):
         """B-4: nothing to judge, in either shell."""
         for tool in ("PowerShell", "Bash"):
@@ -419,13 +486,13 @@ class AgentHooks(Base):
         """B-4: PowerShell in a POSIX shell's words; Bash's text is never touched."""
         for command, reads in (
                 ("cd C:\\a; ls", "cd C:/a; ls"), ("Push-Location x\nPop-Location", "pushd x\npopd"), ("a `\n b", "a   b"),
-                ("a `; b", "a \\; b"), ("{a}", ";{;a;"), ("$x += a", "a"), ("$x -eq a", "$x -eq a"),
+                ("a `; b", "a \\; b"), ("{a}", ";{;a;"), ("$x += a", "a"), ("$a[(b)] = c", "(b); c"), ("$a, $Env:X = c", "X; c"), ("$x -eq a", "$x -eq a"),
                 ("a 'b''c'", "a 'b\"c'"), ("a \"b`\"c\"", "a \"b\\\"c\""), ("a @'\nit's\n'@ b", "a '\nit\"s' b"),
                 ("a \u2018b c\u2019", "a 'b c'"), ("a 'b", "a 'b"), ("a\\b (", "a/b (")):
             payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
             self.assertEqual(spry.hook_command(payload), reads, command)
             self.assertEqual(spry.hook_command({**payload, "tool_name": "Bash"}), command)
-        for odd in ("${", "$a[;", ";$a[", ";[a", "$a, "):   # each opens what never closes: read once, not once for each
+        for odd in ("${", "$a[(", "$a[(1)],", "$a[;", ";$a[", ";[a", "$a, "):   # each opens what never closes: read once, not once for each
             began = time.monotonic()
             spry.hook_command({"tool_name": "PowerShell", "tool_input": {"command": odd * 20000}})
             self.assertLess(time.monotonic() - began, 3, odd)

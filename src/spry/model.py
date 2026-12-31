@@ -525,6 +525,9 @@ class Project:
                 and all(self.proof(item, a)[0] for a in acs)
         elif item.type in ("task", "bug") and self.absorber(item) is not None:
             result = self.done(self.absorber(item))   # CH-213: done when the task that absorbs it is
+            if not result and self.listed_under(item) is None:   # on its own while a draft stands above that task
+                slices = self.counted(item, "slice")
+                result = bool(slices) and all(self.done(s) for s in slices)
         elif item.type in ("task", "bug"):
             slices = self.counted(item, "slice")
             result = bool(slices) and all(self.done(s) for s in slices)
@@ -538,14 +541,14 @@ class Project:
     def absorbed(self) -> dict:
         """CH-213: {absorbed item's ID: the live task whose `absorbs:` names it} — the first, in plan
         order, when two do (`check` refuses that). Only a task absorbs, and only tasks and bugs; a task
-        that is a draft, dropped, or under one absorbs nothing."""
+        that is a draft, dropped, or under something dropped absorbs nothing. A draft above the task does
+        not stop it absorbing."""
         found = getattr(self, "_absorbed", None)
         if found is None:
             found = {}
             for item in self.items.values():
                 refs = item.fm.get("absorbs")
-                if item.type != "task" or not isinstance(refs, list) or \
-                        any(a.state in ("dropped", "draft") for a in [item] + item.ancestors()):
+                if item.type != "task" or not isinstance(refs, list) or gone(item) or item.state == "draft":
                     continue   # a task that will not be built absorbs nothing: the items stand alone
                 for ref in refs:
                     kept = self.items.get(ref)
@@ -563,6 +566,12 @@ class Project:
             seen.add(node.id)
             node = self.absorbed().get(node.id)
         return None if node is not None else task
+
+    def listed_under(self, item: Item):
+        """The task an absorbed item is listed and built under; None when a draft stands above that task: it is on no
+        list yet, so the item stands on its own until the task is done."""
+        task = self.absorber(item)
+        return None if task is None or any(a.state == "draft" for a in task.ancestors()) else task
 
     def child_level(self, kind: str):
         if kind in self.levels and self.levels.index(kind) + 1 < len(self.levels):

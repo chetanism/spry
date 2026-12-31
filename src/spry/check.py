@@ -755,7 +755,7 @@ def backlog(project: Project) -> dict:
         for unit in units:
             if unit.state != "ready" or any(a.state == "draft" for a in unit.ancestors()) or project.done(unit):
                 continue
-            if project.absorber(unit) is not None and not project.counted(unit, "slice"):
+            if project.listed_under(unit) is not None and not project.counted(unit, "slice"):
                 continue   # CH-213: listed under the task that absorbs it
             waiting = blockers(project, unit)
             slices = sorted(project.counted(unit, "slice"), key=lambda s: s.num)
@@ -872,7 +872,7 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
         elif any(a.state == "draft" for a in [item] + item.ancestors()):
             label = "needs planning"
         else:
-            task = project.absorber(item) if item.type in ("task", "bug") else None
+            task = project.listed_under(item) if item.type in ("task", "bug") else None
             labels = [where[n.id] for n in under(task or item) if n.id in where]
             label = min(labels, key=rank.index) if labels else "built, not yet proven"
         who = owner_of(item)

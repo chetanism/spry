@@ -911,17 +911,58 @@ class OrderAndAbsorbs(Base):
                          self.key(f"{S}/SL-3-c.md"): waits})
         self.assertIn("SL-3 Slice SL-3 — nothing blocks it now", spry.unblocked_by(t.project(), "SL-2"))
 
-    def test_a_task_under_a_draft_absorbs_nothing(self):
-        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
-                         self.key(f"{M}/E-2-x/F-2-y/README.md"): item("F-2", state="draft", check=False),
-                         self.key(f"{M}/E-2-x/README.md"): item("E-2"),
-                         self.key(f"{M}/E-2-x/F-2-y/tasks/T-1-t/README.md"): item("T-1", extra="absorbs: [B-1]\n")})
-        self.assertEqual(self.ids(t, "slicing"), ["B-1"])
+    def under_a_draft(self, **files):
+        """B-1 under a ready feature, absorbed by T-1 under a draft one."""
+        return self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                            self.key(f"{M}/E-2-x/F-2-y/README.md"): item("F-2", state="draft", check=False),
+                            self.key(f"{M}/E-2-x/README.md"): item("E-2"),
+                            self.key(f"{M}/E-2-x/F-2-y/tasks/T-1-t/README.md"): item("T-1", extra="absorbs: [B-1]\n"), **files})
 
-    def test_a_dropped_task_absorbs_nothing(self):
-        t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False),
-                         self.key(f"{self.T}/README.md"): item("T-1", state="dropped", extra="absorbs: [B-1]\n", check=False)})
+    def test_a_bug_absorbed_under_a_draft_stays_listed_until_its_task_is_done(self):
+        """B-7: on no list, it would never be built, and what waits on it would read as built."""
+        waits = slice_("SL-3", state="planned").replace("pr: 1\n", "pr: 1\nblocked_by: [B-1]\n")
+        t = self.under_a_draft(**{self.key(f"{S}/SL-3-c.md"): waits})
         self.assertEqual(self.ids(t, "slicing"), ["B-1"])
+        page = spry.backlog_block(t.project(), os.path.join(t.root, "spry/BACKLOG.md"))
+        self.assertIn("· needs slicing", next(line for line in page.splitlines() if line.startswith("| 1 | [SL-3")))
+
+    def test_an_absorbed_bug_is_done_with_its_task_under_a_draft(self):
+        """B-7: a draft milestone or feature above a done task leaves nothing to do on the bug."""
+        closed = slice_("SL-2", state="closed", covers="[]", closed="2026-12-01")
+        trees = {"feature": self.under_a_draft(**{self.key(f"{M}/E-2-x/F-2-y/tasks/T-1-t/SL-2-b.md"): closed}),
+                 "milestone": self.tree(**{self.key(f"{M}/README.md"): item("M-1", state="draft", check=False),
+                                           self.key(f"{self.B}/README.md"): item("B-1", check=False),
+                                           self.key(f"{self.T}/README.md"): item("T-1", extra="absorbs: [B-1]\n"),
+                                           self.key(f"{self.T}/SL-2-b.md"): closed})}
+        for above, t in trees.items():
+            with self.subTest(above):
+                project = t.project()
+                bug = project.items["B-1"]
+                self.assertEqual(project.progress(bug), "done · absorbed by T-1")
+                self.assertEqual(spry.item_stage(project, bug), "done")
+                self.assertEqual(project.open_bugs(project.items["M-1"]), [])
+                self.assertEqual(self.ids(t, "slicing"), [])
+
+    def test_a_bug_built_on_its_own_under_a_draft_task_is_done_by_its_own_slices(self):
+        """B-7: listed on its own, it is built on its own; the task that would absorb it is not built yet."""
+        for state, stage, left in (("closed", "done", []), ("open", "in-progress", ["B-1"])):
+            with self.subTest(state):
+                own = slice_("SL-2", state=state, covers="[]", closed="2026-12-01" if state == "closed" else "")
+                project = self.under_a_draft(**{self.key(f"{self.B}/SL-2-b.md"): own}).project()
+                self.assertEqual(spry.item_stage(project, project.items["B-1"]), stage)
+                self.assertEqual([b.id for b in project.open_bugs(project.items["M-1"])], left)
+
+    def test_a_task_that_will_not_be_built_absorbs_nothing(self):
+        """B-7/K-1: a draft, dropped, or under something dropped."""
+        dropped = {self.key(f"{M}/E-2-x/README.md"): item("E-2"),
+                   self.key(f"{M}/E-2-x/F-2-y/README.md"): item("F-2", state="dropped", check=False)}
+        for why, where, state, more in (("draft", self.T, "draft", {}), ("dropped", self.T, "dropped", {}),
+                                        ("under a dropped feature", f"{M}/E-2-x/F-2-y/tasks/T-1-t", "ready", dropped)):
+            with self.subTest(why):
+                t = self.tree(**{self.key(f"{self.B}/README.md"): item("B-1", check=False), **more,
+                                 self.key(f"{where}/README.md"): item("T-1", state=state, extra="absorbs: [B-1]\n", check=False)})
+                self.assertEqual(self.ids(t, "slicing"), ["B-1"])
+                self.assertEqual(t.project().absorbed(), {})
 
 
 class Done(Base):

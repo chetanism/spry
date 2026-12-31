@@ -154,6 +154,10 @@ when the task is, and the backlog lists it under the task. <code>spry check</cod
 absorbed twice, one that has slices of its own, one that absorbs work itself, a task blocked by what it
 absorbs, and <code>absorbs:</code> on anything but a task.</p>
 
+<p>A task that is a draft, dropped, or under something dropped absorbs nothing. One under a draft milestone
+or feature does: its bugs are done when it is. Until then they keep their own place in the backlog, since
+the task is not listed yet.</p>
+
 <h2>Why they don't count toward done</h2>
 
 <p>A milestone's progress is about outcomes for the people it serves — epics, features and stories
