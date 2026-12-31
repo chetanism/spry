@@ -128,7 +128,7 @@ def write_json(path: str, data: dict) -> None:
     os.makedirs(native(os.path.dirname(path)), exist_ok=True)
     temporary = path + f".{os.getpid()}.tmp"
     write(temporary, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    os.replace(native(temporary), native(path))
+    replace_file(temporary, path)
 
 
 def worktree_records(project: Project) -> dict:

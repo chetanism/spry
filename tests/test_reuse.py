@@ -316,6 +316,28 @@ class Reuse(Clone):
         self.assertFalse(self.green_on_head())
         self.assertEqual(self.gate()[:2], (0, ["scan"]))
 
+    def test_a_forced_green_on_documents_counts_as_an_unforced_one(self):
+        """B-3 and B-3/K-1: `gate --force` runs every step, after a green too, and `next` finds its green."""
+        self.documents_green()
+        self.assertEqual(self.gate(force=True)[:2], (0, self.ALL))
+        self.assertTrue(self.green_on_head())
+        self.write({"spry/knowledge/register.txt": "ok, and more\n"})
+        self.commit("a document a step reads")
+        self.assertFalse(self.green_on_head())
+        self.assertEqual(self.gate(force=True)[:2], (0, self.ALL))
+        self.assertTrue(self.green_on_head())
+        self.assertEqual(self.gate()[1], [])
+
+    def test_a_forced_green_on_documents_never_stands_for_code(self):
+        """B-3/K-2: code changed after it runs every step."""
+        self.write({"src/a.py": "x = 1\n", "spry/knowledge/other.txt": "x\n"})
+        self.commit("documents only")
+        self.assertEqual(self.gate(force=True)[:2], (0, self.ALL))
+        self.write({"src/a.py": "x = 3\n"})
+        self.commit("code")
+        self.assertFalse(self.green_on_head())
+        self.assertEqual(self.gate()[:2], (0, self.ALL))
+
     # ---- where the first version of this went wrong
 
     def test_a_project_in_a_folder_of_its_repository_hashes_its_own_files(self):
@@ -528,6 +550,7 @@ class Heavy(Clone):
 
     @unittest.skipIf(os.name == "nt", "signals a process group")
     def test_a_stop_reaches_every_process_it_started(self):
+        """B-4/K-1: on macOS and Linux, its own children with it."""
         mark = os.path.join(self.out, "child")
         script = f"sleep 30 & echo $! > {mark}; wait"
         run = subprocess.Popen([sys.executable, spry.__file__, "--root", self.root, "heavy", "--as", "x", "--", "sh", "-c", script],
@@ -547,6 +570,22 @@ class Heavy(Clone):
             time.sleep(0.05)
         else:
             self.fail("the command's own child runs on without the lock")
+
+    def test_a_stop_while_the_command_starts_ends_it(self):
+        """B-4: kept until the command runs, then it ends it, on Windows too; a second one changes nothing."""
+        start = subprocess.Popen
+        for stops in (1, 2):
+            def popen(command, *args, **how):
+                if "time.sleep(60)" in command[-1]:   # not what `taskkill` and git are started with
+                    for _ in range(stops):
+                        signal.raise_signal(signal.SIGTERM)
+                return start(command, *args, **how)
+            began = time.monotonic()
+            with unittest.mock.patch.object(spry.subprocess, "Popen", popen):
+                code, _rows, err = self.heavy("--no-lock", "--as", "x", "--", sys.executable, "-c", "import time; time.sleep(60)")
+            self.assertLess(time.monotonic() - began, 40)
+            self.assertNotEqual(code, 0)
+            self.assertNotIn("did not start", err)
 
     def test_the_hook_runs_it_in_the_background(self):
         self.assertEqual(spry.long_check("python3 spry/tool/spry.py heavy --as x -- pnpm test"), "heavy --as x -- pnpm test")

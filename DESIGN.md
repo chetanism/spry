@@ -562,7 +562,7 @@ Edge cases and the figures behind each rule: `docs/decisions/design-detail.md` �
     one. `untimed: "short"` lets one started by hand and never timed take any.
   - Within a clone, the longest-waiting run that may take a slot gets it; between projects sharing a `lock_path`, whichever asks first. The wait is over before any command starts, and is logged apart. A long
     run is never paused for a short one.
-  - `spry.py heavy -- <command>` puts any command in the same line.
+  - `spry.py heavy -- <command>` puts any command in the same line. A stop reaches all it started; on Windows, only one from its console.
 - **A run says how far it has got:** its step, *k of n*, the time left from the step log's medians, and its place in line. `spry.py
   runs` lists them; `spry.py hook statusline --install` shows them in Claude Code's status line, per person, under the folder, branch, model and context used.
 - **Slow files and heavy loading are the whole suite's to name, never a PR's,** since a gate's times say load as often as growth.
@@ -738,21 +738,21 @@ close, and a criterion tests cited was edited unseen until `check --base` (pulse
 | `check_edit` | after an Edit or Write of a document `check` reads | `check` of that one file by its text — front-matter, budget, placeholders, links, glossary — errors sent back to the agent |
 | `merge` | `gh pr merge`, from the slice's branch | runs `merge-check` against `origin/<main>` for the slice whose `pr` or branch it names; refuses the merge on a block. From another branch the tree holds another copy of the slice, so it says nothing |
 | `step_commit` | `git commit`, landing on a branch whose slice has `### Steps` | refuses a commit of code that is not a `--fixup` or `--amend`, naming `spry.py slice step --commit`; a commit of what is staged is judged by what is staged, so documents alone go through. The branch is that of the checkout the commit lands in, after any `cd` or `git -C`; another repository's commit goes through, and one whose folder cannot be told is judged as made here |
-| `long_checks` | a Bash call that runs — not one that only writes, prints or searches for the words — `spry.py gate` (not `--fast`), `falsify run`, `step --commit`, `next` with a step's code in the tree (it commits the step) or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session with nobody at the keyboard (`SPRY_RUN`) is let through |
+| `long_checks` | a Bash or PowerShell call that runs — not one that only writes, prints or searches for the words — `spry.py gate` (not `--fast`), `falsify run`, `step --commit`, `next` with a step's code in the tree (it commits the step) or `merge-ready` (which runs the gate when CI did not run, and waits on CI with `--wait`); and `gate --fast` when it would wait for the check lock — every slot held, or a run already in line (#91) | refuses it in the foreground, naming `run_in_background`: a run behind the check lock or the affected tests passes the 10-minute limit on a call, and the agent starts it again or polls. Asked how it is going, the agent runs `spry.py runs`. A session with nobody at the keyboard (`SPRY_RUN`) is let through |
 | `check_stop` | the agent is about to stop | with documents changed (uncommitted, or on the branch), `check`; errors send it back once; each state checked is stamped in `.spry/hooks/` and not checked again, passing or not |
 
 - **One list**, `hooks` in `spry.config.json`: the names that are on; one left out is off.
   The object of booleans before it runs none, and `check` fails with the list to write.
   `SPRY_HOOKS=off` turns all of them off for one session.
-- **No process for a call it cannot be about.** A settled decision (2026-10-29) rejected hooks for pace because
-  they start a process on every tool call. These are filtered in `hooks/hooks.json` by tool and by
-  an `if` rule (`Bash(gh pr merge *)`, `Edit(**/spry/plan/**)`, `Edit(**/*.md)`), so a Bash call
-  or an edit of code starts nothing. A filtered hook still reads its switch first and exits.
-  `SessionStart` and `Stop` take no `if`: once the plugin is installed they start Python in every
-  repository (0.2–0.5 s), which leaves at once outside a spry project.
-- **Cheap where the disk is slow.** None loads the plan but `merge` and `check_stop`, which run what
-  the person would run anyway: `check_edit` reads one file and the glossary; `link_fields` and
-  `cited_criteria` read the file being edited (and `git grep`); `session` walks file names once.
+- **No process for a call it cannot be about,** since a process on every tool call adds up. These are filtered in `hooks/hooks.json` by
+  tool and by an `if` rule (`Bash(gh pr merge *)`, `Edit(**/spry/plan/**)`, `Edit(**/*.md)`), so another command or an edit of code
+  starts nothing. A filtered hook still reads its switch first and exits. `SessionStart` and `Stop` take no `if`: once the plugin is
+  installed they start Python in every repository (0.2–0.5 s), which leaves at once outside a spry project.
+- **On Windows, PowerShell as Bash:** `merge`, `step_commit` and `long_checks` read its commands too. Every hook starts in Git Bash with
+  `python3`, or, where that is missing or the Store's shortcut, `py`, else `python`. Without Git Bash none runs: `status` and `next` say so.
+- **Cheap where the disk is slow.** None loads the plan but `merge` and `check_stop`, which run what the person would run anyway:
+  `check_edit` reads one file and the glossary; `link_fields` and `cited_criteria` read the file being edited (and `git grep`);
+  `session` walks file names once.
 - **The project's rules, not the plugin's.** The plugin's copy of the tool answers the hook. When the
   project's vendored copy is another version, that copy answers instead, and a copy with no
   `agent-hook` answers nothing.
@@ -775,7 +775,7 @@ the plan — and `main` is the table.
 
 **Commands a project configures** (checks, tests, `fix`, falsify runners, setup, the status line
 kept from before spry's) run in a POSIX shell: `sh` on macOS and Linux, and on Windows Git for
-Windows' `bash` — found beside `git`, never WSL's — since they are written for one (`a; b`, `$VAR`,
+Windows' `bash` — found beside `git` or in its default install folder, never WSL's — since they are written for one (`a; b`, `$VAR`,
 `$(…)`). `SPRY_SHELL` names another shell, or `cmd.exe` for commands written for it; a name that is
 no file stops the command. Without a bash, Windows falls back to `cmd.exe`. The tool reads
 files as UTF-8 with any line ending and writes LF; the whole suite runs on Windows in CI, and a

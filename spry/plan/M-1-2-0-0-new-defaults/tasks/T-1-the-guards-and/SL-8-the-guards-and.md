@@ -1,16 +1,16 @@
 ---
 id: SL-8
 title: The guards and rules hold on Windows, and a forced gate counts
-state: planned
-owner: <name>
+state: closed
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: []
 estimate_lines: 200
 risk: permissions: the hooks that guard a merge and a commit, on every system
-branch:
-pr:
-closed:
+branch: sl-8-the-guards-and
+pr: 215
+closed: 2026-12-31
 blocked_by: []
 related: []
 ---
@@ -123,3 +123,25 @@ Covers: —
 - Without Git Bash the hooks are not rewritten for PowerShell: configured commands need Git Bash as well, so spry asks for it once.
 - The rules go through a file only for a `.cmd`: elsewhere the command works, and an older `claude` may not know the flag.
 - `sed` and `perl` get no PowerShell rule: `check` still catches a field edited by hand.
+
+## Close summary
+
+### What changed
+
+- Step 1: PowerShell text is read by a class of its own, `PowerShellReader` in `src/spry/hooks.py`, since the rules planned as replacements need to know
+  what is quoted. It also reads what the plan did not name: comments, typographic quotes, `$(…)` inside double quotes, `${…}`, and `$env:NAME =`,
+  kept so that a `GIT_DIR` set there is still seen. Text that does not end is judged as written, with `\` as `/`.
+- Step 1 is larger than `estimate_lines` allowed for, for that reason.
+- Step 1, after the review: `{` reaches the reader as `;{;`, so a `cd` in a block that may not run does not move the guard on a commit; and a merge is
+  seen after `[type]$x =`, `$a, $b =`, `$x.y =` and `$x[0] =`.
+- Step 3, after the review: `run_note` uses `replace_file` too, since nothing writes the note again once a run holds the lock. `tests/test_watch.py`,
+  not named in the plan, sets `WINDOWS` for the retry it tests.
+- Step 5, after the review: `DESIGN.md` also names Git's default install folder.
+- Follow-ups: B-5, B-6
+
+### Review
+
+- 1 Blocker, 3 Should — 4 fixed · 4 Nit
+- Break review: 1 found by it alone
+- Re-review of the fixes: 0 Blocker, 1 Should — 1 fixed · 1 Nit
+- Recommended a · choices taken: all easy to undo

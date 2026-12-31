@@ -1548,12 +1548,12 @@ class Falsify(unittest.TestCase):
 
     def hold(self, lock):
         """Another run holds the lock, until the returned call, or the test's end."""
-        import fcntl
         handle = open(lock, "w", encoding="utf-8")
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        self.addCleanup(handle.close)
+        self.assertTrue(spry.lock_try(handle))
+        handle.seek(0)
         handle.write(json.dumps({"pid": 4242, "what": "falsify run", "root": "/work/other", "at": time.time() - 125}))
         handle.flush()
-        self.addCleanup(handle.close)
         return handle.close
 
     def gate_until_it_waits(self, free):
@@ -1568,7 +1568,6 @@ class Falsify(unittest.TestCase):
                 self.addCleanup(timer.join)
         return spry.gate(spry.Project(self.root), say=say), said
 
-    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
     @unittest.skipIf(os.environ.get("SPRY_TESTS_POOL"), "timed: run alone after the pool (tests/test_spry.py)")
     def test_a_gate_waits_for_the_lock_and_says_who_holds_it(self):
         log = self.gate_config("echo f >> LOG")
@@ -1589,7 +1588,6 @@ class Falsify(unittest.TestCase):
         self.assertGreaterEqual(step["waited"], 0.2)
         self.assertLess(step["seconds"], step["waited"] + 5, "the wait is not the gate's own time")
 
-    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
     def test_a_call_under_a_held_lock_runs_directly(self):
         log = self.gate_config("echo f >> LOG")
         self.hold(self.lock_on())
@@ -1648,7 +1646,6 @@ class Falsify(unittest.TestCase):
             self.run_plan([self.guard("    if count >= 3:", ["S-1/AC-1"])], dry=True)
         taken.assert_not_called()
 
-    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
     def test_a_lock_of_two_slots_keeps_one_for_short_runs(self):
         """CH-102: a long run takes only the first slot, so a short one never waits behind it."""
         lock = self.lock_on({"slots": 2, "long": 5})
@@ -1671,7 +1668,6 @@ class Falsify(unittest.TestCase):
                              [f"– waiting for the lock: a long run ({why}) takes only the first slot — "
                               "falsify run in /work/other (pid 4242) has held it for 2m05"], said)
 
-    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
     def test_a_run_by_hand_never_timed_can_count_as_short(self):
         """CH-257: `"untimed": "short"` lets a `heavy` run with no usual time take any slot. Off by default, and
         only for a run by hand: a gate of unknown time, or a run by hand known to be long, keeps to the first."""
@@ -1745,7 +1741,6 @@ class Falsify(unittest.TestCase):
             with open(os.path.join(folder, f"{os.getpid()}.json"), encoding="utf-8") as handle:
                 self.assertEqual(json.load(handle)["slot"], 2, "the run file says which slot it holds")
 
-    @unittest.skipIf(os.name == "nt", "holds the lock with flock")
     @unittest.skipIf(os.environ.get("SPRY_TESTS_POOL"), "timed: run alone after the pool (tests/test_spry.py)")
     def test_a_gate_of_unknown_time_waits_for_the_first_slot_and_a_short_one_goes_on(self):
         log = self.gate_config("echo f >> LOG")

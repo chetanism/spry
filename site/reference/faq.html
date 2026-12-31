@@ -66,7 +66,8 @@ the tool opens such files anyway, and <code>spry check</code> warns at a path ov
 your editor and git keep working too. Commands in your config run in a POSIX shell there too — Git
 for Windows' <code>bash</code>, or <code>cmd.exe</code> if it is not installed — and the whole test suite runs
 on Windows in CI:
-<a href="config.html#checks-and-tests">Checks and tests</a>.</p>
+<a href="config.html#checks-and-tests">Checks and tests</a>. The <a href="../design/hooks.html#windows">agent hooks</a> need
+Git for Windows: without it none of them runs, and <code>spry.py status</code> says so.</p>
 
 <h3>Is it ready?</h3>
 <p>It is early. The tool has a test suite, and the process is being run on pilot projects — most recent

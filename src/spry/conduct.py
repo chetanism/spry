@@ -480,6 +480,7 @@ def args_next(p):
 
 
 def cmd_next(project, args) -> int:
+    tell_hooks_silent(project)
     if args.slice and args.slice in project.ids and not args.skill and not args.claim:
         print(next_id(project, args.slice))   # `next <type>`: the next free ID, until 2.0 moves it
         return 0

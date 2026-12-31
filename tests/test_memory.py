@@ -144,6 +144,18 @@ class MemoryCheck(Base):
         report = self.check(t, {"a.md": memory("a", "user", "#12 pending")}, offline=True)
         self.assertEqual((report["gh"], self.texts(report, "a.md")), ("offline", []))
 
+    def test_a_title_from_github_reads_as_it_was_written(self):
+        """B-4: `gh` writes UTF-8, whatever the console's code page."""
+        said = {"__typename": "PullRequest", "state": "MERGED", "title": "Café — done", "mergedAt": "2026-10-20T1:00"}
+        sent = json.dumps({"data": {"repository": {"n12": said}}}, ensure_ascii=False).encode("utf-8")
+
+        def run(command, encoding="cp1252", errors="strict", **_how):   # what Windows takes when none is named
+            return subprocess.CompletedProcess(command, 0, sent.decode(encoding, errors), "")
+        with unittest.mock.patch.object(spry.subprocess, "run", run), \
+                unittest.mock.patch.object(spry.shutil, "which", return_value="gh"):
+            found = spry.memory_refs(self.tree().project(), [12])
+        self.assertEqual(found[12]["title"], "Café — done")
+
     def test_the_folder_is_the_main_checkouts_in_every_worktree(self):
         t = self.tree()
         run = git_repo(t.root)

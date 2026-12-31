@@ -333,11 +333,180 @@ class AgentHooks(Base):
             text = handle.read()
         named = set(re.findall(r"agent-hook (\w+)", text))
         self.assertEqual(named, set(spry.AGENT_HOOKS))
-        starts = [h.get("if") for group in json.loads(text)["hooks"]["PreToolUse"] for h in group["hooks"]
-                  if h["command"].endswith("step_commit")]
-        self.assertEqual(starts, ["Bash(git commit *)", "Bash(git -C *)"], "B-1: matched by a command's first words")
+        groups = {g["matcher"]: g["hooks"] for g in json.loads(text)["hooks"]["PreToolUse"]}
+
+        def rules(tool):
+            return {h["if"]: (h["command"].split()[-1], h["timeout"]) for h in groups[tool]}
+        bash = {"Bash(gh pr merge *)": ("merge", 120), "Bash(git commit *)": ("step_commit", 20),
+                "Bash(git -C *)": ("step_commit", 20), "Bash(python3 *)": ("long_checks", 10),
+                "Bash(python *)": ("long_checks", 10), "Bash(py *)": ("long_checks", 10),
+                "Bash(sed *)": ("link_fields", 10), "Bash(perl *)": ("link_fields", 10)}
+        self.assertEqual(rules("Bash"), bash, "B-4/K-3, B-1: matched by a command's first words")
+        self.assertEqual(rules("PowerShell"), {rule.replace("Bash(", "PowerShell("): does for rule, does in bash.items()
+                                               if does[0] != "link_fields"}, "B-4: each hook has its Bash twin's")
         with open(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json"), encoding="utf-8") as handle:
             self.assertEqual(set(json.load(handle)["hooks"]), set(spry.AGENT_HOOKS))
+
+    def powershell(self, name, command, **more):
+        return self.decision(self.hook(name, tool_name="PowerShell", tool_input={"command": command, **more}))
+
+    def test_a_merge_in_powershell_is_looked_at_as_in_bash(self):
+        """B-4: the merge guard reads PowerShell's own ways to chain, join lines, assign and quote."""
+        self.run_git("switch", "-qc", "sl-1-a")
+        with open(self.slice, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(self.slice, "w", encoding="utf-8") as handle:
+            handle.write(text.replace("state: closed", "state: open"))
+        for command in ("gh pr merge 1 --squash", "git push; if ($?) { gh pr merge 1 }", "$o = gh pr merge 1",
+                        "[string]$o = gh pr merge 1", "$a, $b = gh pr merge 1", "$x.y = gh pr merge 1", "$a[0] = gh pr merge 1",
+                        "gh pr merge `\n  1 --squash", "gh pr merge `\r\n  1", "& gh pr merge 1",
+                        "gh pr merge 1 --body @'\nit's \"done\"\n'@", "# it's time\ngh pr merge 1",
+                        "cd C:\\work\\app; gh pr merge 1"):
+            self.assertEqual(self.powershell("merge", command), "deny", command)
+        for command in ("gh pr view 1", "git commit -m @'\nThen gh pr merge 1\n'@", "echo 'gh pr merge 1'",
+                        "<# it's\ngh pr merge 1 #> ls"):
+            self.assertIsNone(self.powershell("merge", command), command)
+
+    def test_a_long_check_in_powershell_is_looked_at_as_in_bash(self):
+        """B-4: a gate PowerShell runs is refused in the foreground; one it only mentions is not."""
+        for command in ("GATE", "python3 spry\\tool\\spry.py gate", "py spry\\tool\\spry.py gate --full", "git push; if ($?) { GATE }",
+                        "$o = GATE", "$env:X = 'a b'; GATE", "python3 spry/tool/spry.py `\n gate", "echo \"a b $(GATE)\"",
+                        "echo @\"\nit's $(GATE)\n\"@", "echo 'it''s'; GATE", "echo \"a \"\"b\"; GATE", "echo ${a b}; GATE",
+                        "echo 'C:\\a b\\'; GATE", "echo \"it; GATE"):
+            command = command.replace("GATE", self.GATE)
+            self.assertEqual(self.powershell("long_checks", command), "deny", command)
+        for command in ("echo 'run GATE'", "git commit -m @'\nit's how GATE runs\n'@", "echo @\"\nsay \"GATE\"\n\"@", "ls # GATE",
+                        "echo \"say \"\"GATE\"\" now\"", "echo \"in `$(GATE)\"", "<# GATE #> ls",
+                        "python3 spry\\tool\\spry.py gate --fast"):
+            command = command.replace("GATE", self.GATE)
+            self.assertIsNone(self.powershell("long_checks", command), command)
+        self.assertIsNone(self.powershell("long_checks", self.GATE, run_in_background=True))
+
+    def test_a_commit_in_powershell_is_looked_at_as_in_bash(self):
+        """B-4: judged by the folder `Set-Location` or `-C` leads to, or here when that cannot be told."""
+        other = tempfile.mkdtemp()
+        self.addCleanup(rmtree, other)
+        with open(os.path.join(other, "a.txt"), "w", encoding="utf-8") as handle:
+            handle.write("a\n")
+        git_repo(other)
+        refused = {"hookSpecificOutput": {"permissionDecision": "deny"}}
+        judged = []
+        with unittest.mock.patch.object(spry, "step_commit_refused", lambda at, more: judged.append(at.root) or refused):
+            for command in ("git commit -m x", "git -C C:\\work\\app commit -m x", "git `\n commit -m x",
+                            "git add a; if ($?) { git commit -m 'a b' }", "$o = git commit -m x",
+                            f"$env:GIT_DIR = '{other}'; git commit -m x", f"cd '{other}'; cd '{self.t.root}'; git commit -m x"):
+                self.assertEqual(self.powershell("step_commit", command), "deny", command)
+            for move in ("Set-Location", "set-location -Path", "Set-Location -LiteralPath", "sl", "cd", "CD"):
+                self.assertIsNone(self.powershell("step_commit", f"{move} '{other}'; git commit -m x"), move)
+            self.assertEqual(self.powershell("step_commit", f"Push-Location '{other}'; git commit -m x"), "deny",
+                             "as `pushd`: the folder is not told")
+            for block in ("If ($a) { MOVE }", "try { ls } catch { MOVE }", "Start-Job { MOVE; ls }", "1..0 | % { MOVE }",
+                          "switch (1) { 2 { MOVE } }", "$s = { MOVE }"):
+                command = block.replace("MOVE", f"cd '{other}'") + "; git commit -m x"
+                self.assertEqual(self.powershell("step_commit", command), "deny", f"{command}: the block may not run")
+            self.assertIsNone(self.powershell("step_commit", f"cd '{other}'; if ($?) {{ git commit -m x }}"))
+            self.assertIsNone(self.powershell("step_commit", "echo 'git commit'"))
+        self.assertEqual({os.path.realpath(root) for root in judged}, {os.path.realpath(self.t.root)})
+
+    def test_a_call_with_no_command_goes_through(self):
+        """B-4: nothing to judge, in either shell."""
+        for tool in ("PowerShell", "Bash"):
+            for name in ("merge", "long_checks", "step_commit"):
+                for given in ({}, {"command": None}, {"command": 7}, {"command": ""}):
+                    self.assertIsNone(self.hook(name, tool_name=tool, tool_input=given), f"{tool} {name} {given}")
+
+    def test_what_powershell_text_becomes(self):
+        """B-4: PowerShell in a POSIX shell's words; Bash's text is never touched."""
+        for command, reads in (
+                ("cd C:\\a; ls", "cd C:/a; ls"), ("Push-Location x\nPop-Location", "pushd x\npopd"), ("a `\n b", "a   b"),
+                ("a `; b", "a \\; b"), ("{a}", ";{;a;"), ("$x += a", "a"), ("$x -eq a", "$x -eq a"),
+                ("a 'b''c'", "a 'b\"c'"), ("a \"b`\"c\"", "a \"b\\\"c\""), ("a @'\nit's\n'@ b", "a '\nit\"s' b"),
+                ("a \u2018b c\u2019", "a 'b c'"), ("a 'b", "a 'b"), ("a\\b (", "a/b (")):
+            payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
+            self.assertEqual(spry.hook_command(payload), reads, command)
+            self.assertEqual(spry.hook_command({**payload, "tool_name": "Bash"}), command)
+        for odd in ("${", "$a[;", ";$a[", ";[a", "$a, "):   # each opens what never closes: read once, not once for each
+            began = time.monotonic()
+            spry.hook_command({"tool_name": "PowerShell", "tool_input": {"command": odd * 20000}})
+            self.assertLess(time.monotonic() - began, 3, odd)
+        deep = "(" * 5000 + ")" * 5000
+        self.assertEqual(spry.hook_command({"tool_name": "PowerShell", "tool_input": {"command": deep}}), deep)
+
+    def starts(self):
+        with open(os.path.join(REPO, "plugins", "spry", "hooks", "hooks.json"), encoding="utf-8") as handle:
+            return [h for groups in json.load(handle)["hooks"].values() for g in groups for h in g["hooks"]]
+
+    @unittest.skipIf(os.name == "nt", "stands in for Windows' programs with shell scripts")
+    def test_a_hook_starts_with_a_python_that_works(self):
+        """B-4 and B-4/K-2: the Store's `python3` is passed over for `py`, then `python`; with none, nothing is blocked."""
+        top = tempfile.mkdtemp()
+        self.addCleanup(rmtree, top)
+
+        def program(folder, name, body):
+            path = os.path.join(top, folder, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("#!/bin/sh\n" + body + "\n")
+            os.chmod(path, 0o755)
+        program("WindowsApps", "python3", "exit 49")
+        program("good", "python3", "echo python3 $2 $3")
+        program("launcher", "py", "echo py $2 $3")
+        program("plain", "python", "echo python $2 $3")
+        os.makedirs(os.path.join(top, "empty"))
+        for hook in self.starts():
+            name = hook["command"].split()[-1]
+            self.assertEqual(hook["onFailure"], "continue", name)
+            for folders, found in ((("WindowsApps", "launcher", "plain"), "py"), (("WindowsApps", "plain"), "python"),
+                                   (("plain",), "python"), (("good", "launcher", "plain"), "python3"),
+                                   (("WindowsApps",), None), (("empty",), None)):
+                done = subprocess.run(["/bin/sh", "-c", hook["command"]], capture_output=True, text=True,
+                                      env={"PATH": os.pathsep.join(os.path.join(top, f) for f in folders),
+                                           "CLAUDE_PLUGIN_ROOT": "/a b"})
+                if found:
+                    self.assertEqual(done.stdout, f"{found} agent-hook {name}\n", folders)
+                else:
+                    self.assertNotIn(done.returncode, (0, 2), folders)
+
+    def test_windows_without_git_bash_is_told_that_no_hook_runs(self):
+        """B-4: `status` and `next` say it on stderr; with a Git Bash, no hook on, or off Windows, nothing is said."""
+        top = tempfile.mkdtemp()
+        self.addCleanup(rmtree, top)
+
+        def file(*parts):
+            path = os.path.join(top, *parts)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w", encoding="utf-8").close()
+            return path
+        which = {}
+        for patcher in (unittest.mock.patch.object(spry, "WINDOWS", True),
+                        unittest.mock.patch.object(spry.shutil, "which", lambda name, **_: which.get(name)),
+                        unittest.mock.patch.dict(os.environ, {"CLAUDE_CODE_GIT_BASH_PATH": "", "SPRY_HOOKS": "",
+                                                              "ProgramFiles": os.path.join(top, "Program Files")})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        project = self.t.project()
+        self.assertIn("install it", spry.hooks_silent(project))
+        for run in (spry.cmd_status, spry.cmd_next):
+            with unittest.mock.patch.multiple(spry, status=lambda *a: "", upkeep_line=lambda *a: "", conduct=lambda *a: 0), \
+                    contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()) as out:
+                run(project, unittest.mock.Mock(daily=False, id=None, slice=None))
+            self.assertIn("Git for Windows", err.getvalue())
+            self.assertNotIn("Git for Windows", out.getvalue())
+        which["bash"] = file("Windows", "System32", "bash.exe")
+        self.assertIn("install it", spry.hooks_silent(project), "WSL's runs no hook")
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_CODE_GIT_BASH_PATH": os.path.join(top, "nope.exe")}):
+            self.assertIn("install it", spry.hooks_silent(project), "it names no file")
+        with unittest.mock.patch.dict(os.environ, {"CLAUDE_CODE_GIT_BASH_PATH": file("mine", "bash.exe")}):
+            self.assertEqual(spry.hooks_silent(project), "")
+        with unittest.mock.patch.dict(os.environ, {"SPRY_HOOKS": "off"}):
+            self.assertEqual(spry.hooks_silent(project), "")
+        with unittest.mock.patch.object(project, "config", {**project.config, "hooks": []}):
+            self.assertEqual(spry.hooks_silent(project), "")
+        with unittest.mock.patch.object(spry, "WINDOWS", False):
+            self.assertEqual(spry.hooks_silent(project), "")
+        file("Git", "bin", "bash.exe")
+        which["git"] = file("Git", "mingw64", "bin", "git.exe")
+        self.assertEqual(spry.hooks_silent(project), "")
 
 
 if __name__ == "__main__":

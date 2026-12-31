@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook session",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook session",
             "timeout": 20,
             "onFailure": "continue"
           }
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook session_end",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook session_end",
             "timeout": 10,
             "onFailure": "continue"
           }
@@ -33,49 +33,103 @@
           {
             "type": "command",
             "if": "Bash(gh pr merge *)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook merge",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook merge",
             "timeout": 120,
             "onFailure": "continue"
           },
           {
             "type": "command",
             "if": "Bash(git commit *)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook step_commit",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook step_commit",
             "timeout": 20,
             "onFailure": "continue"
           },
           {
             "type": "command",
             "if": "Bash(git -C *)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook step_commit",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook step_commit",
             "timeout": 20,
             "onFailure": "continue"
           },
           {
             "type": "command",
             "if": "Bash(python3 *)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
             "timeout": 10,
             "onFailure": "continue"
           },
           {
             "type": "command",
             "if": "Bash(python *)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "Bash(py *)",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
             "timeout": 10,
             "onFailure": "continue"
           },
           {
             "type": "command",
             "if": "Bash(sed *)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook link_fields",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook link_fields",
             "timeout": 10,
             "onFailure": "continue"
           },
           {
             "type": "command",
             "if": "Bash(perl *)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook link_fields",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook link_fields",
+            "timeout": 10,
+            "onFailure": "continue"
+          }
+        ]
+      },
+      {
+        "matcher": "PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "PowerShell(gh pr merge *)",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook merge",
+            "timeout": 120,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(git commit *)",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook step_commit",
+            "timeout": 20,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(git -C *)",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook step_commit",
+            "timeout": 20,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(python3 *)",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(python *)",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
+            "timeout": 10,
+            "onFailure": "continue"
+          },
+          {
+            "type": "command",
+            "if": "PowerShell(py *)",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook long_checks",
             "timeout": 10,
             "onFailure": "continue"
           }
@@ -87,14 +141,14 @@
           {
             "type": "command",
             "if": "Edit(**/spry/plan/**)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook link_fields",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook link_fields",
             "timeout": 10,
             "onFailure": "continue"
           },
           {
             "type": "command",
             "if": "Edit(**/spry/plan/**/README.md)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook cited_criteria",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook cited_criteria",
             "timeout": 20,
             "onFailure": "continue"
           }
@@ -108,7 +162,7 @@
           {
             "type": "command",
             "if": "Edit(**/*.md)",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook check_edit",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook check_edit",
             "timeout": 20,
             "onFailure": "continue"
           }
@@ -120,7 +174,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "py=\"$(command -v python3 || command -v python)\" && \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook check_stop",
+            "command": "case \"$(command -v python3)\" in \"\"|*/WindowsApps/*) py=py; command -v py >/dev/null || py=python;; *) py=python3;; esac; \"$py\" \"${CLAUDE_PLUGIN_ROOT}/tool/spry.py\" agent-hook check_stop",
             "timeout": 180,
             "onFailure": "continue"
           }

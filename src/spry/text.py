@@ -15,10 +15,27 @@ WINDOWS = os.name == "nt"  # a name, so tests can take the Windows paths on any 
 BASH = []  # Windows: the POSIX shell configured commands run in, once found ("" when there is none)
 
 
+def git_bash() -> str:
+    r"""Windows: Git for Windows' bash — beside `git` as `Git\cmd` or, inside Git Bash, `Git\mingw64\bin` gives it,
+    in the default install folder, or on the PATH. Never `System32\bash.exe`, WSL's, which runs in another
+    file system. "" without one."""
+    git_exe = shutil.which("git") or ""
+    tops = [os.path.dirname(os.path.dirname(git_exe))] if git_exe else []
+    if tops and os.path.basename(tops[0]).lower() in ("mingw64", "mingw32", "clangarm64"):
+        tops[0] = os.path.dirname(tops[0])
+    if os.environ.get("ProgramFiles"):
+        tops.append(os.path.join(os.environ["ProgramFiles"], "Git"))
+    for top in tops:
+        for candidate in (os.path.join(top, "bin", "bash.exe"), os.path.join(top, "usr", "bin", "bash.exe")):
+            if os.path.isfile(candidate):
+                return candidate
+    which = shutil.which("bash") or ""
+    return "" if "system32" in which.lower() or "windowsapps" in which.lower() else which
+
+
 def windows_bash() -> str:
     r"""Windows: Git for Windows' bash — configured commands are written for a POSIX shell (`a; b`,
-    `$VAR`, `$(…)`). `SPRY_SHELL` names another, or `cmd.exe` for commands written for it. Never
-    `System32\bash.exe`, WSL's, which runs in another file system. "" without one: cmd.exe."""
+    `$VAR`, `$(…)`). `SPRY_SHELL` names another, or `cmd.exe` for commands written for it. "" without one: cmd.exe."""
     if not BASH:
         found = os.environ.get("SPRY_SHELL", "").strip().strip('"')
         if found and os.path.basename(found).lower() in ("cmd", "cmd.exe"):
@@ -26,18 +43,7 @@ def windows_bash() -> str:
             return ""
         if found and not os.path.isfile(found):
             raise SystemExit(f"SPRY_SHELL names {found}, which is not a file — name a bash, or cmd.exe")
-        if not found:
-            git_exe = shutil.which("git") or ""
-            top = os.path.dirname(os.path.dirname(git_exe))  # …\Git\cmd\git.exe → …\Git
-            for candidate in (os.path.join(top, "bin", "bash.exe"), os.path.join(top, "usr", "bin", "bash.exe")):
-                if git_exe and os.path.isfile(candidate):
-                    found = candidate
-                    break
-        if not found:
-            which = shutil.which("bash") or ""
-            if which and "system32" not in which.lower() and "windowsapps" not in which.lower():
-                found = which
-        BASH.append(found)
+        BASH.append(found or git_bash())
     return BASH[0]
 
 
@@ -86,6 +92,18 @@ def read(path: str) -> str:
 def write(path: str, text: str) -> None:
     with open(native(path), "w", encoding="utf-8", newline="\n") as handle:  # LF on Windows too
         handle.write(text)
+
+
+def replace_file(source: str, target: str) -> None:
+    """`source` in `target`'s place. Windows refuses it while someone reads `target`: tried again for a second.
+    Elsewhere a refusal is about the folder, and no wait changes it."""
+    for left in range(20, -1, -1):
+        try:
+            return os.replace(native(source), native(target))
+        except PermissionError:
+            if not WINDOWS or not left:
+                raise
+            time.sleep(0.05)
 
 
 def parse_front_matter(text: str):
