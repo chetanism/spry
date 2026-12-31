@@ -1,14 +1,14 @@
 ---
 id: SL-9
 title: An assistant can answer questions about spry from one file
-state: planned
-owner: <name>
+state: open
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: []
 estimate_lines: 150
 risk: none
-branch:
+branch: sl-9-an-assistant-can
 pr:
 closed:
 blocked_by: [SL-7, SL-8]
