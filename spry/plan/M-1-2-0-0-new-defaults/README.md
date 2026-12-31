@@ -1,7 +1,7 @@
 ---
 id: M-1
 title: 2.0.0, new defaults for new projects
-state: draft
+state: ready
 owner: chetanism
 audience: 2
 blocked_by: []
@@ -9,38 +9,37 @@ related: []
 ---
 # M-1 · 2.0.0, new defaults for new projects
 
-<!-- guide: Reader: everyone, including people who never read code. Audience 2/10 — plain words, no technical terms, no paths. Define the milestone only; its features come later, one at a time, with /spry:plan feature. -->
-
 ## Why
 
-- A new project starts with the lighter way of working that the trials showed to be as safe and to cost less.
-- A project already running keeps its present way of working when it updates.
+- A new project starts with a lighter way of working. In the first trials it cost less and let through no more serious faults.
+- A project that already runs spry keeps its present way of working when it updates.
 
 ## Done when
 
-<!-- guide: 2–5 bullets a person can check by using the product. Never "the code is written". -->
+- A project that starts with spry, with or without code already, starts with the lighter way of working: a story is normally built and merged in one
+  go, the extra reviews happen only where something is at risk, and the slow test of the tests themselves is off.
+- A project that already runs spry updates to 2.0.0 and works as it did the day before.
+- 2.0.0 can be installed, and spry's site describes what a new project now starts with.
 
 ## In scope
 
-- The new way of working as what a new project starts with.
+- The lighter way of working as what a project starts with.
 - Faults found while spry is built with spry, each released as it is fixed.
 - Small improvements asked for on the way, each released as it is built.
 
 ## Out of scope
 
-<!-- guide: things someone could reasonably assume are included but are not. -->
+- Moving a project that already runs spry to the lighter way of working. It can choose to, as it can today.
+- Taking away the old way of working: a new project can still choose it.
 
 ## Constraints
 
-<!-- guide: dates, budget, rules, systems that must be used. Link knowledge files; never restate them. Delete if none. -->
-
-## Open questions
-
-<!-- guide: one per bullet — the question, who answers it, by when. Delete if none. -->
+- 2.0.0 comes only after the owner has read two results and agreed that they support it: the comparison of how long the checks take in the pilots, and
+  about 15 real stories built in the lighter way.
 
 ## Conflict check
 
-<!-- guide: written by the agent — spry/process/conflicts.md. -->
+- Checked 2026-12-31 against: F-1, F-2, F-3, F-4, F-5, T-1, T-2, T-3, CH-268, B-1, B-4, B-7, glossary, security, constraints, decisions
 
 ## Features
 

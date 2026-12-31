@@ -25,3 +25,4 @@ audience: 2
 | Claim | taking a slice to work on, which gives it its branch | |
 | Status line | the lines Claude Code shows at the bottom of a session | |
 | Context | what a session carries, and reads again with every answer | |
+| Lighter way of working | a story normally built and merged as one slice, the extra reviews only where something is at risk, and the slow test of the tests themselves off | |
