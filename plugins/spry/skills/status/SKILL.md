@@ -14,7 +14,8 @@ argument-hint: "[ID, or a level such as feature] | work <person> [from YYYY-MM-D
 2. Reply per `spry/process/chat.md`, at the tone in `.spry/tone`, else 5 (`chat.md`). The first
    line it prints, `Upkeep: …`, goes first, as printed: how long since the last `/spry:tidy`.
    - **Tone 1–4:** a few `[Note]` bullets per milestone in plain words — what is done, what is being
-     built, what is stuck and why. Titles, not IDs alone. No tree.
+     built, what is stuck and why. Titles, not IDs alone. No tree. For each slice nobody has started,
+     say in words whether to open it or plan it first, and why, as its line does.
    - **Any tone:** where a line has `stories … · all work …`, give both — the scope promised, and
      all the work left with its tasks and bugs — never one for the other.
    - **Tone 5–10:** the tree as printed, then `[Note]` bullets for what stands out: stories not
@@ -23,7 +24,8 @@ argument-hint: "[ID, or a level such as feature] | work <person> [from YYYY-MM-D
    `python3 spry/tool/spry.py plan coverage` and answer from it.
 4. When the person asks what to work on next, what is blocked, or what still needs planning, run
    `python3 spry/tool/spry.py plan backlog --plain` and answer from it — *Slices* for developers,
-   *Needs planning* for product; `--section <name>` prints only the one asked about.
+   *Needs planning* for product; `--section <name>` prints only the one asked about. Name a slice to
+   pick up with its *Start with*: the skill and why.
 5. When the person asks about requests or GitHub issues, run `python3 spry/tool/spry.py plan issues` and
    answer from it — each issue's stage and the items it became; any out of step → offer
    `issues --sync`.

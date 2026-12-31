@@ -3292,7 +3292,7 @@ def backlog_who(project: Project, item: Item, who: str | None = None) -> str:
 
 def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: set | None = None,
                   local: dict | None = None, stale=None, hide_types: set | None = None, for_owner: str = "",
-                  items: dict | None = None) -> str:
+                  items: dict | None = None, start: dict | None = None) -> str:
     """The backlog page: what is being built, what to build next, and what stands in the way. With
     `ready_only` the slices table is *Ready to build*, its blocked rows left out — what an agent
     choosing a slice reads. `hide` leaves out the rows under those top-level items (`serve`'s
@@ -3301,7 +3301,9 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
     (`serve` alone, `backlog_local`) adds what this clone's git history says: an *Added* column on every
     table, and on *In progress* since when the slice is at its stage; and a planned slice nobody owns
     shows the owner of what it builds. `items` is a `backlog(project)` already read. `stale(slice)` (the live views
-    alone, never the generated page, which would change with the clock) marks a claim gone stale."""
+    alone, never the generated page, which would change with the clock) marks a claim gone stale.
+    `start` (`start_advice`, for the `backlog` command alone: its correction is read from git, so a saved page
+    would go stale with every merge) adds *Start with* to the slices."""
     items = backlog(project) if items is None else items
     where = {}
     for key, label in (("planning", "needs planning"), ("slicing", "needs slicing"), ("blocked", "blocked"),
@@ -3371,7 +3373,15 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
     def slice_row(s, waits, blocked=True):
         covers = ", ".join(s.fm.get("covers") or []) or "—"
         return (f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {covers} | {owner(s)} | "
-                + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |")
+                + (f"{blocked_by(waits)} | " if blocked else "") + f"{unblocks(s)} |" + (f" {start_cell(s)} |" if start is not None else ""))
+
+    def start_cell(s):
+        skill, why = start.get(s.id, ("", ""))
+        return f"`/spry:{skill}` — {why}".replace("|", "\\|") if skill else "—"
+
+    start_head = " Start with |" if start is not None else ""
+    start_intro = (" *Start with* is the skill to begin the slice with, and why; plan first anyway when another person or a "
+                   "smaller model will build it. Both skills take the first row when given no ID.") if start is not None else ""
 
     def since(item, stage):
         said = local["since"](item, stage) if local else ""
@@ -3388,15 +3398,15 @@ def backlog_block(project: Project, doc: str, ready_only: bool = False, hide: se
                    [(s, f"| {link(doc, s)} | {work_type(s)} | {trail(s)} | {stage}{since(s, stage)} | {held(stage, who)} | {branch}{stale(s) if stale else ''} | {unblocks(s)} |")
                     for s, branch, stage, who in items["progress"] if shown(s, who)])
     if ready_only:
-        out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next.",
-                       "| Slice | Type | Part of | Covers | Owner | Unblocks |",
+        out += section("Ready to build", "Planned, and nothing they wait for is unfinished. The first row is next." + start_intro,
+                       "| Slice | Type | Part of | Covers | Owner | Unblocks |" + start_head,
                        [(s, slice_row(s, [], False)) for s, _ in items["ready"] if shown(s)])
     else:
         out += section("Slices", "Planned slices: those ready to build first — the first row is next, and "
                        "`/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named "
                        "with where it stands and who owns it. *Unblocks* is what waits on the slice, or on "
-                       "something it is part of — between two ready rows, the one that frees more.",
-                       "| Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |",
+                       "something it is part of — between two ready rows, the one that frees more." + start_intro,
+                       "| Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |" + start_head,
                        [(s, slice_row(s, waits)) for s, waits in items["ready"] + items["blocked"] if shown(s)])
     out += section("Needs slicing", "Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. "
                    "Those *Blocked by* unfinished work come last.",
@@ -4310,8 +4320,11 @@ def cmd_backlog(project, args) -> int:
     ready = any("ready to build".startswith(w.lower()) for w in args.section or [])
     done = [w for w in args.section or [] if w.lower() == "done"]
     rest = [w for w in args.section or [] if w not in done]
-    page = "" if done and not rest else backlog_block(project, os.path.join(project.spry, "BACKLOG.md"),
-                                                      ready_only=ready, stale=claim_staleness(project))
+    page = ""
+    if rest or not done:
+        stale = claim_staleness(project)   # fetches the slice branches, which the advice then reads
+        page = backlog_block(project, os.path.join(project.spry, "BACKLOG.md"), ready_only=ready, stale=stale,
+                             start=start_advice(project))
     if done:  # the finished items, what `done` printed, as the backlog's last section
         page += "\n### Done\n\n" + done_block(project, os.path.join(project.spry, "DONE.md"))
     if args.section or args.rows is not None or args.plain:
