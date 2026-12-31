@@ -1,7 +1,7 @@
 ---
 id: SL-7
 title: spry says whether to open a slice or plan it first
-state: open
+state: closed
 owner: Chetan Verma
 planned_by: chetanism
 audience: 8
@@ -10,7 +10,7 @@ estimate_lines: 65
 risk: none
 branch: sl-7-spry-says-whether
 pr: 214
-closed:
+closed: 2026-12-31
 blocked_by: []
 related: []
 ---
