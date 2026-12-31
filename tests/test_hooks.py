@@ -108,7 +108,8 @@ class AgentHooks(Base):
         self.assertIs(spry.merge_target("gh pr merge 12 --repo other/repo"), False)
 
     def test_a_merge_is_seen_wherever_a_command_holds_it(self):
-        """B-5: in parentheses, a substitution, a group, an `if`, after `!` and after `NAME=value`."""
+        """B-5: in parentheses, a substitution, a group, an `if`, after `!` and after `NAME=value`.
+        B-8: after an array whose words look like a `case`. B-8/K-1: beside a real `case`, and in an arm of one."""
         for command in ("(gh pr merge 5)", "o=$(gh pr merge 5)", 'echo "$(gh pr merge 5)"', "echo `gh pr merge 5`",
                         'echo "`gh pr merge 5`"', "{ gh pr merge 5; }", "if true; then gh pr merge 5; fi", "! gh pr merge 5",
                         "GH_TOKEN=x gh pr merge 5", 'T="$(cat t)" gh pr merge 5', "if ! GH_TOKEN=x gh pr merge 5; then ls; fi",
@@ -120,7 +121,19 @@ class AgentHooks(Base):
                         "case a in a) case b in b) ls;; esac;; c) ls;; esac; (gh pr merge 5)", "(case $x in a) ls;; esac); (gh pr merge 5)",
                         "case a in esac; (gh pr merge 5)", "f() { case $1 in a) ls;; esac; }; (gh pr merge 5)",
                         "echo $((1<<2)); if a; then gh pr merge 5; fi", "((n <<= 2)); (gh pr merge 5)", "x=$(( (1<<n) << 3 )); (gh pr merge 5)",
-                        "((cat <<X\nit's\nX\n) ); (gh pr merge 5)"):
+                        "((cat <<X\nit's\nX\n) ); (gh pr merge 5)",
+                        "x=(case do done); (gh pr merge 5)", "x=(a\n  case do done\n); (gh pr merge 5)", "x+=(case do done); (gh pr merge 5)",
+                        "x[1]=(case do done); (gh pr merge 5)", "ls @(case|a|b); (gh pr merge 5)", "case $x in !(case|a|b)) ls;; esac; (gh pr merge 5)",
+                        "case $x in a) y=(case do done);; esac; (gh pr merge 5)", "!(case a in a) gh pr merge 5;; esac)",
+                        "if(case a in a) ls;; esac); then ls; fi; (gh pr merge 5)", "if\\\n(case a in a) gh pr merge 5;; esac); then ls; fi",
+                        "x=(<(case a in a) gh pr merge 5;; esac))", "x=($(case a in a) gh pr merge 5;; esac))",
+                        "case $x in(a) ls;; esac; gh pr merge 5", "case $x { a) ls;; }; gh pr merge 5", "diff <(ls) case; gh pr merge 5",
+                        "case $y in(a) ls;; esac; gh pr merge 5 || case $? in 1) ls;; esac",
+                        "[[ $a == b || case == b ]]; gh pr merge 5 | case $? in 1) ls;; esac",
+                        "diff <(ls) case; cd spry; (gh pr merge 5 --squash)", "time -p !(case a in a) gh pr merge 5;; esac)",
+                        "(case $x in(a) gh pr merge 5;; esac)", "(case $x in(a) ls;; esac); (gh pr merge 5)",
+                        "([[ -e a && -p case ]] && gh pr merge 5)", "[[ -e a && -p case ]] && case $x in (a|b) gh pr merge 5;; esac",
+                        "diff <(ls) case; cd spry; (gh pr merge 5)", "case a in(b) diff <(ls) case; ls a; (gh pr merge 5);; esac"):
             self.assertEqual(spry.merge_target(command), "5", command)
         for command in ("GH_REPO=o/r gh pr merge 5", "(gh pr merge 5 --repo o/r)"):
             self.assertIs(spry.merge_target(command), False, command)
@@ -147,10 +160,21 @@ class AgentHooks(Base):
             self.assertIs(spry.merge_target(command), False, command)
 
     def test_a_commit_beside_a_case_or_a_shift_is_judged_where_it_lands(self):
-        """B-5: the commit guard reads by the same reader; a `cd` in a `case` may not have run."""
+        """B-5: the commit guard reads by the same reader; a `cd` in a `case` may not have run (B-8/K-2).
+        B-8: a pattern, or what a `case` looks at, is no `cd` and no `done`."""
         here, sub = self.t.root, os.path.join(self.t.root, "spry")
         for command, folders in (("case $x in a) git commit -m x;; esac", [here]), ("echo $((1<<2)); cd spry; git commit -m x", [sub]),
-                                 ("case $x in a) cd spry;; esac; git commit -m x", [None]), ("case $x in cd) ls;; esac; git commit -m x", [here])):
+                                 ("case $x in a) cd spry;; esac; git commit -m x", [None]), ("case $x in cd) ls;; esac; git commit -m x", [here]),
+                                 ("case $x in a|b) cd spry;; esac; git commit -m x", [None]),
+                                 ("for i in 1 2; do git commit -m x; case $x in a|done|b) ls;; esac; cd spry; done", [None]),
+                                 ("case $x in (cd | a) ls;; esac; git commit -m x", [here]), ("case $x in cd ) ls;; esac; git commit -m x", [here]),
+                                 ('case $x in "cd"|a) ls;; esac; git commit -m x', [here]), ("case $x in a) ls;; cd|b) ls;; esac; git commit -m x", [here]),
+                                 ("case cd in a) ls;; esac; git commit -m x", [here]), ("case cd\nin a) ls;; esac; git commit -m x", [here]),
+                                 ("case $x in(a) ls;; esac; git commit -m x", [here]),
+                                 ("diff <(ls) case; cd spry; (git commit -m x)", [None]),
+                                 ("diff <(ls) case; cd spry; (git commit)", [None]), ("([[ -e a && -p case ]] && git commit -m x)", [here]),
+                                 ("case $y in(a) ls;; esac; git commit -m x || case $? in 1) ls;; esac", [here]),
+                                 ("case $y in(a) ls;; esac; cd spry || case $? in 1) exit;; esac; git commit -m x", [None])):
             ran, read = spry.command_run(command)
             self.assertEqual((read, spry.commit_folders(ran, read, here)), (True, folders), command)
 
@@ -247,7 +271,7 @@ class AgentHooks(Base):
         return self.decision(self.hook("long_checks", tool_name="Bash", tool_input={"command": command}))
 
     def test_a_check_a_command_runs_is_refused_wherever_it_stands(self):
-        """B-1/K-1: after another command, nested in one, or in text a shell is given to run."""
+        """B-1/K-1: after another command, nested in one, in an array, or in text a shell is given to run."""
         for command in (
                 "GATE", "cd app && GATE", "git status; GATE", "git status\nGATE", "yes | GATE", "GATE | tail -5", "timeout 900 GATE",
                 "cat > n.md <<'X'\nit's a note\nX\nGATE", "cat > n.md <<'X' && GATE\nit's a note\nX", "cat <<-X\n\ta\n\tX\nGATE",
@@ -264,12 +288,15 @@ class AgentHooks(Base):
                 "if true; then . <(echo 'GATE'); fi", "git rebase -x 'GATE' main", "git -C . rebase main \\\n  --exec 'GATE'",
                 "echo it\\'s; GATE; echo it\\'s", "echo $'it\\'s'; GATE; echo $'it\\'s'", "echo 'a\\'; GATE; echo 'a b'",
                 "echo ${x#y}; GATE", "echo ${#x} a#b; GATE", "echo a \\# b; GATE", "case $x in a) GATE;; esac",
+                'x=(GATE); "${x[@]}"', "case $x in(a|b) ls;; esac; GATE", "case $x in sh|a) bash -c 'GATE';; esac",
+                "diff <(ls) case; cd spry; (GATE)", "case $y in(a) ls;; esac; GATE || case $? in 1) ls;; esac",
                 'echo "it; GATE', "echo 'GATE", "cat <<X\nGATE", "echo $(GATE"):
             command = command.replace("GATE", self.GATE)
             self.assertEqual(self.long_checks(command), "deny", command)
 
     def test_a_check_a_command_only_mentions_runs_at_once(self):
-        """B-1: text that is written, searched for or printed is not run (F-2/R-4)."""
+        """B-1: text that is written, searched for or printed is not run (F-2/R-4). B-8: also beside an array whose
+        words look like a `case`, and in a `case` with a pattern that names a shell."""
         for command in (
                 "cat > notes.md <<'X'\nThen run GATE\nX", "cat > check.sh <<'X'\nGATE\nX", "python3 - <<'X'\nprint('GATE')\nX",
                 "cat > n.md <<\\X\nGATE\nX", 'cat > n.md <<"X"\nGATE\nX', "cat > n.md <<X\nit's GATE\nX", "cat <<-'X'\n\tGATE\n\tX\n",
@@ -277,7 +304,7 @@ class AgentHooks(Base):
                 "git commit -m \"$(cat <<'EOF'\ndocs: it's how GATE runs\nEOF\n)\"",
                 "grep -rn 'GATE' docs", 'grep -rn "GATE" docs | head', "echo 'GATE'", "echo $'it\\'s GATE'", "git commit -m 'run GATE'",
                 'git commit -m "run \\`GATE\\` first"', 'git commit -m "one\n\nGATE\n"', "ls # GATE", "# GATE\nls",
-                'echo "$(date) GATE"'):
+                'echo "$(date) GATE"', "x=(case do done); echo 'GATE'", "case $x in sh|a) echo 'x GATE';; esac"):
             command = command.replace("GATE", self.GATE)
             self.assertIsNone(self.long_checks(command), command)
 

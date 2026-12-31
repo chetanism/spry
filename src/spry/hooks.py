@@ -317,28 +317,35 @@ def unquoted(word: str) -> str:
 
 # A shell's own words that a command follows, a `case` among them.
 BEFORE_COMMAND = {"if", "then", "elif", "else", "while", "until", "do", "{", "!", "time"}
+# What a `(` glued to it makes a list of words: an array's assignment, or the sign of a pattern such as `@(a|b)`.
+OPENS_WORDS = re.compile(r"[A-Za-z_]\w*(?:\[.*\])?\+?=|.*[?*+@!]", re.S)
 
 
 class CaseReader:
     """Where a `case` stands at one level of a command: its `)` that ends a pattern closes nothing."""
 
     def __init__(self):
+        self.last = ""   # the word before
         self.open, self.first = [], True   # each open `case`: "word", "in", "pattern", "rest" of one, "body"; a command may start here
 
-    def word(self, word: str) -> None:
-        """A word ended."""
+    def word(self, word: str) -> bool:
+        """A word ended; whether it is what a `case` looks at, or a pattern: no command, whatever its name."""
+        last, self.last = self.last, word
         at = self.open[-1] if self.open else ""
         if at in ("word", "in"):
             self.open[-1] = "in" if at == "word" else "pattern"
-        elif word == "esac" and (at == "pattern" or at == "body" and self.first):
+            return at == "word"
+        if word == "esac" and (at == "pattern" or at == "body" and self.first):
             self.open.pop()
             self.first = False
         elif at in ("pattern", "rest"):
             self.open[-1] = "rest"
+            return True
         elif self.first and word == "case":
             self.open.append("word")
         else:
-            self.first = self.first and word in BEFORE_COMMAND
+            self.first = self.first and (word in BEFORE_COMMAND or word == "-p" and last == "time")
+        return False
 
     def ends(self, c: str, following: str) -> bool:
         """`c` ends what stands before it; whether it is a parenthesis of a pattern, not of a subshell."""
@@ -353,6 +360,11 @@ class CaseReader:
             self.open[-1] = "pattern"
         self.first = self.first or c in ";&|\n()"
         return False
+
+
+def marked(text: str, places: list) -> str:
+    """The text with a `_` at each of the places."""
+    return "_".join(text[a:b] for a, b in zip([0, *places], [*places, None]))
 
 
 class CommandReader:
@@ -371,20 +383,37 @@ class CommandReader:
             self.at += 2 if escapes and self.text[self.at] == "\\" else 1
         raise Unread
 
-    def code(self, end: str = "", doubled: bool = False) -> str:
+    def code(self, end: str = "", doubled: bool = False, words: bool = False) -> str:
         """Commands, up to `end`: comments, heredocs and quoted text with white space blanked, and a `case` pattern
-        ended as a command of its own. `doubled`: inside `((`, where `<<` may be a shift."""
+        ended as a command of its own. `doubled`: inside `((`, where `<<` may be a shift. `words`: a list of words,
+        an array's, where no `case` opens. A `_` goes after each word of a pattern, and after what a `case` looks at,
+        so none is a shell's own word: only once its `)` or `in` comes, since what looked like a `case` may be none."""
         out, in_word, start, case = "", False, 0, CaseReader()
+        word, named, names = "", False, []   # the word that ended last, whether a `case` names it, where such words end
         while self.at < len(self.text):
             c = self.text[self.at]
             if not in_word:
                 start = len(out)
             if c in " \t\n;&|<>()":
+                looks = case.open[-1:] == ["in"]
                 if in_word:
-                    case.word(out[start:])
-                if (c != "(" or not in_word) and case.ends(c, self.text[self.at + 1:self.at + 2]):
+                    word = out[start:]
+                    named = not words and case.word(word)
+                    if named and c != "(":   # glued to a `(`, the word goes on
+                        names.append(len(out))
+                    elif looks:
+                        out, names = marked(out, names) if word == "in" else out, []
+                if c in ";&" or c == "\n" and case.open[-1:] != ["in"]:   # `in` may stand on a later line
+                    names = []
+                if not words and (c != "(" or not in_word or looks and word == "in") and case.ends(c, self.text[self.at + 1:self.at + 2]):
                     self.at += 1
-                    out, in_word = out + ("_;" if c == ")" else ""), False   # `_`: a pattern such as `done` is no shell's word
+                    if c == "(":
+                        out += " "   # `in(a)`: the `(` is the pattern's
+                    else:
+                        if any("|" not in out[a:b] for a, b in zip(names, names[1:])):   # two words in a row: no pattern
+                            names = []
+                        out, names = marked(out, names) + ";", []
+                    in_word = False
                     continue
             if c == end:
                 self.at += 1
@@ -403,7 +432,9 @@ class CommandReader:
                 out += c + "".join(self.heredoc(*opened) for opened in self.heredocs)
                 self.heredocs, in_word = [], False
             elif c == "(":
-                out += c + self.code(")", doubled or self.text[self.at - 2:self.at] == "((") + ")"
+                glued = word.replace("\\\n", "") if in_word else ""
+                listed = bool(OPENS_WORDS.fullmatch(glued)) and (glued != "!" or words or named or not case.first)
+                out += c + self.code(")", doubled or self.text[self.at - 2:self.at] == "((", listed) + ")"
                 in_word, case.first = False, True   # `f() {`: a function's body is a command
             elif c == ")":
                 raise Unread
