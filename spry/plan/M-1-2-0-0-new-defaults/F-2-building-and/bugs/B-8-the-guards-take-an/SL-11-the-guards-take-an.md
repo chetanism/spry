@@ -1,7 +1,7 @@
 ---
 id: SL-11
 title: The guards take an array that starts with the word case for a case statement
-state: open
+state: closed
 owner: Chetan Verma
 planned_by: Chetan Verma
 audience: 8
@@ -10,7 +10,7 @@ estimate_lines: 45
 risk: permissions: the hooks that guard a merge and a commit
 branch: sl-11-the-guards-take-an
 pr: 218
-closed:
+closed: 2026-12-31
 blocked_by: []
 related: [SL-10]
 ---
