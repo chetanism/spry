@@ -122,4 +122,17 @@ Covers: —
 - Step 3, `site/start/compare.html` no longer says spry refuses a merge until each criterion has a test: one without is put to the person.
 - The walks of step 2, each by a new agent in a scratch project: `/spry:init`, `/spry:adopt` and `/spry:new` end with the lighter values and ask nothing
   about them; a setup begun on 0.154.12 keeps the old ones and says so; `/spry:update` leaves the four keys and says its one line.
-- Follow-ups: B-11
+- Step 1, from the review: `src/spry/falsify.py` lets `suggest --whole`, and a run of its plan, work with falsify off. Without it, a slice that changes
+  only tests was blocked at the merge in a project with no coverage command.
+- Step 2, from the review: `/spry:build` no longer fills in the keys an older app lacks. Its page says how the app is built and offers the lighter
+  values, written only on the person's "go" (the owner's answer, 2027-01-01). `/spry:new` says how the project starts out with its approval.
+- Step 3, from the review: `bugs-and-tasks.html`, `quick-build.html`, `tool.html` and `glossary.html` changed too.
+- Follow-ups: B-11, B-12
+
+### Review
+
+- 0 Blocker, 4 Should — 3 fixed · 9 Nit
+- Break review: 1 found by it alone
+- Re-review: the fixes broke 0 Blocker, 0 Should — 0 fixed · 3 Nit, applied. One Should stands in part: a slice that changes only tests still cannot
+  merge when the code they test has no guard and the project has no coverage command (B-12)
+- Recommended a · choices taken: all easy to undo
