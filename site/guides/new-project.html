@@ -169,7 +169,11 @@ spry/
 <ol class="steps">
   <li><strong>Checks run once.</strong> <code>spry check</code> and <code>spry plan index</code> run, and anything
   they report is fixed. From then on, CI on the main branch keeps the progress pages current.</li>
-  <li><strong>You see a summary</strong>, grouped as plan · knowledge · process · CI, in plain words.</li>
+  <li><strong>You see a summary</strong>, grouped as plan · knowledge · process · CI, in plain words. Then, in a few
+  lines, <strong>how your project starts out</strong>: each story built as one slice, its plan reviewed and a second reviewer at the close
+  only when something is at risk, and <a href="../design/falsify.html">falsify</a> off. Each line names the setting that
+  changes it. Nothing is asked. For a pull request for every change, set <code>slices.story.whole</code> to <code>false</code> and
+  <code>slices.steps.max</code> to <code>1</code>; see <a href="slicing.html#built-in-steps">Built in steps</a>.</li>
   <li><strong>You are asked before anything is committed.</strong> The commit is
   <code>chore(spry): set up spry</code>. If you chose to take IDs on the main branch (topic b), the setup
   commit still says <code>mint: local</code>; switch it to <code>main</code> once setup is on the main branch.</li>

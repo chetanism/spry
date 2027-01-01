@@ -45,10 +45,10 @@ three things, and the agent works through everything else without stopping.</p>
 
 <div class="flow" role="list" aria-label="Who decides along a slice">
   <span class="step person" role="listitem"><b>Criteria</b><small>story ready</small></span><span class="arrow" aria-hidden="true">→</span>
-  <span class="step" role="listitem"><b>Slice</b><small>split</small></span><span class="arrow" aria-hidden="true">→</span>
+  <span class="step" role="listitem"><b>Slice</b><small>the whole story, or split</small></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step" role="listitem"><b>Open</b><small>work order, branch, draft PR</small></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step" role="listitem"><b>Build</b><small>asks only if hard to undo</small></span><span class="arrow" aria-hidden="true">→</span>
-  <span class="step" role="listitem"><b>Close</b><small>review, falsify, gate</small></span><span class="arrow" aria-hidden="true">→</span>
+  <span class="step" role="listitem"><b>Close</b><small>review, gate</small></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step person" role="listitem"><b>Merge</b><small>one ask</small></span>
 </div>
 <div class="legend"><span>the agent runs it</span><span class="person">a person decides</span></div>
@@ -58,13 +58,13 @@ three things, and the agent works through everything else without stopping.</p>
 <ul>
   <li><strong>The gate</strong> — spry's check, the fast checks (format, lint, types) and the affected
   tests, run at close on the code that merges. <a href="gate.html">The gate →</a></li>
-  <li><strong>Falsify</strong> — every safeguard the change adds is broken on purpose, to prove a test
-  notices. <a href="falsify.html">Falsify →</a></li>
+  <li><strong>Falsify</strong>, where the project has it on — every safeguard the change adds is broken on purpose, to prove a test
+  notices. A new project starts with it off. <a href="falsify.html">Falsify →</a></li>
   <li><strong>Citations only in test names</strong> — so a criterion is proven by something the runner
   actually reports. <a href="status.html">Status is derived →</a></li>
   <li><strong><code>merge-check</code></strong> — blocks a merge when anything above is missing.</li>
   <li><strong>A fresh-eyes review</strong> — a new agent that didn't write the code reads it against its
-  work order. <a href="../guides/reviews.html">Reviews →</a></li>
+  work order. Where something is at risk, a new project also has the plan read before any code, and a second reviewer at the close. <a href="../guides/reviews.html">Reviews →</a></li>
 </ul>
 <p>So opening, building, testing and closing a slice run as one piece of work. You are asked when your
 answer changes the outcome, not to confirm that the agent is still alive.</p>
@@ -81,7 +81,7 @@ answer changes the outcome, not to confirm that the agent is still alive.</p>
 <p>Everything a person must accept is gathered into a single question at merge time, rather than
 scattered through the slice. Items marked <code>!</code> by <code>merge-check</code> are listed there:</p>
 <ul>
-  <li>a safeguard that <em>survived</em> falsify (no test noticed it removed), with its written reason;</li>
+  <li>with falsify on, a safeguard that <em>survived</em> (no test noticed it removed), with its written reason;</li>
   <li>a safeguard that was <em>skipped</em> (it needs a clock, a network), with its reason;</li>
   <li>a criterion with no test — QA will check it by hand;</li>
   <li>a criterion changed under its tests or QA scenarios;</li>

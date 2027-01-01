@@ -1,6 +1,6 @@
 ---
 name: slice-close
-description: Close a slice: close summary, review, falsify, gate, PR ready. Use when a slice's code is finished.
+description: Close a slice: close summary, review, falsify where it is on, gate, PR ready. Use when a slice's code is finished.
 argument-hint: "[slice ID]"
 ---
 

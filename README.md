@@ -8,8 +8,8 @@ agents too — that runs a project the way an agile team already thinks about it
 - **Plan in plain words, one level at a time:** milestone → epic → feature → story. Each step is a
   short interview; each document is written for the person who reads it, not for the agent.
 - **Build in slices:** a work order before any code, a conflict check against everything it could
-  clash with, a draft pull request, and a close summary — with the slice's safeguards *falsified* to
-  prove its tests notice them.
+  clash with, a draft pull request, a fresh agent's review and a close summary. A setting also has the slice's
+  safeguards *falsified*, to prove its tests notice them.
 - **Progress is derived, never typed:** a story is done when its slices are merged and every
   acceptance criterion is proven by a test or a QA check. The folders *are* the hierarchy, so the
   plan is browsable on GitHub by anyone.
@@ -50,7 +50,7 @@ Start at its [`spry/README.md`](docs/example/spry/README.md) and click down.
 | `/spry:try` | On an existing project, alone: four checks around each change you ask for, all in a folder git ignores |
 | `/spry:build` | Builds that app story after story, feature by feature or unattended, and comes back to you to try it and merge |
 | `/spry:plan <level>` | Define one milestone, epic, feature or story, in plain words, checked for conflicts |
-| `/spry:slice`, `slice-open`, `slice-plan`, `slice-build`, `slice-close` | Split a story; open a slice with its work order — or plan and build it in separate sessions; close it with falsified tests |
+| `/spry:slice`, `slice-open`, `slice-plan`, `slice-build`, `slice-close` | Split a story; open a slice with its work order — or plan and build it in separate sessions; close it with a review and, where the setting is on, falsified tests |
 | `/spry:review`, `/spry:merge` | A fresh pair of eyes on a slice, a plan or any PR, posted line by line with suggested changes; merge only when green, ready and current — then check the main branch |
 | `/spry:bug`, `/spry:task` | Record a bug against what it breaks; plan technical work no story asks for |
 | `/spry:record` | A decision, a convention, or how an external service really behaves |

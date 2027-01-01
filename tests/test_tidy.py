@@ -270,6 +270,40 @@ class TidyMerge(unittest.TestCase):
         self.assertEqual(self.merge_line(), ("block", "tidy-merge: ### Equivalence does not hold yet — the tests changed "
                                                       "since it was written — run `spry.py tidy merge SL-1` again"))
 
+    def test_with_falsify_off_and_no_coverage_a_changed_assertion_can_still_be_proved(self):
+        """CH-281/AC-2: what a new project starts with; without this, merge-check blocks and nothing clears it."""
+        path = os.path.join(self.root, "spry", "spry.config.json")
+        with open(path, encoding="utf-8") as handle:
+            config = json.load(handle)
+        config["falsify"]["enabled"] = False
+        del config["falsify"]["coverage"]
+        config["falsify"]["runners"][0]["command"] += " --lcov cov/lcov.info"
+        self.write({"spry/spry.config.json": json.dumps(config)})
+        self.git("checkout", "-q", "main")
+        self.commit("falsify off")
+        self.git("checkout", "-q", "sl-1-merge")
+        self.git("merge", "-q", "main")
+        self.write({"tests/test_lend.py": self.TESTS.replace("lend(0, True)", "lend(1, True)")})
+        self.commit("change an assertion")
+        self.assertEqual(self.merge_line()[0], "block")
+
+        def falsify(*args):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = spry.main(["--root", self.root, "falsify", *args])
+            return code, out.getvalue()
+        plan = os.path.join(self.root, ".spry", "falsify", "SL-1.json")
+        self.assertIn("falsify is off", falsify("suggest", "SL-1")[1])
+        code, out = falsify("suggest", "SL-1", "--whole")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("falsify is off", out)
+        self.assertNotIn("falsify is off", falsify("run", plan, "--dry-run")[1])
+        code, out = falsify("run", plan, "--before", "main", "--record", "SL-1")
+        self.assertEqual(code, 0, out)
+        self.commit("record")
+        lines = spry.merge_check(spry.Project(self.root), "SL-1", "main")
+        self.assertEqual([x for s, x in lines if s == "block" and "falsify" in x], [])
+
     def test_the_command_prints_the_record_writes_it_and_exits_on_what_was_lost(self):
         self.write({"tests/test_lend.py": self.MERGED})
         self.commit("merge tests")

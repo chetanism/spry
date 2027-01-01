@@ -20,7 +20,7 @@
 <h1>Close and merge a slice</h1>
 <p class="lead">When the code is written, <code>/spry:slice-close</code> turns "the agent says it's done"
 into evidence: a summary written from the diff (the lines the branch changed), a review by a fresh
-agent, proof that the tests notice the safeguards, and one run of the gate — the project's checks and the
+agent, where the project has falsify on, proof that the tests notice the safeguards, and one run of the gate — the project's checks and the
 affected tests. Then <code>/spry:merge</code> merges — on your yes, or with no ask for a light slice
 its review left nothing on, when you have set <code>merge.ask: "full"</code>.</p>
 
@@ -32,7 +32,7 @@ its review left nothing on, when you have set <code>merge.ask: "full"</code>.</p
   <span class="step" role="listitem"><b>Proof</b></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step" role="listitem"><b>Follow-ups</b></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step person" role="listitem"><b>Review</b><small>you answer its first question</small></span><span class="arrow" aria-hidden="true">→</span>
-  <span class="step" role="listitem"><b>Falsify</b></span><span class="arrow" aria-hidden="true">→</span>
+  <span class="step" role="listitem"><b>Falsify</b><small>where it is on</small></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step" role="listitem"><b>Gate</b></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step hi" role="listitem"><b>Ready for review</b></span>
 </div>
@@ -43,7 +43,7 @@ the code is built and committed, and ask you to <code>/clear</code> and run
 <code>/spry:slice-close SL-n</code>. The slice file and the commits are the hand-off. New words — rebase, squash, trailer — are in
 the <a href="../reference/glossary.html">glossary</a>.</p>
 
-<p>The order matters. The review comes first and the slow proof last, so falsify and the gate each run
+<p>The order matters. The review comes first and the slow proof last, so the gate, and falsify where it is on, run
 <strong>once</strong>, on the code that merges. A review fix made after the gate would mean a second gate.</p>
 
 <pre data-label="In your agent"><code><span class="p">&gt; </span>/spry:slice-close
@@ -79,16 +79,17 @@ replay the branch's commits on top of the latest main branch.
     <a href="reviews.html"><code>/spry:review</code></a>: a new agent, with none of this session's reasoning,
     reads the PR against its work order. You answer its first question, one choice for what happens next:
     <em>a</em> post its comments, fix every blocker and should, then merge; <em>b</em> post and fix, but stop
-    before the merge; <em>c</em> post only; <em>d</em> neither. Accepted fixes are applied before falsify; on
-    <em>c</em> or <em>d</em> the close goes on to falsify with nothing fixed. A slice
+    before the merge; <em>c</em> post only; <em>d</em> neither. Accepted fixes are applied before falsify and the gate; on
+    <em>c</em> or <em>d</em> the close goes on with nothing fixed. A slice
     <a href="slicing.html#built-in-steps">of up to three steps</a> has one reviewer; a slice of more gets one per
-    step and one for the seams. Each fix is a fixup of its step. The fixes are made once, then one new
+    step and one for the seams. A risky slice gets one more, who only tries to break the code, where
+    <code>slices.break_review</code> asks for it; a new project's does. Each fix is a fixup of its step. The fixes are made once, then one new
     agent re-reads only the fixes, and that is the last round: anything it still finds goes to the
     merge or becomes a task or bug of its own.</p>
     <p>What the review found is written into the slice, under <em>Review</em>: one line,
     <code>2 Blocker, 5 Should — 7 fixed · 3 Nit</code> — the findings that held up when checked, how many
     Blockers and Shoulds were fixed, and the Nits, which are never asked about. <a href="maintaining.html#see-where-the-time-goes-spry-pace"><code>spry pace</code></a> reads it.</p></li>
-  <li><strong>Falsify.</strong>
+  <li><strong>Falsify</strong>, where the project has it on.
     <p>Each safeguard the slice added is broken on purpose, one at a time, and the tests citing its
     criteria are run. They should fail. Details below.</p></li>
   <li><strong>Gate.</strong>
@@ -110,6 +111,9 @@ replay the branch's commits on top of the latest main branch.
 </ol>
 
 <h2>Falsify</h2>
+
+<p>A new project starts with falsify off, and its close goes from the review to the gate. <code>falsify.enabled: true</code> in the
+<a href="../reference/config.html">config</a> turns it on; an unset key means on. What follows is how it works then.</p>
 
 <p>A test that passes proves little: it would also pass if it tested nothing. Falsify proves the tests
 <em>notice</em>. The tool drafts a plan from the source lines the branch added — one control per line that
@@ -190,7 +194,7 @@ squashes and does everything after it.</p>
     A session past <code>slices.fresh_context</code> is asked to <code>/clear</code> before the ask, as at the open and the close.
     Nothing on the platform may stop a bad merge, so this step is the only guard.</p></li>
   <li><strong>The slice is ready.</strong>
-    <p><code>spry.py slice merge-check</code> blocks when a control the diff adds has no falsify row, when a
+    <p><code>spry.py slice merge-check</code> blocks when a control the diff adds has no falsify row (with falsify on), when a
     row says only <em>survived</em> with no reason, when a criterion was changed together with code without
     the story owner's approval (<code>criteria_approved_by:</code>), or when the slice isn't closed with a
     date and a PR number. Softer issues — a survivor

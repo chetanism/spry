@@ -72,7 +72,7 @@ before a teammate does.</p>
   <li><strong>Tests:</strong> at least one per covered criterion, each citing it, each asserting what the
   criterion's <em>Then</em> says — not something nearby.</li>
   <li><strong><a href="../design/falsify.html">Falsify</a>:</strong> the tool broke each safeguard on purpose;
-  every row should read <code>caught</code> (a test noticed), or carry a reason the reviewer accepts. Reviewed during close there
+  every row should read <code>caught</code> (a test noticed), or carry a reason the reviewer accepts. Only where the project has it on; a new one starts with it off. Reviewed during close there
   are no rows yet, and it says so.</li>
   <li><strong>Conventions</strong> for the areas the diff touches.</li>
   <li><strong>Demo:</strong> run if it can run locally — and if not, it says it didn't.</li>
@@ -86,14 +86,15 @@ one-step slice's. One more reviewer reads the whole diff, but only for the seams
 another. They all run at once, and their findings come back as one report.
 <code>spry.py slice step SL-n --ranges</code> says which it is.</p>
 
-<p>Two settings make a review look harder. Both are off until you turn them on in the
-<a href="../reference/config.html">config</a>, under <code>slices</code>:</p>
+<p>Two settings make a review look harder, both under <code>slices</code> in the
+<a href="../reference/config.html">config</a>:</p>
 <ul>
   <li><code>"break_review": "risk"</code> adds one more reviewer to a risky slice, at the same time as the others. It only
   tries to break the code, and is never shown the work order: a reader who has the plan tends to trust it, and to miss what
-  it left out. <code>"always"</code> adds one to every slice but a <a href="building.html#light-slices">light</a> one.</li>
+  it left out. <code>"always"</code> adds one to every slice but a <a href="building.html#light-slices">light</a> one. A new project starts with
+  <code>"risk"</code>; an unset key means <code>"never"</code>.</li>
   <li><code>"review_effort": "high"</code> starts every reviewer at that reasoning effort, the design review's too, while the
-  session that builds stays at yours.</li>
+  session that builds stays at yours. It is off until you set it.</li>
 </ul>
 
 <h3>A plan item</h3>

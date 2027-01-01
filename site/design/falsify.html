@@ -21,6 +21,12 @@
 if the code broke. Falsify answers that: for each safeguard a slice adds, it removes the safeguard on
 purpose, runs the tests, and expects one to fail.</p>
 
+<div class="callout note">
+  <span class="callout-title">A new project starts with it off</span>
+  <p>Set <code>falsify.enabled</code> to <code>true</code> in the <a href="../reference/config.html">config</a> to run it on every slice. A project
+  whose config has no such key has it on. <a href="#is-it-worth-it">Is it worth it?</a></p>
+</div>
+
 <h2>The problem it solves</h2>
 <p>Agents write a lot of tests, quickly, and many of them pass for the wrong reason: they check that a
 function returns <em>something</em>, or test the happy path next to the rule rather than the rule. A
@@ -318,9 +324,10 @@ tests notice the safeguards <em>this slice added</em>. It does not prove your wh
 it can't run a control that needs a real clock or network — those are written down and accepted by a
 person rather than silently passed.</p>
 <p>Measured against plain Claude Code on ten pulse-v2 tickets, falsify caught 68 of 71 controls the first
-time and changed no test: the tests it checked were already good. So a project can turn it off with
-<code>falsify.enabled: false</code>. <code>falsify suggest</code> and <code>run</code> then do nothing, and
-<code>merge-check</code> asks for no controls. The review at close still reads the tests against the criteria.</p>
+time and changed no test: the tests it checked were already good. So a new project starts with
+<code>falsify.enabled: false</code>, and any project can set it either way. With it off, <code>falsify suggest</code> and <code>run</code> do nothing, and
+<code>merge-check</code> asks for no controls. Only a slice that changes nothing but tests, and may loosen one, still needs a proof:
+<code>tidy merge</code>, or <code>falsify suggest --whole</code>, which works with falsify off too. The review at close still reads the tests against the criteria.</p>
 
 </article>
 </main>

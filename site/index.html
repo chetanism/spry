@@ -63,9 +63,9 @@ the plan by clicking through folders on GitHub.</p>
   <div class="card">
     <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg></span>
     <p class="card-title">Build in slices</p>
-    <p>A written work order before any code, a pull request (the proposed change, shown on GitHub for
-    review) a person can review in one sitting,
-    and tests that are <em>proven</em> to notice when the safeguards break.</p>
+    <p>A written work order before any code, one pull request (the proposed change, shown on GitHub for
+    review) with a commit for each step, and a fresh agent's review. A setting also breaks each new
+    safeguard on purpose, to prove the tests notice.</p>
   </div>
   <div class="card">
     <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
@@ -89,27 +89,28 @@ written by the person who owns that level of decision:</p>
 </div>
 
 <p>Milestones, epics, features and stories are written by product, in plain language, through an
-interview the agent runs. A <strong>slice</strong> is where the technical work starts: one small
-change, one pull request, covering one or more of a story's acceptance criteria. Bugs and technical
+interview the agent runs. A <strong>slice</strong> is where the technical work starts: one
+change, one pull request. In a new project it holds a whole story; a large story can be split into several. Bugs and technical
 tasks hang off the same tree. <a href="design/plan-tree.html">More on the plan tree →</a></p>
 
 <h2>A slice, from start to merge</h2>
 
-<p>Here is the loop you will run most often. The agent runs the grey steps, pausing only to show you the proposed
-slices and the review's findings; the amber ones are where a person decides.</p>
+<p>Here is the loop you will run most often. The agent runs the grey steps, pausing only to show you
+the review's findings; the amber ones are where a person decides.</p>
 
 <div class="flow" role="list" aria-label="The slice loop">
-  <span class="step person" role="listitem"><b>Criteria agreed</b><small>story goes ready</small></span><span class="arrow" aria-hidden="true">→</span>
-  <span class="step" role="listitem"><b>/spry:slice</b><small>split into slices</small></span><span class="arrow" aria-hidden="true">→</span>
-  <span class="step" role="listitem"><b>/spry:slice-open</b><small>work order, branch, draft pull request, build — then a fresh session closes it</small></span><span class="arrow" aria-hidden="true">→</span>
-  <span class="step" role="listitem"><b>/spry:slice-close</b><small>review, break safeguards on purpose, run checks</small></span><span class="arrow" aria-hidden="true">→</span>
+  <span class="step person" role="listitem"><b>Criteria agreed</b><small>story goes ready, with its slice</small></span><span class="arrow" aria-hidden="true">→</span>
+  <span class="step" role="listitem"><b>/spry:slice-open</b><small>branch, draft pull request, build — then a fresh session closes it</small></span><span class="arrow" aria-hidden="true">→</span>
+  <span class="step" role="listitem"><b>/spry:slice-close</b><small>review, run checks</small></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step person" role="listitem"><b>/spry:merge</b><small>your yes</small></span>
 </div>
 <div class="legend"><span>the agent runs it</span><span class="person">a person decides</span></div>
 
 <p>Between the two decisions the agent works through everything — writing the plan for the change,
-checking it against open work, building it, getting a fresh agent to review it, proving its tests
-catch real breakage, and running the checks. The checks stand in for a person watching each step.
+checking it against open work, building it, getting a fresh agent to review it, and running the
+checks. A slice that puts something at risk also has its plan reviewed before any code, and a second reviewer who tries to break it.
+Two things are a setting: splitting every story into small slices with <code>/spry:slice</code>, and
+<a href="design/falsify.html">falsify</a>, which breaks each new safeguard on purpose to prove a test notices. The checks stand in for a person watching each step.
 <a href="design/decisions.html">Where a person decides →</a></p>
 
 <h2>Why people use it</h2>
@@ -128,9 +129,9 @@ catch real breakage, and running the checks. The checks stand in for a person wa
   <div class="after">
     <h4>With spry</h4>
     <ul>
-      <li>Slices a reviewer reads in one sitting</li>
+      <li>One pull request a story, with a written plan and a commit for each step</li>
       <li>"Done" means merged <em>and</em> every criterion proven</li>
-      <li>Safeguards are broken on purpose to prove tests catch them</li>
+      <li>A fresh agent reads the tests against the criteria, and a setting breaks safeguards on purpose to prove the tests catch them</li>
       <li>Everything is in files — any agent, any session, picks up where the last left off</li>
       <li>The plan, backlog and progress are pages anyone can open</li>
     </ul>

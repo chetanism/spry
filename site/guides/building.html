@@ -81,7 +81,7 @@ output can follow it.</p>
     <p>Against the story, its siblings, decisions — and every open slice, including which files each
     one touches. Findings and how each was resolved are written into the work order. See
     <a href="../design/conflicts.html">The conflict check</a>.</p></li>
-  <li><strong>Design review</strong> — unless the slice is light, or routine in a project that reviews only risky ones.
+  <li><strong>Design review</strong> — where the slice is risky. A new project reviews only those; the setting can ask for it on every slice but a light one.
     <p>A new agent reads the work order and looks for choices that would be hard to undo. See
     <a href="#the-design-review">The design review</a> below.</p></li>
   <li><strong>Show the summary and the plan.</strong>
@@ -238,14 +238,14 @@ Blocker once in twenty.</p>
 
 <p>You can mark work as <strong>light</strong>. A light slice has no design review, and one reviewer reads
 its whole diff at close, however many steps it has. Nothing else changes: the agent
-still stops to ask before anything hard to undo, every criterion still needs its test, falsify and the
-gate still run, and you still merge.</p>
+still stops to ask before anything hard to undo, every criterion still needs its test, the
+gate still runs, and falsify where it is on, and you still merge.</p>
 
 <ul>
   <li><strong>You ask for it.</strong> Put <code>rigor: 0</code> in the front-matter of a story, feature or
   epic, and every slice under it is at level 0. <code>rigor: 1</code> on an item below takes it back out.
   <code>"rigor": 0</code> in the <a href="../reference/config.html">config</a> covers the whole project.
-  The agent never sets it.</li>
+  The agent never sets it, and a new project starts at <code>1</code>.</li>
   <li><strong>The tool checks the slice fits.</strong> Light holds while the slice changes at most 300
   lines of code, tests not counted (<code>slices.light.max_lines</code>) and touches no migration or SQL file
   (<code>slices.light.never</code> — add your own: auth, billing, a public API).</li>
@@ -260,12 +260,13 @@ gate still run, and you still merge.</p>
 
 <p>The agent itself judges whether a choice is hard to undo, and nobody checks that judgement. The
 review at close comes too late for it: by then the code exists, and putting a wrong shape right means building it
-again. So every work order is read before anything is
-built, under <code>/spry:slice-open</code> and <code>/spry:slice-plan</code> alike; only a
-<a href="#light-slices">light</a> slice skips it.</p>
+again. So a new agent reads the work order before anything is
+built, under <code>/spry:slice-open</code> and <code>/spry:slice-plan</code> alike.</p>
 
-<p>A project can keep it for risky slices: <code>"design_review": "risk"</code> under <code>slices</code> in the
-<a href="../reference/config.html">config</a>. A slice is risky when it changes a migration, SQL or another file under
+<p>Which slices get it is <code>design_review</code> under <code>slices</code> in the
+<a href="../reference/config.html">config</a>. A new project starts with <code>"risk"</code>: risky slices only.
+<code>"always"</code>, which is also what an unset key means, reads every one but a <a href="#light-slices">light</a> slice's.
+A slice is risky when it changes a migration, SQL or another file under
 <code>slices.risk</code>, changes a contract other programs read, covers a <code>critical</code> criterion, or says
 what is at stake in <code>risk:</code> in its front-matter — personal data, money, permissions. <code>risk: none</code>
 marks a routine one; with nothing written it counts as risky. If a routine slice turns out risky once built,
@@ -347,7 +348,7 @@ in a new session, or a different tool — reads the slice file and carries on:
 <div class="cards">
   <a class="card" href="closing.html">
     <p class="card-title">Close and merge a slice</p>
-    <p>Review, falsify, gate — then merge on your yes, or by your rule.</p>
+    <p>Review, falsify where it is on, gate — then merge on your yes, or by your rule.</p>
   </a>
   <a class="card" href="../design/gate.html">
     <p class="card-title">The gate and test speed</p>

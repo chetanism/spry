@@ -1,8 +1,8 @@
 {
   "name": "spry",
   "displayName": "spry",
-  "description": "Agent-first development a human team can follow: milestones, epics, features and stories written for non-technical readers; slices, work orders and falsified tests for developers; progress derived from tests and QA checks, never typed. Start with /spry:init (new project), /spry:new (a new app from an idea) or /spry:adopt (existing code).",
-  "version": "0.154.12",
+  "description": "Agent-first development a human team can follow: milestones, epics, features and stories written for non-technical readers; slices, work orders and, as a setting, falsified tests for developers; progress derived from tests and QA checks, never typed. Start with /spry:init (new project), /spry:new (a new app from an idea) or /spry:adopt (existing code).",
+  "version": "2.0.0",
   "author": {
     "name": "Chetan Verma"
   },

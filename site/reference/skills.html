@@ -70,6 +70,7 @@ services, stack and tests, and the words you use — then writes everything a pr
   <li><strong>Arguments:</strong> a high-level description of what you are building, or a path to a file holding one.</li>
   <li><strong>Audience:</strong> 3 — until the stack questions, which are for a developer.</li>
   <li><strong>Writes:</strong> <code>spry/spry.config.json</code>, the roadmap and first milestones, knowledge files (glossary, security, performance, constraints, external services), the backlog, coverage and done pages, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, a CI workflow, <code>CODEOWNERS</code> for a team, and <code>spry/README.md</code> last.</li>
+  <li><strong>Ends with:</strong> how the project starts out, and the setting that changes each part. It asks nothing about it.</li>
   <li><strong>Stops part-way?</strong> Run it again; it resumes from the first topic with no answer.</li>
   <li><strong>Guide:</strong> <a href="../guides/new-project.html">Set up a new project</a>.</li>
 </ul>
@@ -176,7 +177,7 @@ slices in one reply — which criteria each covers, and which need an earlier on
 on your approval. It ends by naming, for each, the skill to start it with: <code>/spry:slice-open</code>, or
 <code>/spry:slice-plan</code> first, and why.</p>
 <ul>
-  <li><strong>When:</strong> a story is ready to be built.</li>
+  <li><strong>When:</strong> a story is ready and must be split, or has no slice yet. In a new project planning a story already ends with its one slice (<code>slices.story.whole</code>).</li>
   <li><strong>Arguments:</strong> <code>&lt;story, task or bug ID&gt;</code>. Without one, it lists ready items with no slices and asks.</li>
   <li><strong>Audience:</strong> 8.</li>
   <li><strong>Writes:</strong> one <code>SL-n-&lt;slug&gt;.md</code> per slice, in state <code>planned</code>, with only its summary, <code>covers</code> and <code>blocked_by</code>. No branch, no code.</li>
@@ -192,14 +193,14 @@ stops, for <code>/spry:slice-close</code> in a fresh session.</p>
 <ul>
   <li><strong>Arguments:</strong> a slice ID. Without one, it takes the first row of <em>Ready to build</em> (<code>next --claim</code>) and says why.</li>
   <li><strong>Audience:</strong> 8 — except the work order's summary, which anyone can read.</li>
-  <li><strong>Design review:</strong> a new agent reads the work order before any code, unless the slice is light (or routine, with <code>slices.design_review: "risk"</code>), and a hard-to-undo choice it finds is asked first. See <a href="../guides/building.html#the-design-review">The design review</a>.</li>
+  <li><strong>Design review:</strong> a new agent reads the work order before any code, when the slice is risky, as a new project starts, or always, by <code>slices.design_review</code>; never for a light one; and a hard-to-undo choice it finds is asked first. See <a href="../guides/building.html#the-design-review">The design review</a>.</li>
   <li><strong>Writes:</strong> the slice file's <em>Work order</em>, the branch <code>sl-n-&lt;slug&gt;</code>, and a draft PR whose body comes from the slice file. Then the code and tests.</li>
   <li><strong>Guide:</strong> <a href="../guides/building.html">Build a slice</a>.</li>
 </ul>
 
 <h3 id="spryslice-plan">/spry:slice-plan</h3>
 <p>The first half of <code>slice-open</code>: claims the slice, writes the work order, runs the
-conflict check, has a new agent review the work order and fixes what is accepted, then creates the
+conflict check, has a new agent review the work order where <code>slices.design_review</code> asks and fixes what is accepted, then creates the
 branch and the draft pull request — and stops before any code.</p>
 <ul>
   <li><strong>Arguments:</strong> as <code>slice-open</code>.</li>
@@ -224,7 +225,7 @@ on whichever model you like — a smaller one is the point.</p>
 <p>Closes a slice whose code is finished. In order: rebase, write <em>What changed</em> from the diff,
 confirm every covered criterion has a citing test (or name the manual checks QA owes), create
 follow-ups, get a fresh-eyes review on the draft PR and apply the accepted fixes, falsify the
-safeguards the slice added, run the gate once, and mark the PR ready. It merges only through
+safeguards the slice added where the project has falsify on (a new one starts with it off), run the gate once, and mark the PR ready. It merges only through
 <code>/spry:merge</code> — and runs that at its end when you answered <em>post, fix, then merge</em> to
 the review.</p>
 <ul>

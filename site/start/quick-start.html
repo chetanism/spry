@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quick start · spry</title>
-<meta name="description" content="Your first hour with spry: set up a project, plan one milestone down to a story, split it into slices, build one, close it and merge it.">
+<meta name="description" content="Your first hour with spry: set up a project, plan one milestone down to a story, build it as a slice, close it and merge it.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -38,7 +38,6 @@ at a time and writes the answers into files as you go.</p>
   <span class="step" role="listitem"><b>epic</b></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step" role="listitem"><b>feature</b></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step person" role="listitem"><b>story</b><small>you approve criteria</small></span><span class="arrow" aria-hidden="true">→</span>
-  <span class="step hi" role="listitem"><b>slice</b></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step hi" role="listitem"><b>slice-open</b><small>builds it</small></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step hi" role="listitem"><b>slice-close</b></span><span class="arrow" aria-hidden="true">→</span>
   <span class="step person" role="listitem"><b>merge</b><small>your yes</small></span>
@@ -68,7 +67,8 @@ than an open question. Say "you decide" and it takes its recommendation and note
 Say "I don't know yet" and it records an open question and moves on.</p>
 
 <p><strong>You end up with</strong> a <code>spry/</code> folder, an <code>AGENTS.md</code>, and a CI workflow.
-It asks before committing. <a href="../guides/new-project.html">More on setup →</a></p>
+It ends by saying how the project starts out and
+which setting changes each part, and asks before committing. <a href="../guides/new-project.html">More on setup →</a></p>
 
 <h2>2. Plan one level at a time</h2>
 
@@ -105,13 +105,19 @@ written as <em>Given / When / Then</em>, numbered <code>AC-1</code>, <code>AC-2<
 <p>The story goes ready only on your yes. Tests will be named after these criteria, and QA will check
 them by hand. <a href="../guides/criteria.html">Write acceptance criteria →</a></p>
 
-<h2>3. Split the story into slices</h2>
+<p>In a new project, planning the story ends with its one <strong>slice</strong>: the whole story, with its steps
+written, ready to build as one pull request. Your yes covers both.</p>
+
+<h2>3. Split the story, only when it must be</h2>
+
+<p>Skip this step when the story already has its slice. Run it when a part must ship before the rest, when two people will build it at
+the same time, when it is too large for one pull request, or when <code>/spry:new</code> left the story ready with no slice yet.</p>
 
 <pre data-label="Claude Code"><code>/spry:slice S-2</code></pre>
 
 <p>The agent reads the story, its feature's rules, your conventions and the code it will touch, then
-proposes slices in one reply: a title for each, which criteria it covers, and the visible change it
-makes. Each slice is <strong>one pull request a reviewer can read in one sitting</strong>. It also says
+proposes its slice or slices in one reply: a title for each, which criteria it covers, and the visible change it
+makes. Each slice is <strong>one pull request</strong>. It also says
 which slices need an earlier one and which could be built side by side.</p>
 
 <p>Approve, and each slice becomes a small file, state <code>planned</code>.
@@ -125,8 +131,9 @@ which slices need an earlier one and which could be built side by side.</p>
 
 <ol class="steps">
   <li><strong>Claims the slice</strong> and creates its branch — and, if your project shares claims (<code>mint: main</code>), pushes that branch at once, so nobody else can start it.</li>
-  <li><strong>Writes the work order</strong> — a short summary anyone can read, the plan file by file, the rules it must not break, the tests (each named after a criterion, like <code>"S-2/AC-1 refuses a member with 3 books on loan"</code>), and a copy-paste demo.</li>
+  <li><strong>Writes the work order</strong> — a short summary anyone can read, the plan file by file, the rules it must not break, the tests (each named after a criterion, like <code>"S-2/AC-1 refuses a member with 3 books on loan"</code>), and a copy-paste demo. A slice planned with its story has this already.</li>
   <li><strong>Runs the conflict check</strong> — against the story, the project's rules and decisions, and open slices touching the same files.</li>
+  <li><strong>Has the plan reviewed</strong> by a fresh agent, when the slice puts something at risk, such as personal data, money or a migration.</li>
   <li><strong>Opens a draft pull request</strong> (one marked not yet ready to merge) with the work order as its body.</li>
   <li><strong>Builds it</strong>, running quick checks after each change, and commits — then stops and asks you to <code>/clear</code> and close it (step 5), unless you asked it to open only.</li>
 </ol>
@@ -155,8 +162,10 @@ session doesn't re-read the whole build on every request. Closing is where the s
   <li><strong>What changed</strong> — only where the code differs from the plan, and why.</li>
   <li><strong>Proof</strong> — every covered criterion has a test naming it, or QA is told which need a manual check.</li>
   <li><strong>Follow-ups</strong> — bugs, tasks and decisions found along the way are recorded.</li>
-  <li><strong>Review</strong> by a fresh agent that never saw the work being written; you choose which findings to fix.</li>
-  <li><strong>Falsify</strong> — each safeguard the slice added is broken on purpose to prove a test notices.</li>
+  <li><strong>Review</strong> by a fresh agent that never saw the work being written; you choose which findings to fix. A risky slice gets
+  a second one, who only tries to break it.</li>
+  <li><strong>Falsify</strong>, where the project has it on — each safeguard the slice added is broken on purpose to prove a test notices.
+  A new project starts with it off; <a href="../design/falsify.html">turn it on</a> with one setting.</li>
   <li><strong>Gate</strong> — the project's checks and the tests the change affects, once, on the code that will merge.</li>
   <li>The slice is marked <code>closed</code> and the pull request <strong>ready for review</strong>.</li>
 </ol>
@@ -169,8 +178,8 @@ session doesn't re-read the whole build on every request. Closing is where the s
 
 <p>The merge checks that CI is green, the slice is ready, the pull request is approved (on a team),
 and the main branch has not moved under it. Then it asks you <strong>one question</strong>: what will merge,
-plus anything you need to accept — a safeguard no test caught, with its reason; a criterion with no
-test. Only your yes merges it.</p>
+plus anything you need to accept — a criterion with no test; with falsify on, a safeguard no test caught, with its
+reason. Only your yes merges it.</p>
 
 <p>Afterwards it updates your main branch, makes sure the progress pages are fresh, and tells you
 what the merge unblocked.</p>

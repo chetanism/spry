@@ -103,15 +103,15 @@ Type these in order. Each planning command defines one level, never the one belo
 
 1. `/spry:init` or `/spry:adopt`: once per project.
 2. `/spry:plan milestone`, `/spry:plan epic`, `/spry:plan feature`: only as many as you need to reach one story. A small project can drop epics.
-3. `/spry:plan story`: stories with acceptance criteria, as Given / When / Then. **You decide:** a story goes ready only on your yes.
-4. `/spry:slice S-2`: splits the ready story into slices. You approve the split.
-5. `/spry:slice-open`: claims a slice, writes its work order (the plan, file by file), opens a branch and a draft pull request, builds it with its tests, and stops.
-6. `/clear`, then `/spry:slice-close`: in a fresh session it rebases, gets a review from a new agent, breaks each new safeguard on purpose to see that a test notices, runs the checks and affected tests, and marks the pull request ready. **You answer** what to do with the review's findings.
+3. `/spry:plan story`: stories with acceptance criteria, as Given / When / Then. **You decide:** a story goes ready only on your yes. In a new project its one slice comes with it.
+4. `/spry:slice S-2`: only for a story that must be split, or one `/spry:new` left ready. You approve the slices.
+5. `/spry:slice-open`: claims a slice, writes its work order (the plan, file by file) unless planning left one, has it reviewed if something is at risk, opens a branch and a draft pull request, builds it with its tests, and stops.
+6. `/clear`, then `/spry:slice-close`: in a fresh session it rebases, gets a review from a new agent (two, where something is at risk), runs the checks and affected tests, and marks the pull request ready. Falsify runs too, where it is on. **You answer** what to do with the review's findings.
 7. `/spry:merge`: checks everything again and asks once. **You decide:** it merges on your yes.
 
 `/spry:status` says where things stand and what to pick up next.
 
-To plan and build in separate sessions, use `/spry:slice-plan`, then `/spry:slice-build`, in place of step 5. With `slices.story.whole` set, planning a story ends with its one slice, and step 4 is only for a story that must be split.
+To plan and build in separate sessions, use `/spry:slice-plan`, then `/spry:slice-build`, in place of step 5. For one pull request a change, set `slices.story.whole` to `false` and `slices.steps.max` to `1`.
 
 More: [Quick start](https://chetanism.github.io/spry/start/quick-start.html), [A worked example](https://chetanism.github.io/spry/start/example.html).
 
@@ -139,17 +139,17 @@ Nobody types "done"; the tool derives it.
 - A **story** is done when all its slices are done and every criterion is proven.
 - A **feature, epic or milestone** is done when everything counted under it is. Bugs and tasks do not count.
 
-A passing test may still notice nothing, so *falsify* removes each safeguard a slice added and runs the tests that should fail. If they still pass, the slice needs a new test, or a reason you accept at the merge.
+A passing test may still notice nothing, so *falsify* removes each safeguard a slice added and runs the tests that should fail. If they still pass, the slice needs a new test, or a reason you accept at the merge. A new project starts with falsify off.
 
 More: [Status is derived](https://chetanism.github.io/spry/design/status.html), [Falsify](https://chetanism.github.io/spry/design/falsify.html).
 
 ## What it costs
 
-spry is free; you pay for the agent you use. It publishes no token numbers: the cost varies with the project. Interviews, reviews and falsify are extra work compared with "just write the code", and that work is what you are buying. For small, throwaway work it is too much.
+spry is free; you pay for the agent you use. The cost varies with the project. Interviews and reviews are extra work: that is what you are buying.
 
-Your time goes on a short interview for each plan item, agreeing each story's criteria, and more, smaller pull requests. The agent's time goes, before each merge, on a review, falsify and a check run.
+Your time goes on short interviews, each story's criteria, and one pull request a story. The agent's goes on a review and a check run before each merge, more where something is at risk.
 
-What keeps it down: quick checks run while building, and only the affected tests run at close; a pass is not repeated when only documents change; the files agents read have line budgets. `/spry:pace` shows where your own slices' time and tokens went, and proposes what to change.
+What keeps it down: only the affected tests run, at close; a pass is not repeated when only documents change; the files agents read have line budgets. `/spry:pace` shows where time went.
 
 More: [Cost and speed](https://chetanism.github.io/spry/reference/faq.html#cost-and-speed), [The gate and test speed](https://chetanism.github.io/spry/design/gate.html).
 
@@ -163,7 +163,6 @@ More: [Cost and speed](https://chetanism.github.io/spry/reference/faq.html#cost-
 - `tests.affected`: the command that runs only the tests a change affects.
 - `tests.always`: commands that run after the tests whenever code changed.
 - `checks.docs`: files whose change needs no test run.
-- `falsify.enabled`: `false` turns falsify off.
 
 The *gate* (`python3 spry/tool/spry.py gate`) runs spry's own check, then the fast checks, then the affected tests. `ci.mode` sets what GitHub runs as well.
 
@@ -246,8 +245,9 @@ All are in `spry/spry.config.json`.
 - `tests.affected`: the command for the tests a change affects.
 - `ci.mode`: `light` (new projects; tests run in the local gate, not in CI), `full` (tests in CI too) or `off`.
 - `merge.ask`: `always` (default), or `full`, which lets some light slices merge unasked.
-- `falsify.enabled`: on by default.
-- `slices.story.whole`: build each story as one slice; off by default.
+- `falsify.enabled`: `false` in a new project; on when not set.
+- `slices.story.whole`: each story as one slice. `true` in a new project; off when not set.
+- `slices.design_review`, `slices.break_review`: a review of the plan, and a second reviewer at the close. `risk` in a new project; `always` and `never` when not set.
 - `mint`: `local` (default), or `main`, so that parallel sessions never take the same ID or slice.
 - `hooks`: the list of Claude Code hooks that are on.
 
