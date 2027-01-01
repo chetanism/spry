@@ -62,6 +62,7 @@
     "down": "<command that stops them, keeping their data>"
   },
   "falsify": {
+    "enabled": false,
     "parallel": false,
     "timeout": 600,
     "share": [],
@@ -90,11 +91,11 @@
   "slices": {
     "fresh_context": 150000,
     "stop_after_plan": false,
-    "story": {"whole": false, "max_lines": 4000, "max_steps": 10, "test_all": false},
-    "design_review": "always",
+    "story": {"whole": true, "max_lines": 4000, "max_steps": 10, "test_all": false},
+    "design_review": "risk",
     "risk": ["**/migrations/**", "**/*.sql"],
     "review_effort": "session",
-    "break_review": "never",
+    "break_review": "risk",
     "light": {"max_lines": 300, "never": ["**/migrations/**", "**/*.sql"]},
     "steps": {"max": 5, "one_reviewer": 3, "max_lines": 800, "step_lines": 0, "tests": false, "tests_skip": [], "related": "", "tests_at": "each"}
   },

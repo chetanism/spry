@@ -80,7 +80,7 @@ CONFIG = [
     ("explore.down", "text", None, "stops it"),
     ("explore.fixture", "text", None, "creates the starting data"),
     ("falsify", "object", None, "proving a slice's tests notice its safeguards"),
-    ("falsify.enabled", "bool", True, "false: no falsify — `falsify suggest` and `run` do nothing, and merge-check asks for no controls"),
+    ("falsify.enabled", "bool", True, "false: no falsify — `falsify suggest` and `run` do nothing but for `--whole`, and merge-check asks for no controls"),
     ("falsify.parallel", "bool|whole", False, "false, true, or how many worktrees run controls at once"),
     ("falsify.timeout", "number", 600, "seconds before a test run is stopped"),
     ("falsify.share", "list", [], "extra folders linked into each worktree"),

@@ -14,6 +14,31 @@ class Vendor(unittest.TestCase):
         spry.vendor(root, force=True)
 
 
+class UpdateKeepsSettings(unittest.TestCase):
+    def test_a_project_s_settings_are_as_they_were(self):
+        """CH-281/AC-5: neither command of `/spry:update` turns on what only a new project starts with."""
+        root = tempfile.mkdtemp()
+        self.addCleanup(rmtree, root)
+        spry.vendor(root)
+        with open(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json"), encoding="utf-8") as handle:
+            config = json.load(handle)
+        config.update(spry="0.154.12", spry_baseline="CH-280")
+        config["slices"].update(design_review="always", break_review="never",
+                                story={"whole": False, "max_lines": 4000, "max_steps": 10, "test_all": False})
+        del config["falsify"]["enabled"]
+        path = os.path.join(root, "spry", "spry.config.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle, indent=2)
+        for command in (("vendor", "--update"), ("patch", "apply")):
+            done = subprocess.run([sys.executable, os.path.join(REPO, "plugins", "spry", "tool", "spry.py"), "--root", root, "kit", *command],
+                                  capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        with open(path, encoding="utf-8") as handle:
+            after = json.load(handle)
+        after.pop("tool", None)
+        self.assertEqual(after, config)
+
+
 class VendorDiff(unittest.TestCase):
     def test_lists_changed_new_and_local_files(self):
         root = tempfile.mkdtemp()

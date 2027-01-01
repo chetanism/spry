@@ -42,6 +42,13 @@ def key(path):
     return path.replace("/", "__")
 
 
+def new_project():
+    """The `slices` and `falsify` blocks a project set up with this release starts with."""
+    with open(os.path.join(REPO, "plugins", "spry", "process", "templates", "spry.config.json"), encoding="utf-8") as handle:
+        template = json.load(handle)
+    return {name: template[name] for name in ("slices", "falsify")}
+
+
 class WholeTree(Base):
     def project(self, conf=WHOLE, **changes):
         files = {key(f"{S}/README.md"): story("S-1", acs=("AC-1", "AC-2")), key(f"{S}/SL-1-a.md"): whole_slice(),
@@ -589,6 +596,58 @@ class WholeRisky(WholeClone):
         self.edit("None.\n", "None.\n\n### Design review\n\n- 0 Blocker, 0 Should — 0 asked\n")
         self.assertIn("SL-2 · show the summary and the plan", self.next()[1])
         self.assertIn("SL-2 · build step 1", self.next()[1])
+
+
+class NewProject(WholeTree):
+    """What the shipped template turns on, and what a project that began before it keeps."""
+
+    # the four keys as the template gave them before 2.0.0, and a config that never had them
+    BEFORE = ({}, {"slices": {"story": {"whole": False}, "design_review": "always", "break_review": "never"}, "falsify": {"parallel": False}})
+
+    def one(self, conf, **given):
+        project = self.project(conf, **{key(f"{S}/SL-1-a.md"): whole_slice(**given)})
+        return project, project.items["SL-1"]
+
+    def test_a_story_is_one_slice(self):
+        """CH-281/AC-1: the one slice that covers the story is whole."""
+        project, item = self.one(new_project())
+        self.assertTrue(spry.story_config(project)["whole"])
+        self.assertTrue(spry.whole(project, item))
+        self.assertEqual(self.t.problems(), [])
+
+    def test_a_routine_slice_gets_one_review_and_no_falsify(self):
+        """CH-281/AC-2: nothing at risk, so neither extra review, and falsify is off."""
+        project, item = self.one(new_project())
+        self.assertFalse(spry.design_due(project, item))
+        self.assertEqual(spry.break_due(project, item), "")
+        self.assertTrue(spry.falsify_off(project))
+
+    def test_a_risky_slice_gets_both_extra_reviews(self):
+        """CH-281/AC-3: a named risk, and a slice nobody called routine."""
+        for given, why in (("risk: personal data\n", "`risk: personal data`"), ("risk:\n", "no `risk:` says it is routine")):
+            project, item = self.one(new_project(), risk=given)
+            self.assertTrue(spry.design_due(project, item), given)
+            self.assertEqual(spry.break_due(project, item), f"risky: {why}")
+
+    def test_a_project_from_before_keeps_its_way(self):
+        """CH-281/AC-5, CH-281/AC-6: the four keys unset, or as the template gave them before."""
+        for conf in self.BEFORE:
+            project, item = self.one(conf)
+            self.assertFalse(spry.whole(project, item), conf)
+            self.assertTrue(spry.design_due(project, item), conf)
+            self.assertEqual(spry.break_due(project, item), "", conf)
+            self.assertFalse(spry.falsify_off(project), conf)
+
+
+class NewProjectClone(WholeClone):
+    conf = new_project()
+
+    def test_a_routine_slice_goes_from_the_claim_to_the_first_step(self):
+        """CH-281/AC-2: no review of its plan alone."""
+        code, out = self.next("SL-2", "--claim", "--as", "slice-open")
+        self.assertEqual(code, 0, out)
+        self.assertIn("SL-2 · build step 1", out)
+        self.assertNotIn("the design review", out.split("SL-2 · ")[-1])
 
 
 if __name__ == "__main__":
