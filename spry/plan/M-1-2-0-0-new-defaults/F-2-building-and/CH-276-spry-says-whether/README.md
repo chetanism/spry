@@ -52,7 +52,7 @@ related: []
 <!-- spry:children -->
 | Slice | State | Covers |
 |---|---|---|
-| [SL-7 spry says whether to open a slice or plan it first](SL-7-spry-says-whether.md) | planned | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6 |
+| [SL-7 spry says whether to open a slice or plan it first](SL-7-spry-says-whether.md) | done · PR #214 | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6 |
 <!-- /spry:children -->
 
 ## Proof
@@ -60,10 +60,10 @@ related: []
 <!-- spry:proof -->
 | AC | Proven by |
 |---|---|
-| AC-1 | not yet |
-| AC-2 | not yet |
-| AC-3 | not yet |
-| AC-4 | not yet |
-| AC-5 | not yet |
-| AC-6 | not yet |
+| AC-1 | test `tests/test_whole.py` — "CH-276/AC-1" |
+| AC-2 | test `tests/test_whole.py` — "CH-276/AC-2" |
+| AC-3 | test `tests/test_whole.py` — "CH-276/AC-3" |
+| AC-4 | test `tests/test_whole.py` — "CH-276/AC-4" |
+| AC-5 | test `tests/test_plan.py` — "CH-276/AC-5" · test `tests/test_plan.py` — "CH-276/AC-5" |
+| AC-6 | test `tests/test_check.py` — "CH-276/AC-6" |
 <!-- /spry:proof -->

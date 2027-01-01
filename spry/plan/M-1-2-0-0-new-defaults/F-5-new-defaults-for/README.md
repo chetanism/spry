@@ -55,4 +55,7 @@ related: []
 ## Stories
 
 <!-- spry:children -->
+| Story | State | Progress |
+|---|---|---|
+| [CH-281 A new project starts with the lighter way of working](CH-281-a-new-project/README.md) | ready | not started · 0 of 1 slices · 0 of 7 criteria proven |
 <!-- /spry:children -->

@@ -40,5 +40,5 @@ absorbs: [B-3, B-4]
 <!-- spry:children -->
 | Slice | State |
 |---|---|
-| [SL-8 The guards and rules hold on Windows, and a forced gate counts](SL-8-the-guards-and.md) | planned |
+| [SL-8 The guards and rules hold on Windows, and a forced gate counts](SL-8-the-guards-and.md) | done · PR #215 |
 <!-- /spry:children -->

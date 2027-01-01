@@ -49,12 +49,18 @@ related: []
 | Story | State | Progress |
 |---|---|---|
 | [CH-269 A slice leaves alone what was there before it, and a merge finishes in any of the project's folders](CH-269-a-slice-leaves/README.md) | ready | done · 1 of 1 slices · 6 of 6 criteria proven |
-| [CH-276 spry says whether to open a slice or plan it first](CH-276-spry-says-whether/README.md) | ready | not started · 0 of 1 slices · 0 of 6 criteria proven |
+| [CH-276 spry says whether to open a slice or plan it first](CH-276-spry-says-whether/README.md) | ready | done · 1 of 1 slices · 6 of 6 criteria proven |
 
 | Bug | Severity | State | Progress |
 |---|---|---|---|
 | [B-1 spry refuses a command for words it only mentions, and a commit made in another project](bugs/B-1-the-background-rule/README.md) | minor | ready | done |
 | [B-2 Closing a slice of documents only never gets past the gate](bugs/B-2-closing-a-slice-of/README.md) | minor | ready | done |
-| [B-3 A green gate --force on documents only does not get next past the gate](bugs/B-3-a-green-gate-force/README.md) | minor | ready | no slices yet |
-| [B-4 On Windows, spry's guards and rules can be missing without a word](bugs/B-4-on-windows-spry-s/README.md) | major | ready | no slices yet |
+| [B-3 A green gate --force on documents only does not get next past the gate](bugs/B-3-a-green-gate-force/README.md) | minor | ready | done · absorbed by T-1 |
+| [B-4 On Windows, spry's guards and rules can be missing without a word](bugs/B-4-on-windows-spry-s/README.md) | major | ready | done · absorbed by T-1 |
+| [B-5 A merge in parentheses passes the merge guard](bugs/B-5-a-merge-in/README.md) | minor | ready | done · absorbed by T-3 |
+| [B-6 A commit inside a PowerShell assignment is not judged where it lands](bugs/B-6-a-commit-inside-a/README.md) | minor | ready | done · absorbed by T-3 |
+| [B-7 Bugs fixed by a done task stay open while the milestone is a draft](bugs/B-7-bugs-fixed-by-a/README.md) | minor | ready | done · absorbed by T-3 |
+| [B-8 The guards take an array that starts with the word case for a case statement](bugs/B-8-the-guards-take-an/README.md) | minor | ready | done |
+| [B-9 Three rare spellings of a case still pass the merge guard](bugs/B-9-three-rare/README.md) | minor | ready | done |
+| [B-10 A merge after a bare then or do, and a broken line beside source, pass the guards](bugs/B-10-a-merge-after-a/README.md) | minor | ready | no slices yet |
 <!-- /spry:children -->

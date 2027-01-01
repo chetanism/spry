@@ -42,5 +42,7 @@ absorbs: [B-5, B-6, B-7]
 ## Slices
 
 <!-- spry:children -->
-_No slices yet._
+| Slice | State |
+|---|---|
+| [SL-10 The guards see merges and commits they missed, and absorbed bugs close with their task](SL-10-the-guards-see.md) | done · PR #217 |
 <!-- /spry:children -->

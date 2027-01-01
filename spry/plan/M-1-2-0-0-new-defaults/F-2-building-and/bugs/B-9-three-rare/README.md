@@ -66,4 +66,7 @@ In `plugins/spry/tool/spry.py`, 0.154.11; `\n` is a line end:
 ## Slices
 
 <!-- spry:children -->
+| Slice | State |
+|---|---|
+| [SL-12 Three rare spellings of a case still pass the merge guard](SL-12-three-rare.md) | done · PR #220 |
 <!-- /spry:children -->

@@ -61,5 +61,7 @@ In `plugins/spry/tool/spry.py`, 0.154.10:
 ## Slices
 
 <!-- spry:children -->
-_No slices yet._
+| Slice | State |
+|---|---|
+| [SL-11 The guards take an array that starts with the word case for a case statement](SL-11-the-guards-take-an.md) | done · PR #218 |
 <!-- /spry:children -->

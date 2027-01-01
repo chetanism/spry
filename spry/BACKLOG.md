@@ -23,19 +23,21 @@ _None._
 
 Planned slices: those ready to build first — the first row is next, and `/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named with where it stands and who owns it. *Unblocks* is what waits on the slice, or on something it is part of — between two ready rows, the one that frees more.
 
-_None._
+| # | Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |
+|--:|---|---|---|---|---|---|---|
+| 1 | [SL-13 A new project starts with the lighter way of working](plan/M-1-2-0-0-new-defaults/F-5-new-defaults-for/CH-281-a-new-project/SL-13-a-new-project.md) | story | [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) › [F-5 New defaults for new projects](plan/M-1-2-0-0-new-defaults/F-5-new-defaults-for/README.md) › [CH-281 A new project starts with the lighter way of working](plan/M-1-2-0-0-new-defaults/F-5-new-defaults-for/CH-281-a-new-project/README.md) | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7 | — | — | — |
 
 ### Needs slicing
 
 Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits it. Those *Blocked by* unfinished work come last.
 
-_None._
+| # | Item | Type | Part of | Missing | Owner | Blocked by |
+|--:|---|---|---|---|---|---|
+| 1 | [B-10 A merge after a bare then or do, and a broken line beside source, pass the guards](plan/M-1-2-0-0-new-defaults/F-2-building-and/bugs/B-10-a-merge-after-a/README.md) | bug | [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) › [F-2 Building and merging a slice](plan/M-1-2-0-0-new-defaults/F-2-building-and/README.md) | slices | chetanism | — |
 
 ### Needs planning
 
 Product's next step: finish a draft, or add what an item is still missing.
 
-| # | Item | Type | Part of | Needs | Owner |
-|--:|---|---|---|---|---|
-| 1 | [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) | milestone | — | finishing — it is a draft | chetanism |
+_None._
 <!-- /spry:backlog -->

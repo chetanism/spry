@@ -46,9 +46,21 @@ related: []
 ## Slices
 
 <!-- spry:children -->
+| Slice | State | Covers |
+|---|---|---|
+| [SL-13 A new project starts with the lighter way of working](SL-13-a-new-project.md) | planned | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7 |
 <!-- /spry:children -->
 
 ## Proof
 
 <!-- spry:proof -->
+| AC | Proven by |
+|---|---|
+| AC-1 | not yet |
+| AC-2 | not yet |
+| AC-3 | not yet |
+| AC-4 | not yet |
+| AC-5 | not yet |
+| AC-6 | not yet |
+| AC-7 | not yet |
 <!-- /spry:proof -->

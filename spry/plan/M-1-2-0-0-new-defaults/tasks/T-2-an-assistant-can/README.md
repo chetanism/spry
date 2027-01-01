@@ -43,5 +43,5 @@ related: []
 <!-- spry:children -->
 | Slice | State |
 |---|---|
-| [SL-9 An assistant can answer questions about spry from one file](SL-9-an-assistant-can.md) | planned |
+| [SL-9 An assistant can answer questions about spry from one file](SL-9-an-assistant-can.md) | done · PR #216 |
 <!-- /spry:children -->

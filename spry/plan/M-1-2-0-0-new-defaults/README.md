@@ -49,12 +49,14 @@ related: []
 | Feature | State | Progress |
 |---|---|---|
 | [F-1 The workflow spry adds to GitHub](F-1-the-workflow-spry/README.md) | ready | 1 of 1 stories done |
-| [F-2 Building and merging a slice](F-2-building-and/README.md) | ready | 1 of 2 stories done · all work 3 of 6 · 2 open bugs |
+| [F-2 Building and merging a slice](F-2-building-and/README.md) | ready | 2 of 2 stories done · all work 11 of 12 · 1 open bug |
 | [F-3 Browsing the plan](F-3-browsing-the-plan/README.md) | ready | 1 of 1 stories done |
 | [F-4 Seeing where a session stands](F-4-seeing-where-a/README.md) | ready | 1 of 1 stories done |
+| [F-5 New defaults for new projects](F-5-new-defaults-for/README.md) | ready | 0 of 1 stories done |
 
 | Task | State | Progress |
 |---|---|---|
-| [T-1 The guards and rules hold on Windows, and a forced gate counts](tasks/T-1-the-guards-and/README.md) | ready | 0 of 1 slices done |
-| [T-2 An assistant can answer questions about spry from one file](tasks/T-2-an-assistant-can/README.md) | ready | 0 of 1 slices done |
+| [T-1 The guards and rules hold on Windows, and a forced gate counts](tasks/T-1-the-guards-and/README.md) | ready | done |
+| [T-2 An assistant can answer questions about spry from one file](tasks/T-2-an-assistant-can/README.md) | ready | done |
+| [T-3 The guards see merges and commits they missed, and absorbed bugs close with their task](tasks/T-3-the-guards-see-a/README.md) | ready | done |
 <!-- /spry:children -->

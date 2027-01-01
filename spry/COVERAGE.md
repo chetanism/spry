@@ -17,27 +17,27 @@ In progress: not done, and some slice under it is open or closed. A criterion is
 | | Done | In progress | Defined | |
 |---|--:|--:|--:|--:|
 | Milestones | 0 | 1 | 1 | 0% |
-| Features | 3 | 1 | 4 | 75% |
-| Stories | 4 | 0 | 5 | 80% |
-| Acceptance criteria proven | 22 | — | 28 | 79% |
-| Slices closed | 6 | 0 | 9 | 67% |
-| Tasks | 0 | 0 | 2 | 0% |
-| Bugs fixed | 2 | 0 | 4 | 50% |
-| All work: stories, tasks and bugs | 6 | 0 | 11 | 55% |
+| Features | 4 | 0 | 5 | 80% |
+| Stories | 5 | 0 | 6 | 83% |
+| Acceptance criteria proven | 28 | — | 35 | 80% |
+| Slices closed | 12 | 0 | 13 | 92% |
+| Tasks | 3 | 0 | 3 | 100% |
+| Bugs fixed | 9 | 0 | 10 | 90% |
+| All work: stories, tasks and bugs | 17 | 0 | 19 | 89% |
 
 ### By milestone
 
-#### [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) — draft
+#### [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) — ready
 
 | | Done | In progress | Defined | |
 |---|--:|--:|--:|--:|
-| Features | 3 | 1 | 4 | 75% |
-| Stories | 4 | 0 | 5 | 80% |
-| Acceptance criteria proven | 22 | — | 28 | 79% |
-| Slices closed | 6 | 0 | 9 | 67% |
-| Tasks | 0 | 0 | 2 | 0% |
-| Bugs fixed | 2 | 0 | 4 | 50% |
-| All work: stories, tasks and bugs | 6 | 0 | 11 | 55% |
+| Features | 4 | 0 | 5 | 80% |
+| Stories | 5 | 0 | 6 | 83% |
+| Acceptance criteria proven | 28 | — | 35 | 80% |
+| Slices closed | 12 | 0 | 13 | 92% |
+| Tasks | 3 | 0 | 3 | 100% |
+| Bugs fixed | 9 | 0 | 10 | 90% |
+| All work: stories, tasks and bugs | 17 | 0 | 19 | 89% |
 
 ### Built, not proven
 
