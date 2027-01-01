@@ -371,6 +371,7 @@ three decisions): nothing checked that a choice it took without asking really wa
 
 Purpose: prove a slice's tests notice its safeguards — remove each, expect a failure. A project can turn
 it off (`falsify.enabled: false`): `suggest` and `run` do nothing and `merge-check` asks for no controls.
+`--whole`, the proof of a branch that changes only tests, still works.
 
 - **Plan drafted by `/spry:slice-close` from the diff**, not by hand: guards, validation,
   authorisation and error branches the slice added. A person can edit it before it runs.

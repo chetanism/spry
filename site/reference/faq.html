@@ -96,7 +96,8 @@ is proven — by a test whose name cites it, or by a QA check whose latest resul
 <code>fail</code> un-proves a criterion even if a test passes. <a href="../design/status.html">Status is derived</a>.</p>
 
 <h3>Tests pass. Why isn't that enough?</h3>
-<p>Because a test can pass without testing the thing. Falsify removes each safeguard a slice added —
+<p>Because a test can pass without testing the thing. The reviewer at the close reads each test against its criterion. With
+<code>falsify.enabled</code> on — a new project starts with it off — falsify also removes each safeguard a slice added —
 a permission check, a limit, an error branch — and runs the tests that should notice. If they still
 pass, the safeguard <em>survived</em>, and the slice cannot merge until there is a test or a written
 reason you accept. <a href="../design/falsify.html">Falsify</a>.</p>
@@ -129,7 +130,8 @@ agent's routine step. <a href="../design/gate.html">The gate and test speed</a>.
 down: <code>AGENTS.md</code> — read on every task — has a hard line budget; agents open a process file
 only when a step names it; knowledge is split into an index plus one file per item, so an agent reads
 one line per item and opens the one it needs; and <code>spry plan find</code> searches instead of reading
-everything. The reviews, interviews and falsify runs are extra work compared with "just write the code"
+everything. A new project starts with one slice a story, the extra reviews only where something is at risk, and falsify off.
+The reviews, the interviews and, where it is on, falsify are extra work compared with "just write the code"
 — that work is what you are buying.</p>
 
 <h2>Your process</h2>

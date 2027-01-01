@@ -43,7 +43,7 @@ refactor nobody asked for. The reviewer skims, approves, and hopes. The review h
   <div class="after">
     <h4>What spry does</h4>
     <ul>
-      <li>Work is cut into <strong>slices</strong>: one pull request a reviewer reads in one sitting, showing one visible change</li>
+      <li>Work is cut into <strong>slices</strong>, one pull request each: a new project builds a story as one slice, with a commit for each visible change, and a setting splits every story into smaller ones</li>
       <li>Each slice has a written <strong>work order</strong> — the plan, file by file — before any code</li>
       <li>The review checks the diff against the work order, so anything extra stands out</li>
     </ul>
@@ -97,7 +97,8 @@ matter — a test that checks the wrong thing passes forever.</p>
   <div class="after">
     <h4>What spry does</h4>
     <ul>
-      <li><strong>Falsify</strong>: before a slice merges, the tool breaks each safeguard the slice added — deletes a check, flips a limit — and runs the tests that should notice</li>
+      <li>A fresh agent reads each test against the criterion it names</li>
+      <li><strong>Falsify</strong>, a setting a new project starts with off: before a slice merges, the tool breaks each safeguard the slice added — deletes a check, flips a limit — and runs the tests that should notice</li>
       <li>A safeguard whose break goes unnoticed ("survived") needs a new test, or a written reason a person accepts</li>
       <li>The tool decides which safeguards to break, from the diff — the agent can add, never leave one out</li>
     </ul>

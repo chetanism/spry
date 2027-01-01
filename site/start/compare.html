@@ -112,17 +112,17 @@ tests</strong>, each linked to the requirement it checks.</p>
 <h2>spry</h2>
 
 <p>spry treats the spec as a whole plan, not a feature: milestones, epics, features and stories,
-written for non-technical readers, with acceptance criteria a person agrees. Developers split stories
-into small <em>slices</em>, each with a work order. Then spry makes "done" something the tool works
+written for non-technical readers, with acceptance criteria a person agrees. Stories are built
+as <em>slices</em>, one a story or several, each with a work order. Then spry makes "done" something the tool works
 out, not something anyone types: a criterion counts only when a test names it or QA records a pass.
-<em>Falsify</em> breaks each new safeguard to show a test notices. A fresh agent reviews every slice,
+<em>Falsify</em>, a setting a new project starts with off, breaks each new safeguard to show a test notices. A fresh agent reviews every slice,
 and <code>merge-check</code> plus the <a href="../design/hooks.html">agent hooks</a> hold the merge to
 all of it.</p>
 
 <h3>Strengths</h3>
 <ul>
-  <li>The only one of the three that refuses a merge until each criterion has a test that can fail,
-  or a pass from QA. Criteria are tied to tests by name, falsify checks the tests notice a broken
+  <li>The only one of the three that works out "done" from proof: each criterion needs a test that names it,
+  or a pass from QA. Criteria are tied to tests by name, falsify, where it is on, checks the tests notice a broken
   safeguard, and progress is computed. That is strong evidence, not a proof: a test can still check
   the wrong thing.</li>
   <li>Covers the whole lifecycle: planning above features, review, merge, QA checks, bugs, tasks,
@@ -136,7 +136,7 @@ all of it.</p>
 <ul>
   <li>Young. One author, a few pilot projects, no full milestone run through it yet, and it changes
   weekly.</li>
-  <li>Heavy. Interviews, conflict checks, falsify and review at every slice cost time, and for small
+  <li>Heavy. Interviews, conflict checks and a review at every slice cost time, and falsify more where it is on, and for small
   work that is too much.</li>
   <li>Steep to learn: many skills, many rules, a large config.</li>
   <li>At its best only in Claude Code. Other agents get the skills and checks but not the hooks, and

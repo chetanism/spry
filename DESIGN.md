@@ -609,19 +609,19 @@ Purpose: pay a slice's fixed costs (work order, PR, review, gate, merge) once pe
 - **Review.** Up to `slices.steps.one_reviewer` steps (3), one fresh reviewer reads the whole diff. Above it, one per step and one for the
   **seams**, in parallel; `step --ranges` gives each its diff. Findings are verified and merged into one ask; Nits are listed apart. One
   fix wave, as `--fixup` of the step's commit, then one re-review of the fixes alone. `step --squash` folds them in before the gate.
-  - **A reader who only breaks it** (`slices.break_review`: `never`, `risk`, `always`): given what was asked and the diff, never the work
+  - **A reader who only breaks it** (`slices.break_review`: `never`, `risk` as a new project starts, `always`): given what was asked and the diff, never the work
     order, since one who holds the plan trusts it.
   - `slices.review_effort` starts every reviewer higher than the session that builds.
 - **The merge stays a squash:** every commit on the main branch passed the full gate.
 - **When not to:** parts that should ship separately, or files another open slice touches. The PR is larger and the branch lives longer.
-- **A whole story as one slice, by a switch** (`slices.story.whole`, `whole.md`). Planning a story ends with its one slice, its steps written
+- **A whole story as one slice, by a switch** (`slices.story.whole`, `whole.md`; on in a new project, §19 *Config*). Planning a story ends with its one slice, its steps written
   while the code is in view and read by the plan's reviewer. One session builds it; one closes it, with one reviewer whatever the number of steps, and one gate. It is split only when a part ships
   first, two build at once, or a cap is passed (`slices.story.max_lines`, `max_steps`). `test_all` runs the whole suite once before
   the merge, for a test the affected run cannot see.
 
 ### Design review — the work order read before any code
 
-> On for every slice but a light one (§25), or with `slices.design_review: "risk"` for risky ones only: a file under
+> On for every slice but a light one (§25), or with `slices.design_review: "risk"`, as a new project starts, for risky ones only: a file under
 > `slices.risk`, a contract file or a `critical` criterion always counts; the rest is the planner's `risk:`. Silence is risky.
 
 Purpose: find a wrong shape while changing it costs a line of the work order.
@@ -637,8 +637,8 @@ Purpose: find a wrong shape while changing it costs a line of the work order.
 
 ## 16. Falsify (kept, optimised)
 
-Purpose: prove a slice's tests notice its safeguards — remove each, expect a failure. `falsify.enabled: false` turns it off: `suggest` and
-`run` do nothing and `merge-check` asks for no controls. Edge cases and figures: `docs/decisions/design-detail.md` §16.
+Purpose: prove a slice's tests notice its safeguards — remove each, expect a failure. `falsify.enabled: false`, as a new project starts, turns it off: `suggest` and
+`run` do nothing and `merge-check` asks for no controls; `--whole`, the proof of a branch that changes only tests, still works. Edge cases and figures: `docs/decisions/design-detail.md` §16.
 
 - **The diff decides what is falsified, not the agent.** `/spry:slice-close` drafts the plan from it (`falsify suggest`); `merge-check` runs
   `suggest` again and blocks when a control has no row. The agent can add controls, never drop one.
@@ -826,12 +826,12 @@ check proves. spry does not test a project's patches; a patch can merge cleanly 
 Hooks for each command and overrides by name were weighed and not taken: a hook makes every
 function a contract and breaks without a word when its meaning changes; a patch applies or stops.
 
-**Config:** every key of `spry.config.json` is in one table, `CONFIG` (`src/spry/config.py`): its
-kind, its default — the only place a default is written — and what it means; the site's
-configuration page lists the same keys. `check` refuses a key that is not in it, naming the keys
-of its block, and warns on a value of the wrong kind; a key a release retired keeps its own warning
-until it is removed. `spry config --explain [KEY] [--all]` reads the same table: each key
-set, its value, its default when it differs, and what it means.
+**Config:** every key of `spry.config.json` is in one table, `CONFIG` (`src/spry/config.py`): its kind, its default (what an unset key means)
+and what it does; the site's configuration page lists the same keys. The template may start a new project at another value, written into its
+file: one slice a story, the two extra reviews by risk, falsify off. The default stays, so an update never changes how a project works.
+`check` refuses a key that is not in the table, naming the keys of its block, and warns on a value of the wrong kind; a key a release retired
+keeps its own warning until it is removed. `spry config --explain [KEY] [--all]` reads the same table: each key set, its value, its
+default when it differs, and what it means.
 
 **Grouped names.** `spry --help` lists 21 names: the commands a person runs by name (`check`,
 `status`, `config`, `next`, `build`, `trial`, `gate`, `falsify`, `pace`, `runs`, `heavy`, `worktree`, `serve`, `tests`,

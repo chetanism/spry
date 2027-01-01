@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Split a story into slices · spry</title>
-<meta name="description" content="How /spry:slice turns a ready story, task or bug into small slices — each one reviewable in one sitting and showing one visible change.">
+<meta name="description" content="How a ready story, task or bug becomes one slice, or several small ones — each one reviewable and showing one visible change.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,18 +22,25 @@
 request. <code>/spry:slice</code> takes a story the team has agreed on and proposes how to cut it, so
 nobody ends up reviewing a 3,000-line pull request the agent wrote in one go.</p>
 
+<div class="callout note">
+  <span class="callout-title">A new project starts with one slice a story</span>
+  <p>Planning a story then ends with <a href="#a-whole-story-as-one-slice">its one slice</a>, and you run <code>/spry:slice</code> only for a story
+  that must be split, or one <code>/spry:new</code> left ready. <code>slices.story.whole</code> in the
+  <a href="../reference/config.html">config</a> changes that. Where the key is not set, every story is split here.</p>
+</div>
+
 <h2>What a slice is</h2>
 
 <p>Two tests decide whether something is a good slice:</p>
 
 <ul>
-  <li><strong>One reviewable change.</strong> A reviewer can read the whole pull request in one sitting.</li>
+  <li><strong>One reviewable change.</strong> A reviewer can follow the whole pull request: in one sitting when a story is split, commit by commit when one slice holds it all.</li>
   <li><strong>One visible change.</strong> Its demo shows something that was not there before — a
   screen, a refusal, a printed date.</li>
 </ul>
 
 <p>A slice is built in <a href="#built-in-steps">steps</a>: each step is one such change, with its own commit
-and its own reviewer, and a slice holds as many steps of one story as fit — up to five by default. A
+and its own reviewer, and a slice holds as many steps of one story as fit: up to five, or ten when it holds a whole story. A
 slice with one step is the smallest slice.</p>
 
 <p>A slice covers one or more acceptance criteria of <strong>one</strong> story, and between them a
@@ -151,14 +158,14 @@ Some signals — rules of thumb, not checked by spry:</p>
   <tbody>
     <tr><td>The demo needs three separate things to show</td><td>Too big — split along the visible changes</td></tr>
     <tr><td>Nothing visible changes yet</td><td>Too small, or it belongs in a task — fold it into the slice that shows it</td></tr>
-    <tr><td>One slice covers every criterion of a big story</td><td>Check it can still be reviewed in one sitting</td></tr>
+    <tr><td>One slice covers every criterion of a big story</td><td>Fine when a whole story is one slice; where stories are split, check it can still be reviewed in one sitting</td></tr>
     <tr><td>A migration plus the screens using it</td><td>Often two slices: the data change, then the screen</td></tr>
   </tbody>
 </table></div>
 
 <h2>Built in steps</h2>
 
-<p>Every slice pays the same fixed costs whatever its size: a work order, a review set-up, falsify, the full
+<p>Every slice pays the same fixed costs whatever its size: a work order, a review set-up, falsify where it is on, the full
 gate, two CI runs and a merge. A story cut into four pull requests pays them four times. So a slice holds
 several changes — <strong>steps</strong> — and pays once.</p>
 
@@ -170,8 +177,8 @@ them into as few slices as the cap allows: <code>slices.steps.max</code> steps (
 over it is named when it is committed and again at the merge. A story that fits becomes one
 slice. Steps two people could build at the same time go into separate slices.</p>
 
-<p>Want every change as its own pull request? Set <code>slices.steps.max</code> to <code>1</code> in the
-<a href="../reference/config.html">config</a>: every step is then a slice, still committed and checked by
+<p>Want every change as its own pull request? Set <code>slices.story.whole</code> to <code>false</code> and
+<code>slices.steps.max</code> to <code>1</code> in the <a href="../reference/config.html">config</a>: every step is then a slice, still committed and checked by
 the tool, and read by one reviewer.</p>
 
 <p>Nothing about review or proof gets smaller. The tool keeps each step separate:</p>
@@ -182,7 +189,7 @@ the tool, and read by one reviewer.</p>
     <tr><td>One step at a time</td><td><code>spry.py slice step SL-n</code> names the next step and its plan, worked out from the commits made so far — a new session starts there too</td></tr>
     <tr><td>Each step one commit</td><td><code>spry.py slice step SL-n --commit</code> runs the fast checks, then commits with the trailer <code>Step: SL-n/k</code>. It formats the step's files first, when the format check has a <code>fix</code> command, so formatting never stops a commit. With <code>slices.steps.tests</code> on, it first runs the test files the step added or changed, and a failing one stops the commit. The <code>step_commit</code> hook refuses a <code>git commit</code> of code made by hand</td></tr>
     <tr><td>Your own files stay out</td><td>A new file that git did not track when the slice was claimed, such as your notes, is left out of the slice's commits and its pull request, and the tool names it. <code>git add</code> takes one in. Files under <code>spry/</code> always go in, and the checks still see the files left out</td></tr>
-    <tr><td>Tests once</td><td>Steps run the fast checks only; the full gate and falsify run once, at close, on the whole slice</td></tr>
+    <tr><td>Tests once</td><td>Steps run the fast checks only; the full gate, and falsify where it is on, run once, at close, on the whole slice</td></tr>
     <tr><td>Review one step at a time — above three</td><td>A slice of up to three steps (<code>slices.steps.one_reviewer</code>) has one reviewer for the whole diff. Above that, one fresh reviewer per step, given only that step's diff, and one more for the seams between steps — all at once</td></tr>
     <tr><td>Clean commits to read</td><td>Review fixes are fixups of their step, folded in by <code>spry.py slice step SL-n --squash</code> before the gate</td></tr>
     <tr><td>Nothing missing</td><td><code>merge-check</code> blocks a step with no commit, one made twice or out of order, code without a trailer, or a fixup not folded in. Over the line cap, it asks you to accept the size</td></tr>
@@ -216,14 +223,16 @@ Covers: AC-2
 
 <h2 id="a-whole-story-as-one-slice">A whole story as one slice</h2>
 
-<p>Each slice costs a work order, a review, a gate and a merge, whatever its size. A project that would rather pay
-that once a story turns on <code>slices.story.whole</code> in the <a href="../reference/config.html">config</a>:</p>
+<p>Each slice costs a work order, a review, a gate and a merge, whatever its size. A new project pays
+that once a story: it starts with <code>slices.story.whole</code> on. An older one turns it on in the <a href="../reference/config.html">config</a>,
+and <code>false</code> goes back to splitting every story. With it on:</p>
 
 <ol>
   <li><code>/spry:plan story</code> ends with one slice that covers every criterion. Its steps are written while the
   code is in view, and one reviewer reads the story and the steps together. You approve both at once.</li>
   <li><code>/spry:slice-open</code> claims the slice, opens the draft pull request and builds every step, with no second plan.</li>
-  <li><code>/spry:slice-close</code> closes it with one reviewer and one gate, and you merge one pull request. With
+  <li><code>/spry:slice-close</code> closes it with one reviewer, a second where something is at risk
+  (<code>slices.break_review</code>), and one gate, and you merge one pull request. With
   <code>slices.story.test_all</code> on, every test also runs once before the merge, not only those the change affects.</li>
 </ol>
 

@@ -32,7 +32,7 @@ else. Neither counts toward its parent being done; both count in the work left u
 <tr><td><strong>Written for</strong></td><td>anyone who found it, QA, developers <span class="badge">audience 4</span></td><td>developers <span class="badge">audience 7</span> — on spry's 1–10 scale of how technical a page is (<a href="../design/audience.html">Written for its reader</a>)</td></tr>
 <tr><td><strong>Settles</strong></td><td>what happens, what should, steps to reproduce, where, impact, severity, the criterion it breaks, the slice that introduced it (if known)</td><td>why, what changes, done when, risks</td></tr>
 <tr><td><strong>Before ready</strong></td><td>reproduced by the reporter or the agent; checked for duplicates among open bugs</td><td>a conflict check</td></tr>
-<tr><td><strong>Next</strong></td><td colspan="2"><code>/spry:slice &lt;ID&gt;</code> — then slices as usual</td></tr>
+<tr><td><strong>Next</strong></td><td colspan="2"><code>/spry:slice-open</code>: in a new project, planning it ends with its one slice. Where <code>slices.story.whole</code> is off, <code>/spry:slice &lt;ID&gt;</code> first</td></tr>
 </tbody>
 </table></div>
 
@@ -45,7 +45,7 @@ else. Neither counts toward its parent being done; both count in the work left u
   <li><strong>Duplicates first.</strong> The open bugs under the same feature are read before anything is written.</li>
   <li><strong>The interview</strong> — what happens, what should happen, steps, where it was seen, who is affected.</li>
   <li><strong>Reproduced</strong> by the reporter or the agent before it goes <code>ready</code>.</li>
-  <li><strong>Your yes</strong>, then <code>spry check</code> and a commit. spry offers <code>/spry:slice &lt;ID&gt;</code>.</li>
+  <li><strong>Your yes</strong>, then <code>spry check</code> and a commit. In a new project its one slice is written with it, ready for <code>/spry:slice-open</code>; otherwise spry offers <code>/spry:slice &lt;ID&gt;</code>.</li>
 </ol>
 
 <p>The bug from the worked example:</p>
@@ -104,7 +104,7 @@ how you work.</p>
 <h3>A bug's slices and their tests</h3>
 
 <p>A bug has no acceptance criteria of its own, so its tests name the bug instead: for example, a test called
-<code>"B-1 prints the due date in the library's time zone"</code>. When the slice is closed, the tests
+<code>"B-1 prints the due date in the library's time zone"</code>. When the slice is closed with falsify on, the tests
 proven to catch its safeguards are the ones that name <code>B-1</code>. See
 <a href="../design/falsify.html">Falsify</a>.</p>
 
@@ -141,7 +141,7 @@ the due dates on loans already made — which waits for the first.</p>
 
 <p>A task has no acceptance criteria either, so a test written for it names the task:
 <code>"T-1 refuses a pull request whose tests failed"</code>. Often a task's safeguard is guarded by a
-test that was there before the task and names nothing; then its falsify control names that test file
+test that was there before the task and names nothing; then, with falsify on, its control names that test file
 instead — <code>"expect": ["tests/ci/gate.test.ts"]</code>. See
 <a href="../design/falsify.html">Falsify</a>.</p>
 
