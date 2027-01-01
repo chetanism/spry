@@ -93,3 +93,18 @@ Covers: —
 - 0 Blocker, 4 Should — 0 asked
 
 ## Close summary
+
+### What changed
+
+- Step 1, from the review: the word after an empty array, `x=() case …`, is no command either; the plan said only a list that is not empty. Without it,
+  `x=() [[ a; (case $x in (a) gh pr merge 5;; esac)`, seen in 0.154.11, was missed.
+- Step 2, from the review: CH-280 says that beside `source` or `bash` the guards on a commit and on a long check still judge a command by all its words.
+- Left, and new since 0.154.11: a merge after `[[<(ls)`, the `[[` glued to `<(`, in a `case` in parentheses, is missed. It is a typing mistake.
+- Follow-ups: B-10
+
+### Review
+
+- 0 Blocker, 2 Should — 2 fixed · 4 Nit
+- Re-review of the fixes: 0 Blocker, 0 Should — 0 fixed · 1 Nit, applied
+- Break review: 4 found by it alone
+- Recommended a · choices taken: all easy to undo
