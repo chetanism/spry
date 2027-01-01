@@ -97,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.154.12"
+VERSION = "2.0.0"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -231,7 +231,7 @@ CONFIG = [
     ("explore.down", "text", None, "stops it"),
     ("explore.fixture", "text", None, "creates the starting data"),
     ("falsify", "object", None, "proving a slice's tests notice its safeguards"),
-    ("falsify.enabled", "bool", True, "false: no falsify — `falsify suggest` and `run` do nothing, and merge-check asks for no controls"),
+    ("falsify.enabled", "bool", True, "false: no falsify — `falsify suggest` and `run` do nothing but for `--whole`, and merge-check asks for no controls"),
     ("falsify.parallel", "bool|whole", False, "false, true, or how many worktrees run controls at once"),
     ("falsify.timeout", "number", 600, "seconds before a test run is stopped"),
     ("falsify.share", "list", [], "extra folders linked into each worktree"),
@@ -10352,11 +10352,24 @@ def falsify_off(project: Project) -> bool:
     return isinstance(conf, dict) and conf.get("enabled") is False
 
 
+def asked_by_name(args) -> bool:
+    """The proof `merge-check` asks of a branch that changed only tests: `suggest --whole`, and a run of the
+    plan it drafts. It works with falsify off too: a project with no coverage command has no other way."""
+    if args.action == "suggest" or getattr(args, "before", None):
+        return bool(getattr(args, "whole", False) or getattr(args, "before", None))
+    try:
+        plan = json.loads(read(args.plan))
+    except (OSError, ValueError):
+        return False
+    return isinstance(plan, list) and plan_whole([e for e in plan if isinstance(e, dict)])
+
+
 def cmd_falsify(project, args) -> int:
     try:
-        if args.action in ("suggest", "run") and falsify_off(project):
+        if args.action in ("suggest", "run") and falsify_off(project) and not asked_by_name(args):
             print("falsify is off in this project (`falsify.enabled: false`): nothing to run, and merge-check "
-                  "asks for no controls — go on to the gate")
+                  "asks for no controls — go on to the gate. Only a branch that changes nothing but tests, and may "
+                  "loosen one, is asked for a proof: `suggest SL-n --whole` drafts it")
             return 0
         if args.action == "estimate":
             print("\n".join(falsify_estimate_tests(project, args.tests)))

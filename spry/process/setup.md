@@ -40,14 +40,14 @@ document both work. Everything after is drafted from it, so read it twice.
 | # | Topic | Writes |
 |---|---|---|
 | a | Product and the people who use it | roadmap `Where we are going`; glossary rows for each role |
-| b | Team — names, GitHub handles, roles (product, developer, qa, …), who reviews what; whether people outside the team ask for work in GitHub issues (then the issue forms and the `spry:` labels go in — `planning.md` → *From a GitHub issue*), how many steps one slice holds — up to five, so a story's fixed costs are paid once, or one, so every change is its own pull request (`slicing.md` → *Split*); whether the main branch takes a direct commit of documents only — then IDs and slice claims are taken there, so two sessions never take one number or one slice (`slicing.md` → *IDs and claims*) | `team`, `slices.steps.max` (5, or 1), `mint` (`main` / `local`) in config; one person alone = solo: `members` stays empty |
+| b | Team — names, GitHub handles, roles (product, developer, qa, …), who reviews what; whether people outside the team ask for work in GitHub issues (then the issue forms and the `spry:` labels go in — `planning.md` → *From a GitHub issue*); whether the main branch takes a direct commit of documents only — then IDs and slice claims are taken there, so two sessions never take one number or one slice (`slicing.md` → *IDs and claims*) | `team`, `mint` (`main` / `local`) in config; one person alone = solo: `members` stays empty |
 | c | Plan shape — levels (offer dropping Epic for small projects); ID prefixes (offer the defaults, shown as `S-12 · Book a walk-in`); a numbered series to carry on: give the first item its next number by hand, in the folder, `id` and heading, before making the next, and `plan new` counts on from it | `levels`, `ids` in config |
 | d | Roadmap — the milestones in order; the next 1–3 in a sentence each | one `spry.py plan new milestone` with a `--title` for each near one (title + `Why` only, `draft`); the rest as `Later` lines |
 | e | Constraints — dates, budget, hosting, regulation, systems that must be used | `knowledge/constraints.md` (`templates/knowledge-topic.md`) |
 | f | Security — who may see what, personal data, sign-in, audit | `knowledge/security.md`, rules `SEC-n` (`templates/knowledge-topic.md`) |
 | g | Performance — load, response times, devices, data volumes; "no target yet" is an answer | `knowledge/performance.md`, rules `PERF-n` (`templates/knowledge-topic.md`); no target → no file, and no mention in `always_check`, `AGENTS.md` or `spry/README.md` |
 | h | External services — each one the product depends on | `knowledge/external/<service>/INDEX.md` each |
-| i | Stack and tests (developer) — language, framework, test runner, CI host and plan, the repository's visibility; an app or a library; which upkeep tools to add (`stacks/<stack>.md` → *Upkeep tools*); where each package keeps the code its parts share (helpers, types, test fixtures); whether a test reads documents — then a `tests.always` entry runs those tests, the documents its `inputs`, or a change to one skips them | `checks`, `tests`, `stack`, `falsify` and `ci.mode` in config, from each `stacks/<stack>.md` the project uses, one falsify runner per stack's test files — the upkeep tools in `checks.fast` with today's counts as ceilings; the add-ons (`spry-qa`, `spry-audit`) offered, never taken unasked: `kit addon <name>` once its plugin is enabled; `knowledge/conventions/shared-code.md`, a line a package (`proc --for record`) |
+| i | Stack and tests (developer) — language, framework, test runner, CI host and plan, the repository's visibility; an app or a library; which upkeep tools to add (`stacks/<stack>.md` → *Upkeep tools*); where each package keeps the code its parts share (helpers, types, test fixtures); whether a test reads documents — then a `tests.always` entry runs those tests, the documents its `inputs`, or a change to one skips them | `checks`, `tests`, `stack`, `falsify.runners` and `ci.mode` in config, from each `stacks/<stack>.md` the project uses, one falsify runner per stack's test files, and any other `falsify` key the stack names; `falsify.enabled` stays as the config has it — the upkeep tools in `checks.fast` with today's counts as ceilings; the add-ons (`spry-qa`, `spry-audit`) offered, never taken unasked: `kit addon <name>` once its plugin is enabled; `knowledge/conventions/shared-code.md`, a line a package (`proc --for record`) |
 | j | Words — every term used so far, its meaning, its synonyms | `knowledge/glossary.md` (`templates/glossary.md`) |
 
 ## 3. Write the rest
@@ -72,19 +72,19 @@ document both work. Everything after is drafted from it, so read it twice.
 
 ## 4. Finish
 
-1. `python3 spry/tool/spry.py check` and `python3 spry/tool/spry.py plan index` (this once; from here on
-   CI on `main` runs `index`); fix what they report.
-2. Show what was written, at the person's tone, grouped: plan · knowledge · process · CI.
-3. Commit `chore(spry): set up spry`, after asking. Keep `mint: local` in it: `mint: main` takes
-   IDs from the main branch, where spry is not yet. When topic b chose `main`, set it once the
-   setup is on the main branch.
-4. Offer `python3 spry/tool/spry.py hook git` — per clone, so each person runs it once: after a checkout
-   or a pull that changed the plan or a test, it refreshes the backlog, coverage and done pages in
-   `.spry/view/` and says so. The committed pages show the main branch as of CI's last run.
+1. `python3 spry/tool/spry.py check` and `… plan index` (this once; from here on CI on `main` runs `index`); fix what they report.
+2. Show what was written, at the person's tone, grouped: plan · knowledge · process · CI. Then **say in a few plain lines how this project
+   starts out,** and ask nothing about it: read from `python3 spry/tool/spry.py config --explain slices` and `… --explain falsify.enabled`, never from this page.
+   Each with the key that changes it: a story in one slice, or split (`slices.story.whole`); which slices have their plan reviewed before any code
+   (`slices.design_review`), and which get a second reviewer at the close (`slices.break_review`); whether the tests themselves are tested
+   (`falsify.enabled`). Where it says risky, say what that is: personal data, money, permissions, a migration, an interface other programs read, a `critical` criterion, or a slice nobody called routine. Last, for a pull request for every change: `slices.story.whole: false` with `slices.steps.max: 1`.
+3. Commit `chore(spry): set up spry`, after asking. Keep `mint: local` in it: `mint: main` takes IDs from the main
+   branch, where spry is not yet. When topic b chose `main`, set it once the setup is on the main branch.
+4. Offer `python3 spry/tool/spry.py hook git` — per clone, so each person runs it once: after a checkout or a pull that changed the plan or
+   a test, it refreshes the pages in `.spry/view/` and says so. The committed pages show the main branch as of CI's last run.
    Offer `statusline --install` too: Claude Code's status line shows the folder, branch, model, context used, and a run's step and time left.
-5. The agent hooks are on in the config (`hooks`, the list of those on), for Claude Code with the plugin. Name each in a
-   line — `session`, `link_fields`, `cited_criteria`, `check_edit`, `merge`, `check_stop`, `step_commit`, `session_end`, `long_checks` — and ask
-   which to turn off; a team often keeps all. Other agents ignore them.
+5. The agent hooks are on in the config (`hooks`), for Claude Code with the plugin; other agents ignore them. Name each in a line — `session`, `link_fields`,
+   `cited_criteria`, `check_edit`, `merge`, `check_stop`, `step_commit`, `session_end`, `long_checks` — and ask which to turn off; a team often keeps all.
 6. `NEXT`: `/spry:plan milestone <its ID>` to define the first milestone.
 
 ## Adopt — what changes

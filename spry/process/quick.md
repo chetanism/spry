@@ -20,7 +20,7 @@ Note the time when it starts: the commit records how long shaping took.
    repository with no commits). `levels` without `epic`; `mint: local`; `ci.mode: off`, so the gate on
    each PR's head is the proof (`merging.md` step 1).
 3. **The stack,** offered from the idea with a default ("a small web app: Next.js and SQLite?"). On the answer,
-   `stack`, `checks`, `tests` and `falsify` from `stacks/<stack>.md`, as in `setup.md` topic i, `checks.fast` with
+   `stack`, `checks`, `tests` and `falsify.runners` from `stacks/<stack>.md`, as in `setup.md` topic i, `checks.fast` with
    its `fix`.
 
 **Then one interview,** in this order, each answer written into its file at once (`spry.py plan new …`, state `draft`):
@@ -48,13 +48,12 @@ Note the time when it starts: the commit records how long shaping took.
 3. **One review of the whole spec:** one `spry:reviewer` agent given every item, kind plan, the roadmap's `Where we are going` as
    the milestone's parent (`reviewing.md` §3b), never one agent an item. Show its findings; apply the accepted ones.
 4. **One approval:** the spec as a short page (features, stories by feature, the critical criteria, the conventions, out of
-   scope) and "build this?". The yes takes the milestone, every feature and every story `ready`.
+   scope), how the project starts out (as `setup.md` §4 step 2 says) and "build this?". The yes takes the milestone, every feature and every story `ready`.
 5. `spry.py check`, then `spry.py plan index`; fix the errors (a glob matching no file is expected before
    the code exists). Write `spry/README.md`, last; commit `docs(plan): v1 spec`, with the trailer
    `Shaped: <minutes> min, <asks> asks, <findings> review findings, <applied> applied`.
 6. **No GitHub remote** → offer `gh repo create --source . --push`, one ask: a slice opens a PR.
-7. **What `init` would have asked:** team (solo), ID prefixes, constraints, security, performance,
-   external services, CI (off), shared code, and the hooks (`setup.md` §4), each with its default.
+7. **What `init` would have asked:** team (solo), ID prefixes, constraints, security, performance, external services, CI (off), shared code, and the hooks (`setup.md` §4), each with its default.
 8. **How to build it:** *Ask* below, now. *By hand* → `NEXT`: `/spry:slice <the first story nothing blocks>`.
 
 ## Build — `/spry:build`
@@ -71,13 +70,14 @@ story into its own branch, `quick/<n>`. It asks nothing, so everything is asked 
      a push to the main branch deploys, the second needs *deploying* to be yes: say so.
    - **Packages:** the list, what the scaffold brings and dev tools included (recommended) · any it needs.
    - **Outside services and keys:** those the spec needs. The person puts each key in the env file; name any missing.
-   - **Spending money · messaging real people · publishing or deploying:** no, each.
-   - **Changing or dropping stored data:** yes, until the app holds real data.
+   - **Spending money · messaging real people · publishing or deploying:** no, each · **Changing or dropping stored data:** yes, until the app holds real data.
    - **What sessions run without asking:** `auto` (recommended) · `bypassPermissions`: no checks, for an isolated machine.
    - **Telling you:** a message here for each story (recommended, `quick.updates`) · a desktop notification when it waits (`quick.notify`).
+   - **How it is built:** as the config has it, read as in `setup.md` §4 step 2. Where it is not so already, offer one slice a story, the extra
+     reviews by risk and falsify off (recommended: less time and cost), naming what each replaces. Kept as it is when the person says so.
    A changed criterion or a broken rule is always the person's, so it is not on the page.
-3. Write it: `quick` (`spry.py config --explain quick --all` names the keys), and where not set yet `rigor: 0`,
-   `falsify.enabled: false`, `slices.story.whole: true`, `slices.design_review` and `slices.break_review` `"risk"`. Commit, push.
+3. Write it: `quick` (`spry.py config --explain quick --all` names the keys), and of `slices.story.whole`, `slices.design_review`,
+   `slices.break_review` and `falsify.enabled` only what the page offered and the "go" took. Commit, push.
 
 **Start** `spry.py build` in the background, and say the same command in a terminal outlives this chat. A session it
 cannot start from here → give the terminal command. While it runs, the folder is its own: change nothing in it. To follow it: the

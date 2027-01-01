@@ -20,3 +20,4 @@ audience: 7
 | 2026-12-31 | CH-278: an absorbed bug is done with its task under a draft | taken CH-278 | `spry/tool/spry.py` | 0.154.10, tool only; nothing to adapt |
 | 2027-01-01 | CH-279: the guards take an array that starts with the word case for a case statement | taken CH-279 | `spry/tool/spry.py` | 0.154.11, tool only; nothing to adapt |
 | 2027-01-01 | CH-280: the guards read a broken line as Bash does, and a word that only looks like a case as a word | taken CH-280 | `spry/tool/spry.py` | 0.154.12, tool only; nothing to adapt |
+| 2027-01-01 | CH-281: a new project starts with the lighter way of working | taken CH-281 | `spry/process/quick.md`, `spry/process/setup.md`, `spry/process/slicing.md`, `spry/process/templates/spry.config.json`, `spry/tool/spry.py` | 2.0.0; this project keeps its settings, nothing to adapt |
