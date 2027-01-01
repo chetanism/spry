@@ -1,13 +1,13 @@
 ---
 id: SL-13
 title: A new project starts with the lighter way of working
-state: planned
-owner: <name>
+state: open
+owner: Chetan Verma
 planned_by: chetanism
 audience: 8
 covers: [AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7]
 estimate_lines: 15
-branch:
+branch: sl-13-a-new-project
 pr:
 closed:
 blocked_by: []
