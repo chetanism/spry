@@ -1,7 +1,7 @@
 ---
 id: F-5
 title: New defaults for new projects
-state: draft
+state: ready
 owner: chetanism
 audience: 3
 blocked_by: []
@@ -9,37 +9,48 @@ related: []
 ---
 # F-5 · New defaults for new projects
 
-<!-- guide: Reader: product, QA, designers, developers. Audience 3/10 — plain words; screens and fields may be named, nothing internal. Define the feature only; its stories come later with /spry:plan story. -->
-
 ## Summary
 
 - An adopter who starts with spry, in a new project or one with code already, gets the lighter way of working without choosing it. One whose project already runs spry updates and sees no change.
 
 ## Who uses it
 
-<!-- guide: roles from the glossary, one bullet each. -->
+- Adopter
 
 ## How it works
 
-<!-- guide: numbered steps from the user's side — what they do, what they see. The normal path only. -->
+1. The adopter sets spry up, in a new project or one with code already, or starts an app from an idea with `/spry:new`.
+2. Before setup ends, spry says in a few plain lines what the project starts with: a story is normally built and merged in one go, the extra
+   reviews happen only where something is at risk, and the slow test of the tests themselves is off. It says how to change each.
+3. The adopter plans and builds their first story that way, with nothing to turn on.
+4. An adopter whose project already runs spry updates. spry says in one line that new projects now start differently, that this
+   project keeps its way of working, and how to switch.
 
 ## Rules
 
-<!-- guide: business rules, numbered R-1, R-2 … so stories can cite them (F-<n>/R-1). One rule per line. -->
+- **R-1** A project whose setup begins with 2.0.0 or later starts with the lighter way of working, whether or not it has code already. An app
+  started with `/spry:new` does too, whoever builds it.
+- **R-2** An update never moves a project to the lighter way of working: each part it set stays as set, and each part it never set goes on as
+  before.
+- **R-3** Setup and the update tell, and do not ask: neither adds a question about this. A question whose answer no longer counts is dropped or
+  reworded, and an adopter who wants a pull request for every change is told how to get it.
+- **R-4** Each part of the lighter way can be changed on its own, at any time, in a new project or an old one.
+- **R-5** Setup that began before 2.0.0 and is finished after it keeps what it began with. What setup says at its end is what that
+  project really has.
 
 ## Where it appears
 
-<!-- guide: screens, messages, printouts, emails. Delete if not useful. -->
+- What setup says at its end, what an update says, and spry's site.
 
 ## Out of scope
 
-## Open questions
-
-<!-- guide: question · who answers · by when. Delete if none. -->
+- Moving a project that already runs spry: it can switch, as it can today.
+- Taking away the stricter way of working.
+- A trial with `/spry:try`: it keeps what it starts with today.
 
 ## Conflict check
 
-<!-- guide: written by the agent — spry/process/conflicts.md. -->
+- Checked 2027-01-01 against: M-1, F-1, F-2, F-3, F-4, CH-268, CH-269, CH-272, CH-276, T-2, B-1, B-4, glossary, security, constraints, decisions
 
 ## Stories
 

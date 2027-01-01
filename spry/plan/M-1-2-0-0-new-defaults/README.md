@@ -36,6 +36,8 @@ related: []
 
 - 2.0.0 comes only after the owner has read two results and agreed that they support it: the comparison of how long the checks take in the pilots, and
   about 15 real stories built in the lighter way.
+- The owner read both and agreed on 2027-01-01: 25 stories built and merged as one slice in the pilots since 2026-12-27, and checks that fail less
+  often and take no longer for a slice. Known limits: runs wait longer for their turn, and many new bugs do not say which slice they came from.
 
 ## Conflict check
 
