@@ -1,7 +1,7 @@
 ---
 id: SL-12
 title: Three rare spellings of a case still pass the merge guard
-state: open
+state: closed
 owner: Chetan Verma
 planned_by: Chetan Verma
 audience: 8
@@ -10,7 +10,7 @@ estimate_lines: 30
 risk: permissions: the hooks that guard a merge and a commit
 branch: sl-12-three-rare
 pr: 220
-closed:
+closed: 2027-01-01
 blocked_by: []
 related: [SL-10, SL-11]
 ---
