@@ -1,7 +1,7 @@
 ---
 id: B-10
 title: A merge after a bare then or do, and a broken line beside source, pass the guards
-state: draft
+state: ready
 owner: chetanism
 audience: 4
 severity: minor
@@ -16,7 +16,7 @@ related: [B-5, B-9]
 
 spry's guards read a Bash command before it runs. In 0.154.12 they still miss these, as 0.154.11 does:
 
-- **A merge after a `then` or a `do` with no `;` before it,** as in `if (true) then gh pr merge 5; fi`. Bash allows this after `)` and `]]`.
+- **A merge after a `then` or a `do` with no `;` before it,** as in `if (true) then gh pr merge 5; fi`. Bash allows this after `)`. zsh allows it after `]]` too; the Bash 3.2 that comes with macOS does not.
 - **A line broken with a backslash, when the command also holds `source`, `bash` or the like.** A commit or a full gate on such a line is not seen.
   A `gate --fast` on one is refused by mistake.
 - **A merge beside a few rarer forms:** a `case` in a function written `function f { … }`, and a variable named `case` in `((…))`.
@@ -63,7 +63,7 @@ In `plugins/spry/tool/spry.py`, 0.154.12; `\n` is a line end:
 
 ## Conflict check
 
-- Checked 2027-01-01 against: F-2, B-5, B-8, B-9 (this is what its fix left), SL-12 (open; its *Choices taken* leaves the second form), glossary, security
+- Checked 2027-01-01 against: F-2, B-1 to B-9 (all done; this is what the fix of B-9 left), SL-12 (closed; its *Choices taken* leaves the second form), glossary, security, constraints, decisions
 
 ## Slices
 
