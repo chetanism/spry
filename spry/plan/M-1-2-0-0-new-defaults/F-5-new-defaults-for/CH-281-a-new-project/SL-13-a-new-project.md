@@ -111,3 +111,15 @@ Covers: —
 ### Design review
 
 - 0 Blocker, 6 Should — 1 asked
+
+## Close summary
+
+### What changed
+
+- Step 3 also changes `setup.md` §4 step 2: in two of the walks by hand the person was told that risky means only migrations and SQL, so it
+  now says what else counts. Those walks were not repeated after that edit.
+- Step 3, `site/llms.txt`: older sentences are cut to stay within its 3,000 words.
+- Step 3, `site/start/compare.html` no longer says spry refuses a merge until each criterion has a test: one without is put to the person.
+- The walks of step 2, each by a new agent in a scratch project: `/spry:init`, `/spry:adopt` and `/spry:new` end with the lighter values and ask nothing
+  about them; a setup begun on 0.154.12 keeps the old ones and says so; `/spry:update` leaves the four keys and says its one line.
+- Follow-ups: B-11
