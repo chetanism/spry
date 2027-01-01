@@ -288,8 +288,8 @@ that merges.
      `spry pace` reads the counts; `merge-check` shows them. Then `- Recommended <letter> · choices
      taken: all easy to undo` (or `none`, `not all`): its Ask 1, and design-review check 1 on them.
      Under `merge.ask: "full"`, a light slice recommended *a* with no Blocker takes *a* unasked, saying so.
-6. **Falsify** — prove the tests notice each safeguard the slice added; none with `falsify.enabled:
-   false`. The tool says what each other case needs as it meets it — a control to write by hand, one
+6. **Falsify** — prove the tests notice each safeguard the slice added; with `falsify.enabled: false`,
+   only when `next` asks it of a slice that changes nothing but tests (`suggest --whole`). The tool says what each other case needs as it meets it — a control to write by hand, one
    no test names, a wide one, `survived`, `unreliable`, a slot left out, a kept row: do what it prints.
    - `python3 spry/tool/spry.py falsify suggest SL-<n>` drafts `.spry/falsify/SL-<n>.json`: one control
      per guard the branch added, its mutation and `expect` (`covers`; a bug's or task's slice: its ID).

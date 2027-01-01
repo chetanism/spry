@@ -295,6 +295,57 @@ class Kit(unittest.TestCase):
             with open(os.path.join(REPO, entry["source"], ".claude-plugin", "plugin.json"), encoding="utf-8") as handle:
                 self.assertEqual(json.load(handle)["version"], version, f"{entry['name']} is released with spry")
 
+    FOUR_KEYS = ("slices.story.whole", "slices.design_review", "slices.break_review", "falsify.enabled")
+
+    @staticmethod
+    def shipped(*rel):
+        with open(os.path.join(REPO, "plugins", "spry", *rel), encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_setup_says_how_the_project_starts_and_asks_nothing_of_it(self):
+        """CH-281/AC-4: read from the config, each part with its key, and `/spry:new` says the same lines."""
+        before, finish = self.shipped("process", "setup.md").split("\n## 4. Finish\n")
+        self.assertNotIn("steps one slice", before)
+        self.assertNotIn("slices.steps.max", before)
+        said = re.search(r"^2\. .*?(?=^3\. )", finish, re.M | re.S).group(0)
+        for word in (*self.FOUR_KEYS, "slices.steps.max: 1", "slices.story.whole: false", "config --explain slices", "ask nothing"):
+            self.assertIn(word, said)
+        approval = self.shipped("process", "quick.md").split("4. **One approval:**")[1].split("\n5. ")[0]
+        self.assertIn("`setup.md` §4 step 2", approval, "said before the spec is committed")
+
+    def test_the_stack_never_turns_falsify_back_on(self):
+        """CH-281/AC-2: a whole `falsify` block written over would drop `enabled: false`."""
+        topic = re.search(r"^\| i \|.*$", self.shipped("process", "setup.md"), re.M).group(0)
+        first = self.shipped("process", "quick.md").split("**Set up first")[1].split("**Then one interview")[0]
+        for text in (topic, first):
+            self.assertIn("`falsify.runners`", text)
+            self.assertNotIn("`falsify`,", text)
+            self.assertNotIn("`falsify` and", text)
+            self.assertNotIn("`falsify` from", text)
+        self.assertIn("`falsify.enabled` stays as the config has it", topic)
+
+    def test_a_build_leaves_a_risky_slice_its_reviews(self):
+        """CH-281/AC-3: a light slice skips both, so `/spry:build` never makes the app light."""
+        self.assertNotIn("rigor: 0", self.shipped("process", "quick.md"))
+
+    def test_a_build_offers_an_older_app_the_lighter_way_and_writes_it_on_a_yes(self):
+        """CH-281/AC-6: an app shaped before 2.0.0 has no `falsify.enabled`; it is never filled in unasked."""
+        build = self.shipped("process", "quick.md").split("\n## Build")[1]
+        page = re.search(r"^2\. .*?(?=^3\. )", build, re.M | re.S).group(0)
+        wrote = re.search(r"^3\. .*?(?=^\*\*Start)", build, re.M | re.S).group(0)
+        self.assertIn("**How it is built:** as the config has it", page)
+        for name in self.FOUR_KEYS:
+            self.assertIn(f"`{name}`", wrote)
+        self.assertIn("only what the page offered", wrote)
+
+    def test_the_update_says_it_and_changes_nothing(self):
+        """CH-281/AC-7"""
+        entry = self.shipped("CHANGELOG.md").split("### CH-281 · ")[1].split("\n#")[0]
+        for field in ("Adapt", "Migrate"):
+            self.assertRegex(entry, rf"\*\*{field}:\*\* nothing")
+        for name in self.FOUR_KEYS:
+            self.assertIn(f"`{name}: ", entry.split("**Adapt:**")[1])
+
     # Lines each process file may hold. A session reads these on every slice and every request
     # reads them again, so a rule added is paid for until it is cut. Over budget → cut or merge
     # something first; raise a number only with the reason in the commit message.

@@ -1955,3 +1955,18 @@ Format:
   the next line was not seen, nor was a `gate --full` after `spry.py \`; a `gate \` with `--fast` on the next line was refused by mistake.
   Beside `source`, `bash` or the like, which run text, the guards on a commit and on a long check still judge a command by all its
   words, its broken lines not joined.
+
+## 2.0.0 · 2027-01-01
+
+### CH-281 · A new project starts with the lighter way of working
+
+- **Touches:** the tool, `process/templates/spry.config.json`, `process/setup.md`, `process/quick.md`
+- **Why:** every new project started with each story split, every plan reviewed and every test tested, whatever was at risk, and most of that
+  found little on routine work. A new one now starts with one slice a story, the extra reviews only where something is at risk, and falsify off.
+  Setup no longer asks how many steps a slice holds; it ends by saying how the project starts out. `/spry:build` no longer sets `rigor: 0`, and
+  offers an app shaped before this release the lighter way on its page, writing it only on a yes.
+  With falsify off, `falsify suggest --whole` and a run of what it drafts now work: a slice that changes only tests could not merge without them.
+- **Adapt:** nothing. Say it in a line of its own:
+  new projects start differently, this one keeps its way, and these switch it, each on its own: `slices.story.whole: true`,
+  `slices.design_review: "risk"`, `slices.break_review: "risk"`, `falsify.enabled: false`.
+- **Migrate:** nothing, and never write those keys unasked.
