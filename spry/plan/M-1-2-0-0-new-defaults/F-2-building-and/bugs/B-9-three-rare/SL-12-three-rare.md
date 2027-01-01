@@ -1,22 +1,20 @@
 ---
 id: SL-12
 title: Three rare spellings of a case still pass the merge guard
-state: planned
-owner: <name>
-planned_by: <name>
+state: closed
+owner: Chetan Verma
+planned_by: Chetan Verma
 audience: 8
 covers: []
 estimate_lines: 30
 risk: permissions: the hooks that guard a merge and a commit
-branch:
-pr:
-closed:
+branch: sl-12-three-rare
+pr: 220
+closed: 2027-01-01
 blocked_by: []
 related: [SL-10, SL-11]
 ---
 # SL-12 · Three rare spellings of a case still pass the merge guard
-
-<!-- guide: Reader: developers and the reviewer. Audience 8/10 — paths, types, commands are fine. Two parts: the Work order, written by /spry:slice-plan or /spry:slice-open before any code, and the Close summary, written by /spry:slice-close. This file is the source; the PR body is copied from it — the work order at open, both parts at close — and never edited by hand. Keep it to what a reviewer needs. -->
 
 ## Work order
 
@@ -93,3 +91,20 @@ Covers: —
 ### Design review
 
 - 0 Blocker, 4 Should — 0 asked
+
+## Close summary
+
+### What changed
+
+- Step 1, from the review: the word after an empty array, `x=() case …`, is no command either; the plan said only a list that is not empty. Without it,
+  `x=() [[ a; (case $x in (a) gh pr merge 5;; esac)`, seen in 0.154.11, was missed.
+- Step 2, from the review: CH-280 says that beside `source` or `bash` the guards on a commit and on a long check still judge a command by all its words.
+- Left, and new since 0.154.11: a merge after `[[<(ls)`, the `[[` glued to `<(`, in a `case` in parentheses, is missed. It is a typing mistake.
+- Follow-ups: B-10
+
+### Review
+
+- 0 Blocker, 2 Should — 2 fixed · 4 Nit
+- Re-review of the fixes: 0 Blocker, 0 Should — 0 fixed · 1 Nit, applied
+- Break review: 4 found by it alone
+- Recommended a · choices taken: all easy to undo

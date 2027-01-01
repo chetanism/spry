@@ -1944,3 +1944,14 @@ Format:
   word is `case`, as in `x=(case do done)`, a merge in parentheses or in an `if` was not looked at, and a long check the command only
   mentions was refused. The same went for a merge in or after a `case … in(a)`, the `(` glued to `in`, in parentheses.
   A pattern named `cd` or `done`, as in `a|done|b)`, made the guard on a commit misjudge the folder the commit lands in.
+
+## 0.154.12 · 2027-01-01
+
+### Taken with the tool
+
+- CH-280 · The guards read a broken line as Bash does, and a word that only looks like a `case` as a word — a merge in parentheses was not
+  looked at after a `case` broken with a backslash, after a list that holds the word, as in `[[ $x =~ ^(case|a|b)$ ]]`, or after a file
+  named `case`. On a broken line, a pattern named `cd` or `done` made the guard on a commit misjudge its folder, `git \` with `commit` on
+  the next line was not seen, nor was a `gate --full` after `spry.py \`; a `gate \` with `--fast` on the next line was refused by mistake.
+  Beside `source`, `bash` or the like, which run text, the guards on a commit and on a long check still judge a command by all its
+  words, its broken lines not joined.
