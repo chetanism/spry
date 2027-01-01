@@ -97,7 +97,7 @@ import uuid
 from datetime import date
 from dataclasses import dataclass, field, replace
 
-VERSION = "0.154.11"
+VERSION = "0.154.12"
 PATCHES = 0  # the local patches this copy carries (spry/tool/patches/, `patch`); 0 as spry ships it
 
 CONTAINERS = {"tasks": "task", "bugs": "bug"}
@@ -26634,6 +26634,7 @@ def unquoted(word: str) -> str:
 BEFORE_COMMAND = {"if", "then", "elif", "else", "while", "until", "do", "{", "!", "time"}
 # What a `(` glued to it makes a list of words: an array's assignment, or the sign of a pattern such as `@(a|b)`.
 OPENS_WORDS = re.compile(r"[A-Za-z_]\w*(?:\[.*\])?\+?=|.*[?*+@!]", re.S)
+BROKEN_LINES = re.compile(r"(?:\\\n)*")   # a backslash and the line end after it: the shell joins the two lines
 
 
 class CaseReader:
@@ -26642,10 +26643,17 @@ class CaseReader:
     def __init__(self):
         self.last = ""   # the word before
         self.open, self.first = [], True   # each open `case`: "word", "in", "pattern", "rest" of one, "body"; a command may start here
+        self.test, self.file = False, False   # inside `[[ … ]]`; the next word is a redirection's file
 
     def word(self, word: str) -> bool:
         """A word ended; whether it is what a `case` looks at, or a pattern: no command, whatever its name."""
         last, self.last = self.last, word
+        if self.file:
+            self.file = self.first = False
+            return False
+        if self.test:
+            self.test, self.first = word != "]]", word == "]]"
+            return False
         at = self.open[-1] if self.open else ""
         if at in ("word", "in"):
             self.open[-1] = "in" if at == "word" else "pattern"
@@ -26658,12 +26666,21 @@ class CaseReader:
             return True
         elif self.first and word == "case":
             self.open.append("word")
+        elif self.first and word == "[[":
+            self.test = True
         else:
             self.first = self.first and (word in BEFORE_COMMAND or word == "-p" and last == "time")
         return False
 
-    def ends(self, c: str, following: str) -> bool:
-        """`c` ends what stands before it; whether it is a parenthesis of a pattern, not of a subshell."""
+    def ends(self, c: str, before: str, following: str) -> bool:
+        """`c` ends what stands before it; whether it is a parenthesis of a pattern, not of a subshell.
+        `before`: the sign `c` is glued to, if any."""
+        if self.test:
+            return False
+        if c in "<>" or c == "&" and (before in ("<", ">") or following == ">") or c == "|" and before == ">":
+            self.file = True
+            return False
+        self.file = self.file and c in " \t"
         at = self.open[-1] if self.open else ""
         if c == "(" and at == "pattern":
             self.open[-1] = "rest"
@@ -26701,12 +26718,16 @@ class CommandReader:
     def code(self, end: str = "", doubled: bool = False, words: bool = False) -> str:
         """Commands, up to `end`: comments, heredocs and quoted text with white space blanked, and a `case` pattern
         ended as a command of its own. `doubled`: inside `((`, where `<<` may be a shift. `words`: a list of words,
-        an array's, where no `case` opens. A `_` goes after each word of a pattern, and after what a `case` looks at,
+        an array's or a pattern's, where no `case` opens. A `_` goes after each word of a pattern, and after what a `case` looks at,
         so none is a shell's own word: only once its `)` or `in` comes, since what looked like a `case` may be none."""
         out, in_word, start, case = "", False, 0, CaseReader()
         word, named, names = "", False, []   # the word that ended last, whether a `case` names it, where such words end
         while self.at < len(self.text):
             c = self.text[self.at]
+            if c == "\\" and self.text.startswith("\n", self.at + 1):
+                self.at += 2
+                continue
+            before = "" if in_word else out[-1:]
             if not in_word:
                 start = len(out)
             if c in " \t\n;&|<>()":
@@ -26720,7 +26741,8 @@ class CommandReader:
                         out, names = marked(out, names) if word == "in" else out, []
                 if c in ";&" or c == "\n" and case.open[-1:] != ["in"]:   # `in` may stand on a later line
                     names = []
-                if not words and (c != "(" or not in_word or looks and word == "in") and case.ends(c, self.text[self.at + 1:self.at + 2]):
+                follows = BROKEN_LINES.match(self.text, self.at + 1).end()
+                if not words and (c != "(" or not in_word or looks and word == "in") and case.ends(c, before, self.text[follows:follows + 1]):
                     self.at += 1
                     if c == "(":
                         out += " "   # `in(a)`: the `(` is the pattern's
@@ -26741,16 +26763,16 @@ class CommandReader:
             if c == "\\":
                 following = self.text[self.at:self.at + 1]
                 self.at += 1
-                out += c + following
-                in_word = in_word or following != "\n"
+                out, in_word = out + c + following, True
             elif c == "\n":
                 out += c + "".join(self.heredoc(*opened) for opened in self.heredocs)
                 self.heredocs, in_word = [], False
             elif c == "(":
-                glued = word.replace("\\\n", "") if in_word else ""
-                listed = bool(OPENS_WORDS.fullmatch(glued)) and (glued != "!" or words or named or not case.first)
-                out += c + self.code(")", doubled or self.text[self.at - 2:self.at] == "((", listed) + ")"
-                in_word, case.first = False, True   # `f() {`: a function's body is a command
+                glued, runs = word if in_word else "", before in ("<", ">")   # `<(…)` holds commands
+                listed = not runs and (words or case.test or bool(OPENS_WORDS.fullmatch(glued)) and (glued != "!" or named or not case.first))
+                inside = self.code(")", doubled or self.text[self.at - 2:self.at] == "((", listed)
+                out += c + inside + ")"
+                in_word, case.first = False, not (runs or listed and (inside.strip() or glued.endswith("=")))   # `f() {`: a function's body is a command
             elif c == ")":
                 raise Unread
             elif c == "<" and self.text.startswith("<<", self.at):  # `<<<`: its word is read as any other
