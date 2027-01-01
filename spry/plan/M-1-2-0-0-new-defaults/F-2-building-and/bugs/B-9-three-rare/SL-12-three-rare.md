@@ -9,7 +9,7 @@ covers: []
 estimate_lines: 30
 risk: permissions: the hooks that guard a merge and a commit
 branch: sl-12-three-rare
-pr:
+pr: 220
 closed:
 blocked_by: []
 related: [SL-10, SL-11]
