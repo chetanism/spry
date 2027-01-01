@@ -1,22 +1,20 @@
 ---
 id: SL-12
 title: Three rare spellings of a case still pass the merge guard
-state: planned
-owner: <name>
-planned_by: <name>
+state: open
+owner: Chetan Verma
+planned_by: Chetan Verma
 audience: 8
 covers: []
 estimate_lines: 30
 risk: permissions: the hooks that guard a merge and a commit
-branch:
+branch: sl-12-three-rare
 pr:
 closed:
 blocked_by: []
 related: [SL-10, SL-11]
 ---
 # SL-12 · Three rare spellings of a case still pass the merge guard
-
-<!-- guide: Reader: developers and the reviewer. Audience 8/10 — paths, types, commands are fine. Two parts: the Work order, written by /spry:slice-plan or /spry:slice-open before any code, and the Close summary, written by /spry:slice-close. This file is the source; the PR body is copied from it — the work order at open, both parts at close — and never edited by hand. Keep it to what a reviewer needs. -->
 
 ## Work order
 
