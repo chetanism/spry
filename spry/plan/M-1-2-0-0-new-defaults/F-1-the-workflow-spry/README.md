@@ -46,4 +46,8 @@ related: []
 | Story | State | Progress |
 |---|---|---|
 | [CH-268 GitHub's own bot makes the daily commit, and a pull request's check only reads](CH-268-daily-commit-and-read-only-check/README.md) | ready | done · 1 of 1 slices · 4 of 4 criteria proven |
+
+| Bug | Severity | State | Progress |
+|---|---|---|---|
+| [B-11 Where a project runs nothing on GitHub, spry still says GitHub runs its tests](bugs/B-11-where-a-project/README.md) | minor | draft | no slices yet |
 <!-- /spry:children -->

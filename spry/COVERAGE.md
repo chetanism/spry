@@ -16,28 +16,18 @@ In progress: not done, and some slice under it is open or closed. A criterion is
 
 | | Done | In progress | Defined | |
 |---|--:|--:|--:|--:|
-| Milestones | 0 | 1 | 1 | 0% |
-| Features | 4 | 0 | 5 | 80% |
-| Stories | 5 | 0 | 6 | 83% |
-| Acceptance criteria proven | 28 | — | 35 | 80% |
-| Slices closed | 12 | 0 | 13 | 92% |
+| Milestones | 1 | 0 | 1 | 100% |
+| Features | 5 | 0 | 5 | 100% |
+| Stories | 6 | 0 | 6 | 100% |
+| Acceptance criteria proven | 35 | — | 35 | 100% |
+| Slices closed | 13 | 0 | 13 | 100% |
 | Tasks | 3 | 0 | 3 | 100% |
-| Bugs fixed | 9 | 0 | 10 | 90% |
-| All work: stories, tasks and bugs | 17 | 0 | 19 | 89% |
+| Bugs fixed | 9 | 0 | 12 | 75% |
+| All work: stories, tasks and bugs | 18 | 0 | 21 | 86% |
 
 ### By milestone
 
-#### [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) — ready
-
-| | Done | In progress | Defined | |
-|---|--:|--:|--:|--:|
-| Features | 4 | 0 | 5 | 80% |
-| Stories | 5 | 0 | 6 | 83% |
-| Acceptance criteria proven | 28 | — | 35 | 80% |
-| Slices closed | 12 | 0 | 13 | 92% |
-| Tasks | 3 | 0 | 3 | 100% |
-| Bugs fixed | 9 | 0 | 10 | 90% |
-| All work: stories, tasks and bugs | 17 | 0 | 19 | 89% |
+[M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) — done.
 
 ### Built, not proven
 

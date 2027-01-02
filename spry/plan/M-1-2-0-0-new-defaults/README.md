@@ -48,11 +48,11 @@ related: []
 <!-- spry:children -->
 | Feature | State | Progress |
 |---|---|---|
-| [F-1 The workflow spry adds to GitHub](F-1-the-workflow-spry/README.md) | ready | 1 of 1 stories done |
-| [F-2 Building and merging a slice](F-2-building-and/README.md) | ready | 2 of 2 stories done · all work 11 of 12 · 1 open bug |
+| [F-1 The workflow spry adds to GitHub](F-1-the-workflow-spry/README.md) | ready | 1 of 1 stories done · all work 1 of 2 · 1 open bug |
+| [F-2 Building and merging a slice](F-2-building-and/README.md) | ready | 2 of 2 stories done · all work 11 of 13 · 2 open bugs |
 | [F-3 Browsing the plan](F-3-browsing-the-plan/README.md) | ready | 1 of 1 stories done |
 | [F-4 Seeing where a session stands](F-4-seeing-where-a/README.md) | ready | 1 of 1 stories done |
-| [F-5 New defaults for new projects](F-5-new-defaults-for/README.md) | ready | 0 of 1 stories done |
+| [F-5 New defaults for new projects](F-5-new-defaults-for/README.md) | ready | 1 of 1 stories done |
 
 | Task | State | Progress |
 |---|---|---|

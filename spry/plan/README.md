@@ -15,7 +15,7 @@ audience: 2
 <!-- spry:children -->
 | Milestone | State | Progress |
 |---|---|---|
-| [M-1 2.0.0, new defaults for new projects](M-1-2-0-0-new-defaults/README.md) | ready | 4 of 5 features done · stories 5 of 6 · all work 17 of 19 · 1 open bug |
+| [M-1 2.0.0, new defaults for new projects](M-1-2-0-0-new-defaults/README.md) | ready | 5 of 5 features done · stories 6 of 6 · all work 18 of 21 · 3 open bugs |
 <!-- /spry:children -->
 
 Done and proven across the whole plan: [Coverage](../COVERAGE.md). What to pick up next: [Backlog](../BACKLOG.md). Finished: [Done](../DONE.md).

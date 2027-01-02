@@ -63,4 +63,5 @@ related: []
 | [B-8 The guards take an array that starts with the word case for a case statement](bugs/B-8-the-guards-take-an/README.md) | minor | ready | done |
 | [B-9 Three rare spellings of a case still pass the merge guard](bugs/B-9-three-rare/README.md) | minor | ready | done |
 | [B-10 A merge after a bare then or do, and a broken line beside source, pass the guards](bugs/B-10-a-merge-after-a/README.md) | minor | ready | no slices yet |
+| [B-12 A slice that changes only tests cannot merge when the code they test has no guard](bugs/B-12-a-slice-that/README.md) | minor | draft | no slices yet |
 <!-- /spry:children -->

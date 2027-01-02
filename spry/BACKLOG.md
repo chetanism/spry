@@ -23,9 +23,7 @@ _None._
 
 Planned slices: those ready to build first — the first row is next, and `/spry:slice-open` with no ID offers it — then those *Blocked by* unfinished work, named with where it stands and who owns it. *Unblocks* is what waits on the slice, or on something it is part of — between two ready rows, the one that frees more.
 
-| # | Slice | Type | Part of | Covers | Owner | Blocked by | Unblocks |
-|--:|---|---|---|---|---|---|---|
-| 1 | [SL-13 A new project starts with the lighter way of working](plan/M-1-2-0-0-new-defaults/F-5-new-defaults-for/CH-281-a-new-project/SL-13-a-new-project.md) | story | [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) › [F-5 New defaults for new projects](plan/M-1-2-0-0-new-defaults/F-5-new-defaults-for/README.md) › [CH-281 A new project starts with the lighter way of working](plan/M-1-2-0-0-new-defaults/F-5-new-defaults-for/CH-281-a-new-project/README.md) | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7 | — | — | — |
+_None._
 
 ### Needs slicing
 
@@ -39,5 +37,8 @@ Ready, but no slice is planned for all of it yet — `/spry:slice <ID>` splits i
 
 Product's next step: finish a draft, or add what an item is still missing.
 
-_None._
+| # | Item | Type | Part of | Needs | Owner |
+|--:|---|---|---|---|---|
+| 1 | [B-11 Where a project runs nothing on GitHub, spry still says GitHub runs its tests](plan/M-1-2-0-0-new-defaults/F-1-the-workflow-spry/bugs/B-11-where-a-project/README.md) | bug | [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) › [F-1 The workflow spry adds to GitHub](plan/M-1-2-0-0-new-defaults/F-1-the-workflow-spry/README.md) | finishing — it is a draft | chetanism |
+| 2 | [B-12 A slice that changes only tests cannot merge when the code they test has no guard](plan/M-1-2-0-0-new-defaults/F-2-building-and/bugs/B-12-a-slice-that/README.md) | bug | [M-1 2.0.0, new defaults for new projects](plan/M-1-2-0-0-new-defaults/README.md) › [F-2 Building and merging a slice](plan/M-1-2-0-0-new-defaults/F-2-building-and/README.md) | finishing — it is a draft | chetanism |
 <!-- /spry:backlog -->

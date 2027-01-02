@@ -48,7 +48,7 @@ related: []
 <!-- spry:children -->
 | Slice | State | Covers |
 |---|---|---|
-| [SL-13 A new project starts with the lighter way of working](SL-13-a-new-project.md) | planned | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7 |
+| [SL-13 A new project starts with the lighter way of working](SL-13-a-new-project.md) | done · PR #221 | AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-7 |
 <!-- /spry:children -->
 
 ## Proof
@@ -56,11 +56,11 @@ related: []
 <!-- spry:proof -->
 | AC | Proven by |
 |---|---|
-| AC-1 | not yet |
-| AC-2 | not yet |
-| AC-3 | not yet |
-| AC-4 | not yet |
-| AC-5 | not yet |
-| AC-6 | not yet |
-| AC-7 | not yet |
+| AC-1 | test `tests/test_whole.py` — "CH-281/AC-1: the one slice that covers the story is whole." |
+| AC-2 | test `tests/test_kit.py` — "CH-281/AC-2: a whole `falsify` block written over would drop `enabled: false`." · test `tests/test_tidy.py` — "CH-281/AC-2: what a new project starts with; without this, merge-check blocks and nothing clears it." · test `tests/test_whole.py` — "CH-281/AC-2: nothing at risk, so neither extra review, and falsify is off." · test `tests/test_whole.py` — "CH-281/AC-2: no review of its plan alone." |
+| AC-3 | test `tests/test_kit.py` — "CH-281/AC-3: a light slice skips both, so `/spry:build` never makes the app light." · test `tests/test_whole.py` — "CH-281/AC-3: a named risk, and a slice nobody called routine." |
+| AC-4 | test `tests/test_kit.py` — "CH-281/AC-4: read from the config, each part with its key, and `/spry:new` says the same lines." |
+| AC-5 | test `tests/test_kit.py` — "CH-281/AC-5: neither command of `/spry:update` turns on what only a new project starts with." · test `tests/test_whole.py` — "CH-281/AC-5, CH-281/AC-6: the four keys unset, or as the template gave them before." |
+| AC-6 | test `tests/test_kit.py` — "CH-281/AC-6: an app shaped before 2.0.0 has no `falsify.enabled`; it is never filled in unasked." · test `tests/test_whole.py` — "CH-281/AC-5, CH-281/AC-6: the four keys unset, or as the template gave them before." |
+| AC-7 | test `tests/test_kit.py` — "CH-281/AC-7" |
 <!-- /spry:proof -->
